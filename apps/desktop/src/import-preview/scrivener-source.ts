@@ -13,8 +13,9 @@ import { openZip } from '@caotang/import-read/zip';
 import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewChip, PreviewCodexRow, PreviewNode, PreviewOption, PreviewPicture, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
 import { ReaderHost } from './reader-host.js';
-import type { ReaderOpen } from './reader-protocol.js';
+import type { FolderFiles, ReaderOpen } from './reader-protocol.js';
 import { SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded } from './scrivener-members.js';
+import { NO_SETTINGS, emptyPlan, picturesOption, wordsIn } from './source-factory.js';
 
 const TRASH_OPTION = 'include-trash';
 const MEDIA_STUBS_OPTION = 'media-stubs';
@@ -42,8 +43,6 @@ function colorMap(entries: readonly { readonly name: string; readonly color?: st
   }));
 }
 
-const wordsIn = (text: string): number => text.split(/\s+/).filter((word) => word !== '').length;
-
 export function scrivenerErrorText(error: ScrivenerError): string {
   switch (error.kind) {
     case 'not-scrivener': return t`This folder or zip does not hold a Scrivener project. Choose the .scriv folder, or a zip of it.`;
@@ -61,22 +60,27 @@ export function scrivenerErrorText(error: ScrivenerError): string {
   }
 }
 
+/** Each loss code's sentence; the parameter's name is the catalogue's placeholder. */
+const LOSS_TEXT: Readonly<Record<string, (title: string, subject: string | undefined) => string>> = {
+  media: (title) => t`“${title}” is a PDF, image or other media file; its bytes stay out.`,
+  'compile-metadata': () => t`Section types, compile formats and compile settings stay out.`,
+  truncated: (title, subject) =>
+    subject === 'synopsis'
+      ? t`The synopsis of “${title}” is longer than Caotang keeps; its end is left out.`
+      : subject === 'notes'
+        ? t`The notes of “${title}” are longer than Caotang keeps; their end is left out.`
+        : t`“${title}” is too long; text after one million characters is left out.`,
+  'unreadable-document': (title) => t`The text of “${title}” could not be read, so it is empty.`,
+  'missing-document': (title) => t`“${title}” names no readable document file, so it is empty.`,
+  comments: (title) => t`A linked comment or footnote in “${title}” could not be read; its anchor stays as text.`,
+  snapshot: (title) => t`The snapshot “${title}” could not be read and stays out.`,
+  'snapshot-index': (title) => t`The RTF text of the snapshot “${title}” is missing or unreadable; its plain index text is used instead.`,
+  formatting: (title) => t`Some highlighting, colours and screenplay layout in “${title}” stay out.`,
+};
+
 export function scrivenerLossText(loss: ScrivenerLoss): string {
-  const title = loss.title ?? '';
-  if (loss.code === 'media') return t`“${title}” is a PDF, image or other media file; its bytes stay out.`;
-  if (loss.code === 'compile-metadata') return t`Section types, compile formats and compile settings stay out.`;
-  if (loss.code === 'truncated') {
-    if (loss.subject === 'synopsis') return t`The synopsis of “${title}” is longer than Caotang keeps; its end is left out.`;
-    if (loss.subject === 'notes') return t`The notes of “${title}” are longer than Caotang keeps; their end is left out.`;
-    return t`“${title}” is too long; text after one million characters is left out.`;
-  }
-  if (loss.code === 'unreadable-document') return t`The text of “${title}” could not be read, so it is empty.`;
-  if (loss.code === 'missing-document') return t`“${title}” names no readable document file, so it is empty.`;
-  if (loss.code === 'comments') return t`A linked comment or footnote in “${title}” could not be read; its anchor stays as text.`;
-  if (loss.code === 'snapshot') return t`The snapshot “${title}” could not be read and stays out.`;
-  if (loss.code === 'snapshot-index') return t`The RTF text of the snapshot “${title}” is missing or unreadable; its plain index text is used instead.`;
-  if (loss.code === 'formatting') return t`Some highlighting, colours and screenplay layout in “${title}” stay out.`;
-  return loss.value ?? loss.code;
+  const text = LOSS_TEXT[loss.code];
+  return text === undefined ? (loss.value ?? loss.code) : text(loss.title ?? '', loss.subject);
 }
 
 
@@ -251,15 +255,16 @@ function snapshotCap(settings: PreviewSettings): number | undefined {
   return Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
-function includedSnapshotKeys(read: ScrivenerImport, settings: PreviewSettings): ReadonlySet<string> {
-  const keys = new Set<string>();
-  if (settings.options[SNAPSHOTS_OPTION] === false) return keys;
+/** Each document with the snapshots the settings keep: none with snapshots off, the newest few with a cap, Trash's only when chosen. */
+function keptSnapshots(read: ScrivenerImport, settings: PreviewSettings): { readonly node: ScrivenerNode; readonly kept: ScrivenerNode['snapshots'] }[] {
+  if (settings.options[SNAPSHOTS_OPTION] === false) return [];
   const cap = snapshotCap(settings);
   const sources = [...read.manuscript, ...read.research, ...(settings.options[TRASH_OPTION] === true ? read.trashNodes : [])];
-  for (const node of flattenScrivener(sources)) {
-    for (const snapshot of cap === undefined ? node.snapshots : node.snapshots.slice(-cap)) keys.add(snapshot.scanKey);
-  }
-  return keys;
+  return flattenScrivener(sources).map((node) => ({ node, kept: cap === undefined ? node.snapshots : node.snapshots.slice(-cap) }));
+}
+
+function includedSnapshotKeys(read: ScrivenerImport, settings: PreviewSettings): ReadonlySet<string> {
+  return new Set(keptSnapshots(read, settings).flatMap(({ kept }) => kept.map((snapshot) => snapshot.scanKey)));
 }
 
 
@@ -284,14 +289,10 @@ function boundedSnapshotTitle(title: string, date: string): string {
 }
 
 /** Snapshots have no durable per-document history target in Caotang, so they become ordinary Research documents (#278). */
-function snapshotResearch(read: ScrivenerImport, settings: PreviewSettings, includeTrash: boolean): ScrivenerNode[] {
-  if (settings.options[SNAPSHOTS_OPTION] === false) return [];
-  const cap = snapshotCap(settings);
-  const sources = [...read.manuscript, ...read.research, ...(includeTrash ? read.trashNodes : [])];
+function snapshotResearch(read: ScrivenerImport, settings: PreviewSettings): ScrivenerNode[] {
   const groups: ScrivenerNode[] = [];
-  for (const node of flattenScrivener(sources)) {
+  for (const { node, kept } of keptSnapshots(read, settings)) {
     if (node.snapshots.length === 0) continue;
-    const kept = cap === undefined ? node.snapshots : node.snapshots.slice(-cap);
     const children = kept.map((snapshot, index) => ({
       ...emptyNode(`scrivener-snapshot-${node.id}-${index}`, 'text', boundedSnapshotTitle(snapshot.title, snapshot.date)),
       body: snapshot.body,
@@ -368,7 +369,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
     return read.assets.flatMap((asset) => {
       const data = read.assetData.get(asset.ref);
       if (data === undefined) return [];
-      return [{ ref: asset.ref, name: asset.name ?? asset.ref.slice('import:'.length), bytes: data.length, ...(asset.mime === undefined ? {} : {}), data: () => data }];
+      return [{ ref: asset.ref, name: asset.name ?? asset.ref.slice('import:'.length), bytes: data.length, data: () => data }];
     });
   };
 
@@ -378,32 +379,30 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
     let chapters = 0;
     let parts = 0;
     let picturesCount = 0;
-    const make = (node: ScrivenerNode, topResearch: boolean): PreviewNode | undefined => {
-      if (node.type === 'media') {
-        const start = blocks.length;
-        const additions = metadataAdditions(node, settings, anchor, sceneFields);
-        const allNotes = [node.notes ?? '', ...additions.notes].filter((part) => part !== '').join('\n\n');
-        const allKeywords = [...new Set([...node.keywords, ...additions.keywords])];
-        media.push({
-          id: `scrivener-media-${node.id}`,
-          role: 'back',
-          title: node.title,
-          startBlock: start,
-          endBlock: start,
-          words: wordsIn(`${node.synopsis ?? ''} ${allNotes}`),
+    /** A node's notes, keywords, synopsis and fields with its metadata additions; `notes` is the joined text. */
+    const facts = (node: ScrivenerNode) => {
+      const additions = metadataAdditions(node, settings, anchor, sceneFields);
+      const notes = [node.notes ?? '', ...additions.notes].filter((part) => part !== '').join('\n\n');
+      const keywords = [...new Set([...node.keywords, ...additions.keywords])];
+      return {
+        notes,
+        sceneMeta: additions.sceneMeta,
+        shared: {
+          ...(notes === '' ? {} : { notes }),
           ...(node.synopsis === undefined ? {} : { synopsis: node.synopsis }),
-          ...(allNotes === '' ? {} : { notes: allNotes }),
-          ...(allKeywords.length === 0 ? {} : { keywords: allKeywords }),
+          ...(keywords.length === 0 ? {} : { keywords }),
           ...(node.status === undefined && node.label === undefined ? {} : { fields: { ...(node.status === undefined ? {} : { Status: node.status }), ...(node.label === undefined ? {} : { Label: node.label }) } }),
-          place: 'research',
-        });
+        },
+      };
+    };
+    const make = (node: ScrivenerNode, topResearch: boolean): PreviewNode | undefined => {
+      const start = blocks.length;
+      const { notes, sceneMeta, shared } = facts(node);
+      if (node.type === 'media') {
+        media.push({ id: `scrivener-media-${node.id}`, role: 'back', title: node.title, startBlock: start, endBlock: start, words: wordsIn(`${node.synopsis ?? ''} ${notes}`), ...shared, place: 'research' });
         return undefined;
       }
-      const start = blocks.length;
       const body = node.body !== undefined && !withPictures ? node.body.replace(/!\[([^\]]*)\]\(import:[^)]+\)/g, (_match, alt: string) => alt) : node.body;
-      const additions = metadataAdditions(node, settings, anchor, sceneFields);
-      const allNotes = [node.notes ?? '', ...additions.notes].filter((part) => part !== '').join('\n\n');
-      const allKeywords = [...new Set([...node.keywords, ...additions.keywords])];
       if (body !== undefined) pushBodyBlocks(body, blocks);
       const children = (node.children ?? []).flatMap((child) => {
         const made = make(child, false);
@@ -426,11 +425,8 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         words: wordsIn(body ?? ''),
         ...(children.length === 0 ? {} : { children }),
         ...(body === undefined ? {} : { body }),
-        ...(allNotes === '' ? {} : { notes: allNotes }),
-        ...(node.synopsis === undefined ? {} : { synopsis: node.synopsis }),
-        ...(allKeywords.length === 0 ? {} : { keywords: allKeywords }),
-        ...(Object.keys(additions.sceneMeta).length === 0 ? {} : { sceneMeta: additions.sceneMeta }),
-        ...(node.status === undefined && node.label === undefined ? {} : { fields: { ...(node.status === undefined ? {} : { Status: node.status }), ...(node.label === undefined ? {} : { Label: node.label }) } }),
+        ...shared,
+        ...(Object.keys(sceneMeta).length === 0 ? {} : { sceneMeta }),
         ...(node.includeInCompile ? {} : { excludeFromCompile: true }),
         ...(topResearch ? { place: 'research' as const } : {}),
       };
@@ -444,7 +440,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
   const plan = (settings: PreviewSettings): PreviewPlan => {
     const blocks: PreviewBlock[] = [];
     const read = current;
-    if (read === null) return { blocks, markers: [], tree: [], counts: { words: 0, parts: 0, chapters: 0, scenes: 0, images: 0, comments: 0, footnotes: 0 }, losses: [], flags: [] };
+    if (read === null) return emptyPlan();
     const withPictures = settings.options[PICTURES_OPTION] !== false;
     const candidates = codexCandidates(read);
     const manuscriptNodes = withoutMappedCodexFolders(read.manuscript, candidates, settings);
@@ -452,9 +448,8 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
     const trashNodes = withoutMappedCodexFolders(read.trashNodes, candidates, settings);
     const anchor = settings.options[DATE_DAYS_OPTION] === true ? dateAnchor(manuscriptNodes) : undefined;
     const manuscript = convert(manuscriptNodes, blocks, false, withPictures, settings, anchor, true);
-    const snapshots = snapshotResearch(read, settings, settings.options[TRASH_OPTION] === true);
-    const research = convert([...researchNodes, ...snapshots], blocks, true, withPictures, settings, anchor, false);
-    const trash = settings.options[TRASH_OPTION] === true ? convert(trashNodes, blocks, true, withPictures, settings, anchor, false) : { nodes: [], media: [], scenes: 0, chapters: 0, parts: 0, pictures: 0 };
+    const research = convert([...researchNodes, ...snapshotResearch(read, settings)], blocks, true, withPictures, settings, anchor, false);
+    const trash = convert(settings.options[TRASH_OPTION] === true ? trashNodes : [], blocks, true, withPictures, settings, anchor, false);
     const media = [...manuscript.media, ...research.media, ...trash.media];
     const tree = [...manuscript.nodes, ...research.nodes, ...trash.nodes, ...(settings.options[MEDIA_STUBS_OPTION] === false ? [] : media)];
     const comments = tree.reduce((sum, node) => sum + ((node.notes?.match(/\n\n/g)?.length ?? 0) + (node.notes === undefined || node.notes === '' ? 0 : 1)), 0);
@@ -537,10 +532,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       const read = current;
       if (read === null) return [];
       const mediaCount = plan({ chips: {}, options: { [TRASH_OPTION]: true, [MEDIA_STUBS_OPTION]: true } }).tree.filter((node) => node.id.startsWith('scrivener-media-')).length;
-      const shown = pictures();
-      const megabytes = shown.reduce((sum, picture) => sum + picture.bytes, 0) / 1_000_000;
       const trashCount = read.trash;
-      const pictureCount = shown.length;
       const collectionCount = read.collections.length;
       const dateCount = flattenScrivener(read.manuscript).filter((node) => node.type === 'text').reduce((sum, node) => sum + node.customMetadata.filter((field) => field.type === 'Date').length, 0);
       const snapshots = snapshotTotals([...read.manuscript, ...read.research, ...read.trashNodes]);
@@ -552,21 +544,12 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         ...(collectionCount === 0 ? [] : [{ id: COLLECTIONS_OPTION, label: plural(collectionCount, { one: 'Import # collection as keywords', other: 'Import # collections as keywords' }), checked: true }]),
         ...(dateCount === 0 ? [] : [{ id: DATE_DAYS_OPTION, label: plural(dateCount, { one: 'Derive story days from # date field', other: 'Derive story days from # date fields' }), checked: false }]),
         ...(mediaCount === 0 ? [] : [{ id: MEDIA_STUBS_OPTION, label: plural(mediaCount, { one: 'Keep a Research stub for # media file', other: 'Keep Research stubs for # media files' }), checked: true }]),
-        ...(pictureCount === 0 ? [] : [{ id: PICTURES_OPTION, label: plural(pictureCount, { one: 'Import # picture', other: 'Import # pictures' }), checked: true, detail: t`About ${{ size: formatCount(Math.max(0.1, Math.round(megabytes * 10) / 10)) }} MB.` }]),
+        ...picturesOption(PICTURES_OPTION, pictures()),
       ];
     },
     plan,
     fields: () => {
-      const rows: ScrivenerNode[] = [];
-      const walk = (nodes: readonly ScrivenerNode[]): void => {
-        for (const node of nodes) {
-          rows.push(node);
-          walk(node.children);
-        }
-      };
-      walk(current?.manuscript ?? []);
-      walk(current?.research ?? []);
-      walk(current?.trashNodes ?? []);
+      const rows = flattenScrivener([...(current?.manuscript ?? []), ...(current?.research ?? []), ...(current?.trashNodes ?? [])]);
       const statuses = rows.flatMap((node) => node.status === undefined ? [] : [node.status]);
       const labels = rows.flatMap((node) => node.label === undefined ? [] : [node.label]);
       return [
@@ -574,48 +557,23 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         ...(labels.length === 0 ? [] : [{ key: 'Label', count: labels.length, samples: [...new Set(labels)], suggested: 'label' as const }]),
       ];
     },
-    codexRows: (settings) => codexRowsFor(current, settings ?? { chips: {}, options: {} }),
+    codexRows: (settings) => codexRowsFor(current, settings ?? NO_SETTINGS),
     pictures,
     picturesOption: PICTURES_OPTION,
     metadata: () => ({ title: current?.title ?? '' }),
     scanExtra: (settings): ScanExtra[] => {
       const read = current;
       if (read === null) return [];
-      const titles: string[] = [];
-      const synopses: ScanExtra[] = [];
-      const walk = (nodes: readonly ScrivenerNode[]): void => {
-        for (const node of nodes) {
-          titles.push(node.title);
-          if (node.synopsis !== undefined) synopses.push({ label: t`Synopsis of “${{ title: node.title }}”`, text: node.synopsis });
-          walk(node.children);
-        }
-      };
-      const custom: ScanExtra[] = [];
-      const customWalk = (nodes: readonly ScrivenerNode[]): void => {
-        for (const node of nodes) {
-          if (node.customMetadata.length > 0) custom.push({ label: t`Custom metadata of “${{ title: node.title }}”`, text: node.customMetadata.map((field) => `${field.title}: ${field.value}`).join('\n') });
-          if (node.references.length > 0) custom.push({ label: t`References of “${{ title: node.title }}”`, text: node.references.map((reference) => `${reference.title} ${reference.destination ?? reference.binderId ?? ''}`).join('\n') });
-          customWalk(node.children);
-        }
-      };
-      walk(read.manuscript);
-      walk(read.research);
-      customWalk(read.manuscript);
-      customWalk(read.research);
-      if (settings.options[TRASH_OPTION] === true) {
-        walk(read.trashNodes);
-        customWalk(read.trashNodes);
-      }
+      const nodes = flattenScrivener([...read.manuscript, ...read.research, ...(settings.options[TRASH_OPTION] === true ? read.trashNodes : [])]);
+      const titles = nodes.map((node) => node.title);
+      const synopses: ScanExtra[] = nodes.flatMap((node) => (node.synopsis === undefined ? [] : [{ label: t`Synopsis of “${{ title: node.title }}”`, text: node.synopsis }]));
+      const custom: ScanExtra[] = nodes.flatMap((node) => [
+        ...(node.customMetadata.length === 0 ? [] : [{ label: t`Custom metadata of “${{ title: node.title }}”`, text: node.customMetadata.map((field) => `${field.title}: ${field.value}`).join('\n') }]),
+        ...(node.references.length === 0 ? [] : [{ label: t`References of “${{ title: node.title }}”`, text: node.references.map((reference) => `${reference.title} ${reference.destination ?? reference.binderId ?? ''}`).join('\n') }]),
+      ]);
       const collectionNames = [...new Set(read.collections.map((collection) => collection.title))];
-      const snapshotTitles: string[] = [];
+      const snapshotTitles = keptSnapshots(read, settings).flatMap(({ kept }) => kept.map((snapshot) => `${snapshot.title} — ${snapshot.date}`));
       const snapshotScanKeys = includedSnapshotKeys(read, settings);
-      if (settings.options[SNAPSHOTS_OPTION] !== false) {
-        const cap = snapshotCap(settings);
-        const snapshotSources = [...read.manuscript, ...read.research, ...(settings.options[TRASH_OPTION] === true ? read.trashNodes : [])];
-        for (const node of flattenScrivener(snapshotSources)) {
-          for (const snapshot of cap === undefined ? node.snapshots : node.snapshots.slice(-cap)) snapshotTitles.push(`${snapshot.title} — ${snapshot.date}`);
-        }
-      }
       const importedScanExtras = read.scanExtra.filter((part) => part.snapshotKey === undefined || snapshotScanKeys.has(part.snapshotKey));
       return [
         ...custom,
@@ -672,6 +630,6 @@ export function scrivenerZipPreviewSource(fileName: string, bytes: Uint8Array): 
 }
 
 /** A `.scriv` folder picked in Chromium or listed by a folder input. */
-export function scrivenerFolderPreviewSource(fileName: string, files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[]): ImportPreviewSource {
+export function scrivenerFolderPreviewSource(fileName: string, files: FolderFiles): ImportPreviewSource {
   return scrivenerPreviewSource(fileName, { kind: 'open', reader: 'scrivener-folder', files });
 }

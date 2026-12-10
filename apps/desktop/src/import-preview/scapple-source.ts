@@ -13,12 +13,11 @@ import { escapePlainMarkdown } from '@caotang/import-read/text';
 
 import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewCodexRow, PreviewNode, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
-import { ReaderHost } from './reader-host.js';
+import { EMPTY_COUNTS, readerCache, replyValue, wordsIn } from './source-factory.js';
 
 const MODE = 'scapple-mode';
 const STYLE = 'scapple-style';
 const TYPE = 'scapple-type';
-const words = (text: string): number => text.split(/\s+/).filter((word) => word !== '').length;
 const noteTitle = (note: ScappleNote): string => {
   const id = note.id;
   return note.text.trim().split('\n')[0]?.trim().slice(0, 80) || note.image?.name || t`Note ${id}`;
@@ -42,26 +41,27 @@ export function scappleErrorText(error: ScappleError): string {
   return t`This Scapple board carries no notes.`;
 }
 
+/** Each loss subject's sentence; the parameters' names are the catalogue's placeholders. */
+const LOSS_TEXT: Readonly<Record<string, (title: string, value: string, detail: string | undefined) => string>> = {
+  'dangling-connection': (title, value) => t`Connections from “${title}” name missing notes ${value}.`,
+  'duplicate-id': (_title, value) => t`Note id ${value} is used more than once; both notes import, but connections to it may be ambiguous.`,
+  'invalid-note': () => t`A note without a valid numeric id was left out.`,
+  'truncated-text': (title, value) => t`The text of ${title} is too long; text after ${value} characters is left out.`,
+  'truncated-connections': (title, value) => t`${title} has more than ${value} connections in one list; the rest are left out.`,
+  'invalid-connection': (title) => t`Connection entries of “${title}” are not numeric ids or ranges and were left out.`,
+  'invalid-image': (title) => t`The image “${title}” is not valid base64, so it was left out.`,
+  'unsupported-image': (title, _value, detail) =>
+    detail === 'size' ? t`The image “${title}” is too large, so it was left out.` : t`The image “${title}” is not a PNG, JPEG or WebP picture, so it is named but not imported.`,
+  formatting: () => t`Inline bold, italic and font ranges in Scapple notes are flattened to plain text.`,
+  'board-settings': () => t`Scapple board display and print settings are not imported.`,
+  appearance: () => t`Positions, colours, borders, fonts and alignment of the notes are not kept; reading order, background-shape grouping and the chosen style classification carry the board's structure.`,
+  'inferred-style': () => t`Scapple does not store a style reference on its notes, so style membership is inferred by matching the file's style properties against each note's appearance.`,
+};
+
 export function scappleLossText(loss: ScappleLoss): string {
-  const title = loss.title ?? '';
   const value = loss.value ?? '';
-  if (loss.subject === 'dangling-connection') return t`Connections from “${title}” name missing notes ${value}.`;
-  if (loss.subject === 'duplicate-id') return t`Note id ${value} is used more than once; both notes import, but connections to it may be ambiguous.`;
-  if (loss.subject === 'invalid-note') return t`A note without a valid numeric id was left out.`;
-  if (loss.subject === 'truncated-text') return t`The text of ${title} is too long; text after ${value} characters is left out.`;
-  if (loss.subject === 'truncated-connections') return t`${title} has more than ${value} connections in one list; the rest are left out.`;
-  if (loss.subject === 'invalid-connection') return t`Connection entries of “${title}” are not numeric ids or ranges and were left out.`;
-  if (loss.subject === 'invalid-image') return t`The image “${title}” is not valid base64, so it was left out.`;
-  if (loss.subject === 'unsupported-image') {
-    return loss.detail === 'size'
-      ? t`The image “${title}” is too large, so it was left out.`
-      : t`The image “${title}” is not a PNG, JPEG or WebP picture, so it is named but not imported.`;
-  }
-  if (loss.subject === 'formatting') return t`Inline bold, italic and font ranges in Scapple notes are flattened to plain text.`;
-  if (loss.subject === 'board-settings') return t`Scapple board display and print settings are not imported.`;
-  if (loss.subject === 'appearance') return t`Positions, colours, borders, fonts and alignment of the notes are not kept; reading order, background-shape grouping and the chosen style classification carry the board's structure.`;
-  if (loss.subject === 'inferred-style') return t`Scapple does not store a style reference on its notes, so style membership is inferred by matching the file's style properties against each note's appearance.`;
-  return t`XML warnings stayed literal, beginning with ${value}.`;
+  const text = LOSS_TEXT[loss.subject];
+  return text === undefined ? t`XML warnings stayed literal, beginning with ${value}.` : text(loss.title ?? '', value, loss.detail);
 }
 
 function noteMarkdown(board: ScappleBoard, note: ScappleNote, includeImage = true): string {
@@ -171,7 +171,7 @@ function cardNodes(board: ScappleBoard, notes: readonly ScappleNote[], blocks: P
         title: noteTitle(note),
         startBlock: start,
         endBlock: Math.max(start, blocks.length - 1),
-        words: words(body),
+        words: wordsIn(body),
         body,
         synopsis: note.text.trim(),
         place: 'research' as const,
@@ -196,12 +196,14 @@ function cardNodes(board: ScappleBoard, notes: readonly ScappleNote[], blocks: P
 
 /** A Scapple board in the shared preview. */
 export function scapplePreviewSource(fileName: string, bytes: Uint8Array): ImportPreviewSource {
-  const host = new ReaderHost();
-  let board: ScappleBoard | null = null;
-  let loaded = false;
+  const cache = readerCache({
+    fileName,
+    open: { kind: 'open', reader: 'scapple', bytes },
+    read: async (host, _settings, signal) => replyValue(await host.read({ kind: 'read', reader: 'scapple' }, signal), 'scapple', t`It is not a Scapple import.`, scappleErrorText),
+  });
 
   const imageRows = () => {
-    const current = board;
+    const current = cache.current();
     if (current === null) return [];
     return current.notes.flatMap((note) => {
       const image = note.image;
@@ -211,7 +213,7 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
   const images = () => imageRows().slice(0, IMPORT_TREE_PICTURES_MAX);
   let keptImageCache: { readonly source: ScappleBoard; readonly notes: ReadonlySet<ScappleNote> } | undefined;
   const includeImage = (note: ScappleNote) => {
-    const current = board;
+    const current = cache.current();
     if (current === null || note.image?.supported !== true) return false;
     if (keptImageCache?.source !== current) {
       keptImageCache = { source: current, notes: new Set(current.notes.filter((candidate) => candidate.image?.supported === true).slice(0, IMPORT_TREE_PICTURES_MAX)) };
@@ -220,8 +222,8 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
   };
 
   const build = (settings: PreviewSettings): { readonly tree: readonly PreviewNode[]; readonly blocks: readonly PreviewBlock[]; readonly textBudget: TextBudget } => {
-    if (board === null) return { tree: [], blocks: [], textBudget: freshTextBudget() };
-    const current = board;
+    const current = cache.current();
+    if (current === null) return { tree: [], blocks: [], textBudget: freshTextBudget() };
     const blocks: PreviewBlock[] = [];
     const mode = settings.chips[MODE] ?? 'board';
     const budget = freshTextBudget();
@@ -246,7 +248,7 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
           title: t`Scapple: ${{ file: fileName.replace(/\.scap$/i, '') }}`,
           startBlock: start,
           endBlock: Math.max(start, blocks.length - 1),
-          words: words(body),
+          words: wordsIn(body),
           body,
           place: 'research',
         }],
@@ -260,6 +262,7 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
 
   const plan = (settings: PreviewSettings): PreviewPlan => {
     const { tree, blocks, textBudget } = build(settings);
+    const board = cache.current();
     const losses = (board?.losses ?? []).map((loss) => ({ message: scappleLossText(loss), ...(loss.count === undefined ? {} : { count: loss.count }) }));
     if (board !== null && board.notes.some((note) => note.connected.length > 0)) {
       losses.push((settings.chips[MODE] ?? 'board') === 'codex'
@@ -289,7 +292,7 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
       blocks,
       markers: [],
       tree,
-      counts: { words: blocks.reduce((sum, block) => sum + words(block.text), 0), parts: 0, chapters: 0, scenes: 0, images: images().length, comments: 0, footnotes: 0 },
+      counts: { ...EMPTY_COUNTS, words: blocks.reduce((sum, block) => sum + wordsIn(block.text), 0), images: images().length },
       losses,
       flags: [],
     };
@@ -300,18 +303,11 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
     readOnly: true,
     title: t`Import “${{ file: fileName }}”`,
     intro: t`Choose whether the board stays one Research document, becomes grouped cards, or classifies a Scapple style into codex entries.`,
-    load: async (progress, signal) => {
-      progress(t`Reading ${{ file: fileName }}…`);
-      await host.open({ kind: 'open', reader: 'scapple', bytes }, signal);
-      const reply = await host.read({ kind: 'read', reader: 'scapple' }, signal);
-      if (reply.kind !== 'scapple') throw new Error(t`It is not a Scapple import.`);
-      if (!reply.result.ok) throw new Error(scappleErrorText(reply.result.error));
-      board = reply.result.value;
-      loaded = true;
-    },
-    prepared: () => loaded,
-    dispose: () => host.dispose(),
+    load: cache.lifecycle.load,
+    prepared: cache.lifecycle.prepared,
+    dispose: cache.lifecycle.dispose,
     chips: () => {
+      const board = cache.current();
       const chips = [{
         id: MODE,
         label: t`Scapple notes become`,
@@ -341,19 +337,20 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
     options: () => [],
     plan,
     codexRows: (settings): readonly PreviewCodexRow[] => {
+      const board = cache.current();
       if (board === null || settings === undefined || (settings.chips[MODE] ?? 'board') !== 'codex') return [];
       const selection = codexSelection(board, settings);
       const pageBudget = freshTextBudget(codexImportCommands.CODEX_IMPORT_PAGES_TEXT_MAX);
       return selection.notes.map((note) => {
         const arrows = note.pointsTo.flatMap((target) => {
-          const targetNote = board?.notes.find((candidate) => candidate.id === target);
+          const targetNote = board.notes.find((candidate) => candidate.id === target);
           if (targetNote === undefined) return [];
-          const rowId = selection.notes.includes(targetNote) ? `scapple-codex-${board?.notes.indexOf(targetNote) ?? 0}` : undefined;
+          const rowId = selection.notes.includes(targetNote) ? `scapple-codex-${board.notes.indexOf(targetNote)}` : undefined;
           return [{ target: noteTitle(targetNote), ...(rowId === undefined ? {} : { targetRowId: rowId }) }];
         }).slice(0, CODEX_RELATION_MAX);
-        const body = fitBody(notePage(board!, note, includeImage(note)), pageBudget);
+        const body = fitBody(notePage(board, note, includeImage(note)), pageBudget);
         return {
-          id: `scapple-codex-${board?.notes.indexOf(note) ?? 0}`,
+          id: `scapple-codex-${board.notes.indexOf(note)}`,
           name: noteTitle(note),
           type: selection.type,
           description: note.text.trim().slice(0, 2000),
@@ -365,8 +362,12 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
       });
     },
     pictures: images,
-    scanExtra: (): readonly ScanExtra[] => board === null ? [] : [{ label: t`Titles`, text: board.notes.map(noteTitle).join('\n') }],
+    scanExtra: (): readonly ScanExtra[] => {
+      const board = cache.current();
+      return board === null ? [] : [{ label: t`Titles`, text: board.notes.map(noteTitle).join('\n') }];
+    },
     report: () => {
+      const board = cache.current();
       const count = board?.notes.length ?? 0;
       const imageCount = images().length;
       const arrowCount = board?.notes.reduce((sum, note) => sum + note.pointsTo.length, 0) ?? 0;
@@ -381,6 +382,7 @@ export function scapplePreviewSource(fileName: string, bytes: Uint8Array): Impor
       }];
     },
     importLabel: (preview, settings) => {
+      const board = cache.current();
       const countDocuments = (nodes: readonly PreviewNode[]): number => nodes.reduce((sum, node) => sum + (node.role === 'container' ? countDocuments(node.children ?? []) : 1), 0);
       const documents = countDocuments(preview.tree) + (board !== null && settings !== undefined && (settings.chips[MODE] ?? 'board') === 'codex' ? codexSelection(board, settings).notes.length : 0);
       return plural(documents, { one: 'Import # document', other: 'Import # documents' });

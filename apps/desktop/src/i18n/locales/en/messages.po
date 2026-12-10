@@ -1138,30 +1138,8 @@ msgstr "{count, plural, one {Import # document} other {Import # documents}}"
 msgid "{count, plural, one {Import # knot} other {Import # knots}}"
 msgstr "{count, plural, one {Import # knot} other {Import # knots}}"
 
-#. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
-#. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
-#. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
-#. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
-#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#: apps/desktop/src/import-preview/ao3-source.ts
-#: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/epub-source.ts
-#: apps/desktop/src/import-preview/highland-source.ts
-#: apps/desktop/src/import-preview/html-source.ts
-#: apps/desktop/src/import-preview/kanka-source.ts
-#: apps/desktop/src/import-preview/markdown-source.ts
-#: apps/desktop/src/import-preview/novelcrafter-source.ts
-#: apps/desktop/src/import-preview/obsidian-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
-#: apps/desktop/src/import-preview/rtf-source.ts
-#: apps/desktop/src/import-preview/textbundle-source.ts
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "{count, plural, one {Import # picture} other {Import # pictures}}"
 msgstr "{count, plural, one {Import # picture} other {Import # pictures}}"
 
@@ -1483,10 +1461,8 @@ msgstr "{degree, select, least {at least} most {at most} other {about}} {count} 
 msgid "{degree, select, least {at least} most {at most} other {about}} {count} {target, plural, one {word} other {words}} this week"
 msgstr "{degree, select, least {at least} most {at most} other {about}} {count} {target, plural, one {word} other {words}} this week"
 
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
 msgid "{deletions, plural, one {# deletion was read} other {# deletions were read}}"
 msgstr "{deletions, plural, one {# deletion was read} other {# deletions were read}}"
 
@@ -1580,8 +1556,8 @@ msgstr "{error} Findings are kept in this browser."
 msgid "{estimated, plural, one {# request used estimated token counts.} other {# requests used estimated token counts.}}"
 msgstr "{estimated, plural, one {# request used estimated token counts.} other {# requests used estimated token counts.}}"
 
-#. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
-#: apps/desktop/src/import-preview/epub-source.ts
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "{eventAttrs, plural, one {# event handler was removed} other {# event handlers were removed}}"
 msgstr "{eventAttrs, plural, one {# event handler was removed} other {# event handlers were removed}}"
 
@@ -1727,8 +1703,6 @@ msgid "{file} has over 20,000 cards and research records. Split it first."
 msgstr "{file} has over 20,000 cards and research records. Split it first."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "{file} holds no readable table rows."
 msgstr "{file} holds no readable table rows."
@@ -1840,10 +1814,8 @@ msgstr "{findings, plural, one {# open finding} other {# open findings}}"
 msgid "{first} and {rest} more"
 msgstr "{first} and {rest} more"
 
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "{fonts, plural, one {# font choice was not kept} other {# font choices were not kept}}"
 msgstr "{fonts, plural, one {# font choice was not kept} other {# font choices were not kept}}"
 
@@ -1901,8 +1873,8 @@ msgstr "{host} sent a response Caotang could not read: {excerpt}"
 msgid "{id} {name}: {tokens} tokens{budgetNote}"
 msgstr "{id} {name}: {tokens} tokens{budgetNote}"
 
-#. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
-#: apps/desktop/src/import-preview/epub-source.ts
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "{iframes, plural, one {# iframe was removed} other {# iframes were removed}}"
 msgstr "{iframes, plural, one {# iframe was removed} other {# iframes were removed}}"
 
@@ -1926,10 +1898,8 @@ msgstr "{images, plural, one {# image} other {# images}}"
 msgid "{indents, plural, one {# indent was not kept} other {# indents were not kept}}"
 msgstr "{indents, plural, one {# indent was not kept} other {# indents were not kept}}"
 
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
 msgid "{insertions, plural, one {# insertion was read} other {# insertions were read}}"
 msgstr "{insertions, plural, one {# insertion was read} other {# insertions were read}}"
 
@@ -2039,12 +2009,8 @@ msgstr "{matches, plural, one {# scene matches. Clear the filter to see the whol
 msgid "{matter, plural, one {# section the book marks as matter is offered as Research} other {# sections the book marks as matter are offered as Research}}"
 msgstr "{matter, plural, one {# section the book marks as matter is offered as Research} other {# sections the book marks as matter are offered as Research}}"
 
-#. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
-#. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
-#. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
-#: apps/desktop/src/import-preview/ao3-source.ts
-#: apps/desktop/src/import-preview/epub-source.ts
-#: apps/desktop/src/import-preview/kanka-source.ts
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "{media, plural, one {# audio or video player was removed} other {# audio or video players were removed}}"
 msgstr "{media, plural, one {# audio or video player was removed} other {# audio or video players were removed}}"
 
@@ -2229,10 +2195,8 @@ msgstr "{named, plural, one {# chapter title came from the book’s contents} ot
 msgid "{names} are cued as one character. Use one spelling."
 msgstr "{names} are cued as one character. Use one spelling."
 
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
 msgid "{notes, plural, one {# note became a footnote of its scene} other {# notes became footnotes of their scenes}}"
 msgstr "{notes, plural, one {# note became a footnote of its scene} other {# notes became footnotes of their scenes}}"
 
@@ -2379,8 +2343,8 @@ msgstr "{pictureCount, plural, one {# picture is in its page’s text, not attac
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #: apps/desktop/src/import-preview/scrivener-source.ts
-msgid "{pictureCount, plural, one {Import # picture} other {Import # pictures}}"
-msgstr "{pictureCount, plural, one {Import # picture} other {Import # pictures}}"
+#~ msgid "{pictureCount, plural, one {Import # picture} other {Import # pictures}}"
+#~ msgstr "{pictureCount, plural, one {Import # picture} other {Import # pictures}}"
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #: apps/desktop/src/media/PictureBoard.tsx
@@ -2513,16 +2477,8 @@ msgstr "{relations, plural, one {# connection is written as text on its page, no
 msgid "{relations, plural, one {# relation listed as a Connection} other {# relations listed as Connections}}"
 msgstr "{relations, plural, one {# relation listed as a Connection} other {# relations listed as Connections}}"
 
-#. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
-#. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
-#. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#: apps/desktop/src/import-preview/ao3-source.ts
-#: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/epub-source.ts
-#: apps/desktop/src/import-preview/kanka-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "{remote, plural, one {# picture on the internet was not downloaded} other {# pictures on the internet were not downloaded}}"
 msgstr "{remote, plural, one {# picture on the internet was not downloaded} other {# pictures on the internet were not downloaded}}"
 
@@ -2638,12 +2594,8 @@ msgstr "{scenes} {sceneCount, plural, one {container} other {containers}}"
 msgid "{scenes} {sceneCount, plural, one {scene} other {scenes}} in {sections} {sectionCount, plural, one {section} other {sections}}, {words} {wordCount, plural, one {word} other {words}}"
 msgstr "{scenes} {sceneCount, plural, one {scene} other {scenes}} in {sections} {sectionCount, plural, one {section} other {sections}}, {words} {wordCount, plural, one {word} other {words}}"
 
-#. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
-#. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
-#. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
-#: apps/desktop/src/import-preview/ao3-source.ts
-#: apps/desktop/src/import-preview/epub-source.ts
-#: apps/desktop/src/import-preview/kanka-source.ts
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "{scripts, plural, one {# script was removed} other {# scripts were removed}}"
 msgstr "{scripts, plural, one {# script was removed} other {# scripts were removed}}"
 
@@ -2875,12 +2827,8 @@ msgstr "{steps}, {spend}."
 msgid "{style} (unknown, exported as Normal)"
 msgstr "{style} (unknown, exported as Normal)"
 
-#. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
-#. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
-#. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
-#: apps/desktop/src/import-preview/ao3-source.ts
-#: apps/desktop/src/import-preview/epub-source.ts
-#: apps/desktop/src/import-preview/kanka-source.ts
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "{styles, plural, one {# stylesheet was removed} other {# stylesheets were removed}}"
 msgstr "{styles, plural, one {# stylesheet was removed} other {# stylesheets were removed}}"
 
@@ -2899,12 +2847,8 @@ msgstr "{subject} could not be loaded"
 msgid "{subject} still could not be loaded"
 msgstr "{subject} still could not be loaded"
 
-#. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/kanka-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "{svg, plural, one {# SVG picture was refused, because it can carry script} other {# SVG pictures were refused, because they can carry script}}"
 msgstr "{svg, plural, one {# SVG picture was refused, because it can carry script} other {# SVG pictures were refused, because they can carry script}}"
 
@@ -2918,7 +2862,6 @@ msgstr "{targetCount, plural, one {# document word target stays out in this vers
 msgid "{targets} are larger than a picture may be (16 MB and 50 megapixels), so they are not imported; the words beside each picture are kept."
 msgstr "{targets} are larger than a picture may be (16 MB and 50 megapixels), so they are not imported; the words beside each picture are kept."
 
-#. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "{targets} are not PNG, JPEG or WebP pictures, so they are not imported; the words beside each picture are kept."
@@ -2945,7 +2888,6 @@ msgid "{targets} is larger than a picture may be (16 MB and 50 megapixels), so i
 msgstr "{targets} is larger than a picture may be (16 MB and 50 megapixels), so it is not imported; the words beside the picture are kept."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "{targets} is not a PNG, JPEG or WebP picture, so it is not imported; the words beside the picture are kept."
 msgstr "{targets} is not a PNG, JPEG or WebP picture, so it is not imported; the words beside the picture are kept."
@@ -2960,10 +2902,8 @@ msgstr "{targets} is on the internet and is not downloaded; the words beside the
 msgid "{templateCount, plural, one {# Template Sheet stays out} other {# Template Sheets stay out}}"
 msgstr "{templateCount, plural, one {# Template Sheet stays out} other {# Template Sheets stay out}}"
 
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "{textBoxes, plural, one {# text box was read as a paragraph} other {# text boxes were read as paragraphs}}"
 msgstr "{textBoxes, plural, one {# text box was read as a paragraph} other {# text boxes were read as paragraphs}}"
 
@@ -3103,10 +3043,8 @@ msgstr "{turns, plural, one {Summary requested for # earlier turn.} other {Summa
 msgid "{underline, plural, one {# underlined run was kept without its underline} other {# underlined runs were kept without their underline}}"
 msgstr "{underline, plural, one {# underlined run was kept without its underline} other {# underlined runs were kept without their underline}}"
 
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "{underline, plural, one {# underlined run was read as italics} other {# underlined runs were read as italics}}"
 msgstr "{underline, plural, one {# underlined run was read as italics} other {# underlined runs were read as italics}}"
 
@@ -3155,16 +3093,8 @@ msgstr "{unpriced, plural, one {Partial cost total: # request has no recorded co
 msgid "{unread, plural, one {One stored record could not be read, so it is not in the file.} other {# stored records could not be read, so they are not in the file.}}"
 msgstr "{unread, plural, one {One stored record could not be read, so it is not in the file.} other {# stored records could not be read, so they are not in the file.}}"
 
-#. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
-#. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
-#. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#: apps/desktop/src/import-preview/ao3-source.ts
-#: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/epub-source.ts
-#: apps/desktop/src/import-preview/kanka-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "{unsafeLinks, plural, one {# unsafe link kept its text only} other {# unsafe links kept their text only}}"
 msgstr "{unsafeLinks, plural, one {# unsafe link kept its text only} other {# unsafe links kept their text only}}"
 
@@ -4200,32 +4130,8 @@ msgstr "About {cost}."
 msgid "About {extractCalls, plural, one {# model call} other {# model calls}} to read them, then up to {verifyCalls} to check the pairs they raise; about {tokens} tokens at most (an estimate)."
 msgstr "About {extractCalls, plural, one {# model call} other {# model calls}} to read them, then up to {verifyCalls} to check the pairs they raise; about {tokens} tokens at most (an estimate)."
 
-#. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
-#. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
-#. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
-#. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
-#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#: apps/desktop/src/import-preview/ao3-source.ts
-#: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/epub-source.ts
-#: apps/desktop/src/import-preview/highland-source.ts
-#: apps/desktop/src/import-preview/html-source.ts
-#: apps/desktop/src/import-preview/kanka-source.ts
-#: apps/desktop/src/import-preview/markdown-source.ts
-#: apps/desktop/src/import-preview/novelcrafter-source.ts
-#: apps/desktop/src/import-preview/obsidian-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
-#: apps/desktop/src/import-preview/rtf-source.ts
-#: apps/desktop/src/import-preview/scrivener-source.ts
-#: apps/desktop/src/import-preview/textbundle-source.ts
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "About {size} MB."
 msgstr "About {size} MB."
 
@@ -4274,17 +4180,13 @@ msgstr "Accept"
 msgid "Accept all"
 msgstr "Accept all"
 
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
 msgid "Accept them"
 msgstr "Accept them"
 
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
 msgid "Accept, and list what was deleted"
 msgstr "Accept, and list what was deleted"
 
@@ -7647,10 +7549,8 @@ msgstr "Deleted"
 msgid "Deleted “{title}”. Ctrl+Z restores it right after."
 msgstr "Deleted “{title}”. Ctrl+Z restores it right after."
 
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
 msgid "Deleted text the import keeps in the notes"
 msgstr "Deleted text the import keeps in the notes"
 
@@ -8483,13 +8383,8 @@ msgstr "Empty text"
 msgid "Enable at least one coherence check in Settings before setting a clean-scope goal."
 msgstr "Enable at least one coherence check in Settings before setting a clean-scope goal."
 
-#. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
-#. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #. The plain-text import. Interpolated values: file (the file's name), size and limit (megabytes or lines), encoding (an encoding's name, such as Windows-1252)
 #. The plain-text import. Interpolated values: file (the file's name), size and limit (megabytes or lines), encoding (an encoding's name, such as Windows-1252)
-#: apps/desktop/src/import-preview/captions-source.ts
-#: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/import-preview/text-source.ts
 msgid "Encoding"
 msgstr "Encoding"
@@ -11446,10 +11341,8 @@ msgstr "Link a picture the project holds"
 msgid "Link a picture…"
 msgstr "Link a picture…"
 
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
 msgid "Link targets"
 msgstr "Link targets"
 
@@ -13485,11 +13378,9 @@ msgstr "Off"
 msgid "Off in Settings"
 msgstr "Off in Settings"
 
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
 msgid "Off, underlined text is kept without its underline."
 msgstr "Off, underlined text is kept without its underline."
@@ -15086,50 +14977,18 @@ msgstr "Reading “{doc}”"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. Plottr import strings. file and fileName are file names; value names a plotline or field; count and counts are item counts; projected and limit are formatted node counts.
-#. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
-#. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)
-#. The Inklewriter import. Interpolated values: file (the file's name), count (containers or images), title (the story's title), url (an image's address), stitch (the stitch an image sits in), from (a section label or Inklewriter flag name as written), to (the name it is imported under)
-#. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
-#. The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The Scapple import. Interpolated values: file, title, value and count.
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#. The TextBundle import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
-#. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The plain-text import. Interpolated values: file (the file's name), size and limit (megabytes or lines), encoding (an encoding's name, such as Windows-1252)
-#. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
-#: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/captions-source.ts
-#: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/epub-source.ts
-#: apps/desktop/src/import-preview/highland-source.ts
-#: apps/desktop/src/import-preview/html-source.ts
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
-#: apps/desktop/src/import-preview/inklewriter-source.ts
-#: apps/desktop/src/import-preview/kanka-source.ts
-#: apps/desktop/src/import-preview/markdown-source.ts
-#: apps/desktop/src/import-preview/novelcrafter-source.ts
-#: apps/desktop/src/import-preview/novelwriter-source.ts
-#: apps/desktop/src/import-preview/obsidian-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/plottr-source.ts
-#: apps/desktop/src/import-preview/rtf-source.ts
-#: apps/desktop/src/import-preview/scapple-source.ts
 #: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/source-factory.ts
 #: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/import-preview/text-source.ts
-#: apps/desktop/src/import-preview/textbundle-source.ts
-#: apps/desktop/src/import-preview/twee-source.ts
-#: apps/desktop/src/import-preview/yw7-source.ts
 msgid "Reading {file}…"
 msgstr "Reading {file}…"
 
@@ -15466,10 +15325,8 @@ msgstr "Reject"
 msgid "Reject all"
 msgstr "Reject all"
 
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
 msgid "Reject them"
 msgstr "Reject them"
 
@@ -15527,18 +15384,10 @@ msgstr "Reloading this tab loses the latest words in it. They are on screen only
 msgid "Remind me next month"
 msgstr "Remind me next month"
 
-#. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
-#. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
 #. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#: apps/desktop/src/import-preview/ao3-source.ts
-#: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/epub-source.ts
 #: apps/desktop/src/import-preview/html-source.ts
-#: apps/desktop/src/import-preview/kanka-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "Remote pictures"
 msgstr "Remote pictures"
 
@@ -19545,9 +19394,7 @@ msgstr "The file is empty."
 msgid "The file is not valid UTF-8."
 msgstr "The file is not valid UTF-8."
 
-#. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #. The plain-text import. Interpolated values: file (the file's name), size and limit (megabytes or lines), encoding (an encoding's name, such as Windows-1252)
-#: apps/desktop/src/import-preview/captions-source.ts
 #: apps/desktop/src/import-preview/text-source.ts
 msgid "The file is read as {encoding}, a guess. If letters look wrong in the text, choose another encoding."
 msgstr "The file is read as {encoding}, a guess. If letters look wrong in the text, choose another encoding."
@@ -22310,10 +22157,8 @@ msgstr "Traced turns"
 msgid "Traces are off"
 msgstr "Traces are off"
 
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
 msgid "Tracked changes"
 msgstr "Tracked changes"
 
@@ -22503,11 +22348,9 @@ msgstr "under {amount}"
 msgid "under the speech"
 msgstr "under the speech"
 
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #. The RTF import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
 #: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
 #: apps/desktop/src/import-preview/rtf-source.ts
 msgid "Underline becomes italics"
 msgstr "Underline becomes italics"
@@ -23281,18 +23124,10 @@ msgstr "What to scan"
 msgid "What was approximated"
 msgstr "What was approximated"
 
-#. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
-#. The EPUB import. Interpolated values: file (the file's name), count (pictures, chapters), size (megabytes)
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
 #. The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
-#. The OpenDocument import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#. The Word import. Interpolated values: file (the file's name), count (pictures, changes, notes), size (megabytes)
-#: apps/desktop/src/import-preview/ao3-source.ts
-#: apps/desktop/src/import-preview/docx-source.ts
-#: apps/desktop/src/import-preview/epub-source.ts
 #: apps/desktop/src/import-preview/html-source.ts
-#: apps/desktop/src/import-preview/kanka-source.ts
-#: apps/desktop/src/import-preview/odt-source.ts
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "What was not downloaded"
 msgstr "What was not downloaded"
 

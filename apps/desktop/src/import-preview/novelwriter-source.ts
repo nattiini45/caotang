@@ -6,14 +6,13 @@
 /* lingui-set comment="The novelWriter import. Interpolated values: file (the file's name), title, value and count." */
 
 import { plural, t } from '@lingui/core/macro';
-import type { NovelWriterError, NovelWriterImport, NovelWriterLoss, NovelWriterScene } from '@caotang/import-novelwriter';
+import type { NovelWriterError, NovelWriterLoss, NovelWriterScene } from '@caotang/import-novelwriter';
 
 import type { ImportPreviewSource, PreviewBlock, PreviewCodexRow, PreviewNode, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
-import { ReaderHost } from './reader-host.js';
 import type { ReaderOpen } from './reader-protocol.js';
+import { lineBlocks, readerCache, replyValue, wordsIn } from './source-factory.js';
 
 const ARCHIVE_OPTION = 'include-archive-trash';
-const wordsIn = (text: string): number => text.split(/\s+/).filter((word) => word !== '').length;
 
 export function novelWriterErrorText(error: NovelWriterError): string {
   switch (error.kind) {
@@ -51,23 +50,19 @@ export function novelWriterLossText(loss: NovelWriterLoss): string {
   return loss.message ?? loss.code;
 }
 
-function pushBodyBlocks(body: string, blocks: PreviewBlock[]): void {
-  for (const line of body.split('\n')) {
-    if (line.trim() === '') continue;
-    if (line.startsWith('#')) blocks.push({ kind: 'heading', text: line.replace(/^#+\s*/, '') });
-    else blocks.push({ kind: 'para', text: line });
-  }
-}
-
 /** A novelWriter zip or folder in the preview, read in the Worker. */
-export function novelWriterPreviewSource(fileName: string, openReq: ReaderOpen): ImportPreviewSource {
-  const host = new ReaderHost();
-  let current: NovelWriterImport | null = null;
-  let loaded = false;
+export function novelWriterPreviewSource(fileName: string, open: ReaderOpen): ImportPreviewSource {
+  const cache = readerCache({
+    fileName,
+    open,
+    read: async (host, _settings, signal) =>
+      replyValue(await host.read({ kind: 'read', reader: 'novelwriter' }, signal), 'novelwriter', t`It is not a novelWriter import.`, novelWriterErrorText),
+  });
+  const current = cache.current;
 
   const sceneNode = (scene: NovelWriterScene, blocks: PreviewBlock[]): PreviewNode => {
     const start = blocks.length;
-    pushBodyBlocks(scene.body, blocks);
+    lineBlocks(scene.body, blocks);
     return {
       id: `nw-scene-${scene.id}`,
       role: 'scene',
@@ -88,7 +83,7 @@ export function novelWriterPreviewSource(fileName: string, openReq: ReaderOpen):
   };
 
   const researchDocs = (settings: PreviewSettings): readonly { id: string; title: string; body: string }[] => {
-    const read = current;
+    const read = current();
     if (read === null) return [];
     const skipped = settings.options[ARCHIVE_OPTION] === true ? read.skipped.map((doc) => ({ id: doc.id, title: doc.title, body: doc.body })) : [];
     return [...read.research, ...skipped];
@@ -102,7 +97,7 @@ export function novelWriterPreviewSource(fileName: string, openReq: ReaderOpen):
     let parts = 0;
     let comments = 0;
     let footnotes = 0;
-    const read = current;
+    const read = current();
     if (read !== null) {
       for (const [partIndex, part] of read.parts.entries()) {
         const chapterNodes = part.chapters.map((chapter) => {
@@ -133,7 +128,7 @@ export function novelWriterPreviewSource(fileName: string, openReq: ReaderOpen):
       }
       for (const doc of researchDocs(settings)) {
         const start = blocks.length;
-        pushBodyBlocks(doc.body, blocks);
+        lineBlocks(doc.body, blocks);
         footnotes += doc.body.match(/^\[\^[^\]]+]:/gm)?.length ?? 0;
         tree.push({ id: `nw-note-${doc.id}`, role: 'back', title: doc.title, startBlock: start, endBlock: Math.max(start, blocks.length - 1), words: wordsIn(doc.body), body: doc.body, place: 'research' });
       }
@@ -153,25 +148,17 @@ export function novelWriterPreviewSource(fileName: string, openReq: ReaderOpen):
     readOnly: true,
     title: t`Import “${{ file: fileName }}”`,
     intro: t`novelWriter structure comes from its headings; Archive and Trash stay out unless you choose them below.`,
-    load: async (progress, signal) => {
-      progress(t`Reading ${{ file: fileName }}…`);
-      await host.open(openReq, signal);
-      const reply = await host.read({ kind: 'read', reader: 'novelwriter' }, signal);
-      if (reply.kind !== 'novelwriter') throw new Error(t`It is not a novelWriter import.`);
-      if (!reply.result.ok) throw new Error(novelWriterErrorText(reply.result.error));
-      current = reply.result.value;
-      loaded = true;
-    },
-    prepared: () => loaded,
-    dispose: () => host.dispose(),
+    load: cache.lifecycle.load,
+    prepared: cache.lifecycle.prepared,
+    dispose: cache.lifecycle.dispose,
     chips: () => [],
     options: () => {
-      const skippedCount = current?.skipped.length ?? 0;
+      const skippedCount = current()?.skipped.length ?? 0;
       return skippedCount > 0 ? [{ id: ARCHIVE_OPTION, label: plural(skippedCount, { one: 'Import Archive and Trash (# document)', other: 'Import Archive and Trash (# documents)' }), checked: false }] : [];
     },
     plan,
     fields: () => {
-      const rows = (current?.parts ?? []).flatMap((part) => part.chapters.flatMap((chapter) => chapter.scenes));
+      const rows = (current()?.parts ?? []).flatMap((part) => part.chapters.flatMap((chapter) => chapter.scenes));
       const fields = [];
       const statuses = rows.flatMap((scene) => scene.status === undefined ? [] : [scene.status]);
       if (statuses.length > 0) fields.push({ key: 'Status', count: statuses.length, samples: [...new Set(statuses)], suggested: 'status' as const });
@@ -179,7 +166,7 @@ export function novelWriterPreviewSource(fileName: string, openReq: ReaderOpen):
       if (labels.length > 0) fields.push({ key: 'Importance', count: labels.length, samples: [...new Set(labels)], suggested: 'label' as const });
       return fields;
     },
-    codexRows: (): PreviewCodexRow[] => (current?.codex ?? []).map((row) => ({
+    codexRows: (): PreviewCodexRow[] => (current()?.codex ?? []).map((row) => ({
       id: row.id,
       name: row.name,
       type: row.type,
@@ -188,15 +175,18 @@ export function novelWriterPreviewSource(fileName: string, openReq: ReaderOpen):
       page: row.page,
       preferPage: true,
     })),
-    metadata: () => ({ ...(current?.project.name === undefined || current.project.name === '' ? {} : { title: current.project.name }), ...(current?.project.author === undefined ? {} : { author: current.project.author }) }),
+    metadata: () => {
+      const project = current()?.project;
+      return { ...(project?.name === undefined || project.name === '' ? {} : { title: project.name }), ...(project?.author === undefined ? {} : { author: project.author }) };
+    },
     scanExtra: (settings: PreviewSettings): ScanExtra[] => {
-      const read = current;
+      const read = current();
       if (read === null) return [];
       const titles = [...read.parts.flatMap((part) => [part.title ?? '', ...part.chapters.flatMap((chapter) => [chapter.title, ...chapter.scenes.map((scene) => scene.title)])]), ...read.research.map((doc) => doc.title), ...(settings.options[ARCHIVE_OPTION] === true ? read.skipped.map((doc) => doc.title) : [])].filter((title) => title !== '');
       return titles.length === 0 ? [] : [{ label: t`Titles`, text: titles.join('\n') }];
     },
     report: (preview) => {
-      const read = current;
+      const read = current();
       if (read === null) return [];
       const carried: string[] = [];
       const sceneCount = read.parts.reduce((sum, part) => sum + part.chapters.reduce((inner, chapter) => inner + chapter.scenes.length, 0), 0);

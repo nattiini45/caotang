@@ -17,6 +17,7 @@ import type { ImportPreviewSource, PreviewCodexRow, PreviewReportList } from './
 import { ReaderHost } from './reader-host.js';
 import type { ScreenplayReadResult } from './reader-protocol.js';
 import { screenplayScriptPlan } from './screenplay-tree.js';
+import { EMPTY_COUNTS } from './source-factory.js';
 
 export type ScreenplayPreviewFormat = 'fountain' | 'fdx';
 
@@ -103,7 +104,7 @@ export function screenplayPreviewSource(fileName: string, bytes: Uint8Array, for
         blocks: built.blocks,
         markers: built.markers,
         tree: built.tree,
-        counts: { words: built.words, parts: built.parts, chapters: built.chapters, scenes: built.scenes, images: 0, comments: 0, footnotes: 0 },
+        counts: { ...EMPTY_COUNTS, words: built.words, parts: built.parts, chapters: built.chapters, scenes: built.scenes },
         losses: [...built.losses, ...imported.notices, ...titlePageNotice].map((message) => ({ message })),
         flags: [],
         ...(built.nodes > IMPORT_TREE_NODES_MAX

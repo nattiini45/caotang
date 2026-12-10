@@ -13,9 +13,8 @@ import { plural, t } from '@lingui/core/macro';
 import type { Ao3Import, Ao3Error } from '@caotang/import-ao3';
 
 import { formatCount } from '../i18n/locale.js';
-import type { ImportPreviewSource, PreviewCodexRow, PreviewNode, PreviewOption, PreviewPicture } from './model.js';
-import { ReaderHost } from './reader-host.js';
-import type { ReaderOpen } from './reader-protocol.js';
+import type { ImportPreviewSource, PreviewCodexRow, PreviewNode } from './model.js';
+import { documentParts, droppedLines, picturesOption, readerCache, remotePicturesList, replyValue, reportList, sourceUnitAt } from './source-factory.js';
 import { splitterPreviewSource } from './splitter-source.js';
 
 export const AO3_OPTIONS = { pictures: 'pictures' } as const;
@@ -92,13 +91,8 @@ function applyPreface(tree: readonly PreviewNode[], read: Ao3Import): readonly P
   if (read.summary !== '' && !synopsisAt.has(first)) synopsisAt.set(first, read.summary);
   if (read.seriesNote !== '') add(first, read.seriesNote);
 
-  const unitAt = (node: PreviewNode): string | undefined => {
-    const block = read.document.blocks[node.startBlock];
-    return block !== undefined && 'src' in block ? block.src?.sourceUnit : undefined;
-  };
-
   return tree.map((node, index) => {
-    const unit = unitAt(node);
+    const unit = sourceUnitAt(read.document, node);
     const title = unit === undefined ? undefined : titles.get(unit);
     const isMatter = unit !== undefined && matter.has(unit);
     const notes = notesAt.get(index) ?? [];
@@ -117,63 +111,20 @@ function applyPreface(tree: readonly PreviewNode[], read: Ao3Import): readonly P
 
 /** An AO3 work download in the preview, read in the Worker. */
 export function ao3PreviewSource(fileName: string, bytes: Uint8Array): ImportPreviewSource {
-  const host = new ReaderHost();
-  const openReq: ReaderOpen = { kind: 'open', reader: 'ao3', bytes, fileName };
-  let current: Ao3Import | null = null;
-  let loaded = false;
-
-  const readAs = async (signal: AbortSignal): Promise<Ao3Import> => {
-    if (current !== null) return current;
-    const reply = await host.read({ kind: 'read', reader: 'ao3' }, signal);
-    if (reply.kind !== 'ao3') throw new Error(t`It is not an AO3 import.`);
-    if (!reply.result.ok) throw new Error(ao3ErrorText(reply.result.error));
-    current = reply.result.value;
-    return reply.result.value;
-  };
-
-  const pictures = (): PreviewPicture[] => {
-    const read = current;
-    if (read === null) return [];
-    const alts = new Map<string, string>();
-    for (const block of read.document.blocks) if (block.kind === 'image' && block.alt.trim() !== '') alts.set(block.assetRef, block.alt);
-    return (read.document.assets ?? []).flatMap((asset) => {
-      const data = read.assetData.get(asset.ref);
-      if (data === undefined) return [];
-      const alt = alts.get(asset.ref);
-      return [{ ref: asset.ref, name: asset.name ?? asset.ref, bytes: data.length, ...(alt === undefined ? {} : { alt }), data: () => data }];
-    });
-  };
-
-  const readerOptions = (): PreviewOption[] => {
-    const shown = pictures();
-    const count = shown.length;
-    if (count === 0) return [];
-    const megabytes = shown.reduce((sum, picture) => sum + picture.bytes, 0) / 1_000_000;
-    return [{ id: AO3_OPTIONS.pictures, label: plural(count, { one: 'Import # picture', other: 'Import # pictures' }), checked: true, detail: t`About ${{ size: formatCount(Math.max(0.1, Math.round(megabytes * 10) / 10)) }} MB.` }];
-  };
+  const cache = readerCache({
+    fileName,
+    open: { kind: 'open', reader: 'ao3', bytes, fileName },
+    read: async (host, _settings, signal) => replyValue(await host.read({ kind: 'read', reader: 'ao3' }, signal), 'ao3', t`It is not an AO3 import.`, ao3ErrorText),
+  });
+  const parts = documentParts(cache, AO3_OPTIONS.pictures);
 
   const base = splitterPreviewSource({
     fileName,
-    load: async (progress, signal) => {
-      progress(t`Reading ${{ file: fileName }}…`);
-      await host.open(openReq, signal);
-      await readAs(signal);
-      loaded = true;
-    },
-    prepare: async (_settings, signal) => {
-      await readAs(signal);
-      loaded = true;
-    },
-    prepared: () => loaded,
-    dispose: () => host.dispose(),
-    read: () => ({ doc: current?.document ?? { blocks: [] } }),
-    readKey: () => 'ao3',
-    readerOptions,
-    picturesOption: AO3_OPTIONS.pictures,
-    pictures,
+    ...parts,
+    readerOptions: () => picturesOption(AO3_OPTIONS.pictures, parts.pictures()),
     // The preface is the work's own text too: the scan reads it with the bodies.
     scanExtra: () => {
-      const read = current;
+      const read = cache.current();
       if (read === null) return [];
       const parts = [
         { label: t`Summary`, text: read.summary },
@@ -185,9 +136,8 @@ export function ao3PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
       return parts.filter((part) => part.text !== '');
     },
     report: () => {
-      const read = current;
+      const read = cache.current();
       if (read === null) return [];
-      const lists = [];
       const kept: string[] = [];
       const tags = read.keywords.length;
       const applied = Math.min(tags, KEYWORD_LIMIT);
@@ -197,43 +147,25 @@ export function ao3PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
       if (characters > 0) kept.push(plural(characters, { one: '# character is offered as a codex entry', other: '# characters are offered as codex entries' }));
       if (notes > 0) kept.push(plural(notes, { one: '# note from the work is kept', other: '# notes from the work are kept' }));
       if (read.summary !== '') kept.push(t`The summary became the synopsis.`);
-      if (kept.length > 0) lists.push({ heading: t`AO3`, label: t`What the work carried`, lines: kept });
-
-      if (tags > KEYWORD_LIMIT) {
-        const limit = KEYWORD_LIMIT;
-        const overflow = tags - KEYWORD_LIMIT;
-        const rest = read.keywords.slice(KEYWORD_LIMIT).join(', ');
-        lists.push({
-          heading: t`Keywords`,
-          label: t`What a scene cannot hold`,
-          lines: [
-            plural(overflow, { one: '# tag is past the limit of the keywords field', other: '# tags are past the limit of the keywords field' }),
-            t`The first ${limit} are kept; the rest are listed here: ${rest}`,
-          ],
-        });
-      }
-
-      const dropped: string[] = [];
-      const scripts = read.dropped.scripts;
-      const styles = read.dropped.styles;
-      const media = read.dropped.media;
-      const unsafeLinks = read.dropped.unsafeLinks;
-      if (scripts > 0) dropped.push(plural(scripts, { one: '# script was removed', other: '# scripts were removed' }));
-      if (styles > 0) dropped.push(plural(styles, { one: '# stylesheet was removed', other: '# stylesheets were removed' }));
-      if (media > 0) dropped.push(plural(media, { one: '# audio or video player was removed', other: '# audio or video players were removed' }));
-      if (unsafeLinks > 0) dropped.push(plural(unsafeLinks, { one: '# unsafe link kept its text only', other: '# unsafe links kept their text only' }));
-      if (dropped.length > 0) lists.push({ heading: t`AO3 safety`, label: t`What the import removed`, lines: dropped });
-
-      const remote = read.remoteImages.length;
-      if (remote > 0) lists.push({ heading: t`Remote pictures`, label: t`What was not downloaded`, lines: [plural(remote, { one: '# picture on the internet was not downloaded', other: '# pictures on the internet were not downloaded' })] });
-      return lists;
+      const limit = KEYWORD_LIMIT;
+      const overflow = tags - KEYWORD_LIMIT;
+      const rest = read.keywords.slice(KEYWORD_LIMIT).join(', ');
+      return [
+        ...reportList(t`AO3`, t`What the work carried`, kept),
+        ...reportList(t`Keywords`, t`What a scene cannot hold`, overflow <= 0 ? [] : [
+          plural(overflow, { one: '# tag is past the limit of the keywords field', other: '# tags are past the limit of the keywords field' }),
+          t`The first ${limit} are kept; the rest are listed here: ${rest}`,
+        ]),
+        ...reportList(t`AO3 safety`, t`What the import removed`, droppedLines(read.dropped, ['scripts', 'styles', 'media', 'unsafeLinks'])),
+        ...remotePicturesList(read.remoteImages.length),
+      ];
     },
   });
 
   return {
     ...base,
     codexRows: (): PreviewCodexRow[] => {
-      const read = current;
+      const read = cache.current();
       if (read === null) return [];
       return read.meta.characters.map((name, index) => ({
         id: `ao3-character-${index}`,
@@ -244,13 +176,13 @@ export function ao3PreviewSource(fileName: string, bytes: Uint8Array): ImportPre
       }));
     },
     metadata: () => {
-      const read = current;
+      const read = cache.current();
       if (read === null) return {};
       return { title: read.meta.title, author: read.meta.author, ...(read.meta.language === '' ? {} : { language: read.meta.language }) };
     },
     plan: (settings, overrides) => {
       const plan = base.plan(settings, overrides);
-      const read = current;
+      const read = cache.current();
       if (read === null) return plan;
       return { ...plan, tree: applyPreface(plan.tree, read) };
     },

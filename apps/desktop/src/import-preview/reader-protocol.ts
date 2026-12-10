@@ -36,34 +36,24 @@ import type { TwineReadResult } from '@caotang/dialogue';
 import type { FdxImportedScript, ImportedScript } from '@caotang/screenplay';
 import type { DecodableEncoding } from '@caotang/store/encoding';
 
+/** A picked folder's files, handed to the Worker whole. */
+export type FolderFiles = readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[];
+
 /** Opens a reader with its input. The bytes (or folder files) are transferred to the Worker and cached there. */
 export type ReaderOpen =
-  | { readonly kind: 'open'; readonly reader: 'text'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'captions'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'table'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'xlsx'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'plottr'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'rtf'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'rtfd'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
-  | { readonly kind: 'open'; readonly reader: 'rtfd-zip'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'inklewriter'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'twine'; readonly bytes: Uint8Array; readonly fileName: string }
-  | { readonly kind: 'open'; readonly reader: 'html'; readonly bytes: Uint8Array; readonly fileName: string }
-  | { readonly kind: 'open'; readonly reader: 'html-zip'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'highland'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'epub'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'ao3'; readonly bytes: Uint8Array; readonly fileName: string }
-  | { readonly kind: 'open'; readonly reader: 'kanka'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'docx'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'odt'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'yw7'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'scapple'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'markdown'; readonly bytes: Uint8Array; readonly fileName: string }
-  | { readonly kind: 'open'; readonly reader: 'markdown-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
-  | { readonly kind: 'open'; readonly reader: 'markdown-zip'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'novelwriter'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'novelwriter-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
-  | { readonly kind: 'open'; readonly reader: 'novelcrafter-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
+  | {
+      readonly kind: 'open';
+      readonly reader:
+        | 'text' | 'captions' | 'table' | 'xlsx' | 'plottr' | 'rtf' | 'inklewriter' | 'html-zip' | 'highland' | 'epub' | 'kanka' | 'docx'
+        | 'odt' | 'yw7' | 'scapple' | 'markdown-zip' | 'novelwriter' | 'obsidian-zip' | 'scrivener-zip';
+      readonly bytes: Uint8Array;
+    }
+  | {
+      readonly kind: 'open';
+      readonly reader: 'rtfd' | 'markdown-folder' | 'novelwriter-folder' | 'novelcrafter-folder' | 'textbundle-folder' | 'obsidian-folder' | 'scrivener-folder';
+      readonly files: FolderFiles;
+    }
+  | { readonly kind: 'open'; readonly reader: 'twine' | 'html' | 'ao3' | 'markdown'; readonly bytes: Uint8Array; readonly fileName: string }
   | {
       readonly kind: 'open';
       readonly reader: 'novelcrafter-zip';
@@ -71,12 +61,7 @@ export type ReaderOpen =
       /** A manuscript picked beside the zip, since NovelCrafter exports the manuscript and the codex separately (#292). */
       readonly manuscript?: { readonly path: string; readonly bytes: Uint8Array };
     }
-  | { readonly kind: 'open'; readonly reader: 'textbundle-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
   | { readonly kind: 'open'; readonly reader: 'textbundle-zip'; readonly bytes: Uint8Array; readonly fileName?: string }
-  | { readonly kind: 'open'; readonly reader: 'obsidian-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
-  | { readonly kind: 'open'; readonly reader: 'obsidian-zip'; readonly bytes: Uint8Array }
-  | { readonly kind: 'open'; readonly reader: 'scrivener-folder'; readonly files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[] }
-  | { readonly kind: 'open'; readonly reader: 'scrivener-zip'; readonly bytes: Uint8Array }
   | { readonly kind: 'open'; readonly reader: 'screenplay'; readonly bytes: Uint8Array; readonly format: 'fountain' | 'fdx' };
 
 /** Reads the cached input again with these options. A text read decodes and builds blocks; an RTF read parses. */
@@ -174,28 +159,25 @@ export function dedicatedBuffer(bytes: Uint8Array): ArrayBuffer | null {
   return buffer instanceof ArrayBuffer && bytes.byteOffset === 0 && bytes.byteLength === buffer.byteLength ? buffer : null;
 }
 
+/** The reads whose pictures come back as an `assetData` map. */
+type AssetDataKind = 'rtf' | 'html' | 'epub' | 'ao3' | 'docx' | 'kanka' | 'markdown' | 'novelcrafter' | 'textbundle' | 'obsidian';
+const ASSET_DATA_KINDS: ReadonlySet<string> = new Set<AssetDataKind>(['rtf', 'html', 'epub', 'ao3', 'docx', 'kanka', 'markdown', 'novelcrafter', 'textbundle', 'obsidian']);
+const carriesAssetData = (result: ReaderResult): result is Extract<ReaderResult, { kind: AssetDataKind }> => ASSET_DATA_KINDS.has(result.kind);
+
+function picturesOf(result: ReaderResult): Iterable<Uint8Array> {
+  if (result.kind === 'highland') return result.result.ok ? result.result.value.assets.map((asset) => asset.bytes) : [];
+  return carriesAssetData(result) && result.result.ok ? result.result.value.assetData.values() : [];
+}
+
 /**
  * The transfer list for a read's reply: every picture buffer it owns whole, so the bytes move to the main thread without a copy.
  * A buffer is listed once even when several attachments share it (the same picture placed twice in an `.rtfd` package): a duplicate
  * in the transfer list makes `postMessage` throw, and the cloned views keep sharing the one transferred buffer (#597 F1).
  */
 export function resultTransferList(result: ReaderResult): Transferable[] {
-  let pictures: Iterable<Uint8Array>;
-  if (result.kind === 'rtf' && result.result.ok) pictures = result.result.value.assetData.values();
-  else if (result.kind === 'highland' && result.result.ok) pictures = result.result.value.assets.map((asset) => asset.bytes);
-  else if (result.kind === 'html' && result.result.ok) pictures = result.result.value.assetData.values();
-  else if (result.kind === 'epub' && result.result.ok) pictures = result.result.value.assetData.values();
-  else if (result.kind === 'ao3' && result.result.ok) pictures = result.result.value.assetData.values();
-  else if (result.kind === 'docx' && result.result.ok) pictures = result.result.value.assetData.values();
-  else if (result.kind === 'kanka' && result.result.ok) pictures = result.result.value.assetData.values();
-  else if (result.kind === 'markdown' && result.result.ok) pictures = result.result.value.assetData.values();
-  else if (result.kind === 'novelcrafter' && result.result.ok) pictures = result.result.value.assetData.values();
-  else if (result.kind === 'textbundle' && result.result.ok) pictures = result.result.value.assetData.values();
-  else if (result.kind === 'obsidian' && result.result.ok) pictures = result.result.value.assetData.values();
-  else return [];
   const seen = new Set<ArrayBuffer>();
   const buffers: Transferable[] = [];
-  for (const bytes of pictures) {
+  for (const bytes of picturesOf(result)) {
     const buffer = dedicatedBuffer(bytes);
     if (buffer !== null && !seen.has(buffer)) {
       seen.add(buffer);

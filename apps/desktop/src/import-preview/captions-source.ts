@@ -20,7 +20,8 @@ import type { DecodableEncoding } from '@caotang/store/encoding';
 import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewChip, PreviewMarker, PreviewOption, PreviewPlan, PreviewReportList, PreviewSettings } from './model.js';
 import { ReaderHost } from './reader-host.js';
-import { encodingLabel } from './text-source.js';
+import { EMPTY_COUNTS, NO_SETTINGS, emptyPlan } from './source-factory.js';
+import { encodingChip, encodingGuessReport, encodingLabel, isEncoding } from './text-source.js';
 
 export const CAPTIONS_CHIPS = { encoding: 'encoding', gap: 'captions-gap', silence: 'captions-silence' } as const;
 export const CAPTIONS_OPTIONS = { merge: 'captions-merge', show: 'captions-show' } as const;
@@ -29,12 +30,6 @@ export const CAPTIONS_OPTIONS = { merge: 'captions-merge', show: 'captions-show'
 const GAPS = [0, 1, 2, 3, 5, 10, 30] as const;
 
 export type CaptionsImportOpening = { readonly ok: true; readonly source: ImportPreviewSource } | { readonly ok: false; readonly message: string };
-
-const ENCODINGS: readonly DecodableEncoding[] = ['utf-8', 'utf-16le', 'utf-16be', 'windows-1252', 'iso-8859-15', 'gb18030', 'big5', 'shift_jis', 'euc-kr'];
-
-function isEncoding(value: string | undefined): value is DecodableEncoding {
-  return value !== undefined && (ENCODINGS as readonly string[]).includes(value);
-}
 
 /** Why a file of this size is not read at all, before its bytes are loaded; undefined when the reader takes it. */
 export function captionsSizeRefusal(fileName: string, size: number): string | undefined {
@@ -52,49 +47,29 @@ export function captionsBaseName(fileName: string): string {
  * One loss as the writer reads it. The dialog writes the count before the message ("3 × …"), so each is a noun phrase and every code
  * the reader and the builder return has a sentence here: nothing is dropped silently.
  */
-function lossSentence(loss: ImportCaptionsLoss): string {
-  const sample = loss.sample ?? '';
-  switch (loss.kind) {
-    case 'styling':
-      return t`caption styling (bold, italic, colour) left out: a script line holds words, not styling. First: ${{ sample }}`;
-    case 'inline-timestamp':
-      return t`timestamps inside the words (karaoke timing) left out; the cue's own start and end are kept. First: ${{ sample }}`;
-    case 'cue-settings':
-      return t`cue positions and alignments left out: a script has no screen position. First: ${{ sample }}`;
-    case 'coordinates':
-      return t`SRT cue coordinates left out: a script has no screen position. First: ${{ sample }}`;
-    case 'style-block':
-      return t`STYLE blocks left out; they style captions on a screen.`;
-    case 'region-block':
-      return t`REGION blocks left out; they place captions on a screen.`;
-    case 'cue-id':
-      return t`cue identifiers left out; the script mints its own line ids on save. First: ${{ sample }}`;
-    case 'empty-cue':
-      return t`cues with no words left out. First: ${{ sample }}`;
-    case 'bad-timing':
-      return t`cues with a timing that cannot be read (minutes and seconds must be under 60) left out. First: ${{ sample }}`;
-    case 'out-of-order':
-      return t`cues that start before the cue before them, kept in the file's order. First: ${{ sample }}`;
-    case 'overlap':
-      return t`cues that overlap the cue before them, both kept, so the lines may add up to more than the recording. First: ${{ sample }}`;
-    case 'short-cue':
-      return t`cues that end when they start or earlier, so their line has no duration of its own. First: ${{ sample }}`;
-    case 'two-speakers':
-      return t`cues naming two speakers, kept as one line under the first. First: ${{ sample }}`;
-    case 'stray-text':
-      return t`stretches of text belonging to no cue, left out. First: ${{ sample }}`;
-    case 'srt-period':
-      return t`a period before the milliseconds, which WebVTT writes and SRT does not; read all the same. First: ${{ sample }}`;
-    case 'speaker-renamed':
-      return t`speaker names shortened to what a script label can hold. First: ${{ sample }}`;
-    case 'speaker-cue-word':
-      return t`speaker names that are also cue words (music, sfx, ambience, ad, pause, sting), given an underscore to stay speech. First: ${{ sample }}`;
-    case 'untimed-line':
-      return t`lines with no duration of their own, which the script estimates from the show's speech rate. First: ${{ sample }}`;
-    case 'text-bracket':
-      return t`lines ending with a bracket of numbers, which stays part of the words rather than a timing. First: ${{ sample }}`;
-  }
-}
+const LOSS_SENTENCES: { readonly [K in ImportCaptionsLoss['kind']]: (sample: string) => string } = {
+  styling: (sample) => t`caption styling (bold, italic, colour) left out: a script line holds words, not styling. First: ${{ sample }}`,
+  'inline-timestamp': (sample) => t`timestamps inside the words (karaoke timing) left out; the cue's own start and end are kept. First: ${{ sample }}`,
+  'cue-settings': (sample) => t`cue positions and alignments left out: a script has no screen position. First: ${{ sample }}`,
+  coordinates: (sample) => t`SRT cue coordinates left out: a script has no screen position. First: ${{ sample }}`,
+  'style-block': () => t`STYLE blocks left out; they style captions on a screen.`,
+  'region-block': () => t`REGION blocks left out; they place captions on a screen.`,
+  'cue-id': (sample) => t`cue identifiers left out; the script mints its own line ids on save. First: ${{ sample }}`,
+  'empty-cue': (sample) => t`cues with no words left out. First: ${{ sample }}`,
+  'bad-timing': (sample) => t`cues with a timing that cannot be read (minutes and seconds must be under 60) left out. First: ${{ sample }}`,
+  'out-of-order': (sample) => t`cues that start before the cue before them, kept in the file's order. First: ${{ sample }}`,
+  overlap: (sample) => t`cues that overlap the cue before them, both kept, so the lines may add up to more than the recording. First: ${{ sample }}`,
+  'short-cue': (sample) => t`cues that end when they start or earlier, so their line has no duration of its own. First: ${{ sample }}`,
+  'two-speakers': (sample) => t`cues naming two speakers, kept as one line under the first. First: ${{ sample }}`,
+  'stray-text': (sample) => t`stretches of text belonging to no cue, left out. First: ${{ sample }}`,
+  'srt-period': (sample) => t`a period before the milliseconds, which WebVTT writes and SRT does not; read all the same. First: ${{ sample }}`,
+  'speaker-renamed': (sample) => t`speaker names shortened to what a script label can hold. First: ${{ sample }}`,
+  'speaker-cue-word': (sample) => t`speaker names that are also cue words (music, sfx, ambience, ad, pause, sting), given an underscore to stay speech. First: ${{ sample }}`,
+  'untimed-line': (sample) => t`lines with no duration of their own, which the script estimates from the show's speech rate. First: ${{ sample }}`,
+  'text-bracket': (sample) => t`lines ending with a bracket of numbers, which stays part of the words rather than a timing. First: ${{ sample }}`,
+};
+
+const lossSentence = (loss: ImportCaptionsLoss): string => LOSS_SENTENCES[loss.kind](loss.sample ?? '');
 
 /** What the first read found, for the encoding chip and the report. */
 interface FirstRead {
@@ -114,7 +89,7 @@ export function captionsPreviewSource(fileName: string, bytes: Uint8Array): Capt
   const cache = new Map<string, CaptionsRead>();
   let first: FirstRead | null = null;
   let shownEncoding: DecodableEncoding = 'utf-8';
-  let last: PreviewSettings = { chips: {}, options: {} };
+  let last: PreviewSettings = NO_SETTINGS;
   const fallbackTitle = captionsBaseName(fileName);
 
   const encodingOf = (settings: PreviewSettings): DecodableEncoding => {
@@ -195,9 +170,7 @@ export function captionsPreviewSource(fileName: string, bytes: Uint8Array): Capt
   };
 
   const chips = (): PreviewChip[] => [
-    ...(first === null || first.choices.length === 0
-      ? []
-      : [{ id: CAPTIONS_CHIPS.encoding, label: t`Encoding`, value: first.suggested, options: first.choices.map((encoding) => ({ value: encoding, label: encodingLabel(encoding) })) }]),
+    ...encodingChip(CAPTIONS_CHIPS.encoding, first),
     {
       id: CAPTIONS_CHIPS.gap,
       label: t`New segment at a gap of`,
@@ -226,7 +199,7 @@ export function captionsPreviewSource(fileName: string, bytes: Uint8Array): Capt
   const plan = (settings: PreviewSettings): PreviewPlan => {
     last = settings;
     const built = episodeFor(settings);
-    if (built === null) return { blocks: [], markers: [], tree: [], counts: { words: 0, parts: 0, chapters: 0, scenes: 0, images: 0, comments: 0, footnotes: 0 }, losses: [], flags: [] };
+    if (built === null) return emptyPlan();
     const blocks: PreviewBlock[] = [];
     const markers: PreviewMarker[] = [];
     for (const line of built.body.split('\n')) {
@@ -246,18 +219,14 @@ export function captionsPreviewSource(fileName: string, bytes: Uint8Array): Capt
       blocks,
       markers,
       tree,
-      counts: { words: built.words, parts: showOf(settings) ? 1 : 0, chapters: 0, scenes: 1, images: 0, comments: 0, footnotes: 0 },
+      counts: { ...EMPTY_COUNTS, words: built.words, parts: showOf(settings) ? 1 : 0, scenes: 1 },
       losses: built.losses.map((loss) => ({ message: lossSentence(loss), count: loss.count })),
       flags: [],
     };
   };
 
   const report = (): PreviewReportList[] => {
-    const lists: PreviewReportList[] = [];
-    if (first !== null && first.guessed) {
-      const label = t`Encoding`;
-      lists.push({ heading: label, label, lines: [t`The file is read as ${{ encoding: encodingLabel(shownEncoding) }}, a guess. If letters look wrong in the text, choose another encoding.`] });
-    }
+    const lists: PreviewReportList[] = first !== null && first.guessed ? [encodingGuessReport(shownEncoding)] : [];
     const built = episodeFor(last);
     if (built !== null) {
       const cues = built.cues;

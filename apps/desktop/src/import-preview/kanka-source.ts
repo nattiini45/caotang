@@ -13,10 +13,9 @@ import { checkHeic, isPictureRefusal, type PictureDecoder } from '@caotang/pictu
 
 import { browserPictureDecoder } from '../app/picture-decoder.js';
 
-import { formatCount } from '../i18n/locale.js';
-import type { ImportPreviewSource, PreviewBlock, PreviewCodexRow, PreviewNode, PreviewOption, PreviewPicture, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
-import { ReaderHost } from './reader-host.js';
-import type { ReaderOpen } from './reader-protocol.js';
+import type { ImportPreviewSource, PreviewBlock, PreviewCodexRow, PreviewNode, PreviewPicture, PreviewPlan, PreviewSettings, ScanExtra } from './model.js';
+import type { ReaderHost } from './reader-host.js';
+import { droppedLines, EMPTY_COUNTS, picturesOption, readerCache, remotePicturesList, replyValue, reportList, wordsIn } from './source-factory.js';
 import { lossOf } from './splitter-source.js';
 
 const KANKA_OPTIONS = { pictures: 'pictures' } as const;
@@ -35,10 +34,6 @@ export function kankaErrorText(error: KankaError): string {
     case 'archive':
       return error.message;
   }
-}
-
-function wordsIn(text: string): number {
-  return text.split(/\s+/).filter((word) => word !== '').length;
 }
 
 /** Remove one Markdown image ref; its alt text may hold escaped brackets. */
@@ -129,14 +124,8 @@ function stripImages(md: string): string {
 
 /** A Kanka campaign export in the preview, read in the Worker. */
 export function kankaPreviewSource(fileName: string, bytes: Uint8Array): ImportPreviewSource {
-  const host = new ReaderHost();
-  const openReq: ReaderOpen = { kind: 'open', reader: 'kanka', bytes };
-  let current: KankaImport | null = null;
-  let loaded = false;
   let picturesOn = true;
-
-  const readAs = async (signal: AbortSignal): Promise<KankaImport> => {
-    if (current !== null) return current;
+  const readKanka = async (host: ReaderHost, signal: AbortSignal): Promise<KankaImport> => {
     const labels = {
       details: t`Details`,
       connections: t`Connections`,
@@ -152,16 +141,15 @@ export function kankaPreviewSource(fileName: string, bytes: Uint8Array): ImportP
       month: t`month`,
       day: t`day`,
     };
-    const reply = await host.read({ kind: 'read', reader: 'kanka', labels }, signal);
-    if (reply.kind !== 'kanka') throw new Error(t`It is not a Kanka import.`);
-    if (!reply.result.ok) throw new Error(kankaErrorText(reply.result.error));
-    current = reply.result.value;
-    await prepareKankaHeicPictures(current);
-    return current;
+    const read = replyValue(await host.read({ kind: 'read', reader: 'kanka', labels }, signal), 'kanka', t`It is not a Kanka import.`, kankaErrorText);
+    await prepareKankaHeicPictures(read);
+    return read;
   };
+  const cache = readerCache({ fileName, open: { kind: 'open', reader: 'kanka', bytes }, read: (host, _settings, signal) => readKanka(host, signal) });
+  const current = cache.current;
 
   const pictures = (): PreviewPicture[] => {
-    const read = current;
+    const read = current();
     if (read === null) return [];
     return read.assets.flatMap((asset) => {
       const data = read.assetData.get(asset.ref);
@@ -170,18 +158,9 @@ export function kankaPreviewSource(fileName: string, bytes: Uint8Array): ImportP
     });
   };
 
-  const options = (): PreviewOption[] => {
-    const shown = pictures();
-    if (shown.length === 0) return [];
-    const megabytes = shown.reduce((sum, picture) => sum + picture.bytes, 0) / 1_000_000;
-    const size = formatCount(Math.max(0.1, Math.round(megabytes * 10) / 10));
-    const count = shown.length;
-    return [{ id: KANKA_OPTIONS.pictures, label: plural(count, { one: 'Import # picture', other: 'Import # pictures' }), checked: picturesOn, detail: t`About ${size} MB.` }];
-  };
-
   /** The two Research documents the export makes beside the codex pages, titled in the writer's language. */
   const documents = (): { title: string; body: string }[] => {
-    const read = current;
+    const read = current();
     if (read === null) return [];
     const named: { title: string; body: string }[] = [];
     if (read.history !== null) {
@@ -228,12 +207,12 @@ export function kankaPreviewSource(fileName: string, bytes: Uint8Array): ImportP
         place: 'research',
       });
     }
-    const read = current;
+    const read = current();
     return {
       blocks,
       markers: [],
       tree,
-      counts: { words, parts: 0, chapters: 0, scenes: tree.length, images: picturesOn ? (read?.assets.length ?? 0) : 0, comments: 0, footnotes: 0 },
+      counts: { ...EMPTY_COUNTS, words, scenes: tree.length, images: picturesOn ? (read?.assets.length ?? 0) : 0 },
       losses: (read?.losses ?? []).map(lossOf),
       flags: [],
     };
@@ -244,28 +223,17 @@ export function kankaPreviewSource(fileName: string, bytes: Uint8Array): ImportP
     title: t`Import “${{ file: fileName }}”`,
     readOnly: true,
     picturesOption: KANKA_OPTIONS.pictures,
-    load: async (progress, signal) => {
-      progress(t`Reading ${{ file: fileName }}…`);
-      await host.open(openReq, signal);
-      await readAs(signal);
-      loaded = true;
-    },
-    prepare: async (_settings, signal) => {
-      await readAs(signal);
-      loaded = true;
-    },
-    prepared: () => loaded,
-    dispose: () => host.dispose(),
+    ...cache.lifecycle,
     chips: () => [],
-    options,
+    options: () => picturesOption(KANKA_OPTIONS.pictures, pictures(), picturesOn),
     plan,
     pictures,
     metadata: () => {
-      const read = current;
+      const read = current();
       return read === null || read.campaign === '' ? {} : { title: read.campaign };
     },
     codexRows: (): PreviewCodexRow[] => {
-      const read = current;
+      const read = current();
       if (read === null) return [];
       return read.entities.flatMap((entity, index) => {
         const page = read.pages[index];
@@ -285,7 +253,7 @@ export function kankaPreviewSource(fileName: string, bytes: Uint8Array): ImportP
     },
     // The codex pages are not tree nodes, so the scan reads them here with the names and the keywords.
     scanExtra: (): ScanExtra[] => {
-      const read = current;
+      const read = current();
       if (read === null) return [];
       const label = t`Codex pages`;
       return [
@@ -295,9 +263,8 @@ export function kankaPreviewSource(fileName: string, bytes: Uint8Array): ImportP
       ];
     },
     report: () => {
-      const read = current;
+      const read = current();
       if (read === null) return [];
-      const lists = [];
       const entities = read.entities.length;
       const characters = read.entities.filter((entity) => codexTypeOf(entity.module) === 'character').length;
       const carried = [plural(entities, { one: '# entity is offered as a codex entry with its own Research page', other: '# entities are offered as codex entries with their own Research pages' })];
@@ -308,7 +275,6 @@ export function kankaPreviewSource(fileName: string, bytes: Uint8Array): ImportP
       }
       if (read.history !== null) carried.push(t`The events and calendar dates became one World history page.`);
       if (read.gallery !== null) carried.push(t`The gallery pictures no entity uses became one Campaign gallery page.`);
-      lists.push({ heading: t`Kanka`, label: t`What the campaign carried`, lines: carried });
 
       const approximated: string[] = [];
       const attributes = read.entities.reduce((sum, entity) => sum + entity.attributes.length, 0);
@@ -326,44 +292,25 @@ export function kankaPreviewSource(fileName: string, bytes: Uint8Array): ImportP
         approximated.push(plural(mentions, { one: '# mention names an entity the export does not carry', other: '# mentions name entities the export does not carry' }));
       }
       if (!picturesOn) approximated.push(t`The pictures were left out, as chosen.`);
-      if (approximated.length > 0) lists.push({ heading: t`Kanka`, label: t`What was approximated`, lines: approximated });
-
-      if (read.keywordOverflow.length > 0) {
-        const overflow = read.keywordOverflow.length;
-        const rest = read.keywordOverflow.join(', ');
-        lists.push({
-          heading: t`Keywords`,
-          label: t`What an entry cannot hold`,
-          lines: [
-            plural(overflow, { one: '# keyword is past the limit of the keywords field', other: '# keywords are past the limit of the keywords field' }),
-            t`The rest are listed here: ${rest}`,
-          ],
-        });
-      }
-
-      const dropped: string[] = [];
-      const scripts = read.dropped.scripts;
-      const styles = read.dropped.styles;
-      const media = read.dropped.media;
-      const unsafeLinks = read.dropped.unsafeLinks;
-      const svg = read.refusedSvg;
+      const overflow = read.keywordOverflow.length;
+      const rest = read.keywordOverflow.join(', ');
       const missing = read.missingPictures;
-      if (scripts > 0) dropped.push(plural(scripts, { one: '# script was removed', other: '# scripts were removed' }));
-      if (styles > 0) dropped.push(plural(styles, { one: '# stylesheet was removed', other: '# stylesheets were removed' }));
-      if (media > 0) dropped.push(plural(media, { one: '# audio or video player was removed', other: '# audio or video players were removed' }));
-      if (unsafeLinks > 0) dropped.push(plural(unsafeLinks, { one: '# unsafe link kept its text only', other: '# unsafe links kept their text only' }));
-      if (svg > 0) dropped.push(plural(svg, { one: '# SVG picture was refused, because it can carry script', other: '# SVG pictures were refused, because they can carry script' }));
-      if (missing > 0) dropped.push(plural(missing, { one: '# picture the export names is not in the zip', other: '# pictures the export names are not in the zip' }));
-      if (dropped.length > 0) lists.push({ heading: t`Kanka safety`, label: t`What the import removed`, lines: dropped });
-
-      if (read.remoteImages.length > 0) {
-        const remote = read.remoteImages.length;
-        lists.push({ heading: t`Remote pictures`, label: t`What was not downloaded`, lines: [plural(remote, { one: '# picture on the internet was not downloaded', other: '# pictures on the internet were not downloaded' })] });
-      }
-      return lists;
+      return [
+        { heading: t`Kanka`, label: t`What the campaign carried`, lines: carried },
+        ...reportList(t`Kanka`, t`What was approximated`, approximated),
+        ...reportList(t`Keywords`, t`What an entry cannot hold`, overflow === 0 ? [] : [
+          plural(overflow, { one: '# keyword is past the limit of the keywords field', other: '# keywords are past the limit of the keywords field' }),
+          t`The rest are listed here: ${rest}`,
+        ]),
+        ...reportList(t`Kanka safety`, t`What the import removed`, [
+          ...droppedLines({ ...read.dropped, svg: read.refusedSvg }, ['scripts', 'styles', 'media', 'unsafeLinks', 'svg']),
+          ...(missing > 0 ? [plural(missing, { one: '# picture the export names is not in the zip', other: '# pictures the export names are not in the zip' })] : []),
+        ]),
+        ...remotePicturesList(read.remoteImages.length),
+      ];
     },
     importLabel: () => {
-      const rows = current?.entities.length ?? 0;
+      const rows = current()?.entities.length ?? 0;
       return rows === 0 ? t`Import` : plural(rows, { one: 'Import # entry', other: 'Import # entries' });
     },
   };

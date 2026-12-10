@@ -30,7 +30,8 @@ import type { DecodableEncoding } from '@caotang/store/encoding';
 import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewChip, PreviewCodexRow, PreviewLoss, PreviewNode, PreviewPlan, PreviewSettings } from './model.js';
 import { ReaderHost } from './reader-host.js';
-import { encodingLabel } from './text-source.js';
+import { EMPTY_COUNTS, NO_SETTINGS, emptyPlan } from './source-factory.js';
+import { encodingChip, encodingLabel, isEncoding } from './text-source.js';
 
 export type TableImportOpening = { readonly ok: true; readonly source: ImportPreviewSource } | { readonly ok: false; readonly message: string };
 
@@ -45,7 +46,6 @@ const TYPE_PREFIX = 'table-type-';
 const ROLE_PREFIX = 'table-role-';
 const STORAGE_PREFIX = 'caotang.import-table.v1:';
 
-const ENCODINGS: readonly DecodableEncoding[] = ['utf-8', 'utf-16le', 'utf-16be', 'windows-1252', 'iso-8859-15', 'gb18030', 'big5', 'shift_jis', 'euc-kr'];
 const CODEX_ROLES: readonly ColumnRole[] = ['name', 'aliases', 'type', 'description', 'long-text', 'tags', 'include-policy', 'image-file', 'relation', 'detail', 'scope', 'ignore'];
 const TIMELINE_ROLES: readonly ColumnRole[] = ['title', 'start', 'end', 'duration', 'order', 'part', 'folder', 'pov', 'participants', 'location', 'arc', 'summary', 'body', 'ignore'];
 
@@ -76,39 +76,36 @@ interface FirstRead {
   readonly choices: readonly DecodableEncoding[];
 }
 
-function isEncoding(value: string | undefined): value is DecodableEncoding {
-  return value !== undefined && (ENCODINGS as readonly string[]).includes(value);
-}
+/** Each column role's name in the grid's dropdown, read in the interface's language when it is shown. */
+const ROLE_WORDS: { readonly [R in ColumnRole]: () => string } = {
+  name: () => t`Name`,
+  aliases: () => t`Aliases`,
+  type: () => t`Type`,
+  description: () => t`Description`,
+  'long-text': () => t`Long text`,
+  tags: () => t`Tags`,
+  'include-policy': () => t`Include policy`,
+  'image-file': () => t`Image file`,
+  relation: () => t`Relation to…`,
+  detail: () => t`Detail field`,
+  scope: () => t`Scope`,
+  title: () => t`Title`,
+  start: () => t`Start`,
+  end: () => t`End`,
+  duration: () => t`Duration`,
+  order: () => t`Order`,
+  part: () => t`Part`,
+  folder: () => t`Part/Chapter/Scene marker`,
+  pov: () => t`POV`,
+  participants: () => t`Participants`,
+  location: () => t`Location`,
+  arc: () => t`Arc/plotline`,
+  summary: () => t`Summary`,
+  body: () => t`Body`,
+  ignore: () => t`Ignore`,
+};
 
-function roleWord(role: ColumnRole): string {
-  switch (role) {
-    case 'name': return t`Name`;
-    case 'aliases': return t`Aliases`;
-    case 'type': return t`Type`;
-    case 'description': return t`Description`;
-    case 'long-text': return t`Long text`;
-    case 'tags': return t`Tags`;
-    case 'include-policy': return t`Include policy`;
-    case 'image-file': return t`Image file`;
-    case 'relation': return t`Relation to…`;
-    case 'detail': return t`Detail field`;
-    case 'scope': return t`Scope`;
-    case 'title': return t`Title`;
-    case 'start': return t`Start`;
-    case 'end': return t`End`;
-    case 'duration': return t`Duration`;
-    case 'order': return t`Order`;
-    case 'part': return t`Part`;
-    case 'folder': return t`Part/Chapter/Scene marker`;
-    case 'pov': return t`POV`;
-    case 'participants': return t`Participants`;
-    case 'location': return t`Location`;
-    case 'arc': return t`Arc/plotline`;
-    case 'summary': return t`Summary`;
-    case 'body': return t`Body`;
-    case 'ignore': return t`Ignore`;
-  }
-}
+const roleWord = (role: ColumnRole): string => ROLE_WORDS[role]();
 
 const modeOf = (settings: PreviewSettings): 'codex' | 'timeline' => (settings.chips[MODE] === 'timeline' ? 'timeline' : 'codex');
 const headerOf = (settings: PreviewSettings): boolean => settings.chips[HEADER] !== 'data';
@@ -120,6 +117,7 @@ const encodingOf = (settings: PreviewSettings, first: FirstRead | null): Decodab
   const chosen = settings.chips[ENCODING];
   return isEncoding(chosen) ? chosen : first?.suggested;
 };
+const dateFormatOf = (settings: PreviewSettings): 'iso' | 'dmy' | 'mdy' => (settings.chips[DATE_FORMAT] as 'iso' | 'dmy' | 'mdy' | undefined) ?? 'iso';
 const roleId = (mode: 'codex' | 'timeline', index: number): string => `${ROLE_PREFIX}${mode}-${index}`;
 const roleOptions = (mode: 'codex' | 'timeline'): { value: string; label: string }[] => (mode === 'codex' ? CODEX_ROLES : TIMELINE_ROLES).map((role) => ({ value: role, label: roleWord(role) }));
 const validRole = (mode: 'codex' | 'timeline', value: string | undefined): ColumnRole | undefined =>
@@ -174,18 +172,23 @@ function saveType(value: string, mapped: string): void {
   }
 }
 
-function mappingLossSentence(code: string, row: number | undefined, column: string | undefined, value: string | undefined): string {
-  const line = row ?? 0;
-  if (code === 'bad-date') return t`A date could not be read in row ${{ line }}: ${{ value: value ?? '' }}. Choose the date format it uses.`;
-  if (code === 'unknown-part') return t`The part marker ${{ value: value ?? '' }} in row ${{ line }} is not prologue, epilogue or main, so it was left out.`;
-  if (code === 'reversed-range') return t`The end day in row ${{ line }} is before its start, so no duration was guessed.`;
-  if (code === 'bad-number') return t`A number could not be read in row ${{ line }}: ${{ value: value ?? '' }}.`;
-  if (code === 'unknown-type') return t`The type ${{ value: value ?? '' }} in row ${{ line }} is kept as a keyword. Choose what type the entry becomes above.`;
-  if (code === 'kept-for-later') return t`${{ column: column ?? t`A column` }} in row ${{ line }} is kept in the entry's research page; this import does not map it further.`;
-  if (code === 'image-file') return t`The image file ${{ value: value ?? '' }} in row ${{ line }} is named in the entry's research page; a standalone table import cannot read its image bytes.`;
-  if (code === 'long-description') return t`A long description in row ${{ line }} is shown as an excerpt; its full text is kept in the research page.`;
-  if (code === 'aliases-truncated') return t`The aliases ${{ value: value ?? '' }} in row ${{ line }} are left out; an entry keeps at most ten.`;
-  return t`A required value is missing in row ${{ line }}.`;
+/** Each mapping loss code's sentence, from the row, the cell's value and the column's name. */
+const MAPPING_LOSSES: Readonly<Record<string, (line: number, value: string, column: string | undefined) => string>> = {
+  'bad-date': (line, value) => t`A date could not be read in row ${{ line }}: ${{ value }}. Choose the date format it uses.`,
+  'unknown-part': (line, value) => t`The part marker ${{ value }} in row ${{ line }} is not prologue, epilogue or main, so it was left out.`,
+  'reversed-range': (line) => t`The end day in row ${{ line }} is before its start, so no duration was guessed.`,
+  'bad-number': (line, value) => t`A number could not be read in row ${{ line }}: ${{ value }}.`,
+  'unknown-type': (line, value) => t`The type ${{ value }} in row ${{ line }} is kept as a keyword. Choose what type the entry becomes above.`,
+  'kept-for-later': (line, _value, column) => t`${{ column: column ?? t`A column` }} in row ${{ line }} is kept in the entry's research page; this import does not map it further.`,
+  'image-file': (line, value) => t`The image file ${{ value }} in row ${{ line }} is named in the entry's research page; a standalone table import cannot read its image bytes.`,
+  'long-description': (line) => t`A long description in row ${{ line }} is shown as an excerpt; its full text is kept in the research page.`,
+  'aliases-truncated': (line, value) => t`The aliases ${{ value }} in row ${{ line }} are left out; an entry keeps at most ten.`,
+};
+
+function mappingLossSentence(loss: { readonly code: string; readonly row?: number; readonly column?: string; readonly value?: string }): PreviewLoss {
+  const line = loss.row ?? 0;
+  const sentence = MAPPING_LOSSES[loss.code];
+  return { message: sentence === undefined ? t`A required value is missing in row ${{ line }}.` : sentence(line, loss.value ?? '', loss.column) };
 }
 
 function parseLosses(parse: TableParse): PreviewLoss[] {
@@ -212,24 +215,30 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
   const host = new ReaderHost();
   const cache = new Map<string, CachedTable>();
   let first: FirstRead | null = null;
-  let currentSettings: PreviewSettings = { chips: {}, options: {} };
+  let currentSettings: PreviewSettings = NO_SETTINGS;
 
   const keyOf = (settings: PreviewSettings): string => workbook ? `sheet|${settings.chips[SHEET] ?? 'first'}` : `${encodingOf(settings, first) ?? 'auto'}|${delimiterOf(settings) ?? 'auto'}`;
-  const parseFailure = (kind: string, limit?: number): Error => {
-    if (kind === 'too-many-rows') return new Error(t`${{ file: fileName }} has more rows than one table import reads: at most ${{ limit: formatCount(limit ?? 0) }}.`);
-    if (kind === 'too-many-columns') return new Error(t`${{ file: fileName }} has more columns than one table import reads: at most ${{ limit: formatCount(limit ?? 0) }}.`);
-    return new Error(t`${{ file: fileName }} holds no readable table rows.`);
+  const noRows = (): string => t`${{ file: fileName }} holds no readable table rows.`;
+  const tooMany = (kind: string, limit: number): string | undefined =>
+    kind === 'too-many-rows'
+      ? t`${{ file: fileName }} has more rows than one table import reads: at most ${{ limit: formatCount(limit) }}.`
+      : kind === 'too-many-columns'
+        ? t`${{ file: fileName }} has more columns than one table import reads: at most ${{ limit: formatCount(limit) }}.`
+        : undefined;
+  const parseFailure = (kind: string, limit?: number): Error => new Error(tooMany(kind, limit ?? 0) ?? noRows());
+  const unreadableWorkbook = (): string => t`${{ file: fileName }} could not be read as an Excel workbook.`;
+  /** A workbook refusal's sentence by its kind; any other kind holds no readable rows. */
+  const WORKBOOK_FAILURES: Readonly<Record<string, (value: string) => string>> = {
+    'too-many-rows': () => tooMany('too-many-rows', MAX_TABLE_ROWS) ?? '',
+    'too-many-columns': () => tooMany('too-many-columns', MAX_TABLE_COLUMNS) ?? '',
+    'too-many-cells': () => t`${{ file: fileName }} has more cells than one workbook import reads: at most ${{ limit: formatCount(2_000_000) }}.`,
+    'unknown-sheet': (value) => t`${{ file: fileName }} has no worksheet named ${{ value }}.`,
+    'no-sheets': () => t`${{ file: fileName }} holds no readable worksheets.`,
+    'not-xlsx': unreadableWorkbook,
+    archive: unreadableWorkbook,
+    'not-xml': unreadableWorkbook,
   };
-  const workbookFailure = (kind: string, value?: string): Error => {
-    if (kind === 'too-many-rows') return parseFailure(kind, MAX_TABLE_ROWS);
-    if (kind === 'too-many-columns') return parseFailure(kind, MAX_TABLE_COLUMNS);
-    if (kind === 'too-many-cells') return new Error(t`${{ file: fileName }} has more cells than one workbook import reads: at most ${{ limit: formatCount(2_000_000) }}.`);
-    if (kind === 'empty') return new Error(t`${{ file: fileName }} holds no readable table rows.`);
-    if (kind === 'unknown-sheet') return new Error(t`${{ file: fileName }} has no worksheet named ${{ value: value ?? '' }}.`);
-    if (kind === 'no-sheets') return new Error(t`${{ file: fileName }} holds no readable worksheets.`);
-    if (kind === 'not-xlsx' || kind === 'archive' || kind === 'not-xml') return new Error(t`${{ file: fileName }} could not be read as an Excel workbook.`);
-    return new Error(t`${{ file: fileName }} holds no readable table rows.`);
-  };
+  const workbookFailure = (kind: string, value?: string): Error => new Error(WORKBOOK_FAILURES[kind]?.(value ?? '') ?? noRows());
 
   const cacheCsvReply = (reply: Awaited<ReturnType<ReaderHost['read']>>, settings: PreviewSettings): CachedCsvTable => {
     if (reply.kind !== 'table') throw new Error(t`The file could not be read as a table.`);
@@ -253,7 +262,7 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
 
   const load = async (progress: (text: string) => void, signal: AbortSignal): Promise<void> => {
     progress(t`Reading ${{ file: fileName }}…`);
-    const initial: PreviewSettings = { chips: {}, options: {} };
+    const initial = NO_SETTINGS;
     if (workbook) {
       await host.open({ kind: 'open', reader: 'xlsx', bytes }, signal);
       cacheXlsxReply(await host.read({ kind: 'read', reader: 'xlsx' }, signal), initial);
@@ -314,7 +323,7 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
   const timelineRowsFor = (settings: PreviewSettings) => {
     const shape = shapeFor(settings);
     if (shape === undefined || shape.mode !== 'timeline') return { shape, rows: [], losses: [] };
-    return { shape, ...buildTimelineRows(shape.columns, shape.data, shape.roles, { dateFormat: (settings.chips[DATE_FORMAT] as 'iso' | 'dmy' | 'mdy' | undefined) ?? 'iso' }) };
+    return { shape, ...buildTimelineRows(shape.columns, shape.data, shape.roles, { dateFormat: dateFormatOf(settings) }) };
   };
 
   const typeValuesOf = (settings: PreviewSettings): string[] => {
@@ -345,7 +354,7 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
       { id: HEADER, label: t`First row`, value: headerOf(settings) ? 'header' : 'data', options: [{ value: 'header', label: t`Column names` }, { value: 'data', label: t`Data` }] },
       ...(workbook && shape?.cached.kind === 'xlsx' && shape.cached.sheets.length > 1 ? [{ id: SHEET, label: t`Worksheet`, value: settings.chips[SHEET] ?? shape.cached.sheet, options: shape.cached.sheets.map((name) => ({ value: name, label: name })) }] : []),
       ...(workbook ? [] : [{ id: DELIMITER, label: t`Delimiter`, value: delimiterOf(settings) ?? 'auto', options: [{ value: 'auto', label: t`Automatic` }, { value: ',', label: t`Comma` }, { value: ';', label: t`Semicolon` }, { value: '\t', label: t`Tab` }, { value: '|', label: t`Pipe` }] }]),
-      ...(workbook || first === null || first.choices.length === 0 ? [] : [{ id: ENCODING, label: t`Encoding`, value: settings.chips[ENCODING] ?? first.suggested, options: first.choices.map((encoding) => ({ value: encoding, label: encodingLabel(encoding) })) }]),
+      ...(workbook ? [] : encodingChip(ENCODING, first, settings.chips[ENCODING])),
       ...(mode === 'timeline' ? [
         { id: DATE_FORMAT, label: t`Date format`, value: settings.chips[DATE_FORMAT] ?? 'iso', options: [{ value: 'iso', label: t`ISO year-month-day` }, { value: 'dmy', label: t`Day/month/year` }, { value: 'mdy', label: t`Month/day/year` }] },
         { id: DAY_ZERO, label: t`Day zero`, value: settings.chips[DAY_ZERO] ?? 'earliest', options: [{ value: 'earliest', label: t`The earliest dated row` }, ...anchored.slice(0, 30).map((row) => ({ value: `row:${row.row}`, label: t`Row ${{ line: row.row }} — ${{ row: row.title }}` }))] },
@@ -360,7 +369,7 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
     const shape = shapeFor(settings);
     if (shape === undefined || commitRefusal(settings) !== undefined) return [];
     if (shape.mode === 'timeline') {
-      const mapped = buildTimelineRows(shape.columns, shape.data, shape.roles, { dateFormat: (settings.chips[DATE_FORMAT] as 'iso' | 'dmy' | 'mdy' | undefined) ?? 'iso' });
+      const mapped = timelineRowsFor(settings);
       const people = new Map<string, string>();
       for (const row of mapped.rows) {
         if (row.pov !== undefined && row.pov !== '') people.set(row.pov, 'character');
@@ -499,10 +508,8 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
 
   const commitRefusal = (settings: PreviewSettings): string | undefined => {
     const shape = shapeFor(settings);
-    if (shape === undefined) return undefined;
-    const format = (settings.chips[DATE_FORMAT] as 'iso' | 'dmy' | 'mdy' | undefined) ?? 'iso';
-    if (shape.mode === 'codex') return undefined;
-    const mapped = buildTimelineRows(shape.columns, shape.data, shape.roles, { dateFormat: format });
+    if (shape === undefined || shape.mode === 'codex') return undefined;
+    const mapped = timelineRowsFor(settings);
     const built = timelineTree(mapped.rows, settings);
     const nodes = countNodes(built.tree);
     if (nodes > IMPORT_TREE_NODES_MAX) return t`This selection makes ${{ count: formatCount(nodes) }} binder nodes, over one import's limit of ${{ limit: formatCount(IMPORT_TREE_NODES_MAX) }}. Use a smaller file.`;
@@ -519,15 +526,14 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
   const plan = (settings: PreviewSettings): PreviewPlan => {
     currentSettings = settings;
     const shape = shapeFor(settings);
-    const empty = { words: 0, parts: 0, chapters: 0, scenes: 0, images: 0, comments: 0, footnotes: 0 };
-    if (shape === undefined) return { blocks: [], markers: [], tree: [], counts: empty, losses: [], flags: [] };
+    if (shape === undefined) return emptyPlan();
     saveRoles(shape.mode, shape.columns, shape.roles);
     if (shape.mode === 'codex') {
       for (const [index, value] of typeValuesOf(settings).entries()) saveType(value, settings.chips[typeId(index)] ?? storedType(value) ?? typeWord(value) ?? 'other');
     }
     const tableLosses = shape.cached.kind === 'csv' ? parseLosses(shape.cached.parse) : workbookLosses(shape.cached);
     const refusal = commitRefusal(settings);
-    if (refusal !== undefined) return { blocks: [], markers: [], tree: [], counts: empty, losses: [{ message: refusal }], flags: [] };
+    if (refusal !== undefined) return emptyPlan({ losses: [{ message: refusal }] });
     if (shape.mode === 'codex') {
       const mapped = mapCodexRows(shape.columns, shape.data, shape.roles);
       const rows = codexRows(settings);
@@ -538,20 +544,20 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
         blocks: [{ kind: 'para', text: body }],
         markers: [],
         tree,
-        counts: { ...empty, words: rows.length },
-        losses: [...tableLosses, ...mapped.losses.map((loss) => ({ message: mappingLossSentence(loss.code, loss.row, loss.column, loss.value) }))],
+        counts: { ...EMPTY_COUNTS, words: rows.length },
+        losses: [...tableLosses, ...mapped.losses.map(mappingLossSentence)],
         flags: [],
       };
     }
-    const mapped = buildTimelineRows(shape.columns, shape.data, shape.roles, { dateFormat: (settings.chips[DATE_FORMAT] as 'iso' | 'dmy' | 'mdy' | undefined) ?? 'iso' });
+    const mapped = timelineRowsFor(settings);
     const built = timelineTree(mapped.rows, settings);
     const blocks = orderedTimelineRows(mapped.rows).map((row) => ({ kind: 'para' as const, text: row.body || row.summary }));
     return {
       blocks,
       markers: [],
       tree: built.tree,
-      counts: { ...empty, scenes: built.scenes, chapters: built.tree.length, words: built.words },
-      losses: [...tableLosses, ...mapped.losses.map((loss) => ({ message: mappingLossSentence(loss.code, loss.row, loss.column, loss.value) })), ...built.losses],
+      counts: { ...EMPTY_COUNTS, scenes: built.scenes, chapters: built.tree.length, words: built.words },
+      losses: [...tableLosses, ...mapped.losses.map(mappingLossSentence), ...built.losses],
       flags: [],
     };
   };

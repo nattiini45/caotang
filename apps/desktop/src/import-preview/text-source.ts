@@ -33,8 +33,20 @@ export function encodingLabel(encoding: DecodableEncoding): string {
 
 const ENCODINGS: readonly DecodableEncoding[] = ['utf-8', 'utf-16le', 'utf-16be', 'windows-1252', 'iso-8859-15', 'gb18030', 'big5', 'shift_jis', 'euc-kr'];
 
-function isEncoding(value: string | undefined): value is DecodableEncoding {
+/** Whether a chip's value names an encoding the readers decode (the text, captions and table imports' encoding chip). */
+export function isEncoding(value: string | undefined): value is DecodableEncoding {
   return value !== undefined && (ENCODINGS as readonly string[]).includes(value);
+}
+
+/** The encoding chip over the first read's choices; none when the encoding was not a guess. */
+export function encodingChip(id: string, first: { readonly suggested: DecodableEncoding; readonly choices: readonly DecodableEncoding[] } | null, value: string | undefined = first?.suggested): PreviewChip[] {
+  return first === null || first.choices.length === 0 ? [] : [{ id, label: t`Encoding`, value: value ?? first.suggested, options: first.choices.map((encoding) => ({ value: encoding, label: encodingLabel(encoding) })) }];
+}
+
+/** The report's note that the encoding is a guess the writer can change. */
+export function encodingGuessReport(encoding: DecodableEncoding): PreviewReportList {
+  const label = t`Encoding`;
+  return { heading: label, label, lines: [t`The file is read as ${{ encoding: encodingLabel(encoding) }}, a guess. If letters look wrong in the text, choose another encoding.`] };
 }
 
 /** Why a file of this size is not read at all, before its bytes are loaded; undefined when the reader takes it. */
@@ -117,9 +129,7 @@ export function plainTextPreviewSource(fileName: string, bytes: Uint8Array): Tex
   const readerChips = (): PreviewChip[] => {
     if (first === null) return [];
     return [
-      ...(first.choices.length === 0
-        ? []
-        : [{ id: TEXT_CHIPS.encoding, label: t`Encoding`, value: first.suggested, options: first.choices.map((encoding) => ({ value: encoding, label: encodingLabel(encoding) })) }]),
+      ...encodingChip(TEXT_CHIPS.encoding, first),
       {
         id: TEXT_CHIPS.paragraphs,
         label: t`Paragraphs`,
@@ -141,11 +151,7 @@ export function plainTextPreviewSource(fileName: string, bytes: Uint8Array): Tex
     else cache.set(key, { doc: { blocks: [] }, losses: [{ message: t`The file cannot be read as ${{ encoding: encodingLabel(encoding) }}. Choose another encoding.` }] });
   };
 
-  const report = (): PreviewReportList[] => {
-    if (first === null || !first.guessed) return [];
-    const label = t`Encoding`;
-    return [{ heading: label, label, lines: [t`The file is read as ${{ encoding: encodingLabel(shownEncoding) }}, a guess. If letters look wrong in the text, choose another encoding.`] }];
-  };
+  const report = (): PreviewReportList[] => (first === null || !first.guessed ? [] : [encodingGuessReport(shownEncoding)]);
 
   return {
     ok: true,

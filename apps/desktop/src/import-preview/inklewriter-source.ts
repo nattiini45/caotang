@@ -17,16 +17,9 @@ import type { InklewriterImport } from '@caotang/import-inklewriter';
 import type { ProjectSession } from '../app/session.js';
 
 import type { ImportPreviewSource, PreviewBlock, PreviewMarker, PreviewNode, PreviewOption, PreviewPlan, PreviewSettings } from './model.js';
-import { ReaderHost } from './reader-host.js';
-
-/** The Ink knot heading the planner writes for each section. */
-const KNOT = /^={2,}\s*(.+?)\s*={2,}\s*$/;
+import { inkBlocks, readerCache, replyValue, reportList, wordsIn } from './source-factory.js';
 
 const LINE_IDS_OPTION = 'line-ids';
-
-function wordsIn(text: string): number {
-  return text.split(/\s+/).filter((word) => word !== '').length;
-}
 
 /** One container as a read-only tree node, with its body's lines as the text pane's blocks. */
 function containerPlan(containers: InklewriterImport['plan']['containers']): {
@@ -41,17 +34,7 @@ function containerPlan(containers: InklewriterImport['plan']['containers']): {
   let words = 0;
   containers.forEach((container, index) => {
     const startBlock = blocks.length;
-    for (const line of container.body.split('\n')) {
-      if (line.trim() === '') continue;
-      const knot = KNOT.exec(line);
-      if (knot !== null) {
-        markers.push({ blockIndex: blocks.length, kind: 'scene', reason: t`the knot “${{ name: knot[1] ?? '' }}”` });
-        blocks.push({ kind: 'heading', text: knot[1] ?? line });
-      } else {
-        blocks.push({ kind: 'para', text: line });
-        words += wordsIn(line);
-      }
-    }
+    words += inkBlocks(container.body, (name) => t`the knot “${{ name }}”`, blocks, markers);
     tree.push({
       id: `container-${index}`,
       role: 'container',
@@ -72,13 +55,17 @@ export function inklewriterPreviewSource(options: {
   readonly write: (containers: InklewriterImport['plan']['containers'], addIds: boolean, session: ProjectSession) => Promise<{ readonly ok: true; readonly message?: string } | { readonly ok: false; readonly message: string }>;
 }): ImportPreviewSource {
   const { fileName, bytes } = options;
-  const host = new ReaderHost();
-  let read: InklewriterImport | null = null;
+  const cache = readerCache({
+    fileName,
+    open: { kind: 'open', reader: 'inklewriter', bytes },
+    read: async (host, _settings, signal) =>
+      replyValue(await host.read({ kind: 'read', reader: 'inklewriter', fileName }, signal), 'inklewriter', t`The file could not be read as an Inklewriter story.`, (error) => error.message),
+  });
   let addIds = false;
 
   const plan = (settings: PreviewSettings): PreviewPlan => {
     addIds = settings.options[LINE_IDS_OPTION] === true;
-    const imported = read;
+    const imported = cache.current();
     const containers = imported?.plan.containers ?? [];
     const built = containerPlan(containers);
     return {
@@ -96,32 +83,17 @@ export function inklewriterPreviewSource(options: {
     title: t`Import “${{ file: fileName }}”`,
     intro: t`This Inklewriter story becomes one dialogue container for each knot-cluster. Read what the import does not keep first.`,
     readOnly: true,
-    load: async (progress, signal) => {
-      progress(t`Reading ${{ file: fileName }}…`);
-      await host.open({ kind: 'open', reader: 'inklewriter', bytes }, signal);
-      const reply = await host.read({ kind: 'read', reader: 'inklewriter', fileName }, signal);
-      if (reply.kind !== 'inklewriter') throw new Error(t`The file could not be read as an Inklewriter story.`);
-      if (!reply.result.ok) throw new Error(reply.result.error.message);
-      read = reply.result.value;
-    },
-    dispose: () => host.dispose(),
+    load: cache.lifecycle.load,
+    dispose: cache.lifecycle.dispose,
     chips: () => [],
     options: (): readonly PreviewOption[] => [
       { id: LINE_IDS_OPTION, label: t`Add line ids`, checked: false, detail: t`Each choice and divert gets a stable id, so a later import can find the same line.` },
     ],
     plan: (settings) => plan(settings),
-    metadata: () => ({ title: read?.title ?? '' }),
+    metadata: () => ({ title: cache.current()?.title ?? '' }),
     report: () => {
-      const imported = read;
+      const imported = cache.current();
       if (imported === null) return [];
-      const lists = [];
-      if (imported.images.length > 0) {
-        lists.push({
-          heading: t`Images`,
-          label: t`Images, listed by address; the import does not download them`,
-          lines: imported.images.map((image) => t`${{ url: image.url }} (in “${{ stitch: image.stitch }}”)`),
-        });
-      }
       // The planner's own notes belong here: which knot the story starts at (an entry that is not a container, so the
       // writer has to recreate it), and any line it could not read. Without them the entry point was dropped in silence.
       const notes = [
@@ -133,15 +105,15 @@ export function inklewriterPreviewSource(options: {
             : t`The variable “${{ from: rename.from }}” has no letters or digits ink can use in a name, so it is imported as “${{ to: rename.to }}”.`,
         ),
       ];
-      if (notes.length > 0) {
-        lists.push({ heading: t`Notes`, label: t`Notes`, lines: notes });
-      }
-      return lists;
+      return [
+        ...reportList(t`Images`, t`Images, listed by address; the import does not download them`, imported.images.map((image) => t`${{ url: image.url }} (in “${{ stitch: image.stitch }}”)`)),
+        ...reportList(t`Notes`, t`Notes`, notes),
+      ];
     },
     importLabel: (preview) => {
       const containers = preview.counts.scenes;
       return plural(containers, { one: 'Import # container', other: 'Import # containers' });
     },
-    commit: (_plan, session) => options.write(read?.plan.containers ?? [], addIds, session),
+    commit: (_plan, session) => options.write(cache.current()?.plan.containers ?? [], addIds, session),
   };
 }

@@ -114,99 +114,66 @@ export function splitLabels(): SplitLabels {
   };
 }
 
-function familyWord(family: PatternFamily | 'special'): string {
-  switch (family) {
-    case 'chapter-word':
-      return t`a “Chapter” line`;
-    case 'part-word':
-      return t`a “Part” line`;
-    case 'cjk-chapter':
-      return t`a “第…章” line`;
-    case 'cjk-part':
-      return t`a “第…部” line`;
-    case 'korean-chapter':
-      return t`a “제 N 장” line`;
-    case 'korean-part':
-      return t`a “제 N 부” line`;
-    case 'number':
-      return t`a number line`;
-    case 'special':
-      return t`a prologue or epilogue line`;
-  }
-}
+/** A word table by a union's tag: each member's words, read in the interface language when they are shown. */
+type WordsBy<U, K extends keyof U> = { readonly [V in U[K] & string]: (member: Extract<U, Record<K, V>>) => string };
+
+const FAMILY_WORDS: { readonly [F in PatternFamily | 'special']: () => string } = {
+  'chapter-word': () => t`a “Chapter” line`,
+  'part-word': () => t`a “Part” line`,
+  'cjk-chapter': () => t`a “第…章” line`,
+  'cjk-part': () => t`a “第…部” line`,
+  'korean-chapter': () => t`a “제 N 장” line`,
+  'korean-part': () => t`a “제 N 부” line`,
+  number: () => t`a number line`,
+  special: () => t`a prologue or epilogue line`,
+};
+
+const REASON_WORDS: WordsBy<SplitReason, 'source'> = {
+  heading: (reason) => t`Heading ${{ level: reason.level }}`,
+  style: (reason) => t`style “${{ name: reason.styleName }}”`,
+  pattern: (reason) => FAMILY_WORDS[reason.family](),
+  unit: (reason) => t`a new file “${{ unit: reason.unit }}”`,
+  pagebreak: () => t`page break`,
+  break: (reason) => t`scene break “${{ marker: reason.marker }}”`,
+  'empty-run': (reason) => {
+    const lines = reason.count;
+    return plural(lines, { one: '# empty line', other: '# empty lines' });
+  },
+  'back-matter': () => t`back matter`,
+  manual: () => t`your split`,
+};
 
 /** Why a split is where it is, for its ✂ marker ("Heading 1", "scene break “* * *”", "your split"). */
 export function reasonText(reason: SplitReason): string {
-  switch (reason.source) {
-    case 'heading':
-      return t`Heading ${{ level: reason.level }}`;
-    case 'style':
-      return t`style “${{ name: reason.styleName }}”`;
-    case 'pattern':
-      return familyWord(reason.family);
-    case 'unit':
-      return t`a new file “${{ unit: reason.unit }}”`;
-    case 'pagebreak':
-      return t`page break`;
-    case 'break':
-      return t`scene break “${{ marker: reason.marker }}”`;
-    case 'empty-run': {
-      const lines = reason.count;
-      return plural(lines, { one: '# empty line', other: '# empty lines' });
-    }
-    case 'back-matter':
-      return t`back matter`;
-    case 'manual':
-      return t`your split`;
-  }
+  return (REASON_WORDS[reason.source] as (member: SplitReason) => string)(reason);
 }
 
 /** What an automatic chapter rule settled on, for the "Automatic" choice of the Chapters chip. */
-function ruleWord(rule: ChapterRule): string {
-  switch (rule.kind) {
-    case 'heading':
-      return t`Automatic: Heading ${{ level: rule.level }}`;
-    case 'style':
-      return t`Automatic: style “${{ name: rule.styleName }}”`;
-    case 'pattern':
-      return t`Automatic: “Chapter” lines`;
-    case 'unit':
-      return t`Automatic: each file`;
-    case 'pagebreak':
-      return t`Automatic: page breaks`;
-    case 'none':
-      return t`Automatic: none found`;
-    case 'auto':
-      return t`Automatic`;
-  }
-}
+const RULE_WORDS: WordsBy<ChapterRule, 'kind'> = {
+  heading: (rule) => t`Automatic: Heading ${{ level: rule.level }}`,
+  style: (rule) => t`Automatic: style “${{ name: rule.styleName }}”`,
+  pattern: () => t`Automatic: “Chapter” lines`,
+  unit: () => t`Automatic: each file`,
+  pagebreak: () => t`Automatic: page breaks`,
+  none: () => t`Automatic: none found`,
+  auto: () => t`Automatic`,
+};
 
-function lossWord(code: LossCode): string {
-  switch (code) {
-    case 'table':
-      return t`A table became paragraphs.`;
-    case 'image-unreadable':
-      return t`A picture could not be read.`;
-    case 'equation':
-      return t`An equation was kept as text.`;
-    case 'text-box':
-      return t`A text box was kept as text.`;
-    case 'field':
-      return t`A field was kept as its text.`;
-    case 'tracked-change':
-      return t`A tracked change was not kept.`;
-    case 'comment':
-      return t`A comment was not kept.`;
-    case 'footnote':
-      return t`A footnote was not kept.`;
-    case 'formatting':
-      return t`Formatting was not kept.`;
-    case 'embedded-object':
-      return t`An embedded object was not kept.`;
-    case 'unsupported':
-      return t`Something the import cannot read was left out.`;
-  }
-}
+const ruleWord = (rule: ChapterRule): string => (RULE_WORDS[rule.kind] as (member: ChapterRule) => string)(rule);
+
+const LOSS_WORDS: { readonly [C in LossCode]: () => string } = {
+  table: () => t`A table became paragraphs.`,
+  'image-unreadable': () => t`A picture could not be read.`,
+  equation: () => t`An equation was kept as text.`,
+  'text-box': () => t`A text box was kept as text.`,
+  field: () => t`A field was kept as its text.`,
+  'tracked-change': () => t`A tracked change was not kept.`,
+  comment: () => t`A comment was not kept.`,
+  footnote: () => t`A footnote was not kept.`,
+  formatting: () => t`Formatting was not kept.`,
+  'embedded-object': () => t`An embedded object was not kept.`,
+  unsupported: () => t`Something the import cannot read was left out.`,
+};
 
 /** The picture targets a structured loss names, as a localized list; any beyond the reader's cap become a count. */
 function pictureTargets(detail: { readonly names: readonly (string | null)[]; readonly total: number }): string {
@@ -216,6 +183,31 @@ function pictureTargets(detail: { readonly names: readonly (string | null)[]; re
   return listFormat(appFormatLocale()).format(items);
 }
 
+type PictureLossReason = Extract<NonNullable<LossWarning['detail']>, { readonly reason: unknown }>['reason'];
+
+const unsupportedPictures = (targets: string, one: boolean): string =>
+  one
+    ? t`${{ targets }} is not a PNG, JPEG or WebP picture, so it is not imported; the words beside the picture are kept.`
+    : t`${{ targets }} are not PNG, JPEG or WebP pictures, so they are not imported; the words beside each picture are kept.`;
+
+/** Why pictures were not imported, by the reader's reason, for one picture or several. */
+const PICTURE_LOSSES: Readonly<Record<PictureLossReason, (targets: string, one: boolean) => string>> = {
+  missing: (targets, one) =>
+    one
+      ? t`${{ targets }} could not be read from the file; the words beside the picture are kept.`
+      : t`${{ targets }} could not be read from the file; the words beside each picture are kept.`,
+  remote: (targets, one) =>
+    one
+      ? t`${{ targets }} is on the internet and is not downloaded; the words beside the picture are kept.`
+      : t`${{ targets }} are on the internet and are not downloaded; the words beside each picture are kept.`,
+  format: unsupportedPictures,
+  size: (targets, one) =>
+    one
+      ? t`${{ targets }} is larger than a picture may be (16 MB and 50 megapixels), so it is not imported; the words beside the picture are kept.`
+      : t`${{ targets }} are larger than a picture may be (16 MB and 50 megapixels), so they are not imported; the words beside each picture are kept.`,
+  heic: (targets, one) => `${unsupportedPictures(targets, one)} ${t`This browser cannot open HEIC photos.`}`,
+};
+
 /** A structured reader loss in the interface language; undefined when the warning carries no structure the app knows. */
 function detailLoss(warning: LossWarning): string | undefined {
   const detail = warning.detail;
@@ -223,32 +215,7 @@ function detailLoss(warning: LossWarning): string | undefined {
   const count = warning.count ?? 1;
   if (detail.kind === 'tables-as-prose') return plural(count, { one: '# table was kept as prose.', other: '# tables were kept as prose.' });
   if (detail.kind === 'task-items-as-prose') return plural(count, { one: '# task-list item was kept as prose.', other: '# task-list items were kept as prose.' });
-  const targets = pictureTargets(detail);
-  const one = detail.total === 1;
-  switch (detail.reason) {
-    case 'missing':
-      return one
-        ? t`${{ targets }} could not be read from the file; the words beside the picture are kept.`
-        : t`${{ targets }} could not be read from the file; the words beside each picture are kept.`;
-    case 'remote':
-      return one
-        ? t`${{ targets }} is on the internet and is not downloaded; the words beside the picture are kept.`
-        : t`${{ targets }} are on the internet and are not downloaded; the words beside each picture are kept.`;
-    case 'format':
-      return one
-        ? t`${{ targets }} is not a PNG, JPEG or WebP picture, so it is not imported; the words beside the picture are kept.`
-        : t`${{ targets }} are not PNG, JPEG or WebP pictures, so they are not imported; the words beside each picture are kept.`;
-    case 'size':
-      return one
-        ? t`${{ targets }} is larger than a picture may be (16 MB and 50 megapixels), so it is not imported; the words beside the picture are kept.`
-        : t`${{ targets }} are larger than a picture may be (16 MB and 50 megapixels), so they are not imported; the words beside each picture are kept.`;
-    case 'heic': {
-      const base = one
-        ? t`${{ targets }} is not a PNG, JPEG or WebP picture, so it is not imported; the words beside the picture are kept.`
-        : t`${{ targets }} are not PNG, JPEG or WebP pictures, so they are not imported; the words beside each picture are kept.`;
-      return `${base} ${t`This browser cannot open HEIC photos.`}`;
-    }
-  }
+  return PICTURE_LOSSES[detail.reason](pictureTargets(detail), detail.total === 1);
 }
 
 /** A reader's loss as the report lists it: its structured words first, then the reader's own words, else the code's. */
@@ -261,7 +228,7 @@ export function lossOf(warning: LossWarning): PreviewLoss {
     };
   }
   return {
-    message: warning.message ?? lossWord(warning.code),
+    message: warning.message ?? LOSS_WORDS[warning.code](),
     ...(warning.count === undefined ? {} : { count: warning.count }),
     ...(warning.blockIndex === undefined ? {} : { blockIndex: warning.blockIndex }),
   };
@@ -281,18 +248,7 @@ function chapterRuleOf(value: string | undefined): ChapterRule {
   const level = levelOf(value, 'heading-');
   if (level !== undefined) return { kind: 'heading', level };
   if (value !== undefined && value.startsWith('style:')) return { kind: 'style', styleName: value.slice('style:'.length) };
-  switch (value) {
-    case 'pattern':
-      return { kind: 'pattern' };
-    case 'unit':
-      return { kind: 'unit' };
-    case 'pagebreak':
-      return { kind: 'pagebreak' };
-    case 'none':
-      return { kind: 'none' };
-    default:
-      return { kind: 'auto' };
-  }
+  return value === 'pattern' || value === 'unit' || value === 'pagebreak' || value === 'none' ? { kind: value } : { kind: 'auto' };
 }
 
 function destinationOf(value: string | undefined): 'research' | 'manuscript' | 'skip' {
@@ -552,23 +508,28 @@ export function flagOf(flag: SanityFlag, nodes: ReadonlyMap<string, PreviewNode>
     case 'number-duplicate':
       return { message: t`The chapter number ${{ found: flag.found }} comes more than once (“${{ title: titleOf(flag.nodeId) }}”).`, nodeId: flag.nodeId };
     case 'mixed-families':
-      return { message: t`Chapters are found by more than one kind of line: ${{ families: flag.families.map(familyWord).join(', ') }}.` };
+      return { message: t`Chapters are found by more than one kind of line: ${{ families: flag.families.map((family) => FAMILY_WORDS[family]()).join(', ') }}.` };
     case 'running-header':
       return { message: t`“${{ text: flag.text }}” comes at ${{ count: formatCount(flag.count) }} page breaks. It may be a running header; it stays in the text.` };
   }
 }
 
-function destinationSentence(kind: 'front' | 'back', destination: 'research' | 'manuscript' | 'skip', title: string, words: number): string {
-  const count = formatCount(words);
-  if (kind === 'front') {
-    if (destination === 'manuscript') return t`The text before chapter 1 (${{ words: count }} words) goes into the manuscript.`;
-    if (destination === 'skip') return t`The text before chapter 1 (${{ words: count }} words) is left out.`;
-    return t`The text before chapter 1 (${{ words: count }} words) goes to Research.`;
-  }
-  if (destination === 'manuscript') return t`“${{ title }}” (${{ words: count }} words) is back matter and goes into the manuscript.`;
-  if (destination === 'skip') return t`“${{ title }}” (${{ words: count }} words) is back matter and is left out.`;
-  return t`“${{ title }}” (${{ words: count }} words) is back matter and goes to Research.`;
-}
+/** Where the front or back matter goes, from its formatted word count and (back matter) its title. */
+const DESTINATION_SENTENCES: { readonly [K in 'front' | 'back']: { readonly [D in 'research' | 'manuscript' | 'skip']: (words: string, title: string) => string } } = {
+  front: {
+    manuscript: (words) => t`The text before chapter 1 (${{ words }} words) goes into the manuscript.`,
+    skip: (words) => t`The text before chapter 1 (${{ words }} words) is left out.`,
+    research: (words) => t`The text before chapter 1 (${{ words }} words) goes to Research.`,
+  },
+  back: {
+    manuscript: (words, title) => t`“${{ title }}” (${{ words }} words) is back matter and goes into the manuscript.`,
+    skip: (words, title) => t`“${{ title }}” (${{ words }} words) is back matter and is left out.`,
+    research: (words, title) => t`“${{ title }}” (${{ words }} words) is back matter and goes to Research.`,
+  },
+};
+
+const destinationSentence = (kind: 'front' | 'back', destination: 'research' | 'manuscript' | 'skip', title: string, words: number): string =>
+  DESTINATION_SENTENCES[kind][destination](formatCount(words), title);
 
 /** A splitter notice in words (import-core.md §4), for the report. */
 export function noticeText(notice: SplitNotice, result: SplitResult, nodes: ReadonlyMap<string, PreviewNode>): string {

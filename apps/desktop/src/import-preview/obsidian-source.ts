@@ -10,12 +10,11 @@
 /* lingui-set comment="The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)" */
 
 import { plural, t } from '@lingui/core/macro';
-import type { ObsidianImport, ObsidianError, ObsidianOptions } from '@caotang/import-obsidian';
+import type { ObsidianError, ObsidianOptions } from '@caotang/import-obsidian';
 
-import { formatCount } from '../i18n/locale.js';
-import type { ImportPreviewSource, PreviewChip, PreviewCodexRow, PreviewNode, PreviewOption, PreviewPicture, PreviewSettings } from './model.js';
-import { ReaderHost } from './reader-host.js';
-import type { ReaderOpen } from './reader-protocol.js';
+import type { ImportPreviewSource, PreviewChip, PreviewCodexRow, PreviewOption, PreviewSettings } from './model.js';
+import type { FolderFiles, ReaderOpen } from './reader-protocol.js';
+import { attachFrontMatter, documentParts, picturesOption, readerCache, replyValue } from './source-factory.js';
 import { splitterPreviewSource } from './splitter-source.js';
 
 export const OBSIDIAN_CHIPS = { draft: 'obsidian-draft' } as const;
@@ -41,76 +40,20 @@ export function obsidianErrorText(error: ObsidianError): string {
   }
 }
 
-/** Attach each scene's front-matter facts once, keyed by the note its leaf scene came from. */
-function attachFacts(tree: readonly PreviewNode[], read: ObsidianImport): readonly PreviewNode[] {
-  const attached = new Set<string>();
-  const factsFor = (node: PreviewNode): PreviewNode => {
-    const block = read.document.blocks[node.startBlock];
-    const unit = block !== undefined && 'src' in block ? block.src?.sourceUnit : undefined;
-    const leafScene = node.children === undefined && (node.role === 'scene' || node.role === 'text');
-    const facts = unit === undefined || !leafScene || attached.has(unit) ? undefined : read.frontMatter[unit];
-    const children = node.children === undefined ? undefined : attachFacts(node.children, read);
-    if (facts === undefined) return children === undefined ? node : { ...node, children };
-    if (unit !== undefined) attached.add(unit);
-    const { scene, notes } = facts;
-    const fields: Record<string, string | readonly string[]> = { ...(node.fields ?? {}) };
-    if (scene.status !== undefined) fields['status'] = scene.status;
-    if (scene.label !== undefined) fields['label'] = scene.label;
-    const sceneMeta = { ...(node.sceneMeta ?? {}) };
-    if (scene.pov !== undefined) sceneMeta.pov = scene.pov;
-    if (scene.dayOffset !== undefined) sceneMeta.dayOffset = scene.dayOffset;
-    if (scene.storyPart !== undefined) sceneMeta.storyPart = scene.storyPart;
-    const withFacts = {
-      ...node,
-      ...(scene.synopsis === undefined ? {} : { synopsis: scene.synopsis }),
-      ...(scene.keywords === undefined ? {} : { keywords: [...(node.keywords ?? []), ...scene.keywords] }),
-      ...(notes === '' ? {} : { notes: node.notes === undefined || node.notes === '' ? notes : `${node.notes}
-
-${notes}` }),
-      ...(Object.keys(sceneMeta).length === 0 ? {} : { sceneMeta }),
-      ...(Object.keys(fields).length === 0 ? {} : { fields }),
-    };
-    return children === undefined ? withFacts : { ...withFacts, children };
-  };
-  return tree.map(factsFor);
-}
-
 /** An Obsidian vault folder or zip in the preview, read in the Worker. */
-function makeObsidianSource(fileName: string, openReq: ReaderOpen): ImportPreviewSource {
-  const host = new ReaderHost();
-  let current: ObsidianImport | null = null;
-  const reads = new Map<string, ObsidianImport>();
-
-  const readAs = async (settings: PreviewSettings, signal: AbortSignal): Promise<ObsidianImport> => {
-    const key = keyOf(settings);
-    const held = reads.get(key);
-    if (held !== undefined) {
-      current = held;
-      return held;
-    }
-    const reply = await host.read({ kind: 'read', reader: 'obsidian', options: optionsOf(settings) }, signal);
-    if (reply.kind !== 'obsidian') throw new Error(t`It is not an Obsidian import.`);
-    if (!reply.result.ok) throw new Error(obsidianErrorText(reply.result.error));
-    reads.set(key, reply.result.value);
-    current = reply.result.value;
-    return reply.result.value;
-  };
-
-  const pictures = (): PreviewPicture[] => {
-    const read = current;
-    if (read === null) return [];
-    const alts = new Map<string, string>();
-    for (const block of read.document.blocks) if (block.kind === 'image' && block.alt.trim() !== '') alts.set(block.assetRef, block.alt);
-    return (read.document.assets ?? []).flatMap((asset) => {
-      const data = read.assetData.get(asset.ref);
-      if (data === undefined) return [];
-      const alt = alts.get(asset.ref);
-      return [{ ref: asset.ref, name: asset.name ?? asset.ref, bytes: data.length, ...(alt === undefined ? {} : { alt }), data: () => data }];
-    });
-  };
+function makeObsidianSource(fileName: string, open: ReaderOpen): ImportPreviewSource {
+  const cache = readerCache({
+    fileName,
+    open,
+    key: keyOf,
+    read: async (host, settings, signal) =>
+      replyValue(await host.read({ kind: 'read', reader: 'obsidian', options: optionsOf(settings) }, signal), 'obsidian', t`It is not an Obsidian import.`, obsidianErrorText),
+  });
+  const parts = documentParts(cache, OBSIDIAN_OPTIONS.pictures);
+  const current = cache.current;
 
   const readerChips = (): PreviewChip[] => {
-    const read = current;
+    const read = current();
     if (read === null || read.drafts.length < 2 || read.longform === null) return [];
     return [{
       id: OBSIDIAN_CHIPS.draft,
@@ -121,19 +64,15 @@ function makeObsidianSource(fileName: string, openReq: ReaderOpen): ImportPrevie
   };
 
   const readerOptions = (): PreviewOption[] => {
-    const read = current;
-    const shown = pictures();
-    const count = shown.length;
-    const megabytes = shown.reduce((sum, picture) => sum + picture.bytes, 0) / 1_000_000;
-    const unlisted = read?.unlisted.length ?? 0;
+    const unlisted = current()?.unlisted.length ?? 0;
     return [
       ...(unlisted === 0 ? [] : [{ id: OBSIDIAN_OPTIONS.unlisted, label: plural(unlisted, { one: 'Import # unlisted scene', other: 'Import # unlisted scenes' }), checked: false }]),
-      ...(count === 0 ? [] : [{ id: OBSIDIAN_OPTIONS.pictures, label: plural(count, { one: 'Import # picture', other: 'Import # pictures' }), checked: true, detail: t`About ${{ size: formatCount(Math.max(0.1, Math.round(megabytes * 10) / 10)) }} MB.` }]),
+      ...picturesOption(OBSIDIAN_OPTIONS.pictures, parts.pictures()),
     ];
   };
 
   const codexRows = (): PreviewCodexRow[] => {
-    const read = current;
+    const read = current();
     if (read === null) return [];
     return read.codex.map((note) => ({
       id: note.path,
@@ -149,24 +88,12 @@ function makeObsidianSource(fileName: string, openReq: ReaderOpen): ImportPrevie
 
   const base = splitterPreviewSource({
     fileName,
-    load: async (progress, signal) => {
-      progress(t`Reading ${{ file: fileName }}…`);
-      await host.open(openReq, signal);
-      await readAs({ chips: {}, options: {} }, signal);
-    },
-    prepare: async (settings, signal) => {
-      await readAs(settings, signal);
-    },
-    prepared: (settings) => reads.has(keyOf(settings)),
-    dispose: () => host.dispose(),
-    read: () => ({ doc: current?.document ?? { blocks: [] } }),
-    readKey: (settings) => `obsidian|${keyOf(settings)}`,
+    ...parts,
+    read: () => ({ doc: current()?.document ?? { blocks: [] } }),
     readerChips,
     readerOptions,
-    picturesOption: OBSIDIAN_OPTIONS.pictures,
-    pictures,
     report: () => {
-      const read = current;
+      const read = current();
       if (read === null) return [];
       const r = read.resolved;
       const lines: string[] = [];
@@ -196,15 +123,15 @@ function makeObsidianSource(fileName: string, openReq: ReaderOpen): ImportPrevie
     codexRows,
     plan: (settings, overrides) => {
       const plan = base.plan(settings, overrides);
-      const read = current;
+      const read = current();
       if (read === null) return plan;
-      return { ...plan, tree: attachFacts(plan.tree, read) };
+      return { ...plan, tree: attachFrontMatter(plan.tree, read, true) };
     },
   };
 }
 
 /** An Obsidian vault folder the writer picked: its files' paths, sizes and bytes. */
-export function obsidianPreviewSource(fileName: string, files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[]): ImportPreviewSource {
+export function obsidianPreviewSource(fileName: string, files: FolderFiles): ImportPreviewSource {
   return makeObsidianSource(fileName, { kind: 'open', reader: 'obsidian-folder', files });
 }
 
