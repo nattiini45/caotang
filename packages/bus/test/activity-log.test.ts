@@ -22,6 +22,7 @@ import {
   type ActivityEntry,
   type ExecutionOutcome,
 } from '@caotang/bus';
+import { expectRefusal } from '../src/testing.js';
 
 import { makeSnapshot, THE_LANDING } from './fixtures.js';
 
@@ -122,15 +123,14 @@ describe('§8 — a dispatch whose apply reported nothing', () => {
 
     const result = execute(cmd({ name: 'doc.write', params: { body: 'x' } }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
+    const error = expectRefusal(result);
     // Not a validation or a permission problem: the effect exists and the bus is
     // reporting a defect in the apply, which is what `internal` is for.
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('doc.write');
-    expect(result.error.message).toContain('did not report');
-    expect(result.error.message).toContain('activity log');
-    expect(result.error.correctiveHint).toContain('context.report');
+    expect(error.code).toBe('internal');
+    expect(error.message).toContain('doc.write');
+    expect(error.message).toContain('did not report');
+    expect(error.message).toContain('activity log');
+    expect(error.correctiveHint).toContain('context.report');
     // The effect exists, so the executed command gets its row — marked as the bus can mark it, with no affected list
     // and a digest that says nothing was reported.
     expect(log.length).toBe(1);
@@ -144,10 +144,9 @@ describe('§8 — a dispatch whose apply reported nothing', () => {
 
     const result = execute(cmd({ name: 'doc.write', params: { body: 'x' } }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.details?.undoGroupId).toMatch(/^grp_/);
-    expect(result.error.message).toContain('registered for undo');
+    const error = expectRefusal(result);
+    expect(error.details?.undoGroupId).toMatch(/^grp_/);
+    expect(error.message).toContain('registered for undo');
   });
 
   it('says plainly that there was no group to name, rather than implying one', () => {
@@ -158,10 +157,9 @@ describe('§8 — a dispatch whose apply reported nothing', () => {
 
     const result = execute(cmd({ name: 'doc.write', params: { body: 'x' } }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.details?.undoGroupId).toBeUndefined();
-    expect(result.error.message).toContain('Nothing was registered for undo');
+    const error = expectRefusal(result);
+    expect(error.details?.undoGroupId).toBeUndefined();
+    expect(error.message).toContain('Nothing was registered for undo');
     // The row is written, and it names no group, because there is none.
     expect(log.entries()[0]?.undoGroupId).toBeUndefined();
   });
@@ -196,15 +194,13 @@ describe('§8 — one report per dispatch', () => {
 
     const result = execute(cmd({ name: 'doc.write', params: { body: 'x' } }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('twice');
-    expect(result.error.details?.undoGroupId).toMatch(/^grp_/);
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('twice');
+    expect(error.details?.undoGroupId).toMatch(/^grp_/);
     // One row, carrying the group the refusal names: the apply captured a compensation before its second report threw,
     // so the effect is reversible and the log says where it is.
     expect(log.length).toBe(1);
-    expect(log.entries()[0]?.undoGroupId).toBe(result.error.details?.undoGroupId);
+    expect(log.entries()[0]?.undoGroupId).toBe(error.details?.undoGroupId);
     expect(log.entries()[0]?.summary).toBe('the first report');
   });
 
@@ -286,9 +282,7 @@ describe('§3 and §8 — one declaration, two consumers', () => {
 
     const result = execute(cmd({ name: 'doc.write', params: { body: 'x' } }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('postcondition');
+    expectRefusal(result, 'postcondition');
     expect(log.length).toBe(1);
     expect(log.entries()[0]?.summary).toBe('the apply for doc.write');
   });
@@ -359,9 +353,8 @@ describe('the caller names the source, and a refusal that left an effect is logg
 
     const result = execute(command, bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.details?.commandId).toBe(command.id);
-    expect(result.error.details?.undoGroupId).toBeUndefined();
+    const error = expectRefusal(result);
+    expect(error.details?.commandId).toBe(command.id);
+    expect(error.details?.undoGroupId).toBeUndefined();
   });
 });

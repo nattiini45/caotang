@@ -12,22 +12,17 @@ import {
   CODEX_REFERENCE_MAX,
   CODEX_RELATION_MAX,
   codexReferenceId,
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
+  type Command,
   execute,
+  type ExecutionOutcome,
   lookupCommand,
+  type PermissionContext,
   readCodexReference,
   readCodexRelation,
   resolveCommand,
-  type BusContext,
-  type Command,
-  type CommandRegistry,
-  type ExecutionOutcome,
   type UndoOutcome,
-  type UndoStore,
 } from '@caotang/bus';
+import { command, type CommandOptions, fixedClock, okValue, refusalOf, type TestBus } from '@caotang/bus/testing';
 
 import {
   addDocument,
@@ -45,6 +40,7 @@ import {
   writeProject,
   type ProjectState,
 } from '../src/index.js';
+import { projectWith, storeHarness } from '../src/testing.js';
 
 const OPENED = new Date('2026-10-02T15:00:00.000Z');
 
@@ -61,16 +57,9 @@ const VIGIL = 'n_THEVIGIL00';
 
 /** A fixed clock, so an inverse's `createdAt` is an assertion and not a number. */
 const TICK = 1_760_000_000_000;
-const clock = { now: () => TICK };
+const clock = fixedClock(TICK);
 
-interface Harness {
-  readonly state: ProjectState;
-  readonly bus: BusContext<ProjectState>;
-  /** The store's registry — the one 
-un uses, and the one §6's end-to-end test needs. */
-  readonly registry: CommandRegistry;
-  readonly undo: UndoStore;
-  readonly notified: ExecutionOutcome[];
+interface Harness extends TestBus<ProjectState> {
   /** Dispatch `command` and fail loudly rather than return a refusal. */
   run(command: Command): ExecutionOutcome;
   /** Undo `groupId`, failing loudly if any compensation did not land. */
@@ -78,100 +67,47 @@ un uses, and the one §6's end-to-end test needs. */
 }
 
 function makeState(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', OPENED));
-  // `createEmptyManifest` seeds statuses and **no labels**, and §9's `binder.setMeta` is vocabulary-validated — so a
-  // project that has labels has to have declared them, and a fixture that quietly relied on the node's own `label`
-  // field would be testing a refusal instead of an apply.
-  state.manifest.vocabulary.labels = [
-    { id: 'act-1', name: 'Act 1', color: '#8a8a8a' },
-    { id: 'act-2', name: 'Act 2', color: '#4a90d9' },
-  ];
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: OPENED, id: CHAPTER_ONE });
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 2', now: OPENED, id: CHAPTER_TWO });
-  addDocument(state, {
-    parentId: CHAPTER_ONE,
-    title: 'The Landing',
-    body: 'The ferry was late, as always.',
+  return projectWith({
     now: OPENED,
-    id: LANDING,
-    status: 'draft',
-    label: 'act-1',
-    keywords: ['sea', 'grief'],
-    synopsis: 'Elena returns to the island.',
+    // `binder.setMeta` is vocabulary-validated, and an empty manifest declares no labels.
+    labels: [
+      { id: 'act-1', name: 'Act 1', color: '#8a8a8a' },
+      { id: 'act-2', name: 'Act 2', color: '#4a90d9' },
+    ],
+    nodes: [
+      { type: 'folder', title: 'Chapter 1', id: CHAPTER_ONE },
+      { type: 'folder', title: 'Chapter 2', id: CHAPTER_TWO },
+      {
+        parentId: CHAPTER_ONE,
+        title: 'The Landing',
+        body: 'The ferry was late, as always.',
+        id: LANDING,
+        status: 'draft',
+        label: 'act-1',
+        keywords: ['sea', 'grief'],
+        synopsis: 'Elena returns to the island.',
+      },
+      { parentId: CHAPTER_ONE, title: 'The Storm', id: STORM },
+      { parentId: CHAPTER_TWO, title: 'The Letter', id: OTHER },
+    ],
+    codex: [
+      { id: ENTRY, name: 'Elena', description: 'The keeper.' },
+      { id: ENTRY_TWO, name: 'Kestrel', type: 'other', description: 'The bird.' },
+    ],
   });
-  addDocument(state, { parentId: CHAPTER_ONE, title: 'The Storm', now: OPENED, id: STORM });
-  addDocument(state, { parentId: CHAPTER_TWO, title: 'The Letter', now: OPENED, id: OTHER });
-  state.manifest.codex?.push({
-    id: ENTRY,
-    name: 'Elena',
-    aliases: [],
-    type: 'character',
-    description: 'The keeper.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-  });
-  state.manifest.codex?.push({
-    id: ENTRY_TWO,
-    name: 'Kestrel',
-    aliases: [],
-    type: 'other',
-    description: 'The bird.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-  });
-  return state;
 }
 
-/**
- * `harness(permission?)` — `permission` is §4's flow facts, and the only commands that need them are the ones an
- * *agent* issues at `write-confirm` or above.
- */
-function harness(permission?: BusContext<ProjectState>['permission']): Harness {
-  const state = makeState();
-  const registry = createProjectCommandRegistry({ clock });
-  const notified: ExecutionOutcome[] = [];
-  // The dispatcher needs the bus it dispatches into, and the bus needs the undo store that calls it.
-  const undo = createUndoStore({
-    dispatch: (command) => execute(command, bus, registry),
-  });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    ...(permission === undefined ? {} : { permission }),
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: (outcome) => notified.push(outcome),
-  };
+/** `permission` is §4's flow facts, needed only by commands an *agent* issues at `write-confirm` or above. */
+function harness(permission?: PermissionContext): Harness {
+  const h = storeHarness({ clock, state: makeState(), ...(permission === undefined ? {} : { permission }) });
   return {
-    state,
-    bus,
-    registry,
-    undo,
-    notified,
-    run(command) {
-      const result = execute(command, bus, registry);
-      if (!result.ok) throw new Error(`${command.name} was refused: ${result.error.message}`);
-      return result.value;
-    },
+    ...h,
+    run: (command) => okValue(h.execute(command)),
     undoGroup(groupId) {
-      const result = undo.undo(groupId);
-      if (!result.ok) throw new Error(`undoing ${groupId} failed: ${result.error.message}`);
-      // An inverse that could not be dispatched comes back as a failure, and the
-      // group is kept. Every test below wants the first outcome, not the retry.
-      expect(result.value.failures.map((f) => `${f.target}: ${f.message}`)).toEqual([]);
-      return result.value;
+      const outcome = okValue(h.undo.undo(groupId));
+      // A failed inverse keeps the group; every test here wants the first outcome, not the retry.
+      expect(outcome.failures.map((f) => `${f.target}: ${f.message}`)).toEqual([]);
+      return outcome;
     },
   };
 }
@@ -392,16 +328,8 @@ describe('codex relations', () => {
   });
 });
 
-let ordinal = 0;
-function cmd(partial: Partial<Command> & Pick<Command, 'name' | 'params'>): Command {
-  ordinal += 1;
-  return {
-    id: `cmd_TEST${String(ordinal).padStart(6, '0')}`,
-    issuedBy: 'user',
-    createdAt: TICK - 1_000,
-    ...partial,
-  };
-}
+const cmd = ({ name, params, ...options }: CommandOptions & Pick<Command, 'name' | 'params'>): Command =>
+  command(name, params, { createdAt: TICK - 1_000, ...options });
 
 function node(state: ProjectState, id: string) {
   const found = nodeById(state, id);
@@ -429,12 +357,6 @@ function attachments(state: ProjectState, entryId: string): string[] {
   const entry = (state.manifest.codex ?? []).find((e) => e.id === entryId);
   if (!entry) throw new Error(`fixture is missing codex entry ${entryId}`);
   return [...entry.attachments];
-}
-
-function refusalOf(result: { ok: boolean; error?: { code: string; message: string; correctiveHint?: string } }) {
-  if (result.ok) throw new Error('expected a refusal');
-  if (!result.error) throw new Error('a refusal must carry an error');
-  return result.error;
 }
 
 /** The single inverse entry a dispatch registered, read from the group. */

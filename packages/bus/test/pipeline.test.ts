@@ -33,6 +33,7 @@ import {
   type ValidationSnapshot,
   type ViewState,
 } from '../src/index.js';
+import { expectRefusal, okValue } from '../src/testing.js';
 import { makeSnapshot, THE_LANDING, UNKNOWN_ID } from './fixtures.js';
 
 // ---------------------------------------------------------------- fixtures
@@ -153,11 +154,9 @@ describe('§3 — execute() runs the seven steps in the order §3 fixes', () => 
     const { bus, counts, log } = harness();
     const result = execute(cmd({ name: 'binder.create', params: { parentId: 'root' } }), bus);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('binder.create');
-    expect(result.error.message).toContain('nothing was written');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('binder.create');
+    expect(error.message).toContain('nothing was written');
     expect(counts.reads).toBe(0);
     expect(counts.notified).toBe(0);
     expect(log.length).toBe(0);
@@ -167,10 +166,8 @@ describe('§3 — execute() runs the seven steps in the order §3 fixes', () => 
     const { bus, counts } = harness();
     const result = execute(cmd({ name: 'binder.explode' as CommandName }), bus);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('not-found');
-    expect(result.error.correctiveHint).toContain('binder.create');
+    const error = expectRefusal(result, 'not-found');
+    expect(error.correctiveHint).toContain('binder.create');
     expect(counts.reads).toBe(0);
   });
 
@@ -230,9 +227,7 @@ describe('§3 — execute() runs the seven steps in the order §3 fixes', () => 
       registry,
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('permission-denied');
+    expectRefusal(result, 'permission-denied');
     expect(applied).toEqual([]);
     expect(log.length).toBe(0);
     expect(undo.groups()).toEqual([]);
@@ -255,9 +250,7 @@ describe('§3 — execute() runs the seven steps in the order §3 fixes', () => 
       registry,
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('hard-denied');
+    expectRefusal(result, 'hard-denied');
     expect(applied).toEqual([]);
   });
 
@@ -418,10 +411,9 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
     const outcome = undo.undo(group.id);
 
     expect(order).toEqual(['apply:a', 'apply:b', 'apply:c', 'restore:c', 'restore:b', 'restore:a']);
-    expect(outcome.ok).toBe(true);
-    if (!outcome.ok) return;
-    expect(outcome.value.undone).toHaveLength(3);
-    expect(outcome.value.failures).toEqual([]);
+    const outcomeValue = okValue(outcome);
+    expect(outcomeValue.undone).toHaveLength(3);
+    expect(outcomeValue.failures).toEqual([]);
     expect(undo.groups()).toEqual([]); // a clean undo consumes the group
     expect(undo.undo(group.id).ok).toBe(false); // and it is not redo-able
   });
@@ -448,12 +440,11 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
 
     const first = undo.undo(id);
 
-    expect(first.ok).toBe(true);
-    if (!first.ok) return;
-    expect(first.value.undone).toHaveLength(2); // a and c were restored
-    expect(first.value.failures).toHaveLength(1);
-    expect(first.value.failures[0]?.target).toBe('doc.write');
-    expect(first.value.failures[0]?.message).toContain('the snapshot is gone');
+    const firstValue = okValue(first);
+    expect(firstValue.undone).toHaveLength(2); // a and c were restored
+    expect(firstValue.failures).toHaveLength(1);
+    expect(firstValue.failures[0]?.target).toBe('doc.write');
+    expect(firstValue.failures[0]?.message).toContain('the snapshot is gone');
     // The group survives with exactly the entry that did not work, so a retry
     // undoes the rest and nothing re-runs.
     const left = undo.group(id);
@@ -464,10 +455,8 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
   it('refuses an unknown group rather than reporting a silent no-op', () => {
     const undo = createUndoStore();
     const result = undo.undo('grp_999');
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('not-found');
-    expect(result.error.message).toContain('Nothing was changed');
+    const error = expectRefusal(result, 'not-found');
+    expect(error.message).toContain('Nothing was changed');
   });
 
   it('runs an inverse entry back through execute() and does not re-register it', () => {
@@ -535,20 +524,17 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
 
     const outcome = undo.undo(id);
 
-    expect(outcome.ok).toBe(true);
-    if (!outcome.ok) return;
-    expect(outcome.value.failures).toEqual([]);
-    expect(outcome.value.undone).toHaveLength(1);
+    const outcomeValue = okValue(outcome);
+    expect(outcomeValue.failures).toEqual([]);
+    expect(outcomeValue.undone).toHaveLength(1);
     // The refusal was the bus's own, and it is the one that says "nothing changed".
     const refused = execute(
       cmd({ name: 'binder.setMeta', params: { nodeId: THE_LANDING, patch: {} } }),
       h.bus,
       registry,
     );
-    expect(refused.ok).toBe(false);
-    if (refused.ok) return;
-    expect(refused.error.code).toBe('invalid-params');
-    expect(refused.error.details?.changesNothing).toBe(true);
+    const refusedError = expectRefusal(refused, 'invalid-params');
+    expect(refusedError.details?.changesNothing).toBe(true);
   });
 
   it('does not register the inverse it just dispatched, so an undo is not a toggle', () => {
@@ -633,10 +619,9 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
 
     const outcome = undo.undo(target.id);
 
-    expect(outcome.ok).toBe(true);
-    if (!outcome.ok) return;
-    expect(outcome.value.undone).toEqual([]);
-    expect(outcome.value.failures[0]?.message).toContain('no dispatcher is attached');
+    const outcomeValue = okValue(outcome);
+    expect(outcomeValue.undone).toEqual([]);
+    expect(outcomeValue.failures[0]?.message).toContain('no dispatcher is attached');
     expect(undo.groups()).toHaveLength(1); // still retryable
   });
 });
@@ -657,20 +642,18 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('restore artifact');
-    expect(result.error.correctiveHint).toContain('compensate(label, restore)');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('restore artifact');
+    expect(error.correctiveHint).toContain('compensate(label, restore)');
     // The claim the message used to make, and the truth it now tells instead.
-    expect(result.error.message).not.toContain('nothing was written');
-    expect(result.error.message).toContain('already run');
-    expect(result.error.message).toContain('still in place');
-    expect(result.error.message).toContain('no undo group that reverses it');
+    expect(error.message).not.toContain('nothing was written');
+    expect(error.message).toContain('already run');
+    expect(error.message).toContain('still in place');
+    expect(error.message).toContain('no undo group that reverses it');
     // The effect is in place, no group exists to reverse it, and — being a
     // post-apply refusal with nothing captured — no group id is named.
     expect(docs.get(THE_LANDING)).toBe('what the apply wrote');
-    expect(result.error.details?.undoGroupId).toBeUndefined();
+    expect(error.details?.undoGroupId).toBeUndefined();
     // The apply ran and its effect is in place, so the log records it: a row with no undo group on it, because the
     // refusal is exactly that nothing could be registered.
     expect(log.length).toBe(1);
@@ -692,10 +675,9 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.message).toContain("declares undo: 'compensable'");
-    expect(result.error.message).toContain("captured a 'inverse' compensation");
+    const error = expectRefusal(result);
+    expect(error.message).toContain("declares undo: 'compensable'");
+    expect(error.message).toContain("captured a 'inverse' compensation");
   });
 
   it('throws when an apply captures a second undo payload, instead of keeping only the last one', () => {
@@ -716,13 +698,11 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('doc.write');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('doc.write');
     // The scope's own message does not repeat the command name: the pipeline's
     // apply-threw prefix already names it, and a second naming would stutter.
-    expect(result.error.message).toContain('a second undo payload was captured');
+    expect(error.message).toContain('a second undo payload was captured');
     // The first capture is kept, so what the apply already changed is still reversible: the group holds the first
     // compensation, not the second.
     expect(undo.groups()).toHaveLength(1);
@@ -871,12 +851,10 @@ describe('after apply — the bus leaves the command reversible, or says so', ()
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('postcondition');
-    expect(result.error.message).toContain('the body matches the plan');
-    expect(result.error.details?.undoGroupId).toBe(undo.groups()[0]?.id);
-    expect(result.error.details?.failures).toHaveLength(1);
+    const error = expectRefusal(result, 'postcondition');
+    expect(error.message).toContain('the body matches the plan');
+    expect(error.details?.undoGroupId).toBe(undo.groups()[0]?.id);
+    expect(error.details?.failures).toHaveLength(1);
     // §7: "the undo group stays intact and user-reversible either way".
     expect(undo.groups()[0]?.entries).toHaveLength(1);
     expect(log.length).toBe(1);
@@ -898,12 +876,10 @@ describe('after apply — the bus leaves the command reversible, or says so', ()
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('returned a promise');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('returned a promise');
     // The id names a group that really exists, holding the entry that reverses it.
-    const groupId = result.error.details?.undoGroupId ?? '';
+    const groupId = error.details?.undoGroupId ?? '';
     expect(groupId).toMatch(/^grp_/);
     expect(undo.group(groupId!)?.entries).toHaveLength(1);
     // The effect is real and reversible, so the log names it under the same group
@@ -930,15 +906,13 @@ describe('after apply — the bus leaves the command reversible, or says so', ()
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('the store transaction refused the second write');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('the store transaction refused the second write');
     // The first write was captured before the throw, so the effect is reversible
     // and the log records it under that group.
     expect(log.length).toBe(1);
-    expect(log.entries()[0]?.undoGroupId).toBe(result.error.details?.undoGroupId);
-    const groupId = result.error.details?.undoGroupId ?? '';
+    expect(log.entries()[0]?.undoGroupId).toBe(error.details?.undoGroupId);
+    const groupId = error.details?.undoGroupId ?? '';
     expect(groupId).toMatch(/^grp_/);
     expect(undo.group(groupId)?.entries).toHaveLength(1);
     expect(undo.undo(groupId).ok).toBe(true);
@@ -960,31 +934,26 @@ describe('after apply — the bus leaves the command reversible, or says so', ()
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('the corkboard is not mounted');
-    expect(result.error.message).toContain('Do not retry');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('the corkboard is not mounted');
+    expect(error.message).toContain('Do not retry');
     // The whole point of naming the group: the command did run, so the caller
     // needs the handle that reverses it.
     const groupId = undo.groups()[0]!.id;
-    expect(result.error.details?.undoGroupId).toBe(groupId);
+    expect(error.details?.undoGroupId).toBe(groupId);
     expect(log.length).toBe(1);
 
     const undone = undo.undo(groupId);
-    expect(undone.ok).toBe(true);
-    if (!undone.ok) return;
+    const undoneValue = okValue(undone);
     expect(restored).toEqual([]);
-    expect(undone.value.undone).toHaveLength(1);
+    expect(undoneValue.undone).toHaveLength(1);
   });
 
   it('refuses a view command when the bus was given something that is not view state', () => {
     const { bus } = harness({ view: { selection: 'not an array' } as unknown as ViewState });
     const result = execute(cmd({ name: 'view.setActiveDoc', params: { docId: THE_LANDING } }), bus);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.correctiveHint).toContain('createViewState()');
+    const error = expectRefusal(result, 'internal');
+    expect(error.correctiveHint).toContain('createViewState()');
   });
 });
 
@@ -1025,9 +994,7 @@ describe('the three view commands, through the shipped registry with no fakes', 
     const { bus, view, log, counts } = harness();
     const result = execute(cmd({ name: 'view.setScroll', params: { nodeId: THE_LANDING } }), bus);
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('invalid-params');
+    expectRefusal(result, 'invalid-params');
     expect(view.scroll).toEqual({});
     expect(log.length).toBe(0);
     expect(counts.notified).toBe(0);

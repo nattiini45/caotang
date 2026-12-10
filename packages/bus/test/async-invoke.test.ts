@@ -27,6 +27,7 @@ import {
   type PermissionContext,
   type ValidationSnapshot,
 } from '../src/index.js';
+import { expectRefusal } from '../src/testing.js';
 
 /** A stand-in external call: validates to its effective risk, applies asynchronously, and reports one row. */
 const descriptor: CommandDescriptor<unknown> = {
@@ -182,10 +183,8 @@ describe('executeAsync — the apply is awaited, and every other step is the syn
     const reachingRegistry = { ...registry, 'mcp.invoke': { descriptor, apply: reaching } } as unknown as CommandRegistry;
     const { bus, log } = busFor();
     const result = execute(call({ toolName: 'search_lore', effectiveRisk: 'read-auto' }, 'c-sync'), bus, reachingRegistry);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('executeAsync');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('executeAsync');
     expect(transportCalls).toBe(0);
     expect(log.entries()).toHaveLength(0);
     // The refusal is not recorded as the call's answer, so the same callId awaited later runs once.
@@ -206,9 +205,8 @@ describe('executeAsync — the apply is awaited, and every other step is the syn
     const undeclaredRegistry = { ...registry, 'mcp.invoke': { descriptor: undeclared, apply: rejecting } } as unknown as CommandRegistry;
     const { bus } = busFor({ confirmed: true });
     const result = execute(call({ toolName: 'broken', effectiveRisk: 'write-confirm' }, 'c-thenable'), bus, undeclaredRegistry);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.message).toContain('returned a promise');
+    const error = expectRefusal(result);
+    expect(error.message).toContain('returned a promise');
     expect(applied).toBe(1);
     // Vitest fails the run on an unhandled rejection, so one would surface during this turn of the event loop.
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -227,9 +225,7 @@ describe('the per-call risk (extensibility §4 rule 2, §6)', () => {
   it('refuses a write-confirm call without an approval, whatever the floor says', async () => {
     const { bus, log } = busFor();
     const result = await executeAsync(call({ toolName: 'write_it', effectiveRisk: 'write-confirm' }, 'c-write'), bus, registry);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('permission-denied');
+    expectRefusal(result, 'permission-denied');
     // Refused at the gate, before the apply: nothing ran, so no row.
     expect(log.entries()).toHaveLength(0);
   });
@@ -254,9 +250,8 @@ describe('an apply’s own refusal (command-bus §7)', () => {
     const refusingRegistry = { ...registry, 'mcp.invoke': { descriptor, apply: refusing } } as unknown as CommandRegistry;
     const { bus, log } = busFor({ confirmed: true });
     const result = await executeAsync(call({ toolName: 'gone', effectiveRisk: 'write-confirm' }, 'c-refused'), bus, refusingRegistry);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toMatchObject({ code: 'not-found', message: refusal.message, correctiveHint: refusal.correctiveHint });
+    const error = expectRefusal(result);
+    expect(error).toMatchObject({ code: 'not-found', message: refusal.message, correctiveHint: refusal.correctiveHint });
     expect(log.entries()).toHaveLength(1);
     expect(log.entries()[0]).toMatchObject({ source: 'mcp', summary: 'refused s_x › gone (external): no server' });
   });
@@ -269,10 +264,8 @@ describe('an apply’s own refusal (command-bus §7)', () => {
     const brokenRegistry = { ...registry, 'mcp.invoke': { descriptor, apply: broken } } as unknown as CommandRegistry;
     const { bus } = busFor({ confirmed: true });
     const result = await executeAsync(call({ toolName: 'broken', effectiveRisk: 'write-confirm' }, 'c-broken'), bus, brokenRegistry);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('socket reset');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('socket reset');
   });
 
   it('keeps a validation refusal ahead of the apply, so nothing is awaited for a call that was never valid', async () => {

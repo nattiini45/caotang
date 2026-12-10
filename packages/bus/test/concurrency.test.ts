@@ -28,6 +28,7 @@ import {
   type UndoStore,
   type ValidationSnapshot,
 } from '../src/index.js';
+import { expectRefusal, okValue } from '../src/testing.js';
 import { BODY, REVISION, THE_LANDING, makeSnapshot } from './fixtures.js';
 import { canMove } from '@caotang/machine';
 import { callIdTable } from '../src/idempotency.js';
@@ -183,16 +184,15 @@ describe('§6 — a stale expectedRevision is refused before any effect', () => 
       cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'A new opening.', expectedRevision: 4 } }),
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
+    const error = expectRefusal(result);
     // §6 writes the code as 'conflict'; the bus's ten-code supersession refined
     // that category to 'revision-conflict' and nothing had used it until now.
-    expect(result.error.code).toBe('revision-conflict');
-    expect(result.error.message).toBe(conflictMessage(4, REVISION));
-    expect(result.error.target).toBe(THE_LANDING);
-    expect(result.error.details?.expectedRevision).toBe(4);
-    expect(result.error.details?.actualRevision).toBe(REVISION);
-    expect(result.error.correctiveHint).toContain('edit-anchors.md §3');
+    expect(error.code).toBe('revision-conflict');
+    expect(error.message).toBe(conflictMessage(4, REVISION));
+    expect(error.target).toBe(THE_LANDING);
+    expect(error.details?.expectedRevision).toBe(4);
+    expect(error.details?.actualRevision).toBe(REVISION);
+    expect(error.correctiveHint).toContain('edit-anchors.md §3');
   });
 
   it('writes nothing at all — not the body, not a revision, not a group, not a log row', () => {
@@ -296,10 +296,8 @@ describe('§6 — a stale expectedRevision is refused before any effect', () => 
       }),
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('permission-denied');
-    expect(result.error.code).not.toBe('revision-conflict');
+    const error = expectRefusal(result, 'permission-denied');
+    expect(error.code).not.toBe('revision-conflict');
     expect(h.applied).toEqual([]);
   });
 
@@ -318,10 +316,8 @@ describe('§6 — a stale expectedRevision is refused before any effect', () => 
       cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'x', expectedRevision: REVISION } }),
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('no revision for');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('no revision for');
     expect(h.applied).toEqual([]);
   });
 
@@ -335,10 +331,8 @@ describe('§6 — a stale expectedRevision is refused before any effect', () => 
     });
     const result = h.run(cmd({ name: 'doc.write', params: { expectedRevision: 4 } }));
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('no document to compare');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('no document to compare');
     expect(h.applied).toEqual([]);
   });
 });
@@ -367,9 +361,8 @@ describe('§6 — a replayed callId returns the cached result without re-executi
     h.run(cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'one' } }));
     const replay = h.run(cmd({ name: 'doc.write', id: 'cmd_OTHER', createdAt: TICK + 500, params: { docId: THE_LANDING, body: 'one' } }));
 
-    expect(replay.ok).toBe(true);
-    if (!replay.ok) return;
-    expect(replay.value.commandId).not.toBe('cmd_OTHER');
+    const replayValue = okValue(replay);
+    expect(replayValue.commandId).not.toBe('cmd_OTHER');
     expect(h.applied).toHaveLength(1);
   });
 
@@ -433,13 +426,11 @@ describe('§6 — a replayed callId returns the cached result without re-executi
     h.run(cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'one' } }));
     const second = h.run(cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'two' } }));
 
-    expect(second.ok).toBe(false);
-    if (second.ok) return;
-    expect(second.error.code).toBe('internal');
+    const secondError = expectRefusal(second, 'internal');
     // The actionable half is the second command, so the message names both.
-    expect(second.error.message).toContain('"one"');
-    expect(second.error.message).toContain('"two"');
-    expect(second.error.correctiveHint).toContain('own callId');
+    expect(secondError.message).toContain('"one"');
+    expect(secondError.message).toContain('"two"');
+    expect(secondError.correctiveHint).toContain('own callId');
     expect(h.applied).toHaveLength(1);
   });
 
@@ -448,9 +439,7 @@ describe('§6 — a replayed callId returns the cached result without re-executi
     h.run(cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'one' } }));
     const second = h.run(cmd({ name: 'notes.append', params: { body: 'one' } }));
 
-    expect(second.ok).toBe(false);
-    if (second.ok) return;
-    expect(second.error.code).toBe('internal');
+    expectRefusal(second, 'internal');
     expect(h.applied).toHaveLength(1);
   });
 });
@@ -462,9 +451,7 @@ describe('§6 — the cache boundary is the effect boundary', () => {
     const refused = harness({ descriptor });
     const first = refused.run(cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'one' } }));
 
-    expect(first.ok).toBe(false);
-    if (first.ok) return;
-    expect(first.error.code).toBe('permission-denied');
+    expectRefusal(first, 'permission-denied');
     expect(refused.idempotency.size(TURN)).toBe(0);
 
     // Same cache, same id, same params, same turn — now with the card answered.

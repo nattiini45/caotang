@@ -28,6 +28,7 @@ import {
   type UndoStore,
   type ViewState,
 } from '@caotang/bus';
+import { expectRefusal } from '@caotang/bus/testing';
 
 import {
   addDocument,
@@ -791,21 +792,16 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
     const h = scriptedHarness();
     const result = h.dispatch(cmd({ name: 'binder.rename', params: { nodeId: LANDING, title: 42 } }));
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('invalid-params');
-    expect(result.error.target).toBe('title');
-    expect(result.error.correctiveHint).toBeTruthy();
+    const error = expectRefusal(result, 'invalid-params');
+    expect(error.target).toBe('title');
+    expect(error.correctiveHint).toBeTruthy();
   });
 
   it('reports an unknown id as not-found, and a cycle as cycle, because §9 tells them apart', () => {
     const h = scriptedHarness();
     const missing = h.dispatch(cmd({ name: 'binder.rename', params: { nodeId: MISSING, title: 'x' } }));
-    expect(missing.ok).toBe(false);
-    if (!missing.ok) {
-      expect(missing.error.code).toBe('not-found');
-      expect(missing.error.correctiveHint).toBeTruthy();
-    }
+    const missingError = expectRefusal(missing, 'not-found');
+    expect(missingError.correctiveHint).toBeTruthy();
 
     // A folder under its own descendant, which takes two dispatches to build: the fixture's only nesting is chapters
     // over documents, and a **document** is not a legal parent, so moving Chapter 1 under The Landing is refused as
@@ -822,11 +818,8 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
     const cycle = h.dispatch(
       cmd({ name: 'binder.move', params: { nodeId: CHAPTER_ONE, newParentId: String(partId), index: 0 } }),
     );
-    expect(cycle.ok).toBe(false);
-    if (!cycle.ok) {
-      expect(cycle.error.code).toBe('cycle');
-      expect(cycle.error.correctiveHint).toBeTruthy();
-    }
+    const cycleError = expectRefusal(cycle, 'cycle');
+    expect(cycleError.correctiveHint).toBeTruthy();
   });
 
   it('reports a stale expectedRevision as revision-conflict, carrying both numbers', () => {
@@ -835,14 +828,12 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
       cmd({ name: 'doc.write', params: { docId: LANDING, body: 'x', expectedRevision: 999 } }),
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('revision-conflict');
+    const error = expectRefusal(result, 'revision-conflict');
     // §6's sentence names both revisions, and a caller that has to parse the
     // message to learn the current one cannot build the retry loop §6 is for.
-    expect(result.error.details?.expectedRevision).toBe(999);
-    expect(result.error.details?.actualRevision).toBe(revision(h.state, LANDING));
-    expect(result.error.correctiveHint).toBeTruthy();
+    expect(error.details?.expectedRevision).toBe(999);
+    expect(error.details?.actualRevision).toBe(revision(h.state, LANDING));
+    expect(error.correctiveHint).toBeTruthy();
   });
 
   it('reports an over-limit synopsis as limit-exceeded, with the limit in the message', () => {
@@ -851,12 +842,10 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
       cmd({ name: 'binder.setSynopsis', params: { nodeId: LANDING, synopsis: 'x'.repeat(2001) } }),
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('limit-exceeded');
+    const error = expectRefusal(result, 'limit-exceeded');
     // project-format §2's 2000, quoted by the message rather than restated here.
-    expect(result.error.message).toContain('2000');
-    expect(result.error.correctiveHint).toBeTruthy();
+    expect(error.message).toContain('2000');
+    expect(error.correctiveHint).toBeTruthy();
   });
 
   it('reports a batch with one bad op as invalid-params listing every failure, and writes nothing', () => {
@@ -874,11 +863,9 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
       }),
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('invalid-params');
+    const error = expectRefusal(result, 'invalid-params');
     // §2: "list failures per-op" and "every failure is listed, not just the first".
-    expect(result.error.details?.failures?.length).toBeGreaterThanOrEqual(1);
+    expect(error.details?.failures?.length).toBeGreaterThanOrEqual(1);
     // §3's zero partial effects on a batch refusal: the good op did not land.
     expect((h.state.manifest.codex ?? []).map((e) => e.name)).not.toContain('Gannet');
   });
@@ -891,10 +878,8 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
       cmd({ name: 'export.compile', params: { format: 'docx' } }),
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.correctiveHint).toBeTruthy();
+    const error = expectRefusal(result, 'internal');
+    expect(error.correctiveHint).toBeTruthy();
     expect(h.log.length).toBe(0);
   });
 
@@ -909,12 +894,10 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
       registry,
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
+    const error = expectRefusal(result, 'internal');
     // The hint has to say this is a defect and not a refusal, because a model
     // that reads it as a permission problem will retry the same broken call.
-    expect(result.error.correctiveHint).toContain('defect in the apply');
+    expect(error.correctiveHint).toContain('defect in the apply');
   });
 
   it('reports a failed postcondition as postcondition, and keeps the undo group intact', () => {
@@ -928,11 +911,9 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
       registry,
     );
 
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('postcondition');
-    expect(result.error.details?.undoGroupId).toBeTruthy();
-    expect(h.undo.group(String(result.error.details?.undoGroupId))).toBeTruthy();
+    const error = expectRefusal(result, 'postcondition');
+    expect(error.details?.undoGroupId).toBeTruthy();
+    expect(h.undo.group(String(error.details?.undoGroupId))).toBeTruthy();
   });
 
   it('declares io-error and produces it only for the picture storage I/O failures', () => {
@@ -1063,8 +1044,7 @@ describe('§10 — a replayed callId returns the first outcome instead of runnin
     const refused = withoutPlan.dispatch(
       cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Written.' }, issuedBy: 'agent', turnId: 'turn-9', callId: 'call-3' }),
     );
-    expect(refused.ok).toBe(false);
-    if (!refused.ok) expect(refused.error.code).toBe('permission-denied');
+    expectRefusal(refused, 'permission-denied');
     // A gate refusal happens before the cache boundary, so nothing was recorded.
     expect(withoutPlan.log.length).toBe(0);
 
