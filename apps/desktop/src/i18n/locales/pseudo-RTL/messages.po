@@ -4251,7 +4251,7 @@ msgid "About the tasks file"
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "About this document's format"
 msgstr ""
 
@@ -5049,12 +5049,12 @@ msgstr ""
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
 #. Words the editor shows or announces. Interpolated values: reason is a failure message; name is a picture's file name; label is a footnote's label (a number or a name)
 #: apps/desktop/src/components/editor-labels.ts
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Apply"
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Apply writes it into the scene. Retry drafts it again. Discard leaves the scene as it is."
 msgstr ""
 
@@ -7601,7 +7601,7 @@ msgid "Delete session {title}"
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Delete the note"
 msgstr ""
 
@@ -7818,7 +7818,7 @@ msgid "Diff against the approved text of {file}:"
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Discard"
 msgstr ""
 
@@ -7899,7 +7899,7 @@ msgstr ""
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/components/BackgroundTasks.tsx
 #: apps/desktop/src/components/BrowserStorageBanner.tsx
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 #: apps/desktop/src/components/Home.tsx
 #: apps/desktop/src/components/PictureNotices.tsx
 #: apps/desktop/src/components/Workspace.tsx
@@ -7998,7 +7998,7 @@ msgid "Document status"
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Document text"
 msgstr ""
 
@@ -8085,17 +8085,17 @@ msgid "harness.progress.dialogueDraft.content"
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Draft for “{title}”: {words}, cut off at the model’s output limit."
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Draft for “{title}”: {words}."
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Draft preview"
 msgstr ""
 
@@ -9387,7 +9387,7 @@ msgid "Footnote {label}"
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Footnote without a marker"
 msgstr ""
 
@@ -10965,7 +10965,7 @@ msgid "Keep the dismissal note to {limit} characters or fewer."
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Keep the note"
 msgstr ""
 
@@ -12059,7 +12059,7 @@ msgstr ""
 #. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 #: apps/desktop/src/components/ReviewBar.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
@@ -15974,7 +15974,7 @@ msgid "Resuming…"
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Retry"
 msgstr ""
 
@@ -16705,7 +16705,7 @@ msgid "Saving to the folder…"
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Saving will not keep these constructs exactly:"
 msgstr ""
 
@@ -19969,12 +19969,12 @@ msgid "The next request would send about {tokens} tokens"
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "The note was kept: a marker refers to it again."
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "The note was kept: it was changed or is no longer there."
 msgstr ""
 
@@ -23606,12 +23606,12 @@ msgid "You"
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "You deleted the marker of footnote {label} (“{text}”). Its note is still at the end of the scene. Delete the note too?"
 msgstr ""
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "You deleted the marker of footnote {label}. Its note is still at the end of the scene. Delete the note too?"
 msgstr ""
 
