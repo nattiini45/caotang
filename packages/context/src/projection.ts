@@ -223,7 +223,7 @@ function serializeResponseFormat(format: NonNullable<ContextConfig['responseForm
   return format === 'text' ? 'text' : { jsonSchemaHint: format.jsonSchemaHint };
 }
 
-export function serializeContextConfig(config: ContextConfig, turns: readonly RecentTurn[] | undefined): SerializedContextConfig {
+function serializeContextConfig(config: ContextConfig, turns: readonly RecentTurn[] | undefined): SerializedContextConfig {
   const formatTime = config.formatTime ?? utcClock;
   const restoredTimes: Record<string, string> = {};
   for (const turn of turns ?? []) if (turn.restoredAt !== undefined) restoredTimes[String(turn.restoredAt)] = formatTime(turn.restoredAt);

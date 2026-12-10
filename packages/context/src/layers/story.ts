@@ -29,7 +29,7 @@ export interface StoryPlan {
   readonly drops: readonly DropRecord[];
 }
 
-export interface StoryOptions {
+interface StoryOptions {
   /** The call asks for the forward outline (§4). */
   readonly includeForward: boolean;
 }

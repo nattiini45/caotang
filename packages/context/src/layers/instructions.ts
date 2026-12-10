@@ -19,7 +19,7 @@ import { charsFor, estimateTokens, tokensForChars } from '../tokens.js';
 import type { AppSnapshot, DropReason, DropRecord, LayerItemReport } from '../types.js';
 import { STATIC_NONCE, closingOf, neutralise, openingOf } from '../untrusted.js';
 
-export interface InstructionsLayer {
+interface InstructionsLayer {
   readonly text: string;
   readonly kept: readonly LayerItemReport[];
   readonly drops: readonly DropRecord[];

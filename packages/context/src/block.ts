@@ -59,7 +59,7 @@ export interface Block {
   overflow: { readonly need: number; readonly budget: number } | undefined;
 }
 
-export interface BlockInput {
+interface BlockInput {
   readonly id: LayerId;
   readonly header: string;
   readonly empty: string;

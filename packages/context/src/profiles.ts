@@ -13,7 +13,7 @@ import { LAYER_IDS, type AssemblyTool, type ContextConfig, type LayerId } from '
 /** §2 LI: the cap on the writer's instructions and the memory index together, in tokens. */
 export const DEFAULT_INSTRUCTIONS_BUDGET = 1_500;
 /** §3: the total default prompt budget. */
-export const DEFAULT_CONTEXT_BUDGET = 12_000;
+const DEFAULT_CONTEXT_BUDGET = 12_000;
 /** §2 L5 and D3: the focus tail, in characters (about 750 tokens). */
 export const DEFAULT_CONTINUATION_CHARS = 3_000;
 /** provider-gateway §2: the default `maxOutputTokens`, used for the completion estimate. */
@@ -34,12 +34,12 @@ export const SCOPE_TAIL_CHARS = 4_000;
  * this allowance on top of twenty thousand. Without it the last documents would be cut
  * by the budget they were sized for.
  */
-export const SCOPE_OVERHEAD_TOKENS = 1_000;
+const SCOPE_OVERHEAD_TOKENS = 1_000;
 /** §3: the allowance for L0 and L7 added to a per-tool total. They are not capped (§2). */
 export const RESERVED_TOKENS = 2_000;
 
 /** Every layer, in §2's order. */
-export const ALL_LAYERS: readonly LayerId[] = LAYER_IDS;
+const ALL_LAYERS: readonly LayerId[] = LAYER_IDS;
 
 export interface ToolProfile {
   /** The layers the tool assembles. */

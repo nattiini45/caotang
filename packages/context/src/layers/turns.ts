@@ -25,7 +25,7 @@ import { spotlight, STATIC_NONCE } from '../untrusted.js';
 const INTENT_CHARS = 160;
 const OUTCOME_CHARS = 240;
 
-export interface TurnsPlan {
+interface TurnsPlan {
   readonly block: Block;
   readonly notes: readonly string[];
 }

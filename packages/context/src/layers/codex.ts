@@ -32,7 +32,7 @@ import { dropRecord } from '../drops.js';
 import { LAYER_NAMES, REQUEST_PIN_REASON, type DropRecord, type DropReason } from '../types.js';
 
 /** The text surfaces and the scope documents that detection scans (codex.md §4, rule 6). */
-export interface DetectionSurfaces {
+interface DetectionSurfaces {
   /** Instruction, selection and tail: uncached, small strings. */
   readonly texts: readonly DetectionDoc[];
   /** Whole scope documents, for continuity.scan. Read from the mention cache when one is given. */
@@ -68,7 +68,7 @@ function mergeDetections(parts: readonly DetectionResult[]): Map<string, Detecti
   return new Map([...merged].map(([entryId, slot]) => [entryId, { count: slot.count, where: slot.where }]));
 }
 
-export interface CodexPlanInput {
+interface CodexPlanInput {
   readonly include?: ReadonlySet<string>;
   readonly exclude?: ReadonlySet<string>;
   readonly entries: readonly CodexEntry[];
@@ -81,7 +81,7 @@ export interface CodexPlanInput {
   readonly labelOf: (where: string) => string;
 }
 
-export interface CodexPlan {
+interface CodexPlan {
   readonly block: Block;
   /** Entries that matched or applied and were removed before the budget, for the preview. */
   readonly suppressed: readonly DropRecord[];
