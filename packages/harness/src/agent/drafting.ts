@@ -371,12 +371,8 @@ export function dialogueRole(targetLines?: number): string {
   return `${DRAFT_SYSTEM_PREFIX} Write the dialogue for the beats described below as Ink: knots (=== name ===), choices (* [text]) and diverts (-> name). Output the Ink only: no commentary and no code fence.${aim}`;
 }
 
-/** dialogue.draft's text: the Ink for one container's beats, streamed. Empty output is returned as it is, and the port refuses it. */
-export async function draftDialogue(call: ModelCall, messages: readonly ChatMessage[]): Promise<DraftedScene> {
-  const reply = await complete(call, messages, 'text');
-  const text = reply.text.trim();
-  return { text, words: wordsOf(text), cut: reply.cut, spend: spendOf(messages, text) };
-}
+/** dialogue.draft's text: the Ink for one container's beats, streamed and read as a scene draft is. */
+export const draftDialogue = draftScene;
 
 /** The role text of one synopsis: at most `maxWords` words, as one plain paragraph. */
 export function synopsisRole(maxWords: number): string {

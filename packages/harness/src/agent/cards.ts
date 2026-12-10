@@ -274,42 +274,42 @@ function referencesOf(value: unknown, out: Set<string> = new Set()): Set<string>
   return out;
 }
 
+type NameSink = (value: unknown) => void;
+
+const eachOf = (value: unknown, add: NameSink): void => {
+  if (Array.isArray(value)) for (const item of value) add(item);
+};
+
+const docAndTargets = (params: CallParams, add: NameSink): void => {
+  add(params['doc']);
+  eachOf(params['targets'], add);
+};
+
+/** Where each tool that writes or creates names keeps them in its params. */
+const NAMES_BY_TOOL: Readonly<Record<string, (params: CallParams, add: NameSink) => void>> = {
+  'doc.import': (params, add) => add(params['title']),
+  'binder.restructure': (params, add) => eachOf(params['ops'], (op) => {
+    if (isRecord(op) && op['action'] === 'create') add(op['title']);
+  }),
+  'scene.draft': docAndTargets,
+  'notes.append': docAndTargets,
+  'meta.set': docAndTargets,
+  'synopsis.fill': (params, add) => eachOf(params['docs'], add),
+  'codex.write': (params, add) => eachOf(params['entries'], (entry) => {
+    if (isRecord(entry)) add(entry['name']);
+  }),
+};
+
 /**
  * The names a step writes or creates: the things a later step may name. A title a step creates
  * is a name, and so is a document a step writes into.
  */
 export function namesOf(step: PlanStep): Set<string> {
   const names = new Set<string>();
-  const add = (value: unknown): void => {
+  const collect = Object.hasOwn(NAMES_BY_TOOL, step.tool) ? NAMES_BY_TOOL[step.tool] : undefined;
+  collect?.(step.params, (value) => {
     if (typeof value === 'string' && value.trim() !== '') names.add(value.trim().toLowerCase());
-  };
-  const params = step.params;
-  switch (step.tool) {
-    case 'doc.import':
-      add(params['title']);
-      break;
-    case 'binder.restructure':
-      if (Array.isArray(params['ops'])) {
-        for (const op of params['ops']) if (isRecord(op) && op['action'] === 'create') add(op['title']);
-      }
-      break;
-    case 'scene.draft':
-    case 'notes.append':
-    case 'meta.set':
-      add(params['doc']);
-      if (Array.isArray(params['targets'])) for (const target of params['targets']) add(target);
-      break;
-    case 'synopsis.fill':
-      if (Array.isArray(params['docs'])) for (const doc of params['docs']) add(doc);
-      break;
-    case 'codex.write':
-      if (Array.isArray(params['entries'])) {
-        for (const entry of params['entries']) if (isRecord(entry)) add(entry['name']);
-      }
-      break;
-    default:
-      break;
-  }
+  });
   return names;
 }
 
@@ -453,6 +453,11 @@ export type StepCost = NonNullable<PromptPreview['cost']> & {
   readonly includesThinking?: true;
 };
 
+/** A cost from its two sides, marked when the reply side counts thinking. */
+function priced(promptUsd: number, completionUsd: number, thinking: boolean): StepCost {
+  return { promptUsd, completionUsd, totalUsd: promptUsd + completionUsd, ...(thinking ? { includesThinking: true as const } : {}) };
+}
+
 /**
  * A dollar amount for a plan card: four decimals under a dollar, where a single step's cost sits, two above it, and a floor
  * word for an amount too small to show. Kept beside the reference below so the English and the id cannot drift.
@@ -495,9 +500,7 @@ export function reviewCostOf(plan: ReviewPlan, model: ModelLimits | undefined): 
   const calls = plan.estimate.extractCalls + plan.estimate.verifyCallsAtMost;
   const thinking = model?.thinkingTokens ?? 0;
   const replyTokens = calls * ((model?.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS) + thinking);
-  const promptUsd = (plan.estimate.totalTokensAtMost / 1000) * price.prompt;
-  const completionUsd = (replyTokens / 1000) * price.completion;
-  return { promptUsd, completionUsd, totalUsd: promptUsd + completionUsd, ...(thinking > 0 ? { includesThinking: true as const } : {}) };
+  return priced((plan.estimate.totalTokensAtMost / 1000) * price.prompt, (replyTokens / 1000) * price.completion, thinking > 0);
 }
 
 /** Where a review's cost reads its limits: the gateway's `modelLimits`, which carries the model's price and output cap. */
@@ -534,14 +537,7 @@ function transcriptionRouteCost(plan: PictureTranscriptionPlan, model: ModelLimi
   const requests = plan.estimate.requests / reads;
   const promptTokens = plan.estimate.promptTokens / reads;
   const replyTokens = plan.estimate.outputTokens / reads + requests * (model.thinkingTokens ?? 0);
-  const promptUsd = (promptTokens / 1000) * price.prompt;
-  const completionUsd = (replyTokens / 1000) * price.completion;
-  return {
-    promptUsd,
-    completionUsd,
-    totalUsd: promptUsd + completionUsd,
-    ...((model.thinkingTokens ?? 0) > 0 ? { includesThinking: true as const } : {}),
-  };
+  return priced((promptTokens / 1000) * price.prompt, (replyTokens / 1000) * price.completion, (model.thinkingTokens ?? 0) > 0);
 }
 
 /** Both explicitly selected transcription routes priced separately, before generation (pictures.md §8.4 step 1). */
@@ -557,17 +553,14 @@ export function transcriptionCostAt(
     ? undefined
     : transcriptionRouteCost(plan, gateway.modelLimits(plan.secondRead.profileId, plan.secondRead.model));
   if (primary === undefined || (plan.secondRead !== undefined && second === undefined)) return { ...(primary === undefined ? {} : { primary }), ...(second === undefined ? {} : { second }) };
-  const promptUsd = primary.promptUsd + (second?.promptUsd ?? 0);
-  const completionUsd = primary.completionUsd + (second?.completionUsd ?? 0);
   return {
     primary,
     ...(second === undefined ? {} : { second }),
-    total: {
-      promptUsd,
-      completionUsd,
-      totalUsd: promptUsd + completionUsd,
-      ...(primary.includesThinking === true || second?.includesThinking === true ? { includesThinking: true as const } : {}),
-    },
+    total: priced(
+      primary.promptUsd + (second?.promptUsd ?? 0),
+      primary.completionUsd + (second?.completionUsd ?? 0),
+      primary.includesThinking === true || second?.includesThinking === true,
+    ),
   };
 }
 

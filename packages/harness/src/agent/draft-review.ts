@@ -5,7 +5,7 @@
  * reads the draft cold against the brief, and the continuity role runs the deterministic checks on a what-if project
  * that carries the draft. The pipeline here is the orchestration, pure with respect to the store: its model calls and
  * its scan are injected, the what-if is a cloned `ProjectState` that is never persisted, and nothing it returns is
- * applied anywhere. What the loop does with the `ReviewedDraft` — show it, revise once, hand it to the ghost — is the
+ * applied anywhere. What the loop does with the review — show it, revise once, hand it to the ghost — is the
  * loop's; this module only produces the typed hand-offs of roles.ts.
  *
  * The critic's context is not the drafter's transcript. It reads what the brief is judged against — the project layer,

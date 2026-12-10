@@ -3,14 +3,13 @@
  *
  * A drafted scene goes through roles that hand work to each other before the writer reads it: the drafter writes,
  * the critic reads the draft cold against the brief, and the continuity role runs the deterministic checks on a
- * what-if project that carries the draft. Each role is a closed, built-in spec — like the tool registry, this build
+ * what-if project that carries the draft. The roles are closed and built in — like the tool registry, this build
  * has no user-defined roles — and every hop carries a typed `Handoff` envelope, validated with the registry's own
  * params machinery, so a malformed critic reply is a keyed error and never a crash.
  *
  * **No role writes.** The critic has no tools and no write path; the continuity what-if is a copied `ProjectState`
- * that is never persisted; the reviser is the drafter again with the notes in its brief. What reaches the writer is
- * a `ReviewedDraft`: the staged draft, the critique, the continuity report and how many revise rounds ran. The ghost
- * decides what is shown; the apply path is unchanged.
+ * that is never persisted; the reviser is the drafter again with the notes in its brief. The ghost decides what is
+ * shown; the apply path is unchanged.
  */
 
 import type { DraftFinding } from '@caotang/coherence';
@@ -82,15 +81,6 @@ export interface ContinuityReport {
   readonly introduced: readonly DraftFinding[];
 }
 
-/** What the pipeline hands to the ghost: the draft, the review, and how often it was revised before showing. */
-export interface ReviewedDraft {
-  readonly draft: Handoff<DraftPayload>;
-  readonly critique?: Critique;
-  readonly continuity?: ContinuityReport;
-  /** 0 or 1: how many automatic revise rounds ran before the ghost was shown. */
-  readonly revisions: 0 | 1;
-}
-
 /** The critic's reply, as the model must send it. Checked with the same closed-set validator as tool params. */
 export const critiqueParams: ObjectSpec = param.object(
   'The critique of the draft, note by note.',
@@ -155,58 +145,4 @@ export function criticRole(): string {
 export function reviewIsSerious(critique: Critique | undefined, continuity: ContinuityReport | undefined): boolean {
   if (critique?.notes.some((note) => note.severity === 'high') === true) return true;
   return (continuity?.introduced.length ?? 0) > 0;
-}
-
-/**
- * One role in the review pipeline, as a closed spec: what it reads, what it hands on, and the fixed first words of
- * its system text when it is model-backed. The continuity role is deterministic — it runs the coherence checks on a
- * what-if clone — so it carries no system prefix and makes no model call. Like the tool registry, this set is closed:
- * the build has the three built-ins below and no user-defined roles (extensibility.md §10).
- */
-export interface RoleSpec {
-  readonly name: RoleName;
-  /** The fixed first words of the role's system text, so a mock provider can script the role. Absent when deterministic. */
-  readonly systemPrefix?: string;
-  /** What the role reads, in one sentence. */
-  readonly reads: string;
-  /** What the role hands to the next role or the ghost, in one sentence. */
-  readonly handsOff: string;
-}
-
-/** The drafter: the only author. It writes the draft and, in a revise round, revises it against the ticked notes. */
-export const DRAFTER_ROLE: RoleSpec = {
-  name: 'drafter',
-  reads: 'The brief and the assembled context layers of the step.',
-  handsOff: 'A Handoff<DraftPayload>: the draft, its word count, whether it was cut, and the brief it answers.',
-};
-
-/** The critic: it judges the draft cold against the brief and never rewrites. */
-export const CRITIC_ROLE: RoleSpec = {
-  name: 'critic',
-  systemPrefix: CRITIC_SYSTEM_PREFIX,
-  reads: "The project and codex layers, the brief, the document's synopsis and notes, and the draft — never the prose tail.",
-  handsOff: 'A validated Critique: at most eight notes, each a quoted span, a category, a severity and one line of direction.',
-};
-
-/** The continuity role: the deterministic checks on a what-if project that carries the draft, never persisted. */
-export const CONTINUITY_ROLE: RoleSpec = {
-  name: 'continuity',
-  reads: 'The deterministic findings of the project with and without the draft applied, both on clones.',
-  handsOff: 'A ContinuityReport: only the findings the draft introduces, compared by check and fact group.',
-};
-
-/** The fixed pipeline: the three built-in roles in their hand-off order. */
-export interface RolePipeline {
-  readonly drafter: RoleSpec;
-  readonly critic: RoleSpec;
-  readonly continuity: RoleSpec;
-}
-
-/**
- * The pipeline of a reviewed draft: the drafter writes, then the critic and the continuity role read the hand-off in
- * parallel, and the ghost receives the ReviewedDraft. The order is fixed and the set is closed — draft-review.ts runs
- * these specs, and no other roles exist in this build.
- */
-export function createRolePipeline(): RolePipeline {
-  return { drafter: DRAFTER_ROLE, critic: CRITIC_ROLE, continuity: CONTINUITY_ROLE };
 }

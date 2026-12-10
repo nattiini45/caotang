@@ -121,17 +121,19 @@ export function withLanguages(prompt: AssembledPrompt, policy: LanguagePolicy | 
   const [system, ...rest] = prompt.messages;
   if (system === undefined || system.role !== 'system') return prompt;
   const content = appendLanguageLine(system.content, policy);
-  const messages: ChatMessage[] = [{ ...system, content }, ...rest];
   // The estimate is part-aware: text parts count as text, image parts by the route-agnostic
   // (conservative) formula — never the base64 as text tokens (provider-gateway §3).
-  const roleTokens = contentTokens(content);
+  return withSystem(prompt, [{ ...system, content }, ...rest], contentTokens(content));
+}
+
+/** The prompt with its messages replaced and L0 and the estimate measured again on what is sent. */
+function withSystem(prompt: AssembledPrompt, messages: ChatMessage[], roleTokens: number): AssembledPrompt {
   const layers = prompt.layers.map((layer) => (layer.id === 'L0' ? { ...layer, tokens: roleTokens } : layer));
-  const promptTokens = promptTokensOf(messages);
   return {
     ...prompt,
     messages,
     layers,
-    estimate: { promptTokens, byLayer: { ...prompt.estimate.byLayer, L0: roleTokens } },
+    estimate: { promptTokens: promptTokensOf(messages), byLayer: { ...prompt.estimate.byLayer, L0: roleTokens } },
   };
 }
 
@@ -178,16 +180,7 @@ export function withRole(prompt: AssembledPrompt, role: string): AssembledPrompt
   // A call whose user message carries an envelope (layer LI) is told what the markers mean, whatever its role text is (system prompt v2).
   const enveloped = prompt.layers.some((layer) => layer.included && (layer.id === 'LI' || layer.kept.some((item) => item.label === 'session summary')));
   const sent = enveloped && !role.includes(UNTRUSTED_RULE) ? `${role}\n\n${UNTRUSTED_RULE}` : role;
-  const messages: ChatMessage[] = [{ role: 'system', content: sent }, ...prompt.messages.slice(1)];
-  const roleTokens = tokensForChars(sent.length);
-  const layers = prompt.layers.map((layer) => (layer.id === 'L0' ? { ...layer, tokens: roleTokens } : layer));
-  const promptTokens = promptTokensOf(messages);
-  return {
-    ...prompt,
-    messages,
-    layers,
-    estimate: { promptTokens, byLayer: { ...prompt.estimate.byLayer, L0: roleTokens } },
-  };
+  return withSystem(prompt, [{ role: 'system', content: sent }, ...prompt.messages.slice(1)], tokensForChars(sent.length));
 }
 
 /**
@@ -228,13 +221,9 @@ export function createContextPort(options: ContextPortOptions): ContextPort {
     const config = configOf();
     return request.limits === undefined ? config : { ...config, model: request.limits };
   };
-  const render = (task: AgentTask, app: AppSnapshot, config: ContextConfig, request: ContextRequest): AssembledCall => {
-    const prompt = withLanguages(withRole(assemble(task, app, config), request.role), request.languages);
-    return { prompt, messages: toChatMessages(prompt), preview: buildPreview(prompt) };
-  };
   const port: ContextPort = {
     assemble(request: ContextRequest): AssembledCall {
-      return render(request.task, snapshotOf(request), configFor(request), request);
+      return callOf(request.task, snapshotOf(request), configFor(request), request.role, request.languages);
     },
   };
   const computeAsync = options.computeAsync;
@@ -248,9 +237,14 @@ export function createContextPort(options: ContextPortOptions): ContextPort {
   return port;
 }
 
-export function assembleProjected(input: ProjectedContextInput, role: string, languages: LanguagePolicy | undefined): AssembledCall {
-  const prompt = withLanguages(withRole(assemble(input.task, input.app, deserializeContextConfig(input.config)), role), languages);
+/** One call assembled with `role` as its L0 and the language line after it, with its wire messages and its card view. */
+function callOf(task: AgentTask, app: AppSnapshot, config: ContextConfig, role: string, languages: LanguagePolicy | undefined): AssembledCall {
+  const prompt = withLanguages(withRole(assemble(task, app, config), role), languages);
   return { prompt, messages: toChatMessages(prompt), preview: buildPreview(prompt) };
+}
+
+export function assembleProjected(input: ProjectedContextInput, role: string, languages: LanguagePolicy | undefined): AssembledCall {
+  return callOf(input.task, input.app, deserializeContextConfig(input.config), role, languages);
 }
 
 /**

@@ -26,6 +26,7 @@
 import type { CommandError, Result } from '@caotang/bus';
 import { ContextError, type ContextOverrides } from '@caotang/context';
 import type { ChatMessage } from '@caotang/gateway';
+import { messageOf } from '@caotang/ids';
 import { clipChars } from '@caotang/mcp-client';
 
 import type { ToolName } from '../metadata.js';
@@ -36,11 +37,11 @@ import type { ProjectState } from '@caotang/store';
 import { SUBAGENT_BLURBS, type DelegateParams, type SubagentName } from '../tools/delegate.js';
 import type { ToolCall, ToolOutcome } from '../types.js';
 import { canonicalJson } from '../util.js';
-import type { ContextPort, LanguagePolicy } from './context.js';
+import { dropLinesOf, type ContextPort, type LanguagePolicy } from './context.js';
 import { assistantOf, complete, spendOf, TurnStopped, type ModelCall } from './drafting.js';
 import type { TraceEntry } from './events.js';
 import { turnNonce } from './untrusted.js';
-import { callArgs, errorSummary, parseReply, plannerToolDefs, plannerTools, REPLY_SCHEMA_HINT, resultsMessage, SUBAGENT_SYSTEM_PREFIX } from './protocol.js';
+import { callArgs, errorSummary, parseReply, plannerToolDefs, plannerTools, REPLY_SCHEMA_HINT, resultsMessage, SUBAGENT_SYSTEM_PREFIX, toolLine } from './protocol.js';
 
 export { SUBAGENT_SYSTEM_PREFIX } from './protocol.js';
 export { DELEGATE_MAX_SCOPE, SUBAGENT_NAMES, type DelegateParams, type SubagentName } from '../tools/delegate.js';
@@ -118,7 +119,7 @@ export function childTools(spec: SubagentSpec, tools: readonly ToolListing[]): r
 /** The system message of an agent: its role, the rules of its wire, and its tools, each with the schema. Built from the same listing as the native declarations. */
 export function subagentSystem(spec: SubagentSpec, tools: readonly ToolListing[], native: boolean): string {
   const staging = tools.some((tool) => tool.risk === 'write-confirm');
-  const lines = tools.map((tool) => `- ${tool.name} [${tool.risk === 'read' ? 'read' : 'propose only'}] — ${tool.description}\n  params: ${JSON.stringify(tool.schema)}`);
+  const lines = tools.map((tool) => toolLine(tool, tool.risk === 'read' ? 'read' : 'propose only'));
   return [
     spec.system,
     '',
@@ -204,10 +205,6 @@ function unlisted(name: string, listed: readonly string[]): string {
   return `"${name}" is not one of your tools, so nothing was run. Your tools are: ${listed.join(', ')}.`;
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** The document ids a read's answer names, when it names one. */
 function readIds(data: Readonly<Record<string, unknown>>): string[] {
   const doc = data['doc'];
@@ -291,7 +288,7 @@ export function createSubagentRunner(host: SubagentHost): SubagentRunner {
           role: system,
           ...(parent.languages === undefined ? {} : { languages: parent.languages }),
         });
-        dropped = [...assembled.prompt.layers.flatMap((layer) => [...layer.dropped, ...layer.notes.map((note) => `${layer.name}: ${note}`)])];
+        dropped = dropLinesOf(assembled.prompt);
         const messages: ChatMessage[] = [...assembled.messages];
         const defs = native ? plannerToolDefs(host.tools(), [], [], true, listed) : undefined;
         const base = parent.model();
