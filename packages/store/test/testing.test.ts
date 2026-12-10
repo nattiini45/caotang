@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { okValue } from '@caotang/bus/testing';
 
-import { MemoryIndexedDb, getBody, readProjectState, writeProjectState } from '../src/index.js';
+import { MemoryIndexedDb, getBody, openRuntimeStore, readProjectState, writeProjectState } from '../src/index.js';
 import {
   FIXTURE_NOW,
   FIXTURE_TITLE,
@@ -17,6 +17,7 @@ import {
   openTestStore,
   projectWith,
   storeHarness,
+  trackStore,
 } from '../src/testing.js';
 
 const NOW = new Date('2026-10-08T09:00:00.000Z');
@@ -64,6 +65,22 @@ describe('projectWith', () => {
     expect(getBody(state, SCENE)).toBe('The ferry was late.');
     expect(state.documents.has(CHAPTER)).toBe(false);
     expect(getBody(state, added[2]!.id)).toBe('');
+  });
+
+  it('adds a node of any other type with its kind and no body record', () => {
+    const state = projectWith({
+      nodes: [
+        { type: 'folder', kind: 'storyboard', title: 'Storyboard', id: 'n_BOARD00001' },
+        { parentId: 'n_BOARD00001', type: 'shot', title: 'Shot 1', id: 'n_SHOT000001' },
+        { type: 'dialogue', kind: 'ink', title: 'Ferry talk', body: '-> END', id: 'n_DIALOGUE01' },
+      ],
+    });
+    expect(state.manifest.tree.slice(3).map((node) => [node.type, node.kind, node.parentId])).toEqual([
+      ['folder', 'storyboard', 'manuscript'],
+      ['shot', undefined, 'n_BOARD00001'],
+      ['dialogue', 'ink', 'manuscript'],
+    ]);
+    expect([...state.documents.keys()]).toEqual(['n_DIALOGUE01']);
   });
 
   it('fills each codex entry it is given', () => {
@@ -129,6 +146,12 @@ describe('openTestStore', () => {
     await expect(readProjectState(fresh, 'p_9XK2M4Q7RZ')).rejects.toThrow();
     closeOpenedStores();
     expect(() => again.db.transaction('projects')).toThrow();
+  });
+
+  it('closes a store opened elsewhere once trackStore has it', async () => {
+    const store = trackStore(await openRuntimeStore(new MemoryIndexedDb(), 'caotang-tracked'));
+    closeOpenedStores();
+    expect(() => store.db.transaction('projects')).toThrow();
   });
 });
 

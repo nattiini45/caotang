@@ -73,7 +73,7 @@ describe('sha256Hex — against Node crypto', () => {
   });
 
   it('agrees on quotes, commas, emoji, newlines and non-Latin text', () => {
-    for (const text of ['say "hi", ok', 'a,b,c', 'tab\there', 'one\r\ntwo\nthree', '\u{1F600} and \u{1F468}‍\u{1F469}‍\u{1F467}', 'café', '日本語のテキスト', 'مرحبا', "it's", 'Anna: =1+1']) {
+    for (const text of ['say "hi", ok', 'a,b,c', 'tab\there', 'one\r\ntwo\nthree', '\u{1F600} and \u{1F468}\u200D\u{1F469}\u200D\u{1F467}', 'café', '日本語のテキスト', 'مرحبا', "it's", 'Anna: =1+1']) {
       expect(sha256Hex(text), text).toBe(node(text));
     }
   });

@@ -12,7 +12,7 @@ import { createTestBus, type TestBus, type TestBusOptions } from '@caotang/bus/t
 import {
   MemoryIndexedDb,
   addDocument,
-  addFolder,
+  addNode,
   createEmptyManifest,
   createProjectCommandRegistry,
   createProjectState,
@@ -32,8 +32,9 @@ export const FIXTURE_TITLE = 'The Lighthouse Keeper';
 export const FIXTURE_NOW = new Date('2026-10-01T00:00:00.000Z');
 
 /**
- * One node of a fixture, added in list order. `type: 'folder'` adds a folder (only `title`, `id` and `parentId` apply);
- * anything else is a document with a body. `parentId` defaults to `manuscript`.
+ * One node of a fixture, added in list order. With no `type`, or `document` or `dialogue`, it is a document with a body
+ * record (`addDocument`); any other type (`folder`, `shot`, `comic-page`, …) is added by `addNode` with no record, and only
+ * its `title`, `kind`, `id` and `parentId` apply. `parentId` defaults to `manuscript`.
  */
 export interface NodeSpec extends Omit<AddDocumentOptions, 'parentId' | 'now'> {
   readonly parentId?: string;
@@ -84,8 +85,11 @@ export function projectWith(spec: ProjectSpec = {}): ProjectState {
   const state = createProjectState(manifest);
   if (spec.labels !== undefined) state.manifest.vocabulary.labels = [...spec.labels];
   for (const { parentId = 'manuscript', ...node } of spec.nodes ?? []) {
-    if (node.type === 'folder') addFolder(state, { parentId, title: node.title, now, ...(node.id === undefined ? {} : { id: node.id }) });
-    else addDocument(state, { ...node, parentId, now });
+    if (node.type === undefined || node.type === 'document' || node.type === 'dialogue') addDocument(state, { ...node, parentId, now });
+    else {
+      const { title, type, kind, id } = node;
+      addNode(state, { parentId, title, type, now, ...(kind === undefined ? {} : { kind }), ...(id === undefined ? {} : { id }) });
+    }
   }
   if (spec.codex !== undefined) state.manifest.codex = spec.codex.map(codexEntry);
   return state;
@@ -104,14 +108,18 @@ export function storeHarness(options: StoreHarnessOptions = {}): TestBus<Project
 
 const opened: RuntimeStore[] = [];
 
-/** A runtime store over `factory` (a fresh in-memory database by default), closed by {@link closeOpenedStores}. */
-export async function openTestStore(factory: MemoryIndexedDb = new MemoryIndexedDb(), name = 'caotang-test'): Promise<RuntimeStore> {
-  const store = await openRuntimeStore(factory, name);
+/** Hands a store opened some other way (an upgrade, a migration helper) to {@link closeOpenedStores}; returns it. */
+export function trackStore(store: RuntimeStore): RuntimeStore {
   opened.push(store);
   return store;
 }
 
-/** Closes every store {@link openTestStore} opened; call it from `afterEach`. */
+/** A runtime store over `factory` (a fresh in-memory database by default), closed by {@link closeOpenedStores}. */
+export async function openTestStore(factory: MemoryIndexedDb = new MemoryIndexedDb(), name = 'caotang-test'): Promise<RuntimeStore> {
+  return trackStore(await openRuntimeStore(factory, name));
+}
+
+/** Closes every store {@link openTestStore} opened or {@link trackStore} was handed; call it from `afterEach`. */
 export function closeOpenedStores(): void {
   for (const store of opened.splice(0)) store.close();
 }
