@@ -4,20 +4,11 @@
  * scan the manuscript, click the quote as a writer does, and read the selection of the field.
  */
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
-import { binderTitle, createProject, firstChapter, waitForSaved, showInkSource } from './support.js';
+import { createProject, makeUnder, showInkSource, waitForSaved } from './support.js';
 
 const PROJECT = 'Reveal Book';
-
-/** Makes a node from the context menu of the row it goes under, and keeps its default title (ui-modules §2.2). */
-async function makeUnder(page: Page, under: string, item: string): Promise<void> {
-  // The media entries are on chapters, so "under the manuscript" is its first chapter, made when there is none.
-  const parent = under === 'Manuscript' ? await firstChapter(page) : under;
-  await binderTitle(page, parent).click({ button: 'right' });
-  await page.getByRole('menu', { name: `Actions for ${parent}` }).getByRole('menuitem', { name: item }).click();
-  await page.keyboard.press('Escape');
-}
 
 /** What a field has selected: its start, its end and the text between them. */
 async function selectionOf(field: Locator): Promise<{ from: number; to: number; text: string }> {

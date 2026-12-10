@@ -11,29 +11,17 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { clearBrowserPictures } from './pictures-support.js';
 import { binderTitle, createProject, downloadOf, FOLDER_ACCESS_ONLY, makeUnder, reopenProject, waitForSaved } from './support.js';
+import { PNG, storyboardWithShot } from './storyboard-support.js';
 import { zipEntries } from './zip-entries.js';
 
 const PROJECT = 'Picture Book';
 /** The folder the stand-in picker hands out, a directory in the page's own storage. */
 const FOLDER = 'picture-book-folder';
-/** A 1×1 PNG, the smallest picture the store will take. */
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-  'base64',
-);
 /**
  * A second 1×1 PNG (one red pixel) for the shots. The picture registry stores the same bytes once (pictures.md §6.4, the dedup), so
  * a shot given the cover's bytes would share its file; distinct bytes keep the cover and the shot two pictures.
  */
 const FRAME = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
-
-/** A storyboard with one shot, whose fields are open in the editor. */
-async function storyboardWithShot(page: Page): Promise<Locator> {
-  await makeUnder(page, 'Manuscript', 'New storyboard here');
-  await makeUnder(page, 'Storyboard', 'New shot here');
-  await page.getByRole('article', { name: 'Shot 1: New shot' }).getByRole('button', { name: 'Edit the fields of shot 1' }).click();
-  return page.getByRole('article', { name: 'Shot 1: New shot' });
-}
 
 /** Saves the project to the folder the stand-in picker hands out, and waits for the app to say so. */
 async function saveToFolder(page: Page): Promise<void> {

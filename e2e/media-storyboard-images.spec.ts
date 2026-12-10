@@ -13,13 +13,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { clearBrowserPictures, send, type ReceivedTransfer, type Sent } from './pictures-support.js';
 import { binderTitle, countOf, createProject, dragShotCard, loose, makeUnder, reopenProject, waitForSaved } from './support.js';
+import { PNG, storyboardWithShot } from './storyboard-support.js';
 
 const PROJECT = 'Picture Book';
-/** A 1×1 PNG, the smallest picture the store will take. */
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-  'base64',
-);
 /** A 1×1 JPEG. */
 const JPEG = Buffer.from(
   '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=',
@@ -30,22 +26,13 @@ const FRAME_PNG: Sent = { name: 'frame.png', type: 'image/png', bytes: PNG };
 const FRAME_JPG: Sent = { name: 'frame.jpg', type: 'image/jpeg', bytes: JPEG };
 const NOTES_TXT: Sent = { name: 'notes.txt', type: 'text/plain', bytes: Buffer.from('not a picture') };
 
-/** A storyboard with one shot, whose fields are open in the editor. */
-async function storyboardWithShot(page: Page): Promise<Locator> {
-  await createProject(page, PROJECT);
-  await makeUnder(page, 'Manuscript', 'New storyboard here');
-  await makeUnder(page, 'Storyboard', 'New shot here');
-  await page.getByRole('article', { name: 'Shot 1: New shot' }).getByRole('button', { name: 'Edit the fields of shot 1' }).click();
-  return page.getByRole('article', { name: 'Shot 1: New shot' });
-}
-
 function expectReceivedFiles(received: ReceivedTransfer | null, files: readonly Sent[]): void {
   expect(received?.files).toEqual(files.map(({ name, type }) => ({ name, type })));
   expect(received?.items).toEqual(files.map(({ name, type }) => ({ kind: 'file', type, file: name })));
 }
 
 test('a picture chosen from the desktop shows on its card, and is still there after a reload with no folder attached', async ({ page }) => {
-  const card = await storyboardWithShot(page);
+  const card = await storyboardWithShot(page, PROJECT);
   await page.getByLabel('Choose an image file for shot 1').setInputFiles({ name: 'frame.png', mimeType: 'image/png', buffer: PNG });
 
   await expect(card.locator('img')).toBeVisible();
@@ -57,7 +44,7 @@ test('a picture chosen from the desktop shows on its card, and is still there af
 });
 
 test('a picture dropped on a card is its image, and the lightbox shows it larger until Escape closes it', async ({ page }) => {
-  const card = await storyboardWithShot(page);
+  const card = await storyboardWithShot(page, PROJECT);
   await send(card.locator('figure.sb-frame'), 'drop', [FRAME_PNG]);
   await expect(card.locator('img')).toBeVisible();
   expect(await countOf(page, 'shot.importImage')).toBe(1);
@@ -70,7 +57,7 @@ test('a picture dropped on a card is its image, and the lightbox shows it larger
 });
 
 test('a file dropped on a card outside its picture slot is the card’s picture, and the tab does not open the file', async ({ page }) => {
-  const card = await storyboardWithShot(page);
+  const card = await storyboardWithShot(page, PROJECT);
   // The drop's default action is to open the file in this tab, so a drop the card does not cancel would replace the app.
   const { cancelled } = await send(card.locator('.card-head'), 'drop', [FRAME_PNG]);
   expect(cancelled).toBe(true);
@@ -79,7 +66,7 @@ test('a file dropped on a card outside its picture slot is the card’s picture,
 });
 
 test('a drop of a text file and a picture lands the picture, whichever comes first', async ({ page }) => {
-  const card = await storyboardWithShot(page);
+  const card = await storyboardWithShot(page, PROJECT);
   const { cancelled } = await send(card, 'drop', [NOTES_TXT, FRAME_PNG]);
   expect(cancelled).toBe(true);
   await expect(card.locator('img')).toBeVisible();
@@ -87,7 +74,7 @@ test('a drop of a text file and a picture lands the picture, whichever comes fir
 });
 
 test('a drop that carries no picture changes nothing, and the tab still does not open the file', async ({ page }) => {
-  const card = await storyboardWithShot(page);
+  const card = await storyboardWithShot(page, PROJECT);
   const { cancelled } = await send(card, 'drop', [NOTES_TXT]);
   expect(cancelled).toBe(true);
   // The import is asynchronous, so the picture is waited for to be absent, not read once.
@@ -96,7 +83,7 @@ test('a drop that carries no picture changes nothing, and the tab still does not
 });
 
 test('a picture pasted while a card is selected is its image', async ({ page }) => {
-  const card = await storyboardWithShot(page);
+  const card = await storyboardWithShot(page, PROJECT);
   await card.focus();
   const { cancelled, received } = await send(card, 'paste', [FRAME_PNG]);
   expectReceivedFiles(received, [FRAME_PNG]);
@@ -106,7 +93,7 @@ test('a picture pasted while a card is selected is its image', async ({ page }) 
 });
 
 test('a JPEG pasted while a card is selected is its image', async ({ page }) => {
-  const card = await storyboardWithShot(page);
+  const card = await storyboardWithShot(page, PROJECT);
   await card.focus();
   const { received } = await send(card, 'paste', [FRAME_JPG]);
   expectReceivedFiles(received, [FRAME_JPG]);
@@ -117,7 +104,7 @@ test('a JPEG pasted while a card is selected is its image', async ({ page }) => 
 });
 
 test('a paste that carries no picture is left to the browser', async ({ page }) => {
-  const card = await storyboardWithShot(page);
+  const card = await storyboardWithShot(page, PROJECT);
   await card.focus();
   const { cancelled, received } = await send(card, 'paste', [NOTES_TXT]);
   expectReceivedFiles(received, [NOTES_TXT]);
@@ -127,7 +114,7 @@ test('a paste that carries no picture is left to the browser', async ({ page }) 
 });
 
 test('an image whose file is no longer in the project is dropped when the project opens, with a notice, and not named again after that', async ({ page }) => {
-  const card = await storyboardWithShot(page);
+  const card = await storyboardWithShot(page, PROJECT);
   await page.getByLabel('Choose an image file for shot 1').setInputFiles({ name: 'frame.png', mimeType: 'image/png', buffer: PNG });
   await expect(card.locator('img')).toBeVisible();
   await waitForSaved(page);

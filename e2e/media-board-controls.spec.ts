@@ -5,39 +5,17 @@
  * hears, as a writer on a keyboard would.
  */
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { binderRow, binderTitle, createProject, firstChapter } from './support.js';
+import { binderRow, binderTitle, createProject, makeUnder } from './support.js';
+import { PNG, storyboardWithShot } from './storyboard-support.js';
 
 const PROJECT = 'Board Controls';
-/** A 1×1 PNG, the smallest picture the store will take. */
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-  'base64',
-);
-
-/** Makes a node from the context menu of the row it goes under, and keeps its default title (ui-modules §2.2). */
-async function makeUnder(page: Page, under: string, item: string): Promise<void> {
-  // The media entries are on chapters, so "under the manuscript" is its first chapter, made when there is none.
-  const parent = under === 'Manuscript' ? await firstChapter(page) : under;
-  await binderTitle(page, parent).click({ button: 'right' });
-  await page.getByRole('menu', { name: `Actions for ${parent}` }).getByRole('menuitem', { name: item }).click();
-  await page.keyboard.press('Escape');
-}
-
-/** A storyboard with one shot, whose fields are open in the editor. */
-async function storyboardWithShot(page: Page): Promise<Locator> {
-  await createProject(page, PROJECT);
-  await makeUnder(page, 'Manuscript', 'New storyboard here');
-  await makeUnder(page, 'Storyboard', 'New shot here');
-  await page.getByRole('article', { name: 'Shot 1: New shot' }).getByRole('button', { name: 'Edit the fields of shot 1' }).click();
-  return page.getByRole('article', { name: 'Shot 1: New shot' });
-}
 
 test('the card sizes show what storyboard.md 3.1 names: S the number and picture, M adds the title, one spec row and the coverage, L adds the action, status and label', async ({
   page,
 }) => {
-  const card = await storyboardWithShot(page);
+  const card = await storyboardWithShot(page, PROJECT);
   await page.getByLabel('Shot size').selectOption('MCU');
   await page.getByLabel('Camera angle').selectOption('birds');
   await page.getByLabel('Camera movement').selectOption('dolly-in');
@@ -107,7 +85,7 @@ test('the card sizes show what storyboard.md 3.1 names: S the number and picture
 });
 
 test('at S the footer is hidden from sight, and a key that reaches Fields brings it into view', async ({ page }) => {
-  const card = await storyboardWithShot(page);
+  const card = await storyboardWithShot(page, PROJECT);
   await page.getByRole('radio', { name: /^S: Small cards/ }).click();
   const footer = card.locator('.sb-foot');
   await expect(footer).toHaveClass(/is-visually-hidden/);
@@ -122,7 +100,7 @@ test('at S the footer is hidden from sight, and a key that reaches Fields brings
 });
 
 test('the Board and Prompt pack switch take the arrow keys, and their names are their visible words', async ({ page }) => {
-  await storyboardWithShot(page);
+  await storyboardWithShot(page, PROJECT);
   const board = page.getByRole('radio', { name: 'Board', exact: true });
   const pack = page.getByRole('radio', { name: 'Prompt pack', exact: true });
   await board.focus();
@@ -159,7 +137,7 @@ test('the Script, Source and Pages switch of a screenplay scene takes the arrow 
 });
 
 test('the shot editor names camera values in words, and keeps the stored value', async ({ page }) => {
-  await storyboardWithShot(page);
+  await storyboardWithShot(page, PROJECT);
   const angle = page.getByLabel('Camera angle');
   await expect(angle.locator('option', { hasText: 'Bird’s-eye view' })).toHaveCount(1);
   await expect(angle.locator('option', { hasText: 'birds' })).toHaveCount(0);
@@ -172,7 +150,7 @@ test('the shot editor names camera values in words, and keeps the stored value',
 });
 
 test('the lightbox keeps Tab inside itself, and Escape gives focus back to the picture that opened it', async ({ page }) => {
-  const card = await storyboardWithShot(page);
+  const card = await storyboardWithShot(page, PROJECT);
   await page.getByLabel('Choose an image file for shot 1').setInputFiles({ name: 'frame.png', mimeType: 'image/png', buffer: PNG });
   await expect(card.locator('img')).toBeVisible();
 

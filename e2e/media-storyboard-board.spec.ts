@@ -7,18 +7,10 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { binderTitle, createProject, dragShotCard, firstChapter, trace, waitForSaved, loose } from './support.js';
+import { binderTitle, createProject, dragShotCard, loose, makeUnder, trace, waitForSaved } from './support.js';
+import { editFirstShot } from './storyboard-support.js';
 
 const PROJECT = 'Board Walk';
-
-/** Makes a node from the context menu of the row it goes under, and keeps its default title. */
-async function makeUnder(page: Page, under: string, item: string): Promise<void> {
-  // The media entries are on chapters, so "under the manuscript" is its first chapter, made when there is none.
-  const parent = under === 'Manuscript' ? await firstChapter(page) : under;
-  await binderTitle(page, parent).click({ button: 'right' });
-  await page.getByRole('menu', { name: `Actions for ${parent}` }).getByRole('menuitem', { name: item }).click();
-  await page.keyboard.press('Escape');
-}
 
 /** A storyboard holding two shots, in creation order. */
 async function storyboardWithTwoShots(page: Page): Promise<void> {
@@ -50,7 +42,7 @@ test('the board header gives the animatic total, and how many shots are left out
   await storyboardWithTwoShots(page);
   await expect(page.locator('.sb-bar')).toContainText('0 s of animatic, with 2 shots left out for want of a duration');
 
-  await page.getByRole('article', { name: 'Shot 1: New shot' }).getByRole('button', { name: 'Edit the fields of shot 1' }).click();
+  await editFirstShot(page);
   await page.getByLabel('Duration, seconds').fill('4');
   await page.getByRole('button', { name: 'Save shot' }).click();
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();

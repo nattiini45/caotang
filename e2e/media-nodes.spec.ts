@@ -4,9 +4,10 @@
  * Compile dialog. media/README.md says what each view does; these tests read the app through its gestures and the hook.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { binderTitle, bodyOf, createProject, firstChapter, idOf, trace, traceNames, waitForSaved, showInkSource } from './support.js';
+import { binderTitle, bodyOf, createProject, idOf, makeUnder, reopenProject, showInkSource, trace, traceNames, waitForSaved } from './support.js';
+import { editFirstShot } from './storyboard-support.js';
 
 const SCENE_TEXT = 'INT. LIGHTHOUSE - NIGHT\n\nThe lamp turns.\n';
 const INK_TEXT = '=== start ===\nAlice: Hello.\n* [Wave] -> wave\n* [Leave] -> END\n\n=== wave ===\nAlice: Bye.\n-> END\n';
@@ -20,21 +21,6 @@ function escapeRegExp(text: string): string {
  * Makes a node from the context menu of the row it goes under, and leaves it with the title the binder gave it. The
  * new node opens for renaming, and Escape keeps the default title (ui-modules §2.2).
  */
-async function makeUnder(page: Page, under: string, item: string): Promise<void> {
-  // The media entries are on chapters, so "under the manuscript" is its first chapter, made when there is none.
-  const parent = under === 'Manuscript' ? await firstChapter(page) : under;
-  await binderTitle(page, parent).click({ button: 'right' });
-  await page.getByRole('menu', { name: `Actions for ${parent}` }).getByRole('menuitem', { name: item }).click();
-  await page.keyboard.press('Escape');
-}
-
-/** Reloads the page and opens the project from the projects list, as a writer does after a restart. */
-async function reopen(page: Page): Promise<void> {
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: PROJECT }).getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
-
 test('each media node is made from the binder and opens in its own view', async ({ page }) => {
   await createProject(page, PROJECT);
 
@@ -66,7 +52,7 @@ test('the text of a screenplay scene and of a dialogue container survives a relo
   await expect.poll(() => bodyOf(page, sceneId)).toContain('The lamp turns.');
   await expect.poll(() => bodyOf(page, dialogueId)).toBe(INK_TEXT);
 
-  await reopen(page);
+  await reopenProject(page, PROJECT);
   await binderTitle(page, 'Untitled scene').click();
   await expect(page.getByRole('region', { name: 'Screenplay: Untitled scene' })).toContainText('The lamp turns.');
 
@@ -108,7 +94,7 @@ test('a shot is made in a storyboard as a binder.create, and its fields survive 
   );
 
   // The fields are a shot.setMeta, saved from the editor on the card. "Saved." is the editor's own confirmation.
-  await page.getByRole('article', { name: 'Shot 1: New shot' }).getByRole('button', { name: 'Edit the fields of shot 1' }).click();
+  await editFirstShot(page);
   await page.getByLabel('Shot size').selectOption('MCU');
   await page.getByLabel('Duration, seconds').fill('4');
   await page.getByLabel('Lens', { exact: true }).fill('35mm');
@@ -116,7 +102,7 @@ test('a shot is made in a storyboard as a binder.create, and its fields survive 
   await expect(page.getByText('Saved.', { exact: true })).toBeVisible();
 
   // Read back after a reload: the one spec row is the stored shape, with the lens after the four spec parts (storyboard.md §3.1).
-  await reopen(page);
+  await reopenProject(page, PROJECT);
   await binderTitle(page, 'Storyboard').click();
   const card = page.getByRole('article', { name: 'Shot 1: New shot' });
   await expect(card.locator('.sb-spec')).toHaveCount(1);
