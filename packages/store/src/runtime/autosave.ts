@@ -62,6 +62,9 @@ export interface FlushSignalTargets {
   readonly page: EventTarget;
 }
 
+/** The §4 lifecycle events, and the target each fires on. */
+const LIFECYCLE_EVENTS = [['visibility', 'visibilitychange'], ['page', 'pagehide'], ['page', 'beforeunload']] as const;
+
 /**
  * The browser binding for the §4 lifecycle flush. The handler is unconditional: a document with nothing pending flushes nothing,
  * so a redundant fire costs no transaction, while a wrong filter would lose an edit. A teardown flush only *starts* the write,
@@ -70,13 +73,9 @@ export interface FlushSignalTargets {
 export function domFlushSignals(targets: FlushSignalTargets): FlushSignalSource {
   return {
     subscribe(listener) {
-      targets.visibility.addEventListener('visibilitychange', listener);
-      targets.page.addEventListener('pagehide', listener);
-      targets.page.addEventListener('beforeunload', listener);
+      for (const [target, type] of LIFECYCLE_EVENTS) targets[target].addEventListener(type, listener);
       return () => {
-        targets.visibility.removeEventListener('visibilitychange', listener);
-        targets.page.removeEventListener('pagehide', listener);
-        targets.page.removeEventListener('beforeunload', listener);
+        for (const [target, type] of LIFECYCLE_EVENTS) targets[target].removeEventListener(type, listener);
       };
     },
   };
@@ -221,6 +220,14 @@ interface DocumentSlot {
   inFlight: Promise<WriteDocumentResult> | null;
 }
 
+/** §9's dirty flag: a body is unsaved or mid-write. */
+const isDirty = (slot: DocumentSlot): boolean => slot.current.pending !== null || slot.current.kind === 'saving';
+
+/** Resolves once no write for the slot is in flight, whatever those writes settled to. */
+async function writesSettled(slot: DocumentSlot): Promise<void> {
+  while (slot.inFlight !== null) await slot.inFlight.catch(() => undefined);
+}
+
 export function createAutosave(options: AutosaveOptions): Autosave {
   const projectId = options.projectId;
   const sessions = options.sessions;
@@ -245,7 +252,7 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     const state = slot.current;
     return {
       state: state.kind,
-      dirty: state.pending !== null || state.kind === 'saving',
+      dirty: isDirty(slot),
       revision: state.revision,
       lastError: state.lastError,
       revisionConflict: state.revisionConflict,
@@ -351,7 +358,7 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     for (const id of ids) {
       const slot = slots.get(id);
       if (!slot) { reports.push({ docId: id, outcome: 'skipped' }); continue; }
-      while (slot.inFlight !== null) await slot.inFlight.catch(() => undefined);
+      await writesSettled(slot);
       send(slot, { type: 'reset-budget' });
       reports.push(await runFlush(id));
     }
@@ -381,7 +388,7 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     const slot = slots.get(docId);
     if (!slot) throw new Error(`cannot reseat "${docId}": it was never opened, so there is no stored body to rebase`);
     send(slot, { type: 'reseat' });
-    while (slot.inFlight !== null) await slot.inFlight.catch(() => undefined);
+    await writesSettled(slot);
     send(slot, { type: 'reseated', ...seed });
   }
 
@@ -395,9 +402,7 @@ export function createAutosave(options: AutosaveOptions): Autosave {
       const slot = slots.get(docId);
       return slot ? statusOf(slot) : { state: 'clean', dirty: false, revision: 0, lastError: null, revisionConflict: false };
     },
-    dirtyDocIds: () => [...slots.values()]
-      .filter((slot) => slot.current.pending !== null || slot.current.kind === 'saving')
-      .map((slot) => slot.id).sort(),
+    dirtyDocIds: () => [...slots.values()].filter(isDirty).map((slot) => slot.id).sort(),
     pendingBodyOf(docId) {
       const slot = slots.get(docId);
       if (!slot) return null;

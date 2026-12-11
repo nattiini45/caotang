@@ -125,6 +125,15 @@ function carriedFrom(previous: ProjectRow | undefined, fields: readonly (typeof 
   return row as Partial<ProjectRow>;
 }
 
+/** `floors` raised to every later `[id, revision]` mark: each document's revision high-water. */
+function highWater(floors: Iterable<readonly [string, number]>, ...marks: Iterable<readonly [string, number]>[]): Map<string, number> {
+  const result = new Map(floors);
+  for (const list of marks) for (const [id, revision] of list) result.set(id, Math.max(result.get(id) ?? 0, revision));
+  return result;
+}
+
+const revisionsOf = (rows: Iterable<{ readonly id: string; readonly revision: number }>) => Array.from(rows, (row) => [row.id, row.revision] as const);
+
 function persistedManifest(manifest: Manifest): Manifest {
   const formatVersion = requiredManifestVersion(manifest);
   return formatVersion === manifest.formatVersion ? manifest : { ...manifest, formatVersion };
@@ -315,10 +324,8 @@ function storedAsExpected(
   expectedCoherence: string | null | undefined,
 ): boolean {
   if (previous === undefined || JSON.stringify(previous.manifest) !== JSON.stringify(persistedManifest(expected.manifest))) return false;
-  const expectedFloors = new Map(expected.revisionFloors);
-  for (const doc of expected.documents.values()) expectedFloors.set(doc.id, Math.max(expectedFloors.get(doc.id) ?? 0, doc.revision));
-  const actualFloors = new Map(Object.entries(previous.revisionFloors ?? {}));
-  for (const doc of existing) actualFloors.set(doc.id, Math.max(actualFloors.get(doc.id) ?? 0, doc.revision));
+  const expectedFloors = highWater(expected.revisionFloors ?? [], revisionsOf(expected.documents.values()));
+  const actualFloors = highWater(Object.entries(previous.revisionFloors ?? {}), revisionsOf(existing));
   if (actualFloors.size !== expectedFloors.size || ![...actualFloors].every(([id, revision]) => expectedFloors.get(id) === revision)) return false;
   const expectedRow = stateRowFields(expected);
   for (const [field, empty] of Object.entries(STATE_FIELD_DEFAULTS) as [keyof typeof STATE_FIELD_DEFAULTS, unknown][]) {
@@ -368,10 +375,8 @@ export async function writeProjectState(
           // The coherence and task sets are not in the state, so the row keeps the ones it held.
           Object.assign(project, carriedFrom(previous, ['coherenceFiles', 'taskFiles']));
           if (options.coherence !== undefined) project.coherenceFiles = { ...project.coherenceFiles, 'coherence.json': options.coherence };
-          const floors = new Map(Object.entries(previous?.revisionFloors ?? {}));
-          for (const [id, revision] of state.revisionFloors ?? []) floors.set(id, Math.max(floors.get(id) ?? 0, revision));
-          for (const record of [...existing, ...state.documents.values()]) floors.set(record.id, Math.max(floors.get(record.id) ?? 0, record.revision));
-          project.revisionFloors = Object.fromEntries(floors);
+          const marks = revisionsOf([...existing, ...state.documents.values()]);
+          project.revisionFloors = Object.fromEntries(highWater(Object.entries(previous?.revisionFloors ?? {}), state.revisionFloors ?? [], marks));
           projects.put(project);
 
           for (const record of state.documents.values()) {
