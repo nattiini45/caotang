@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { MemoryIndexedDb } from '../../packages/store/src/index.js';
+import { ManualClock, settle } from '../../packages/store/src/testing.js';
 import { APP_DB_NAME, APP_KEYS, openAppDb, type AppDb } from '../../apps/desktop/src/app/app-db.js';
 import {
   HISTORY_MAX_AGE_MS,
@@ -11,7 +12,6 @@ import {
   historyKey,
   loadHistoryJournal,
   sweepHistory,
-  type SaverTimers,
   type VisibilitySource,
 } from '../../apps/desktop/src/app/history-store.js';
 
@@ -55,38 +55,6 @@ function record(projectId: string, docId: string, updatedAt: number) {
   return { key: historyKey(projectId, docId), projectId, docId, updatedAt, journal: JOURNAL };
 }
 
-/** A clock the test runs by hand. */
-function manualTimers(): SaverTimers & { advance(ms: number): void; at: number } {
-  let now = 1_000_000;
-  const pending: Array<{ at: number; callback: () => void; live: boolean }> = [];
-  const timers = {
-    get at(): number {
-      return now;
-    },
-    now: () => now,
-    setTimeout(callback: () => void, ms: number): unknown {
-      const entry = { at: now + ms, callback, live: true };
-      pending.push(entry);
-      return entry;
-    },
-    clearTimeout(handle: unknown): void {
-      (handle as { live: boolean }).live = false;
-    },
-    advance(ms: number): void {
-      const until = now + ms;
-      for (;;) {
-        const due = pending.filter((entry) => entry.live && entry.at <= until).sort((a, b) => a.at - b.at)[0];
-        if (due === undefined) break;
-        due.live = false;
-        now = due.at;
-        due.callback();
-      }
-      now = until;
-    },
-  };
-  return timers;
-}
-
 function visibility(): VisibilitySource & { state: string; fire(): void } {
   const listeners = new Set<() => void>();
   const source = {
@@ -105,12 +73,6 @@ function visibility(): VisibilitySource & { state: string; fire(): void } {
     },
   };
   return source;
-}
-
-/** Lets the saver's promise chain run. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 20; i += 1) await Promise.resolve();
-  await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
 test.describe('the app database upgrade (caotang-app, version 1 to 2)', () => {
@@ -157,7 +119,7 @@ test.describe('the app database upgrade (caotang-app, version 1 to 2)', () => {
 test.describe('the saver', () => {
   test('a burst of changes is one write, a second after the last, with the journal as it is then', async () => {
     const { db, history } = await freshDb();
-    const timers = manualTimers();
+    const timers = new ManualClock();
     const saver = createHistorySaver('p', 'd', db, timers, null);
     let reads = 0;
     const read = () => {
@@ -166,30 +128,30 @@ test.describe('the saver', () => {
     };
 
     saver.onChange(read);
-    timers.advance(400);
+    await timers.advance(400);
     saver.onChange(read);
-    timers.advance(400);
+    await timers.advance(400);
     saver.onChange(read);
-    timers.advance(HISTORY_WRITE_DELAY_MS - 1);
+    await timers.advance(HISTORY_WRITE_DELAY_MS - 1);
     await settle();
     expect(await history.get('p:d')).toBeUndefined();
     expect(reads).toBe(0);
 
-    timers.advance(1);
+    await timers.advance(1);
     await settle();
     expect(reads).toBe(1);
     expect(((await history.get('p:d'))?.journal as typeof JOURNAL).baseBody).toBe('read 1');
-    expect((await history.get('p:d'))?.updatedAt).toBe(timers.at);
+    expect((await history.get('p:d'))?.updatedAt).toBe(timers.now());
   });
 
   test('typing that never pauses is still written, no later than the longest wait after its first change', async () => {
     const { db, history } = await freshDb();
-    const timers = manualTimers();
+    const timers = new ManualClock();
     const saver = createHistorySaver('p', 'd', db, timers, null);
 
     for (let elapsed = 0; elapsed < HISTORY_WRITE_MAX_WAIT_MS; elapsed += 500) {
       saver.onChange(() => JOURNAL);
-      timers.advance(500);
+      await timers.advance(500);
     }
     await settle();
 
@@ -198,7 +160,7 @@ test.describe('the saver', () => {
 
   test('hiding the tab writes at once, and so does a flush or a dispose', async () => {
     const { db, history } = await freshDb();
-    const timers = manualTimers();
+    const timers = new ManualClock();
     const tab = visibility();
     const saver = createHistorySaver('p', 'd', db, timers, tab);
 
@@ -221,8 +183,7 @@ test.describe('the saver', () => {
 
   test('an empty journal removes the record, so a journal the editor discarded is not tried again', async () => {
     const { db, history } = await freshDb(record('p', 'd', 1));
-    const timers = manualTimers();
-    const saver = createHistorySaver('p', 'd', db, timers, null);
+    const saver = createHistorySaver('p', 'd', db, new ManualClock(), null);
 
     saver.onChange(() => null);
     await saver.flush();
@@ -232,8 +193,7 @@ test.describe('the saver', () => {
 
   test('a document opened again finds the journal its last visit was still writing', async () => {
     const { db } = await freshDb();
-    const timers = manualTimers();
-    const saver = createHistorySaver('p', 'd', db, timers, null);
+    const saver = createHistorySaver('p', 'd', db, new ManualClock(), null);
 
     saver.onChange(() => JOURNAL);
     const disposing = saver.dispose();
@@ -254,7 +214,7 @@ test.describe('the saver', () => {
         list: () => Promise.reject(new Error('closed')),
       },
     };
-    const saver = createHistorySaver('p', 'd', broken, manualTimers(), null);
+    const saver = createHistorySaver('p', 'd', broken, new ManualClock(), null);
     saver.onChange(() => JOURNAL);
 
     await expect(saver.flush()).resolves.toBeUndefined();
@@ -265,7 +225,7 @@ test.describe('the saver', () => {
     // A database that keeps only settings (a stand-in) keeps no journals and says nothing.
     const { history: _history, ...settingsOnly } = db;
     void _history;
-    const bare = createHistorySaver('p', 'd', settingsOnly, manualTimers(), null);
+    const bare = createHistorySaver('p', 'd', settingsOnly, new ManualClock(), null);
     bare.onChange(() => JOURNAL);
     await expect(bare.flush()).resolves.toBeUndefined();
     await expect(loadHistoryJournal('p', 'd', settingsOnly)).resolves.toBeUndefined();
