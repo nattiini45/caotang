@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 import { agent } from './agent-page.js';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
+import { fakeEndpoint, planThenAnswer, useFakeEndpoint as configureFakeEndpoint } from './endpoint.js';
 import { binderTitle, projectTrace, trace, waitForSaved } from './support.js';
 import { cellOf, nodeIds, openBook as openBundle, setDayOffset, type BookScene } from './timeline-book.js';
 
@@ -48,7 +48,7 @@ const undoButton = (page: Page): Locator => page.getByRole('button', { name: /^U
 /** The slip plan, answered by the fake endpoint and proposed on a new book. */
 async function slipPlanned(page: Page, testInfo: TestInfo, name: string): Promise<Locator> {
   await fakeEndpoint(page, planThenAnswer(PLAN, 'The ending is moved.'));
-  await useFakeEndpoint(page);
+  await configureFakeEndpoint(page);
   return slipProposed(page, testInfo, name);
 }
 
@@ -144,7 +144,7 @@ test('the plan card lists each changed field before and after, and the findings 
 test('the plan card names the findings a batch would raise, with their severity, before Approve', async ({ page }, testInfo) => {
   const plan = { steps: [{ tool: 'timeline.edit', params: { ops: [{ op: 'meta', nodeId: 'Arrival', patch: { dayOffset: 5 } }] }, expect: 'Arrival moves after the letter' }] };
   await fakeEndpoint(page, planThenAnswer(plan, 'Arrival is moved.'));
-  await useFakeEndpoint(page);
+  await configureFakeEndpoint(page);
   const card = await slipProposed(page, testInfo, 'Agent Findings', 'Move the arrival to day 5.');
   const changes = card.getByRole('figure', { name: 'Timeline changes this step makes' });
   await expect(changes.locator('tbody tr').first().getByRole('cell')).toHaveText(['Main story', 'Day', 'day 0', 'day 5']);
