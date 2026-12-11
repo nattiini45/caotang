@@ -2,8 +2,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import type * as RecurringModule from '../apps/desktop/src/app/recurring-tasks.js';
 import type { TaskRecord } from '../apps/desktop/src/app/task-store.js';
 
-import { fakeEndpoint, useFakeEndpoint, type FakeReply } from './endpoint.js';
-import { binderTitle, chooseInterfaceLanguage, closeSettings, createProject, newScene, openSettings, projectTrace, waitForSaved } from './support.js';
+import { countedEndpoint } from './agent-run-support.js';
+import type { FakeReply } from './endpoint.js';
+import { binderTitle, chooseInterfaceLanguage, closeSettings, createProject, idbGet, idbKeys, idbPut, newScene, openSettings, projectTrace, waitForSaved } from './support.js';
 
 /**
  * Recurring tasks as a writer meets them (agent-harness.md §12): a task made in the agent drawer, a scan that starts by itself when
@@ -32,6 +33,16 @@ async function switchToGerman(page: Page): Promise<void> {
   await chooseInterfaceLanguage(page, settings, 'de');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await closeSettings(settings);
+}
+
+/** Shows the task list once it may be hidden: Classic's drawer by its toggle, Modern's by its Ask button. */
+async function revealTasks(page: Page, shell: 'classic' | 'modern' = 'classic'): Promise<void> {
+  const tasks = page.getByTestId('recurring-tasks');
+  if (shell === 'classic') {
+    const toggle = page.locator('.agent-toggle');
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  } else if (!(await tasks.isVisible())) await page.getByRole('button', { name: 'Fragen', exact: true }).click();
+  await expect(tasks).toBeVisible();
 }
 
 async function openAgent(page: Page): Promise<void> {
@@ -74,18 +85,11 @@ async function makeTask(page: Page, task: NewTask): Promise<void> {
   await expect(taskRow(page, task.name)).toBeVisible();
 }
 
-/** A fake model that counts the chat requests it is asked for and answers with a plain reply. */
-function countingReply(counter: { calls: number }): FakeReply {
-  return (request) => {
-    counter.calls += 1;
-    return request.tools !== undefined ? { text: 'Looked it over.' } : JSON.stringify({ reply: 'Looked it over.' });
-  };
-}
+/** A fake model's plain reply, on either wire. */
+const lookedOver: FakeReply = (request) => request.tools !== undefined ? { text: 'Looked it over.' } : JSON.stringify({ reply: 'Looked it over.' });
 
 test('a scan set to start when the project opens runs by itself the next time, and makes no model request', async ({ page }) => {
-  const counter = { calls: 0 };
-  await fakeEndpoint(page, countingReply(counter));
-  await useFakeEndpoint(page);
+  const calls = await countedEndpoint(page, lookedOver);
   await projectWithOpening(page, 'Scan Book');
   await openAgent(page);
   await makeTask(page, { name: 'Open scan', does: 'Scan for continuity problems', when: 'Each time the project opens', due: 'Start it by itself' });
@@ -106,13 +110,11 @@ test('a scan set to start when the project opens runs by itself the next time, a
   await expect(again.getByRole('list', { name: 'Runs of Open scan' })).toContainText('Done');
   await expect(again.getByRole('list', { name: 'Runs of Open scan' })).toContainText('Scan complete');
   await expect(again.getByRole('list', { name: 'Runs of Open scan' })).toContainText('no model calls');
-  expect(counter.calls).toBe(0);
+  expect(calls()).toBe(0);
 });
 
 test('a task that is due is offered with the drawer closed, announced, and Skip keeps it from coming back', async ({ page }) => {
-  const counter = { calls: 0 };
-  await fakeEndpoint(page, countingReply(counter));
-  await useFakeEndpoint(page);
+  const calls = await countedEndpoint(page, lookedOver);
   await projectWithOpening(page, 'Offer Book');
   await openAgent(page);
   await makeTask(page, { name: 'Daily read', does: 'Ask the agent', ask: 'Look over the newest scene.', when: 'Every day', from: '00:00', due: 'Offer it to me' });
@@ -124,13 +126,13 @@ test('a task that is due is offered with the drawer closed, announced, and Skip 
   await expect(offer).toBeVisible({ timeout: LOADED });
   await expect(offer).toContainText('It uses the model');
   await expect(page.getByTestId('task-announcement')).toHaveText('Task due: Daily read. Run now or Skip.');
-  expect(counter.calls).toBe(0);
+  expect(calls()).toBe(0);
 
   // Skip is a button the keyboard reaches.
   await offer.getByRole('button', { name: 'Skip' }).focus();
   await page.keyboard.press('Enter');
   await expect(offer).toHaveCount(0);
-  expect(counter.calls).toBe(0);
+  expect(calls()).toBe(0);
 
   await reopen(page, 'Offer Book');
   await expect(page.getByTestId('task-offers').getByRole('group')).toHaveCount(0);
@@ -141,9 +143,7 @@ test('a task that is due is offered with the drawer closed, announced, and Skip 
 });
 
 test('Run now on an offered model task is an agent turn in the Background role, recorded with what it used', async ({ page }) => {
-  const counter = { calls: 0 };
-  await fakeEndpoint(page, countingReply(counter));
-  await useFakeEndpoint(page);
+  const calls = await countedEndpoint(page, lookedOver);
   await projectWithOpening(page, 'Run Book');
   await openAgent(page);
   await makeTask(page, { name: 'Daily read', does: 'Ask the agent', ask: 'Look over the newest scene.', when: 'Every day', from: '00:00', due: 'Offer it to me', calls: '3' });
@@ -153,7 +153,7 @@ test('Run now on an offered model task is an agent turn in the Background role, 
   await expect(page.getByTestId('task-offers').getByRole('button', { name: 'Run now' })).toBeVisible({ timeout: LOADED });
   await page.getByTestId('task-offers').getByRole('button', { name: 'Run now' }).focus();
   await page.keyboard.press('Enter');
-  await expect.poll(() => counter.calls).toBeGreaterThan(0);
+  await expect.poll(calls).toBeGreaterThan(0);
 
   await openAgent(page);
   const row = taskRow(page, 'Daily read');
@@ -167,9 +167,7 @@ test('Run now on an offered model task is an agent turn in the Background role, 
 });
 
 test('a model task saved to start by itself is offered instead, and says so', async ({ page }) => {
-  const counter = { calls: 0 };
-  await fakeEndpoint(page, countingReply(counter));
-  await useFakeEndpoint(page);
+  const calls = await countedEndpoint(page, lookedOver);
   await projectWithOpening(page, 'Consent Book');
   await openAgent(page);
   await page.getByRole('button', { name: 'New task' }).click();
@@ -190,7 +188,7 @@ test('a model task saved to start by itself is offered instead, and says so', as
 
   await reopen(page, 'Consent Book');
   await expect(page.getByTestId('task-offers').getByRole('group', { name: 'Task due: Self-start read' })).toBeVisible({ timeout: LOADED });
-  expect(counter.calls).toBe(0);
+  expect(calls()).toBe(0);
 });
 
 test('tasks are the writer’s: they are kept in the project, switched off and deleted from the drawer', async ({ page }) => {
@@ -257,17 +255,10 @@ for (const language of ['en', 'de'] as const) {
     : { newTask: 'Neue Aufgabe', taskName: 'Aufgabenname', does: 'Was es tut', when: 'Wann', onlyMine: 'Nur wenn ich es ausführe', may: 'Was es darf', nothing: 'Nichts ändern', plan: 'Einen Plan ausführen', steps: 'Schritte des Plans', save: 'Aufgabe speichern', open: 'Öffnen', mayNot: 'Darf nichts ändern', edit: 'Bearbeiten', cancel: 'Abbrechen', runs: 'Durchläufe auf diesem Rechner (1)', runNow: 'Jetzt ausführen', planOf1: 'Einen Plan mit 1 Schritt ausführen' };
   test(`a plan is written, refused when it does not parse, edited and run from the keyboard (${language})`, async ({ page }, testInfo) => {
     test.setTimeout(90_000);
-    const counter = { calls: 0 };
-    await fakeEndpoint(page, countingReply(counter));
-    await useFakeEndpoint(page);
+    const calls = await countedEndpoint(page, lookedOver);
     await projectWithOpening(page, 'Plan Book');
     if (language === 'de') await switchToGerman(page);
-    const toggle = page.locator('.agent-toggle');
-    const openDrawer = async (): Promise<void> => {
-      if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-      await expect(page.getByTestId('recurring-tasks')).toBeVisible();
-    };
-    await openDrawer();
+    await revealTasks(page);
 
     const tasks = page.getByTestId('recurring-tasks');
     await tasks.getByRole('button', { name: words.newTask, exact: true }).click();
@@ -321,7 +312,7 @@ for (const language of ['en', 'de'] as const) {
 
     await reopen(page, 'Plan Book', words.open);
     await binderTitle(page, 'Opening').click();
-    await openDrawer();
+    await revealTasks(page);
     const kept = tasks.locator('[data-task]', { hasText: 'Weekly plan scan' });
     await expect(kept).toContainText(words.planOf1);
     await editOf(kept).click();
@@ -331,7 +322,7 @@ for (const language of ['en', 'de'] as const) {
 
     await kept.getByRole('button', { name: new RegExp(`^${words.runNow}`) }).click();
     await expect(kept.getByText(words.runs)).toBeVisible({ timeout: LOADED });
-    expect(counter.calls).toBe(0);
+    expect(calls()).toBe(0);
   });
 }
 
@@ -345,9 +336,7 @@ for (const [shell, language] of [['classic', 'en'], ['modern', 'de']] as const) 
   const startsWith = (label: string) => new RegExp(`^${label}`);
   test(`an exact plan allowance stages due drafts in the Inbox without applying them (${shell}, ${language})`, async ({ page }, testInfo) => {
     test.setTimeout(90_000);
-    let calls = 0;
-    await fakeEndpoint(page, () => { calls += 1; return { text: 'The ferry arrives after a long wait.' }; });
-    await useFakeEndpoint(page);
+    const calls = await countedEndpoint(page, () => ({ text: 'The ferry arrives after a long wait.' }));
     await projectWithOpening(page, 'Allowed Plan Book');
     await openAgent(page);
     await page.getByRole('button', { name: 'New task' }).click();
@@ -360,25 +349,17 @@ for (const [shell, language] of [['classic', 'en'], ['modern', 'de']] as const) 
     await form.getByLabel('Most model calls in a run').fill('2');
     await form.getByRole('button', { name: 'Save task' }).click();
     await expect(form).toHaveCount(0);
-    expect(calls).toBe(0);
+    expect(calls()).toBe(0);
     if (language === 'de') await switchToGerman(page);
     await page.evaluate((value) => localStorage.setItem('caotang.interface', value), shell);
     const tasks = page.getByTestId('recurring-tasks');
-    /** Shows the task list: Classic's drawer by its toggle, Modern's by its Ask button. */
-    const reveal = async (): Promise<void> => {
-      if (shell === 'classic') {
-        const toggle = page.locator('.agent-toggle');
-        if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
-      } else if (!(await tasks.isVisible())) await page.getByRole('button', { name: 'Fragen', exact: true }).click();
-      await expect(tasks).toBeVisible();
-    };
     const reopenAndReveal = async (): Promise<void> => {
       await reopen(page, 'Allowed Plan Book', words.open, shell);
-      await reveal();
+      await revealTasks(page, shell);
     };
     await reopen(page, 'Allowed Plan Book', words.open, shell);
-    expect(calls).toBe(0);
-    await reveal();
+    expect(calls()).toBe(0);
+    await revealTasks(page, shell);
     const row = tasks.locator('[data-task]', { hasText: 'Opening synopsis' });
     const allow = row.getByRole('button', { name: startsWith(words.allow) });
     await allow.focus();
@@ -392,7 +373,7 @@ for (const [shell, language] of [['classic', 'en'], ['modern', 'de']] as const) 
     await page.keyboard.press('Escape');
     await expect(dialog).not.toBeVisible();
     await expect(allow).toBeFocused();
-    expect(calls).toBe(0);
+    expect(calls()).toBe(0);
     await allow.click();
     await expect(dialog).toBeVisible();
     await expect(cancel).toBeInViewport({ ratio: 1 });
@@ -412,35 +393,22 @@ for (const [shell, language] of [['classic', 'en'], ['modern', 'de']] as const) 
     await confirm.click();
     await expect(dialog).not.toBeVisible();
     await expect(row.getByRole('button', { name: startsWith(words.revoke) })).toBeFocused();
-    expect(calls).toBe(0);
+    expect(calls()).toBe(0);
     await reopenAndReveal();
     const inbox = page.getByTestId('review-inbox');
     await expect(inbox.locator('[data-task][data-status="ready"]')).toBeVisible({ timeout: LOADED });
-    expect(calls).toBe(1);
+    expect(calls()).toBe(1);
     expect(await projectTrace(page)).not.toContain('binder.setSynopsis');
     await expect(page.getByRole('combobox', { name: words.intent })).toBeEnabled();
     await inbox.locator('[data-task][data-status="ready"]').scrollIntoViewIfNeeded();
     await page.screenshot({ path: testInfo.outputPath(`inbox-${shell}-${language}.png`) });
-    const interrupted = await page.evaluate(() => new Promise<number>((resolve, reject) => {
-      const request = indexedDB.open('caotang-app');
-      request.onerror = () => reject(request.error);
-      request.onsuccess = () => {
-        const db = request.result;
-        const tx = db.transaction('kv', 'readwrite');
-        const store = tx.objectStore('kv');
-        const rows = store.getAll();
-        let changed = 0;
-        rows.onsuccess = () => {
-          for (const row of rows.result as { key: string; value?: TaskRecord }[]) {
-            if (row.value?.recurringTaskId === undefined || row.value.status !== 'ready') continue;
-            store.put({ ...row, value: { ...row.value, status: 'interrupted', items: row.value.items.map((item) => ({ ...item, state: 'pending' })) } });
-            changed += 1;
-          }
-        };
-        tx.oncomplete = () => { db.close(); resolve(changed); };
-        tx.onabort = () => { db.close(); reject(tx.error); };
-      };
-    }));
+    let interrupted = 0;
+    for (const key of await idbKeys(page, 'caotang-app', 'kv')) {
+      const row = await idbGet<{ key: string; value?: TaskRecord }>(page, 'caotang-app', 'kv', key);
+      if (row?.value?.recurringTaskId === undefined || row.value.status !== 'ready') continue;
+      await idbPut(page, 'caotang-app', 'kv', { ...row, value: { ...row.value, status: 'interrupted', items: row.value.items.map((item) => ({ ...item, state: 'pending' })) } });
+      interrupted += 1;
+    }
     expect(interrupted).toBe(1);
     await reopenAndReveal();
     const backgroundTasks = page.getByTestId('background-tasks');
@@ -454,7 +422,7 @@ for (const [shell, language] of [['classic', 'en'], ['modern', 'de']] as const) 
     await expect(tasks.getByRole('button', { name: startsWith(words.allow) })).toBeVisible();
     await reopenAndReveal();
     await expect(page.getByTestId('task-offers').locator('[data-task]', { hasText: 'Opening synopsis' })).toBeVisible({ timeout: LOADED });
-    expect(calls).toBe(1);
+    expect(calls()).toBe(1);
   });
 }
 
