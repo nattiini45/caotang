@@ -6,6 +6,8 @@ type Node = Awaited<ReturnType<typeof parse>>;
 /** The marks and nodes that read as one plain element around their content. */
 const MARK_TAGS = new Map([['em', 'em'], ['strong', 'strong'], ['strike', 's'], ['code', 'code']]);
 const WRAPPER_TAGS = new Map([['paragraph', 'p'], ['blockquote', 'blockquote'], ['bullet_list', 'ul'], ['list_item', 'li']]);
+/** A document heading sits under the reader's own h1 and h2. */
+const HEADING_TAGS = new Map<unknown, string>([[1, 'h3'], [2, 'h4'], [3, 'h5']]);
 
 export function Prose({ node }: { node: Node }): ReactNode {
   if (node.isText) {
@@ -19,11 +21,7 @@ export function Prose({ node }: { node: Node }): ReactNode {
   const wrapper = WRAPPER_TAGS.get(node.type.name);
   if (wrapper !== undefined) return createElement(wrapper, null, children);
   switch (node.type.name) {
-    case 'heading': {
-      const level: unknown = node.attrs['level'];
-      const Heading = level === 1 ? 'h3' : level === 2 ? 'h4' : level === 3 ? 'h5' : 'h6';
-      return <Heading>{children}</Heading>;
-    }
+    case 'heading': return createElement(HEADING_TAGS.get(node.attrs['level']) ?? 'h6', null, children);
     case 'ordered_list': return <ol start={Number(node.attrs['start'])}>{children}</ol>;
     case 'horizontal_rule': return <hr />;
     case 'code_block': return <pre><code>{children}</code></pre>;
