@@ -223,11 +223,6 @@ interface DocumentSlot {
 /** §9's dirty flag: a body is unsaved or mid-write. */
 const isDirty = (slot: DocumentSlot): boolean => slot.current.pending !== null || slot.current.kind === 'saving';
 
-/** Resolves once no write for the slot is in flight, whatever those writes settled to. */
-async function writesSettled(slot: DocumentSlot): Promise<void> {
-  while (slot.inFlight !== null) await slot.inFlight.catch(() => undefined);
-}
-
 export function createAutosave(options: AutosaveOptions): Autosave {
   const projectId = options.projectId;
   const sessions = options.sessions;
@@ -358,7 +353,7 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     for (const id of ids) {
       const slot = slots.get(id);
       if (!slot) { reports.push({ docId: id, outcome: 'skipped' }); continue; }
-      await writesSettled(slot);
+      while (slot.inFlight !== null) await slot.inFlight.catch(() => undefined);
       send(slot, { type: 'reset-budget' });
       reports.push(await runFlush(id));
     }
@@ -388,7 +383,8 @@ export function createAutosave(options: AutosaveOptions): Autosave {
     const slot = slots.get(docId);
     if (!slot) throw new Error(`cannot reseat "${docId}": it was never opened, so there is no stored body to rebase`);
     send(slot, { type: 'reseat' });
-    await writesSettled(slot);
+    // Inline, so an idle slot rebases synchronously: a helper's own await would defer `reseated` by a tick.
+    while (slot.inFlight !== null) await slot.inFlight.catch(() => undefined);
     send(slot, { type: 'reseated', ...seed });
   }
 
