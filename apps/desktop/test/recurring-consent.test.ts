@@ -1,75 +1,43 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import { i18n } from '@lingui/core';
 import { seededId } from '@caotang/ids';
-import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore, type ChatRequest } from '@caotang/gateway';
-import { createMockProvider } from '@caotang/gateway/mock';
-import { MemoryIndexedDb, openRuntimeStore, writeProjectState } from '@caotang/store';
+import type { ChatRequest } from '@caotang/gateway';
 import { bodyHash, type AgentTask } from '@caotang/tasks';
 import { AgentController } from '../src/app/agent.js';
-import { setActiveAppDb, type AppDb, type TaskConsentRow, type TaskRunRow } from '../src/app/app-db.js';
+import { setActiveAppDb, type AppDb } from '../src/app/app-db.js';
 import { sampleProjectState } from '../src/app/demo.js';
-import type { ProviderService } from '../src/app/providers.js';
 import { RecurringTasks } from '../src/app/recurring-tasks.js';
 import { DEFAULT_AGENT_SETTINGS } from '../src/app/settings.js';
-import { ProjectSession } from '../src/app/session.js';
 import { TaskConsents } from '../src/app/task-consents.js';
 import { TaskRuns } from '../src/app/task-runs.js';
 import { TaskStore } from '../src/app/task-store.js';
 import { openTasksHome } from '../src/app/tasks-io.js';
-import { messages } from '../src/i18n/locales/en/messages.po';
 import { messages as germanMessages } from '../src/i18n/locales/de/messages.po';
+import { deferred } from './support/async.js';
+import { mockProviders, setupAgentTeardown, track } from './support/agent.js';
+import { setupEnglish } from './support/i18n.js';
+import { memoryDb, openSession } from './support/session.js';
 
-const cleanup: Array<() => Promise<void>> = [];
-beforeEach(() => {
-  i18n.load('en', messages);
-  i18n.activate('en');
-  vi.stubGlobal('document', new EventTarget());
-  vi.stubGlobal('window', new EventTarget());
-});
-afterEach(async () => {
-  for (const close of cleanup.splice(0)) await close();
+setupAgentTeardown();
+setupEnglish();
+const attached: RecurringTasks[] = [];
+// Registered after the agent teardown, so it runs first: the scheduler lets go before its controller does.
+afterEach(() => {
+  for (const recurring of attached.splice(0)) recurring.detach();
   setActiveAppDb(null);
-  vi.unstubAllGlobals();
 });
-
-function memoryDb(): AppDb {
-  const values = new Map<string, unknown>();
-  const consents = new Map<string, TaskConsentRow>();
-  const runs = new Map<string, TaskRunRow>();
-  return {
-    async get<T>(key: string) { return structuredClone(values.get(key)) as T | undefined; },
-    async put(key, value) { values.set(key, structuredClone(value)); },
-    async list<T>(prefix: string) { return [...values].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) as T })); },
-    async delete(key) { values.delete(key); },
-    taskConsents: {
-      async list(projectId) { return [...consents.values()].filter((row) => row.projectId === projectId); },
-      async put(row) { consents.set(row.key, structuredClone(row)); },
-      async delete(keys) { for (const key of keys) consents.delete(key); },
-    },
-    taskRuns: {
-      async list(projectId) { return [...runs.values()].filter((row) => row.projectId === projectId); },
-      async put(row) { runs.set(row.key, structuredClone(row)); },
-      async delete(keys) { for (const key of keys) runs.delete(key); },
-    },
-    close() {},
-  };
-}
 
 async function fixture(cap = 2, settingCap?: number, previous?: { readonly state: ReturnType<typeof sampleProjectState>; readonly db: AppDb }) {
   const state = previous?.state ?? sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  await writeProjectState(store, state, { now: new Date() });
-  const session = new ProjectSession({ store, state, projectId: state.manifest.project.id, shadow: null });
-  session.attachTasks(await openTasksHome(session.projectId, store));
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  const profile = await profiles.create({ name: 'Mock', kind: 'mock', isActive: true });
   const requests: ChatRequest[] = [];
-  const gateway = createGateway({ profiles, keys, clock: createManualClock(0), mock: createMockProvider({ scripts: [{ match: () => true, respond: (request) => { requests.push(request); return { content: 'A quiet synopsis.' }; } }] }) });
-  const providers = { gateway, active: () => profile, get: (id: string) => profiles.get(id), resolveForRole: () => ({ profile, model: profile.defaultModel }), persist: async () => undefined } as unknown as ProviderService;
-  const db = previous?.db ?? memoryDb();
+  const { providers } = await mockProviders({ roles: true, scripts: [{ match: () => true, respond: (request) => { requests.push(request); return { content: 'A quiet synopsis.' }; } }] });
+  const gateway = providers.gateway;
+  const { session, store } = await openSession(state, { written: true });
+  session.attachTasks(await openTasksHome(session.projectId, store));
+  const db = previous?.db ?? memoryDb({ taskTables: true });
   setActiveAppDb(db);
   const agent = new AgentController(session, providers, () => ({}), () => false, { store: new TaskStore(db), locksAvailable: () => true }, () => ({ ...DEFAULT_AGENT_SETTINGS, budget: settingCap === undefined ? {} : { maxModelCalls: settingCap } }));
+  track(session, agent);
   await session.harnessReady();
   agent.attach();
   await new Promise<void>((resolve) => setImmediate(resolve));
@@ -82,10 +50,12 @@ async function fixture(cap = 2, settingCap?: number, previous?: { readonly state
   const consents = await TaskConsents.open(session.projectId, db);
   const runs = await TaskRuns.open(session.projectId, db);
   const recurring = new RecurringTasks({ session, agent, consents, runs, visible: () => true, timeZone: () => 'UTC', every: () => () => undefined });
-  cleanup.push(async () => { recurring.detach(); agent.detach(); await agent.tasksIdle(); await session.close(); });
+  attached.push(recurring);
   await recurring.attach();
   return { state, session, agent, db, consents, runs, recurring, requests, task, gateway };
 }
+
+type Fixture = Awaited<ReturnType<typeof fixture>>;
 
 it('requires a separate exact-task allowance, stages without changing the project or holding the panel, and reconciles one run', async () => {
   const f = await fixture();
@@ -154,7 +124,14 @@ it('takes a revoked allowance back durably before the next scheduler tick', asyn
   expect(f.recurring.snapshot().offers).toHaveLength(1);
 });
 
-it.each(['revoke', 'disable', 'edit', 'remove'] as const)('%s cancels recovered automatic work durably instead of leaving it resumable', async (action) => {
+const cancelBy: Record<'revoke' | 'disable' | 'edit' | 'remove', (f: Fixture) => Promise<string | null>> = {
+  revoke: (f) => f.recurring.revokeSelfStart(f.task.id),
+  disable: (f) => f.recurring.setEnabled(f.task.id, false),
+  edit: (f) => f.recurring.save({ ...f.recurring.snapshot().tasks[0]!.draft, maxModelCalls: '6' }, f.task.id),
+  remove: (f) => f.recurring.remove(f.task.id),
+};
+
+it.each(Object.keys(cancelBy) as (keyof typeof cancelBy)[])('%s cancels recovered automatic work durably instead of leaving it resumable', async (action) => {
   const first = await fixture(5);
   await first.recurring.allowSelfStart(first.task.id, bodyHash(first.task));
   await first.recurring.evaluate();
@@ -169,12 +146,7 @@ it.each(['revoke', 'disable', 'edit', 'remove'] as const)('%s cancels recovered 
   const recovered = await fixture(5, undefined, first);
   expect(recovered.agent.taskViews()[0]).toMatchObject({ status: 'interrupted', canResume: true });
   expect(recovered.recurring.snapshot().offers).toHaveLength(0);
-  let failure: string | null;
-  if (action === 'revoke') failure = await recovered.recurring.revokeSelfStart(recovered.task.id);
-  else if (action === 'disable') failure = await recovered.recurring.setEnabled(recovered.task.id, false);
-  else if (action === 'edit') failure = await recovered.recurring.save({ ...recovered.recurring.snapshot().tasks[0]!.draft, maxModelCalls: '6' }, recovered.task.id);
-  else failure = await recovered.recurring.remove(recovered.task.id);
-  expect(failure).toBeNull();
+  expect(await cancelBy[action](recovered)).toBeNull();
   expect(recovered.agent.taskViews()[0]).toMatchObject({ status: 'cancelled', canResume: false });
   expect((await store.list(first.session.projectId))[0]?.status).toBe('cancelled');
   await recovered.agent.resumeTask(stored.id);
@@ -206,19 +178,18 @@ it('holds Inbox review to the current task permission even under Auto mode', asy
 it('fences a request waiting for gateway admission when the task is disabled', async () => {
   const f = await fixture();
   const original = f.gateway.complete.bind(f.gateway);
-  let release = (): void => undefined;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const gate = deferred();
   let waiting = false;
   f.gateway.complete = async function* (request, signal, beforeSend) {
     waiting = true;
-    await gate;
+    await gate.promise;
     yield* original(request, signal, beforeSend);
   };
   await f.recurring.allowSelfStart(f.task.id, bodyHash(f.task));
   await f.recurring.evaluate();
   await expect.poll(() => waiting).toBe(true);
   expect(await f.recurring.setEnabled(f.task.id, false)).toBeNull();
-  release();
+  gate.resolve();
   await f.agent.tasksIdle();
   expect(f.requests).toHaveLength(0);
   expect(f.agent.taskViews()[0]?.status).toBe('cancelled');
@@ -242,13 +213,12 @@ it('does not grant a task edited while its allowance write was pending', async (
   const f = await fixture();
   const db = f.db.taskConsents!;
   const put = db.put.bind(db);
-  let release = (): void => undefined;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  db.put = async (row) => { await gate; await put(row); };
+  const gate = deferred();
+  db.put = async (row) => { await gate.promise; await put(row); };
   const granting = f.recurring.allowSelfStart(f.task.id, bodyHash(f.task));
   const changed = { ...f.task, maxModelCalls: 3 };
   await f.session.tasksHome()!.save({ formatVersion: 1, tasks: [changed] });
-  release();
+  gate.resolve();
   expect(await granting).toContain('changed');
   expect((await TaskConsents.open(f.session.projectId, f.db)).get(f.task.id)).toBeUndefined();
   await f.recurring.evaluate();
@@ -259,14 +229,13 @@ it('lets Skip cancel an automatic admission while its queue save is pending', as
   const f = await fixture();
   await f.recurring.allowSelfStart(f.task.id, bodyHash(f.task));
   const put = f.db.put.bind(f.db);
-  let release = (): void => undefined;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const gate = deferred();
   let saving = false;
-  f.db.put = async (key, value) => { saving = true; await gate; await put(key, value); };
+  f.db.put = async (key, value) => { saving = true; await gate.promise; await put(key, value); };
   const evaluation = f.recurring.evaluate();
   await expect.poll(() => saving).toBe(true);
   await f.recurring.skip(f.task.id);
-  release();
+  gate.resolve();
   await evaluation;
   await f.agent.tasksIdle();
   expect(f.requests).toHaveLength(0);
@@ -279,16 +248,15 @@ it('does not admit automatic work while disabling the task is still being saved'
   await f.recurring.allowSelfStart(f.task.id, bodyHash(f.task));
   const home = f.session.tasksHome()!;
   const save = home.save.bind(home);
-  let release = (): void => undefined;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const gate = deferred();
   let saving = false;
-  home.save = async (file) => { saving = true; await gate; return save(file); };
+  home.save = async (file) => { saving = true; await gate.promise; return save(file); };
   const disabling = f.recurring.setEnabled(f.task.id, false);
   await expect.poll(() => saving).toBe(true);
   await f.recurring.evaluate();
   expect(f.requests).toHaveLength(0);
   expect(f.agent.taskViews()).toHaveLength(0);
-  release();
+  gate.resolve();
   expect(await disabling).toBeNull();
 });
 
