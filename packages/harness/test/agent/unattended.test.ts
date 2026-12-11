@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Decision, PendingCard } from '../../src/agent/events.js';
-import { runUnattendedJobs, stagingDecider, unattendedPolicyProblem, type UnattendedJob, type UnattendedPolicy } from '../../src/agent/unattended.js';
+import { runUnattendedJobs, stagingDecider, unattendedPolicyProblem, type UnattendedJob, type UnattendedPolicy, type UnattendedRunnerOptions } from '../../src/agent/unattended.js';
 import { createBudgetMeter } from '../../src/agent/budget.js';
 import type { PlanStepView } from '../../src/agent/cards.js';
 
@@ -91,14 +91,11 @@ const POLICY: UnattendedPolicy = {
 describe('unattendedPolicyProblem (agent-harness §11)', () => {
   const base = POLICY;
 
-  it('refuses a run without a deadline before any request', () => {
-    const policy = { ...base, limits: { maxTokens: 100_000 } } as UnattendedPolicy;
-    expect(unattendedPolicyProblem(policy)).toMatch(/deadline/);
-  });
-
-  it('refuses a run without a token or cost limit before any request', () => {
-    const policy = { ...base, limits: { deadline: Date.now() + 3_600_000 } } as UnattendedPolicy;
-    expect(unattendedPolicyProblem(policy)).toMatch(/limit/);
+  it.each([
+    ['a deadline', { maxTokens: 100_000 }, /deadline/],
+    ['a token or cost limit', { deadline: Date.now() + 3_600_000 }, /limit/],
+  ])('refuses a run without %s before any request', (_missing, limits, said) => {
+    expect(unattendedPolicyProblem({ ...base, limits } as UnattendedPolicy)).toMatch(said);
   });
 
   it('accepts a deadline with either limit', () => {
@@ -111,13 +108,13 @@ describe('runUnattendedJobs (agent-harness §11)', () => {
   const job = (id: string): UnattendedJob => ({ kind: 'intent', id, intent: `job ${id}` });
   const policy = POLICY;
   const okOutcome = { ok: true as const, report: {} as never, staged: 2, applied: 0 };
+  /** Runs one intent job per id under POLICY (with `changes`), on a fresh meter at time 0 unless `options` says otherwise. */
+  const runJobs = (ids: readonly string[], options: Partial<UnattendedRunnerOptions> & Pick<UnattendedRunnerOptions, 'runJob'>, changes: Partial<UnattendedPolicy> = {}) =>
+    runUnattendedJobs(ids.map(job), { ...policy, ...changes }, { meter: createBudgetMeter(policy.limits), now: () => 0, ...options });
 
   it('runs the jobs one at a time and reports each staged count', async () => {
     const order: string[] = [];
-    const meter = createBudgetMeter(policy.limits);
-    const report = await runUnattendedJobs([job('a'), job('b')], policy, {
-      meter,
-      now: () => 0,
+    const report = await runJobs(['a', 'b'], {
       runJob: async (j) => {
         order.push(j.id);
         return okOutcome;
@@ -131,15 +128,13 @@ describe('runUnattendedJobs (agent-harness §11)', () => {
 
   it('the deadline ends the run before the next job and names the stop in the report', async () => {
     let clock = 0;
-    const meter = createBudgetMeter(policy.limits);
-    const report = await runUnattendedJobs([job('a'), job('b'), job('c')], { ...policy, limits: { ...policy.limits, deadline: 10_000 } }, {
-      meter,
+    const report = await runJobs(['a', 'b', 'c'], {
       now: () => clock,
       runJob: async () => {
         clock = 10_001;
         return okOutcome;
       },
-    });
+    }, { limits: { ...policy.limits, deadline: 10_000 } });
     expect(report.jobs.map((row) => row.status)).toEqual(['done', 'skipped', 'skipped']);
     expect(report.jobs[2]).toEqual({ id: 'c', intent: 'job c', status: 'skipped', staged: 0, applied: 0, reason: 'The deadline passed.' });
     expect(report.stop).toEqual({ reason: 'deadline' });
@@ -147,10 +142,7 @@ describe('runUnattendedJobs (agent-harness §11)', () => {
 
   it('three consecutive provider failures pause the run with the reason, and nothing else is tried', async () => {
     const calls: string[] = [];
-    const meter = createBudgetMeter(policy.limits);
-    const report = await runUnattendedJobs([job('a'), job('b'), job('c'), job('d')], policy, {
-      meter,
-      now: () => 0,
+    const report = await runJobs(['a', 'b', 'c', 'd'], {
       runJob: async (j) => {
         calls.push(j.id);
         return { ok: false as const, reason: 'the provider is unreachable', providerFailure: true };
@@ -163,11 +155,8 @@ describe('runUnattendedJobs (agent-harness §11)', () => {
   });
 
   it('a non-provider failure does not count toward the pause, and the run continues', async () => {
-    const meter = createBudgetMeter(policy.limits);
     let flip = false;
-    const report = await runUnattendedJobs([job('a'), job('b'), job('c'), job('d')], policy, {
-      meter,
-      now: () => 0,
+    const report = await runJobs(['a', 'b', 'c', 'd'], {
       runJob: async () => {
         flip = !flip;
         return flip ? { ok: false as const, reason: 'the planner reply did not parse', providerFailure: true } : { ok: false as const, reason: 'the plan was empty' };
@@ -179,10 +168,7 @@ describe('runUnattendedJobs (agent-harness §11)', () => {
 
   it('the writer’s stop ends the whole run, not only the current job', async () => {
     const controller = new AbortController();
-    const meter = createBudgetMeter(policy.limits);
-    const report = await runUnattendedJobs([job('a'), job('b')], policy, {
-      meter,
-      now: () => 0,
+    const report = await runJobs(['a', 'b'], {
       signal: controller.signal,
       runJob: async () => {
         controller.abort();
@@ -196,9 +182,8 @@ describe('runUnattendedJobs (agent-harness §11)', () => {
 
   it('a meter that stopped ends the run before the next job', async () => {
     const meter = createBudgetMeter(policy.limits);
-    const report = await runUnattendedJobs([job('a'), job('b')], policy, {
+    const report = await runJobs(['a', 'b'], {
       meter,
-      now: () => 0,
       runJob: async () => {
         meter.stop({ dimension: 'tokens', limit: 100_000, spent: 100_001 });
         return okOutcome;
@@ -209,13 +194,9 @@ describe('runUnattendedJobs (agent-harness §11)', () => {
     expect((report.stop as { dimension: string }).dimension).toBe('tokens');
   });
 
-
   it('Resume after an interruption runs only the unfinished jobs, with no duplicates', async () => {
     const order: string[] = [];
-    const meter = createBudgetMeter(policy.limits);
-    const report = await runUnattendedJobs([job('a'), job('b'), job('c')], policy, {
-      meter,
-      now: () => 0,
+    const report = await runJobs(['a', 'b', 'c'], {
       completedJobIds: ['a'],
       runJob: async (j) => {
         order.push(j.id);
@@ -228,12 +209,7 @@ describe('runUnattendedJobs (agent-harness §11)', () => {
   });
 
   it('onJobFailure stop skips the rest after the first failure', async () => {
-    const meter = createBudgetMeter(policy.limits);
-    const report = await runUnattendedJobs([job('a'), job('b')], { ...policy, onJobFailure: 'stop' }, {
-      meter,
-      now: () => 0,
-      runJob: async () => ({ ok: false as const, reason: 'the plan was empty' }),
-    });
+    const report = await runJobs(['a', 'b'], { runJob: async () => ({ ok: false as const, reason: 'the plan was empty' }) }, { onJobFailure: 'stop' });
     expect(report.jobs.map((row) => row.status)).toEqual(['failed', 'skipped']);
     expect(report.jobs.map((row) => row.reason)).toEqual(['the plan was empty', 'The run stops on a failed job.']);
   });
