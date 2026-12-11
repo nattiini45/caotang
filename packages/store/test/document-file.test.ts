@@ -1,11 +1,4 @@
-/**
- * Document-file codec — [project-format.md §3](docs/architecture/project-format.md).
- *
- * §3 has three load-bearing claims: front matter holds node-local facts only
- * (no `parentId`, no `order`), the body never carries a title heading, and the
- * body is the irreplaceable content. Plus the writer's own promise: stable key
- * order and a folded `>-` synopsis so diffs stay minimal.
- */
+/** Document-file codec — [project-format.md §3](docs/architecture/project-format.md): node-local front matter, a verbatim body. */
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -53,9 +46,7 @@ describe('front matter', () => {
 
   it('round-trips every field', () => {
     const original = fm();
-    expect(parseFrontMatter(formatFrontMatter(original))).toEqual(
-      original,
-    );
+    expect(parseFrontMatter(formatFrontMatter(original))).toEqual(original);
   });
 
   it('quotes a title that a plain scalar could not carry', () => {
@@ -186,35 +177,20 @@ describe('document file', () => {
     );
   });
 
-  it('round-trips the body byte-for-byte, scene separator and all', () => {
-    const body = 'The ferry was late, as always.\n\n***\n\nLater, the light.';
-    const file = serializeDocumentFile(fm(), body);
-    expect(parseDocumentFile(file).body).toBe(body);
-  });
-
-  it('preserves a body with no trailing newline, which is what the editor holds', () => {
-    const body = 'no trailing newline';
-    expect(parseDocumentFile(serializeDocumentFile(fm(), body)).body).toBe(body);
-  });
-
-  it('preserves a deliberately leading blank line (it consumes exactly one)', () => {
-    const body = '\nstarts with a blank line';
-    expect(parseDocumentFile(serializeDocumentFile(fm(), body)).body).toBe(body);
-  });
-
-  // The trailing-newline half of the contract. The writer used to add no
-  // terminator to a body that already ended in '\n', and the reader always
-  // strips one, so 'abc\n' came back as 'abc' — a verbatim import lost a line
-  // on every save. The terminator is now always written, and the reader strips
-  // exactly the one the writer put there.
+  // The writer always appends one terminator and the reader strips exactly that one.
   it.each([
+    ['a scene separator', 'The ferry was late, as always.\n\n***\n\nLater, the light.'],
+    ['no trailing newline, which is what the editor holds', 'no trailing newline'],
+    ['a deliberately leading blank line (it consumes exactly one)', '\nstarts with a blank line'],
+    ['non-ASCII and curly quotes', 'naïve façade — “curly” — 日本語'],
+    ['CRLF lines, not normalised: the store is not the MD dialect owner', 'windows line one\r\nwindows line two'],
     ['one trailing newline', 'The ferry was late.\n'],
     ['two trailing newlines', 'The ferry was late.\n\n'],
     ['only a newline', '\n'],
     ['only two newlines', '\n\n'],
     ['a trailing CRLF', 'The ferry was late.\r\n'],
     ['a bare trailing CR', 'The ferry was late.\r'],
-  ])('round-trips a body ending in %s byte-for-byte', (_label, body) => {
+  ])('round-trips a body with %s byte-for-byte', (_label, body) => {
     expect(parseDocumentFile(serializeDocumentFile(fm(), body)).body).toBe(body);
   });
 
@@ -228,16 +204,6 @@ describe('document file', () => {
   it('reads a hand-authored CRLF file with its one terminator stripped', () => {
     const raw = ['---', 'id: n_3W8RN2TQ6C', 'title: The Landing', '---', '', 'The ferry was late.', ''].join('\r\n');
     expect(parseDocumentFile(raw).body).toBe('The ferry was late.');
-  });
-
-  it('preserves non-ASCII and curly quotes untouched', () => {
-    const body = 'naïve façade — “curly” — 日本語';
-    expect(parseDocumentFile(serializeDocumentFile(fm(), body)).body).toBe(body);
-  });
-
-  it('does not normalise CRLF bodies: the store is not the MD dialect owner', () => {
-    const body = 'windows line one\r\nwindows line two';
-    expect(parseDocumentFile(serializeDocumentFile(fm(), body)).body).toBe(body);
   });
 
   it('handles an empty body without inventing a blank line', () => {
@@ -260,34 +226,18 @@ describe('document file', () => {
 });
 
 describe('folded block scalars', () => {
-  // Pinned when a no-op `\n(?!\n)` -> `\n` replacement was dropped from the
-  // folding step: the output must be exactly what the join and the trailing
-  // space strip produce.
   const fold = (yaml: string): string | null | undefined =>
     parseFrontMatterFields(yaml).get('synopsis')?.scalar;
 
-  it('joins consecutive lines with a space', () => {
-    expect(fold('synopsis: >-\n  one\n  two\n  three\n')).toBe('one two three');
-  });
-
-  it('turns a blank line into a single newline', () => {
-    expect(fold('synopsis: >-\n  one\n  two\n\n  three\n')).toBe('one two\nthree');
-  });
-
-  it('keeps consecutive blank lines as consecutive newlines', () => {
-    expect(fold('synopsis: >-\n  one\n\n\n  two\n')).toBe('one\n\ntwo');
-  });
-
-  it('strips spaces before a newline and honours clip chomping', () => {
-    expect(fold('synopsis: >\n  one   \n\n  two\n')).toBe('one\ntwo\n');
-  });
-
-  it('decodes CRLF and unicode the same way', () => {
-    expect(fold('synopsis: >-\r\n  café\r\n  über\r\n')).toBe('café über');
-  });
-
-  it('handles an empty block', () => {
-    expect(fold('synopsis: >-\n')).toBe('');
+  it.each([
+    ['joins consecutive lines with a space', 'synopsis: >-\n  one\n  two\n  three\n', 'one two three'],
+    ['turns a blank line into a single newline', 'synopsis: >-\n  one\n  two\n\n  three\n', 'one two\nthree'],
+    ['keeps consecutive blank lines as consecutive newlines', 'synopsis: >-\n  one\n\n\n  two\n', 'one\n\ntwo'],
+    ['strips spaces before a newline and honours clip chomping', 'synopsis: >\n  one   \n\n  two\n', 'one\ntwo\n'],
+    ['decodes CRLF and unicode the same way', 'synopsis: >-\r\n  café\r\n  über\r\n', 'café über'],
+    ['handles an empty block', 'synopsis: >-\n', ''],
+  ])('%s', (_label, yaml, folded) => {
+    expect(fold(yaml)).toBe(folded);
   });
 
   it('folds a line with a long run of inner spaces in linear time', () => {
