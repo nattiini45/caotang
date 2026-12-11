@@ -10,9 +10,12 @@ import type { GhostPreview } from '../../packages/editor/src/tiptap/index.js';
 import type { AgentController } from '../../apps/desktop/src/app/agent.js';
 import { ProviderService } from '../../apps/desktop/src/app/providers.js';
 
-import { test } from './fixtures.js';
+import { test, type Closable } from './fixtures.js';
 
 export const globals = globalThis as unknown as Record<string, unknown>;
+
+/** The fixtures' `track`: closes what it is given when the test ends. */
+export type Track = <T extends Closable>(value: T) => T;
 
 /**
  * Stands an EventTarget in for `document` and `window` around the calling file's tests: a session registers its flush signals on both,
@@ -88,6 +91,14 @@ export function recordingGhost(): GhostPreview & { written(): string } {
     written: (): string => text,
   };
   return region as unknown as GhostPreview & { written(): string };
+}
+
+/** Puts a recording ghost region for `docId` on screen, as the editor does when the scene is open, and returns it. */
+export function showGhost(controller: AgentController, docId: string): ReturnType<typeof recordingGhost> {
+  const region = recordingGhost();
+  controller.attachGhost(docId, region);
+  controller.setEditorVisible(docId, true);
+  return region;
 }
 
 /**
