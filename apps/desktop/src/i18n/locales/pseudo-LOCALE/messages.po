@@ -3981,7 +3981,7 @@ msgstr ""
 msgid "A scan is already running. Wait for it to finish, or cancel it."
 msgstr ""
 
-#: apps/desktop/src/app/recurring-tasks.ts
+#: apps/desktop/src/app/recurring-draft.ts
 msgid "A scan is recorded"
 msgstr ""
 
@@ -4877,7 +4877,7 @@ msgstr ""
 msgid "An equation was kept as text."
 msgstr ""
 
-#: apps/desktop/src/app/recurring-tasks.ts
+#: apps/desktop/src/app/recurring-draft.ts
 msgid "An instruction needs a plan before it can start by itself. Give this task a plan, or run it when it is offered."
 msgstr ""
 
@@ -21706,7 +21706,7 @@ msgstr ""
 msgid "This picture is still used, so it cannot be deleted:"
 msgstr ""
 
-#: apps/desktop/src/app/recurring-tasks.ts
+#: apps/desktop/src/app/recurring-draft.ts
 msgid "This plan is offered when it is due. Allow it to start by itself to stage its drafts in the Inbox for your review."
 msgstr ""
 
@@ -22016,7 +22016,7 @@ msgstr ""
 msgid "This table makes {count} codex entries, above one import's limit of {limit}. Split the table or import fewer rows at a time."
 msgstr ""
 
-#: apps/desktop/src/app/recurring-tasks.ts
+#: apps/desktop/src/app/recurring-draft.ts
 msgid "This task changed since you allowed it to start by itself, so it is offered until you allow it again."
 msgstr ""
 
