@@ -4432,7 +4432,7 @@ msgid "Add an independent review"
 msgstr "Eine unabhängige Prüfung hinzufügen"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Add balloon"
 msgstr "Sprechblase hinzufügen"
 
@@ -4718,7 +4718,7 @@ msgid "AGENTS.md (read because there is no CAOTANG.md)"
 msgstr "AGENTS.md (gelesen, weil es keine CAOTANG.md gibt)"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Aim the tail"
 msgstr "Schwanz ausrichten"
 
@@ -4863,7 +4863,7 @@ msgid "An embedded picture"
 msgstr "Ein eingebettetes Bild"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "An empty placeholder — no art is placed in this panel yet."
 msgstr "Ein leerer Platzhalter – in diesem Panel ist noch keine Kunst platziert."
 
@@ -5489,7 +5489,7 @@ msgid "Backstory"
 msgstr "Vorgeschichte"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Balloon {number}"
 msgstr "Sprechblase {number}"
 
@@ -5499,12 +5499,12 @@ msgid "Balloon {number} of {count} on panel {panelNumber}, {kind} — drag to mo
 msgstr "Sprechblase {number} von {count} auf Panel {panelNumber}, {kind} – ziehen zum Verschieben, T bearbeitet den Text, Entf entfernt"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Balloon {number} of {count} on the panel"
 msgstr "Sprechblase {number} von {count} auf dem Panel"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Balloon kind"
 msgstr "Art der Sprechblase"
 
@@ -5636,7 +5636,7 @@ msgid "Body"
 msgstr "Textkörper"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Bold"
 msgstr "Fett"
 
@@ -5646,7 +5646,7 @@ msgid "Book"
 msgstr "Buch"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Border"
 msgstr "Rand"
 
@@ -6036,7 +6036,7 @@ msgstr "CAOTANG.md, Ihre dauerhaften Anweisungen und die Notizen, die der Agent 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #. Words the editor shows or announces. Interpolated values: reason is a failure message; name is a picture's file name; label is a footnote's label (a number or a name)
 #: apps/desktop/src/components/editor-labels.ts
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "Caption"
 msgstr "Bildunterschrift"
@@ -6452,7 +6452,7 @@ msgid "Choose a line to open it in the Source tab. The page breaks follow the sc
 msgstr "Wählen Sie eine Zeile, um sie in der Karte „Quelle“ zu öffnen. Die Seitenumbrüche folgen der Drehbuchseite: etwa 55 Zeilen pro Seite, 12 Punkt Courier."
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Choose a picture for this panel"
 msgstr "Ein Bild für dieses Panel wählen"
 
@@ -6463,7 +6463,7 @@ msgstr "Ein Bild von Ihrem Computer wählen"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/CardPictureDialog.tsx
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Choose a picture…"
 msgstr "Ein Bild wählen…"
 
@@ -8297,12 +8297,12 @@ msgid "Earlier"
 msgstr "Früher"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Earlier in reading order"
 msgstr "Früher in der Lesereihenfolge"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Earlier in the panel"
 msgstr "Früher im Panel"
 
@@ -9660,17 +9660,17 @@ msgid "Graph"
 msgstr "Graph"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Grid of four"
 msgstr "Raster aus vier"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Grid of nine"
 msgstr "Raster aus neun"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Grid of six"
 msgstr "Raster aus sechs"
 
@@ -11080,7 +11080,7 @@ msgstr "Stichwörter, eines dieser"
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 #: apps/desktop/src/components/InspectorGoals.tsx
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Kind"
 msgstr "Art"
 
@@ -11202,12 +11202,12 @@ msgid "Later"
 msgstr "Später"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Later in reading order"
 msgstr "Später in der Lesereihenfolge"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Later in the panel"
 msgstr "Später im Panel"
 
@@ -11533,7 +11533,7 @@ msgid "Loading the Ink compiler…"
 msgstr "Der Ink-Compiler wird geladen…"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicShapes.tsx
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "Loading the picture…"
 msgstr "Das Bild wird geladen…"
@@ -12124,7 +12124,7 @@ msgid "move the choice or jump so the line has room for its id."
 msgstr "verschieben Sie die Wahl oder den Sprung, damit die Zeile Platz für ihre Id hat."
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Move the tail"
 msgstr "Sprechblasenschwanz ausrichten"
 
@@ -13059,7 +13059,7 @@ msgid "none"
 msgstr "keine"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "None"
 msgstr "Keine"
 
@@ -14000,12 +14000,13 @@ msgstr "Abgezahlt in"
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
+#: apps/desktop/src/media/ComicInspectors.tsx
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "Panel {number}"
 msgstr "Panel {number}"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Panel {number} of {count}"
 msgstr "Panel {number} von {count}"
 
@@ -14021,12 +14022,12 @@ msgid "coherence.comic.densityPanel"
 msgstr "Panel {panel} auf Seite {page} trägt {words} Wörter Lettering. Panels liest man am besten mit {limit} Wörtern oder weniger. Verschieben Sie einen Teil des Letterings in ein anderes Panel oder streichen Sie ihn."
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Panel art is placed in this panel."
 msgstr "In diesem Panel ist die Panel-Art platziert."
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Panel border"
 msgstr "Panel-Rahmen"
 
@@ -14909,7 +14910,7 @@ msgid "Quoted passages"
 msgstr "Zitierte Passagen"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Radio"
 msgstr "Radio"
 
@@ -15590,7 +15591,7 @@ msgid "Remove a reference before adding another."
 msgstr "Entfernen Sie eine Quelle, bevor Sie eine weitere hinzufügen."
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Remove balloon"
 msgstr "Sprechblase entfernen"
 
@@ -15600,12 +15601,12 @@ msgid "Remove keyword {keyword}"
 msgstr "Schlagwort {keyword} entfernen"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Remove panel"
 msgstr "Panel entfernen"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Remove picture"
 msgstr "Bild entfernen"
 
@@ -17484,7 +17485,7 @@ msgid "Shots of this scene"
 msgstr "Einstellungen dieser Szene"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Shout"
 msgstr "Ruf"
 
@@ -17816,7 +17817,7 @@ msgid "Something the import cannot read was left out."
 msgstr "Etwas, das der Import nicht lesen kann, wurde weggelassen."
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Sound effect"
 msgstr "Soundeffekt"
 
@@ -17912,7 +17913,7 @@ msgid "Speaker spelled differently"
 msgstr "Sprecher anders geschrieben"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 #: apps/desktop/src/media/LineEditor.tsx
 msgid "Speech"
 msgstr "Dialog"
@@ -17928,7 +17929,7 @@ msgid "Spend"
 msgstr "Verbrauch"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Splash"
 msgstr "Splash"
 
@@ -18456,22 +18457,22 @@ msgid "Tags to add to the selected pictures, separated by commas"
 msgstr "Tags, die den ausgewählten Bildern hinzugefügt werden, durch Kommas getrennt"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Tail down"
 msgstr "Schwanz nach unten"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Tail left"
 msgstr "Schwanz nach links"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Tail points off-panel"
 msgstr "Schweif zeigt aus dem Panel hinaus"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Tail right"
 msgstr "Schwanz nach rechts"
 
@@ -18481,7 +18482,7 @@ msgid "Tail target — drag to aim it, or use the tail buttons below the page"
 msgstr "Ziel des Sprechblasenschwanzes — zum Ausrichten ziehen oder die Schwanz-Schaltflächen unter der Seite verwenden"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Tail up"
 msgstr "Schwanz nach oben"
 
@@ -18602,7 +18603,7 @@ msgstr "Text"
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #: apps/desktop/src/components/CodexDetails.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 #: apps/desktop/src/media/LineEditor.tsx
 msgid "Text"
 msgstr "Text"
@@ -20192,7 +20193,7 @@ msgid "The picture attaches to the paragraph the selected text starts in."
 msgstr "Das Bild wird an den Absatz angehängt, in dem der ausgewählte Text beginnt."
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicShapes.tsx
 msgid "The picture is no longer in the project"
 msgstr "Das Bild ist nicht mehr im Projekt"
 
@@ -20207,7 +20208,7 @@ msgid "the picture picker"
 msgstr "die Bildauswahl"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicShapes.tsx
 msgid "The picture's file could not be read"
 msgstr "Die Datei des Bildes konnte nicht gelesen werden"
 
@@ -21305,7 +21306,7 @@ msgid "They are also kept in this browser, so the project can offer them back as
 msgstr "Sie werden außerdem in diesem Browser aufbewahrt, daher kann das Projekt sie als neue Dokumente wieder anbieten. Exportieren Sie ein Backup, um eine Kopie außerhalb dieses Browsers zu behalten, und laden Sie dann diesen Tab neu, um mit dem aktualisierten Caotang weiterzumachen."
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Thin"
 msgstr "Dünn"
 
@@ -22089,7 +22090,7 @@ msgid "This yWriter file is too large to import."
 msgstr "Diese yWriter-Datei ist zu groß für den Import."
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Thought"
 msgstr "Gedanke"
 
@@ -22124,7 +22125,7 @@ msgid "Three sources are pinned. Remove a source pin to choose another source."
 msgstr "Drei Quellen sind angeheftet. Entfernen Sie eine Quellen-Anheftung, um eine andere Quelle zu wählen."
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Three tiers"
 msgstr "Drei Ebenen"
 
@@ -22141,7 +22142,7 @@ msgid "Thursday"
 msgstr "Donnerstag"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Tier over two"
 msgstr "Ebene über zwei"
 
@@ -22445,12 +22446,12 @@ msgid "Two codex entries share a name or alias"
 msgstr "Zwei Kodexeinträge haben denselben Namen oder Alias"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Two over a tier"
 msgstr "Zwei über einer Ebene"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Two tiers"
 msgstr "Zwei Ebenen"
 
@@ -22880,7 +22881,7 @@ msgid "Use the light theme"
 msgstr "Das helle Design verwenden"
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Use the page's source photo"
 msgstr "Das Quellfoto der Seite verwenden"
 
@@ -23352,7 +23353,7 @@ msgid "While loaded, this skill limits the turn to these tools. It never grants 
 msgstr "Solange dieser Skill geladen ist, beschränkt er den Durchlauf auf diese Werkzeuge. Er erteilt niemals eine Freigabe. Unbekannte Werkzeugnamen werden ignoriert; eine Liste ohne bekannte Namen erlaubt keine Werkzeuge."
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/ComicPageView.tsx
+#: apps/desktop/src/media/ComicInspectors.tsx
 msgid "Whisper"
 msgstr "Flüstern"
 
