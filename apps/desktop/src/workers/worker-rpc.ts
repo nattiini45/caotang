@@ -9,8 +9,13 @@ import { isRecord } from '@caotang/ids';
 export interface WorkerRpcOptions {
   /** Starts the Worker. */
   readonly start: () => Worker;
-  /** What every waiting call fails with when the Worker reports an error, or sends a reply no call could be waiting for. */
+  /** What every waiting call fails with when the Worker reports an error or, under `strict`, sends a message it should not. */
   readonly broken: (event?: ErrorEvent) => Error;
+  /**
+   * A message no call could be waiting for, or one that cannot be read, breaks the Worker. Without it such a message is ignored:
+   * the PDF Worker's own pdf.js traffic arrives on the same channel.
+   */
+  readonly strict?: boolean;
   /** What a call fails with when its signal aborts. */
   readonly cancelled: () => Error;
   /** What a call fails with when the Worker cannot start or the message cannot be posted. Default: the thrown value itself. */
@@ -88,7 +93,7 @@ export class WorkerRpc<Request, Reply> {
     const worker = this.options.start();
     worker.onmessage = ({ data }: MessageEvent<unknown>) => this.receive(worker, data);
     worker.onerror = (event: ErrorEvent) => this.failAll(this.options.broken(event));
-    worker.onmessageerror = () => this.failAll(this.options.broken());
+    if (this.options.strict === true) worker.onmessageerror = () => this.failAll(this.options.broken());
     this.worker = worker;
     return worker;
   }
@@ -106,7 +111,7 @@ export class WorkerRpc<Request, Reply> {
   private receive(worker: Worker, data: unknown): void {
     const id = isRecord(data) ? data['id'] : undefined;
     if (!isRecord(data) || typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0 || id > this.lastId) {
-      this.failAll(this.options.broken());
+      if (this.options.strict === true) this.failAll(this.options.broken());
       return;
     }
     const call = this.waiting.get(id);

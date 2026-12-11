@@ -28,6 +28,7 @@ export function createHarnessWorker(): HarnessWorkerHandle {
   const rpc = new WorkerRpc<HarnessWorkerRequest, HarnessWorkerReply>({
     start: () => new Worker(new URL(harnessWorkerUrl, import.meta.url), { type: 'module' }),
     broken: unavailable,
+    strict: true,
     cancelled,
     unsendable: unavailable,
     abandon: 'drop',
