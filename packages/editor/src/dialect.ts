@@ -3,40 +3,22 @@
  * re-spell — `&amp;` decoded to `&`, `* item` written `- item`, a setext heading made ATX. A notice
  * says the document is intact and only its spelling is foreign; it is never a loss.
  *
- * ## The rule is a comparison, not a list
- *
- * For each top-level block, what a save writes for it is compared with the block's own source
- * slice; different means a save re-spells it. So a construct nobody listed (`&#x41;`, `\]`) is
- * caught the same way as `*em*`. The comparison is per top-level block, because canonical form is
- * a function of the subtree (one notice per changed block), and in document context, because a
- * list's marker depends on the list before it (`- a\n\n- b` saves as `- a\n\n* b`).
- *
- * ## What is compared is what a save writes
- *
- * Each block is rendered through the save path — the PM document, converted back by
- * `toSaveTree` and stringified with `SAVE_STRINGIFY_OPTIONS` — so a loose list (which a save
- * writes tight) is reported, and `cause` says which mechanism moved the bytes.
- *
- * ## One render, not one per block
- *
- * A block's own text is recorded from one render of the whole document by a `join` hook
- * (`recordRootBlocks`), which is O(n); rendering every growing prefix and subtracting is O(n²)
- * (1 586 ms against 55 ms on a 400-block document). The prefix algorithm stays as the fallback
- * and the oracle: the recorder refuses its own result unless it captured every block by identity,
- * and `OwnTexts.via` says which derivation answered, so `test/dialect.test.ts` can tell them apart.
- *
- * ## Losses are skipped
- *
- * A block that contains a degrade node, a task item, or any warning positioned inside it is left
- * to `LossWarning`, so one change is never reported in both vocabularies. An entity inside a block
- * that also degrades is therefore not counted.
+ * - **A comparison, not a list.** Each top-level block's source slice is compared with what a save
+ *   writes for it (through `toSaveTree` and `SAVE_STRINGIFY_OPTIONS`, in document context, because
+ *   a list's marker depends on the list before it), so a construct nobody listed (`&#x41;`, `\]`)
+ *   is caught like `*em*`, and `cause` says which mechanism moved the bytes.
+ * - **One render, not one per block.** A block's own text is recorded from one render of the whole
+ *   document by a `join` hook (`recordRootBlocks`), O(n); the O(n²) prefix algorithm (1 586 ms
+ *   against 55 ms on 400 blocks) stays as the fallback and the oracle, and `OwnTexts.via` says
+ *   which derivation answered.
+ * - **Losses are skipped.** A block with a degrade node, a task item or a warning inside it is left
+ *   to `LossWarning`, so one change is never reported in both vocabularies.
  */
 import { unified } from 'unified';
 import remarkGfm from 'remark-gfm';
 import remarkStringify from 'remark-stringify';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Nodes, Root, RootContent } from 'mdast';
-import type { Root as MdastRoot } from 'mdast';
 import { caotangSchema } from './schema.js';
 import {
   DEGRADE_MDAST_TYPES,
@@ -88,18 +70,6 @@ const SAVE_CHAIN = unified()
   .use(remarkGfm)
   .use(remarkStringify, SAVE_STRINGIFY_OPTIONS)
   .freeze();
-
-/** The canonical spelling of the first `count` parse-tree blocks: the parse side's prefix render. */
-const canonicalPrefix = (children: readonly RootContent[], count: number): string =>
-  count === 0
-    ? ''
-    : SAVE_CHAIN.stringify({ type: 'root', children: children.slice(0, count) } as never);
-
-/** The whole parse tree through the recording chain: the parse side's one full render. */
-const canonicalWhole = (children: readonly RootContent[]): string =>
-  children.length === 0
-    ? ''
-    : String(RECORDING_CHAIN.stringify({ type: 'root', children } as never));
 
 /** One top-level block's own rendering, captured from the serializer as it emits it. */
 interface CapturedBlock {
@@ -182,13 +152,13 @@ const RECORDING_CHAIN = unified()
   .freeze();
 
 /** The bytes a save writes for one PM node through `chain`, and the mdast it came from. */
-const renderWith = (chain: typeof SAVE_CHAIN, pm: PmNode): { text: string; tree: MdastRoot } => {
-  const tree = toSaveTree(pm, { definitions: false }) as MdastRoot;
+const renderWith = (chain: typeof SAVE_CHAIN, pm: PmNode): { text: string; tree: Root } => {
+  const tree = toSaveTree(pm, { definitions: false }) as Root;
   return { text: String(chain.stringify(tree as never)), tree };
 };
 
 /** One full-document render with the recorder attached; exported so the test drives the real recorder. */
-export const renderSaveRecorded = (pm: PmNode): { text: string; tree: MdastRoot } => renderWith(RECORDING_CHAIN, pm);
+export const renderSaveRecorded = (pm: PmNode): { text: string; tree: Root } => renderWith(RECORDING_CHAIN, pm);
 
 /** The PM offset at which each top-level block ends: where the save can be cut without re-parsing. */
 const blockBoundaries = (doc: PmNode): number[] => {
@@ -511,18 +481,14 @@ export const saveSideOwnTexts = (
   boundaries: readonly number[],
   count: number,
 ): OwnTexts => {
+  const rendered = ({ text, tree }: { text: string; tree: Root }): Rendered => ({ text, children: tree.children });
   const saveTree = (upTo: number): Rendered => {
-    const { text, tree: savedTree } = renderWith(
-      SAVE_CHAIN,
-      caotangSchema.topNodeType.create(doc.attrs, doc.content.cut(0, boundaries[upTo - 1]!)) as PmNode,
-    );
-    return { text, children: savedTree.children };
+    const prefix = caotangSchema.topNodeType.create(doc.attrs, doc.content.cut(0, boundaries[upTo - 1]!)) as PmNode;
+    return rendered(renderWith(SAVE_CHAIN, prefix));
   };
   return (
-    ownTextsRecorded(count, () => saveTree(1), () => {
-      const { text, tree: savedTree } = renderSaveRecorded(doc);
-      return { text, children: savedTree.children };
-    }) ?? ownTextsByPrefix(count, saveTree)
+    ownTextsRecorded(count, () => saveTree(1), () => rendered(renderSaveRecorded(doc))) ??
+    ownTextsByPrefix(count, saveTree)
   );
 };
 
@@ -531,14 +497,13 @@ export const saveSideOwnTexts = (
  * identity check compares against).
  */
 export const parseSideOwnTexts = (count: number, children: readonly RootContent[]): OwnTexts => {
-  const parseTree = (upTo: number): Rendered => ({
-    text: canonicalPrefix(children, upTo),
-    children: children.slice(0, upTo),
+  const render = (chain: typeof SAVE_CHAIN, blocks: readonly RootContent[]): Rendered => ({
+    text: blocks.length === 0 ? '' : String(chain.stringify({ type: 'root', children: blocks } as never)),
+    children: blocks,
   });
+  const parseTree = (upTo: number): Rendered => render(SAVE_CHAIN, children.slice(0, upTo));
   return (
-    ownTextsRecorded(count, () => parseTree(1), () => ({
-      text: canonicalWhole(children),
-      children,
-    })) ?? ownTextsByPrefix(count, parseTree)
+    ownTextsRecorded(count, () => parseTree(1), () => render(RECORDING_CHAIN, children)) ??
+    ownTextsByPrefix(count, parseTree)
   );
 };
