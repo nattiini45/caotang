@@ -38,7 +38,7 @@ import {
 } from '../src/dialect.js';
 import { compiledBlockSpan } from '../src/handlers.js';
 import type * as EditorHandlers from '../src/handlers.js';
-import type { OwnTexts, Rendered } from '../src/dialect.js';
+import type { Rendered } from '../src/dialect.js';
 import type { DialectNotice, LossWarning } from '../src/index.js';
 
 const corpusInput = (name: string): string => {
@@ -52,6 +52,8 @@ const TABLE = corpusInput('table-gfm');
 const IMAGE_REF = corpusInput('image-reference');
 const LINK_REF = corpusInput('link-reference');
 const TASK_ITEM = corpusInput('list-task-item');
+const LOOSE_LIST = corpusInput('list-loose');
+const NESTED_LIST = corpusInput('list-nested-3-level');
 
 /** `code:mdastType` per warning, the form a banner groups by. */
 const codes = (warnings: LossWarning[]): string[] =>
@@ -60,9 +62,14 @@ const codes = (warnings: LossWarning[]): string[] =>
 const spellings = (notices: DialectNotice[]): Array<[string, string]> =>
   notices.map((n) => [n.source, n.canonical]);
 
-/** The bytes a save writes, without the separator every saved file ends with. */
-const saved = async (body: string): Promise<string> =>
-  serialize(await parse(body)).replace(/\n+$/, '');
+/** `text` without the separator every saved file ends with. */
+const trimmed = (text: string): string => text.replace(/\n+$/, '');
+
+/** The bytes a save writes, trimmed. */
+const saved = async (body: string): Promise<string> => trimmed(serialize(await parse(body)));
+
+/** The parse tree remark-parse builds for `body`, before any handler runs. */
+const mdastOf = (body: string): MdastRoot => unified().use(remarkParse).use(remarkGfm).parse(body) as MdastRoot;
 
 /** The PM offset at which each top-level block ends: `dialect.ts`'s computation, written out again so it is checked. */
 const blockEnds = (doc: Awaited<ReturnType<typeof parse>>): number[] => {
@@ -82,13 +89,17 @@ const saveChain = unified()
   .freeze();
 const plainHandlers = createSerializeHandlers();
 
-/** One PM document through the plain save path. */
-const renderPlain = (pm: Parameters<typeof fromProseMirror>[0]): Rendered => {
-  const t = fromProseMirror(pm, {
+/** One PM document's mdast through the plain handler table. */
+const plainTree = (pm: Parameters<typeof fromProseMirror>[0]): MdastRoot =>
+  fromProseMirror(pm, {
     schema: caotangSchema,
     nodeHandlers: plainHandlers as never,
     markHandlers: plainHandlers as never,
   }) as MdastRoot;
+
+/** One PM document through the plain save path. */
+const renderPlain = (pm: Parameters<typeof fromProseMirror>[0]): Rendered => {
+  const t = plainTree(pm);
   return { text: String(saveChain.stringify(t as never)), children: t.children };
 };
 
@@ -105,7 +116,7 @@ const sniffWithSpan = async (
       return { ...actual, compiledBlockSpan: (node: { type: string }) => span(node, actual.compiledBlockSpan as never) };
     });
     const { sniffDialect } = await import('../src/dialect.js');
-    const tree = unified().use(remarkParse).use(remarkGfm).parse(body) as MdastRoot;
+    const tree = mdastOf(body);
     const doc = await parse(body);
     const notices = sniffDialect(body, tree, doc, []);
     return { notices, warned: warned.mock.calls.map((call) => String(call[0])) };
@@ -116,62 +127,51 @@ const sniffWithSpan = async (
   }
 };
 
-/** A long manuscript in Caotang's own dialect, so a correct sniffer reports nothing for it. */
-const longManuscript = (blocks: number): string => {
-  const parts: string[] = [];
-  for (let i = 0; i < blocks; i++) {
-    switch (i % 8) {
-      case 0:
-        parts.push(`## Chapter ${i / 8 + 1}`);
-        break;
-      case 1:
-        parts.push(`- item one for chapter ${i}\n- item two for chapter ${i}`);
-        break;
-      case 2:
-        parts.push('***');
-        break;
-      case 3:
-        parts.push(`> A quoted line number ${i} in the manuscript.`);
-        break;
-      case 4:
-        parts.push('1. first\n2. second');
-        break;
-      default:
-        parts.push(
-          `A paragraph of ordinary prose, number ${i}, written the way a writer writes it.`,
-        );
-    }
-    parts.push('');
-  }
-  return parts.join('\n');
-};
+/** `blocks` blocks, block `i` written by `write(i)`, each followed by a blank line. */
+const manuscript = (blocks: number, write: (i: number) => string): string =>
+  Array.from({ length: blocks }, (_, i) => `${write(i)}\n`).join('\n');
+
+/** A long manuscript in Caotang's own dialect, so a correct sniffer reports nothing for it; prose fills each eight. */
+const OWN_DIALECT_BLOCKS: ReadonlyArray<(i: number) => string> = [
+  (i) => `## Chapter ${i / 8 + 1}`,
+  (i) => `- item one for chapter ${i}\n- item two for chapter ${i}`,
+  () => '***',
+  (i) => `> A quoted line number ${i} in the manuscript.`,
+  () => '1. first\n2. second',
+  (i) => `A paragraph of ordinary prose, number ${i}, written the way a writer writes it.`,
+];
+const longManuscript = (blocks: number): string =>
+  manuscript(blocks, (i) => OWN_DIALECT_BLOCKS[Math.min(i % 8, OWN_DIALECT_BLOCKS.length - 1)]!(i));
 
 /** The same in a foreign dialect (`*` bullets, setext headings), so every list and heading has a notice to attribute. */
-const longForeignManuscript = (blocks: number): string => {
-  const parts: string[] = [];
-  for (let i = 0; i < blocks; i++) {
-    if (i % 4 === 0) parts.push(`* item one for chapter ${i}\n* item two for chapter ${i}`);
-    else if (i % 4 === 1) parts.push(`Chapter ${i}\n=========\n`);
-    else if (i % 4 === 2) parts.push(`+ a plus-marked item ${i}`);
-    else parts.push(`Ordinary prose for block ${i}, written the way a writer writes it.`);
-    parts.push('');
-  }
-  return parts.join('\n');
+const FOREIGN_DIALECT_BLOCKS: ReadonlyArray<(i: number) => string> = [
+  (i) => `* item one for chapter ${i}\n* item two for chapter ${i}`,
+  (i) => `Chapter ${i}\n=========\n`,
+  (i) => `+ a plus-marked item ${i}`,
+  (i) => `Ordinary prose for block ${i}, written the way a writer writes it.`,
+];
+const longForeignManuscript = (blocks: number): string =>
+  manuscript(blocks, (i) => FOREIGN_DIALECT_BLOCKS[i % 4]!(i));
+
+/** A renderer of the first `n` blocks of `doc` through the plain save path, the prefix algorithm's input. */
+const plainPrefix = (doc: Awaited<ReturnType<typeof parse>>): ((n: number) => Rendered) => {
+  const ends = blockEnds(doc);
+  return (n) => renderPlain(caotangSchema.topNodeType.create(null, doc.content.cut(0, ends[n - 1]!)));
+};
+
+/** `doc` rendered once by the real recorder. */
+const recordedWhole = (doc: Awaited<ReturnType<typeof parse>>): Rendered => {
+  const { text, tree } = renderSaveRecorded(doc);
+  return { text, children: tree.children };
 };
 
 /**
  * The two derivations over a real load. The recorded half calls the functions `sniffDialect` calls;
  * only the prefix half, the oracle, is built here, since an oracle must not call the code under test.
  */
-const bothDerivations = async (
-  body: string,
-): Promise<{
-  count: number;
-  save: { recorded: OwnTexts; byPrefix: OwnTexts };
-  parse: { recorded: OwnTexts; byPrefix: OwnTexts };
-}> => {
+const bothDerivations = async (body: string) => {
   const doc = await parse(body);
-  const tree = unified().use(remarkParse).use(remarkGfm).parse(body) as MdastRoot;
+  const tree = mdastOf(body);
   const blocks = tree.children;
   const ends = blockEnds(doc);
   const count = Math.min(blocks.length, ends.length);
@@ -217,20 +217,17 @@ describe('§5 dialect contract — the entity is a notice, not a loss', () => {
   });
 
   it('counts a block once however many things inside it are re-spelled', async () => {
-    // One notice per block, however many things inside it re-spell.
     const { dialect } = await parseWithDiagnostics('- a *b* &amp; c\n');
     expect(dialect).toHaveLength(1);
     expect(spellings(dialect)).toEqual([['- a *b* &amp; c', '- a _b_ & c']]);
   });
 
   it('counts a canonical sibling block as canonical, even next to a foreign one', async () => {
-    // A list that saves byte-identically beside a re-spelled paragraph is not counted.
     const { dialect } = await parseWithDiagnostics('*em* &amp; c\n\n- d\n');
     expect(spellings(dialect)).toEqual([['*em* &amp; c', '_em_ & c']]);
   });
 
   it('a document already in Caotang\'s dialect reports nothing', async () => {
-    // The false-positive guard: a canonical document reports nothing.
     const { dialect } = await parseWithDiagnostics(
       '& plain\n\n- item\n\n# Title\n\n_em_ and **strong**\n',
     );
@@ -239,25 +236,28 @@ describe('§5 dialect contract — the entity is a notice, not a loss', () => {
 });
 
 describe('the dialect channel and the loss channel do not overlap', () => {
-  it('a genuine `lossy-attribute` is a loss and not a dialect notice', async () => {
+  // Each body either loses something, and says so as a loss only, or keeps its spelling and says nothing.
+  it.each([
     // A reference whose label carries a mark expands and says so; it is not also a notice.
-    const { dialect, warnings } = await parseWithDiagnostics('see [*em*][d]\n\n[d]: https://e.com\n');
-    expect(codes(warnings)).toEqual(['lossy-attribute:linkReference']);
-    expect(dialect).toEqual([]);
-  });
-
-  it('a reference that keeps its spelling is neither a loss nor a re-spelling', async () => {
-    for (const body of [IMAGE_REF, LINK_REF]) {
-      const { dialect, warnings } = await parseWithDiagnostics(body);
-      expect(warnings, body).toEqual([]);
-      expect(dialect, body).toEqual([]);
-    }
-  });
-
-  it('a task item\'s dropped checkbox is a loss, not a re-spelling', async () => {
+    [
+      'a genuine `lossy-attribute` is a loss and not a dialect notice',
+      'see [*em*][d]\n\n[d]: https://e.com\n',
+      ['lossy-attribute:linkReference'],
+    ],
+    // A reference that keeps its spelling (source-provenance.ts) is neither a loss nor a re-spelling.
+    ['an image reference that keeps its spelling is neither', IMAGE_REF, []],
+    ['a link reference that keeps its spelling is neither', LINK_REF, []],
     // The block re-spells (`- [x] done` → `- done`), but what the writer needs to know is that the ticks are gone.
-    const { dialect, warnings } = await parseWithDiagnostics(TASK_ITEM);
-    expect(codes(warnings)).toEqual(['lossy-attribute:listItem', 'lossy-attribute:listItem']);
+    [
+      "a task item's dropped checkbox is a loss, not a re-spelling",
+      TASK_ITEM,
+      ['lossy-attribute:listItem', 'lossy-attribute:listItem'],
+    ],
+    // The table is a spelling change too, but it is reported once, as the loss.
+    ['a table is not re-spelled, even though its bytes change', TABLE, ['lossy-structure:table']],
+  ])('%s', async (_title, body, losses) => {
+    const { dialect, warnings } = await parseWithDiagnostics(body);
+    expect(codes(warnings)).toEqual(losses);
     expect(dialect).toEqual([]);
   });
 
@@ -269,11 +269,6 @@ describe('the dialect channel and the loss channel do not overlap', () => {
     expect(codes(warnings)).toEqual(['lossy-structure:table']);
     expect(spellings(dialect)).toEqual([['Setext\n=====', '# Setext']]);
   });
-
-  it('a table is not re-spelled, even though its bytes change', async () => {
-    // The table is a spelling change too, but it is reported once, as the loss.
-    expect((await parseWithDiagnostics(TABLE)).dialect).toEqual([]);
-  });
 });
 
 /**
@@ -282,35 +277,33 @@ describe('the dialect channel and the loss channel do not overlap', () => {
  * blocks with the wrong bytes. The corpus cannot show it, since each entry is one construct.
  */
 describe('§5 dialect contract — the parse blocks and the compiled blocks are paired', () => {
-  it('does not report a canonical paragraph that follows a table', async () => {
+  it.each([
     // The paragraph after a table is the document's third block; by index it would meet the table's second row.
-    const { dialect } = await parseWithDiagnostics(
-      ['| a | b |', '| --- | --- |', '| 1 | 2 |', '', 'Plain canonical paragraph.'].join('\n'),
-    );
-    expect(dialect).toEqual([]);
-  });
-
-  it('reports a foreign paragraph after a table with its own canonical form', async () => {
+    [
+      'does not report a canonical paragraph that follows a table',
+      ['| a | b |', '| --- | --- |', '| 1 | 2 |', '', 'Plain canonical paragraph.'],
+      [],
+    ],
     // The notice carries this paragraph's canonical form, not a table row's.
-    const { dialect } = await parseWithDiagnostics(
-      ['| a | b |', '| --- | --- |', '| 1 | 2 |', '', '&amp; stays literal'].join('\n'),
-    );
-    expect(spellings(dialect)).toEqual([['&amp; stays literal', '& stays literal']]);
-  });
-
-  it('reports a foreign paragraph that follows a link definition', async () => {
+    [
+      'reports a foreign paragraph after a table with its own canonical form',
+      ['| a | b |', '| --- | --- |', '| 1 | 2 |', '', '&amp; stays literal'],
+      [['&amp; stays literal', '& stays literal']],
+    ],
     // A definition compiles to no block, so by index the paragraph after it would never be reached.
-    const { dialect } = await parseWithDiagnostics(
-      ['[ref]: http://example.com', '', '&amp; stays literal'].join('\n'),
-    );
-    expect(spellings(dialect)).toEqual([['&amp; stays literal', '& stays literal']]);
+    [
+      'reports a foreign paragraph that follows a link definition',
+      ['[ref]: http://example.com', '', '&amp; stays literal'],
+      [['&amp; stays literal', '& stays literal']],
+    ],
+  ])('%s', async (_title, lines, expected) => {
+    expect(spellings((await parseWithDiagnostics(lines.join('\n'))).dialect)).toEqual(expected);
   });
 
   it('the span rule accounts for every compiled block of every corpus document', async () => {
-    // The span rule against the compiled document, over the whole corpus: a wrong span makes the sniffer refuse.
     const mismatched: string[] = [];
     for (const entry of CORPUS) {
-      const tree = unified().use(remarkParse).use(remarkGfm).parse(entry.input) as MdastRoot;
+      const tree = mdastOf(entry.input);
     // Bodies with no blocks, or only definitions, load as one empty paragraph and have nothing to account for.
       if (tree.children.length === 0) continue;
       if (tree.children.every((child) => child.type === 'definition')) continue;
@@ -327,7 +320,7 @@ describe('§5 dialect contract — the parse blocks and the compiled blocks are 
     // A zero span is safe only for a type the comparison skips; any other would stall the compiled index.
     const offenders: string[] = [];
     for (const entry of CORPUS) {
-      const tree = unified().use(remarkParse).use(remarkGfm).parse(entry.input) as MdastRoot;
+      const tree = mdastOf(entry.input);
       for (const child of tree.children) {
         if (
           compiledBlockSpan(child) === 0 &&
@@ -368,19 +361,19 @@ describe('§5 dialect contract — the parse blocks and the compiled blocks are 
 describe('§5 dialect contract — what a save writes, and who writes it', () => {
   it('counts a loose list, and its canonical form is what the save actually writes', async () => {
     // A loose list keeps its `-` markers; `fromPmNode('list')` pins `spread: false`, so a save writes it tight.
-    const { dialect, warnings } = await parseWithDiagnostics(corpusInput('list-loose'));
+    const { dialect, warnings } = await parseWithDiagnostics(LOOSE_LIST);
     expect(dialect).toHaveLength(1);
     expect(dialect[0]!.cause).toBe('list-spread');
     expect(spellings(dialect)).toEqual([['- one\n\n- two', '- one\n- two']]);
     // Not a loss: both items and both words survive.
     expect(warnings).toEqual([]);
     // `canonical` is byte-equal to what a save writes, not the parse tree's rendering.
-    expect(dialect[0]!.canonical).toBe(await saved(corpusInput('list-loose')));
+    expect(dialect[0]!.canonical).toBe(await saved(LOOSE_LIST));
   });
 
   it('counts a tight nested list gaining a blank line, and attributes it to the item, not the option', async () => {
     // The opposite direction: a tight nested list gains a blank line, so `cause` must tell the two apart.
-    const { dialect } = await parseWithDiagnostics(corpusInput('list-nested-3-level'));
+    const { dialect } = await parseWithDiagnostics(NESTED_LIST);
     expect(dialect).toHaveLength(1);
     expect(dialect[0]!.cause).toBe('list-item-spread');
     expect(spellings(dialect)).toEqual([
@@ -389,7 +382,7 @@ describe('§5 dialect contract — what a save writes, and who writes it', () =>
         '- level one\n\n  - level two\n\n    - level three',
       ],
     ]);
-    expect(dialect[0]!.canonical).toBe(await saved(corpusInput('list-nested-3-level')));
+    expect(dialect[0]!.canonical).toBe(await saved(NESTED_LIST));
   });
 
   it('attributes each cause to a handler field that exists in the source', async () => {
@@ -409,20 +402,16 @@ describe('§5 dialect contract — what a save writes, and who writes it', () =>
   });
 
   it('`listItemIndent` is not the cause of the nested blank line, in any setting', async () => {
-    // `listItemIndent` is not why a nested list gains a blank line: it appears with the key absent.
-    const { doc } = await parseWithDiagnostics(corpusInput('list-nested-3-level'));
-    const tree = fromProseMirror(doc, {
-      schema: caotangSchema,
-      nodeHandlers: createSerializeHandlers() as never,
-      markHandlers: createSerializeHandlers() as never,
-    }) as MdastRoot;
+    const { doc } = await parseWithDiagnostics(NESTED_LIST);
+    const tree = plainTree(doc);
     const withOption = (options: Record<string, unknown>): string =>
-      String(
-        unified()
-          .use(remarkGfm)
-          .use(remarkStringify, { ...CANONICAL_STRINGIFY_OPTIONS, ...options } as never)
-          .stringify(tree as never)
-          .replace(/\n+$/, ''),
+      trimmed(
+        String(
+          unified()
+            .use(remarkGfm)
+            .use(remarkStringify, { ...CANONICAL_STRINGIFY_OPTIONS, ...options } as never)
+            .stringify(tree as never),
+        ),
       );
     const absent = withOption({});
     expect(absent).toContain('\n\n  - level two');
@@ -435,41 +424,31 @@ describe('§5 dialect contract — what a save writes, and who writes it', () =>
   });
 
   it('keeps a loss out of this channel even though the save-path comparison sees its bytes change', async () => {
-    // A merged nested emphasis changes the bytes on the save path, but it is a loss, so it stays out of this channel.
     const body = corpusInput('strike-in-emphasis');
     const { dialect, warnings } = await parseWithDiagnostics(body);
     expect(codes(warnings)).toEqual(['lossy-structure:emphasis']);
     expect(dialect).toEqual([]);
     // Non-vacuity: the bytes really do change, and it is the save's doing.
-    expect(await saved(body)).not.toBe(body.replace(/\n+$/, ''));
+    expect(await saved(body)).not.toBe(trimmed(body));
     expect(await saved(body)).toBe('_gone and struck together_');
   });
 
   it('tells the writer which mechanism wrote it — `detail` is the sentence, and it is pinned', async () => {
-    // `detail` is the sentence a writer reads, so each cause's sentence is pinned and told apart from the others.
-    const entity = (await parseWithDiagnostics(ENTITY)).dialect[0]!;
-    const loose = (await parseWithDiagnostics(corpusInput('list-loose'))).dialect[0]!;
-    const nested = (
-      await parseWithDiagnostics(corpusInput('list-nested-3-level'))
-    ).dialect[0]!;
+    const [entity, loose, nested] = await Promise.all(
+      [ENTITY, LOOSE_LIST, NESTED_LIST].map(async (body) => (await parseWithDiagnostics(body)).dialect[0]!),
+    );
 
     // Three different causes, so the sentences below differ by construction.
-    expect([entity.cause, loose.cause, nested.cause]).toEqual([
-      'parse-side',
-      'list-spread',
-      'list-item-spread',
-    ]);
+    expect([entity!.cause, loose!.cause, nested!.cause]).toEqual(['parse-side', 'list-spread', 'list-item-spread']);
 
     // Each names its own mechanism; the negative halves fire on a swap.
-    expect(loose.detail).toContain('writes every list tight');
-    expect(loose.detail).not.toContain('nested list');
-    expect(nested.detail).toContain('blank line before a nested list');
-    expect(nested.detail).not.toContain('tight');
-    expect(entity.detail).toContain('canonical dialect');
-    expect(entity.detail).not.toContain('list');
-
-    const sentences = [entity.detail, loose.detail, nested.detail];
-    expect(new Set(sentences).size).toBe(3);
+    expect(loose!.detail).toContain('writes every list tight');
+    expect(loose!.detail).not.toContain('nested list');
+    expect(nested!.detail).toContain('blank line before a nested list');
+    expect(nested!.detail).not.toContain('tight');
+    expect(entity!.detail).toContain('canonical dialect');
+    expect(entity!.detail).not.toContain('list');
+    expect(new Set([entity!.detail, loose!.detail, nested!.detail]).size).toBe(3);
 
     // The fourth, `save-side`, is unreachable from the corpus (the sweep below pins that), so it is not asserted here.
   });
@@ -477,7 +456,6 @@ describe('§5 dialect contract — what a save writes, and who writes it', () =>
 
 describe('§5 dialect contract — the rule is a comparison, not a list', () => {
   it('catches a construct no table of foreign dialects would list', async () => {
-    // A decimal character reference that no list of foreign constructs would name.
     expect(spellings((await parseWithDiagnostics('caf&#233;\n')).dialect)).toEqual([
       ['caf&#233;', 'café'],
     ]);
@@ -491,17 +469,15 @@ describe('§5 dialect contract — the rule is a comparison, not a list', () => 
   });
 
   it('reports the line-break style, because the channel renders with the save\'s chain', async () => {
-    // The sniffer renders with the save's chain: the two-space break is canonical, the backslash form is reported.
     const backslash = corpusInput('hard-break-backslash');
     const twoSpace = corpusInput('hard-break-two-space');
-    expect(await saved(twoSpace)).toBe(twoSpace.replace(/\n+$/, ''));
+    expect(await saved(twoSpace)).toBe(trimmed(twoSpace));
     expect((await parseWithDiagnostics(twoSpace)).dialect).toEqual([]);
     expect((await parseWithDiagnostics(backslash)).dialect).toHaveLength(1);
-    expect((await saved(backslash))).not.toBe(backslash.replace(/\n+$/, ''));
+    expect(await saved(backslash)).not.toBe(trimmed(backslash));
   });
 
   it('carries §5\'s five values and §3.3\'s break override — the constant, asserted', async () => {
-    // The contents of the shared object; the next test asserts that both call sites name it.
     expect(SAVE_STRINGIFY_OPTIONS).toMatchObject(CANONICAL_STRINGIFY_OPTIONS);
     expect(typeof SAVE_STRINGIFY_OPTIONS.handlers.break).toBe('function');
     expect(SAVE_STRINGIFY_OPTIONS.handlers.break()).toBe('  \n');
@@ -511,30 +487,21 @@ describe('§5 dialect contract — the rule is a comparison, not a list', () => 
     // A second literal copy of the options is invisible to every behavioural test, so the source is
     // read: every chain in both files names the shared object, or the recorded one derived from it
     // (whose contents the next test checks). The pattern matches the call, not the word.
+    const sharedCall = /remarkStringify,\s*(SAVE_STRINGIFY_OPTIONS|RECORDED_STRINGIFY_OPTIONS)/;
     for (const file of ['dialect.ts', 'pipeline.ts']) {
       const source = readFileSync(resolve(__dirname, '../src', file), 'utf8');
       const chains = source.match(/remarkStringify,/g) ?? [];
-    // Non-zero, or a file that stopped rendering would pass vacuously.
+      // Non-zero, or a file that stopped rendering would pass vacuously.
       expect(chains.length, `${file} renders with no chain at all`).toBeGreaterThan(0);
-      expect(source, `${file} does not render with the shared options`).toMatch(
-        /remarkStringify,\s*(SAVE_STRINGIFY_OPTIONS|RECORDED_STRINGIFY_OPTIONS)/,
-      );
-      expect(
-        chains.length,
-        `${file} has a chain that does not name the shared options`,
-      ).toBe(
-        (source.match(/remarkStringify,\s*(SAVE_STRINGIFY_OPTIONS|RECORDED_STRINGIFY_OPTIONS)/g) ?? [])
-          .length,
+      expect(source, `${file} does not render with the shared options`).toMatch(sharedCall);
+      expect(chains.length, `${file} has a chain that does not name the shared options`).toBe(
+        (source.match(new RegExp(sharedCall.source, 'g')) ?? []).length,
       );
     }
     // The control: a bare mention is not a call site.
-    expect('// SAVE_STRINGIFY_OPTIONS is shared with `dialect.ts`.').not.toMatch(
-      /remarkStringify,\s*(SAVE_STRINGIFY_OPTIONS|RECORDED_STRINGIFY_OPTIONS)/,
-    );
+    expect('// SAVE_STRINGIFY_OPTIONS is shared with `dialect.ts`.').not.toMatch(sharedCall);
     // And the second allowed name is a name, not a wildcard.
-    expect('unified().use(remarkStringify, { bullet: \'-\' })').not.toMatch(
-      /remarkStringify,\s*(SAVE_STRINGIFY_OPTIONS|RECORDED_STRINGIFY_OPTIONS)/,
-    );
+    expect('unified().use(remarkStringify, { bullet: \'-\' })').not.toMatch(sharedCall);
   });
 
   it('builds the save chain once, not on every save', () => {
@@ -565,7 +532,6 @@ describe('§5 dialect contract — the rule is a comparison, not a list', () => 
   });
 
   it('derives the recorded chain\'s options from the shared object and adds nothing else', () => {
-    // The derived options are the shared ones, key by key, plus `join` by name.
     const derived = RECORDED_STRINGIFY_OPTIONS as Record<string, unknown>;
     const shared = SAVE_STRINGIFY_OPTIONS as unknown as Record<string, unknown>;
     expect(Object.keys(derived).sort()).toEqual([...Object.keys(shared), 'join'].sort());
@@ -578,7 +544,7 @@ describe('§5 dialect contract — the rule is a comparison, not a list', () => 
     // `toHaveLength(1)` counts the rules and calls none, so the claim is checked end to end: the
     // recorded chain renders what the save chain renders.
     const MULTI_BLOCK = '# Title\n\nOne paragraph.\n\n- a\n- b\n\n> quoted\n';
-    const root = unified().use(remarkParse).use(remarkGfm).parse(MULTI_BLOCK) as MdastRoot;
+    const root = mdastOf(MULTI_BLOCK);
     const throughSave = unified()
       .use(remarkGfm)
       .use(remarkStringify, SAVE_STRINGIFY_OPTIONS)
@@ -587,18 +553,17 @@ describe('§5 dialect contract — the rule is a comparison, not a list', () => 
       .use(remarkGfm)
       .use(remarkStringify, RECORDED_STRINGIFY_OPTIONS)
       .stringify(root);
-    expect(throughRecorder.replace(/\n+$/, '')).toBe(throughSave.replace(/\n+$/, ''));
+    expect(trimmed(throughRecorder)).toBe(trimmed(throughSave));
   });
 
   it('measures the whole §13 corpus, in both directions', async () => {
-    // The sweep: whether a save changes the bytes, and whether that change is a dialect notice.
     const noisyDespiteNoChange: string[] = [];
     const changedButNotCounted: string[] = [];
     let fired = 0;
 
     for (const entry of CORPUS) {
       const { doc, dialect } = await parseWithDiagnostics(entry.input);
-      const changes = serialize(doc).replace(/\n+$/, '') !== entry.input.replace(/\n+$/, '');
+      const changes = trimmed(serialize(doc)) !== trimmed(entry.input);
       if (dialect.length > 0) fired++;
       if (dialect.length > 0 && !changes) noisyDespiteNoChange.push(entry.name);
       if (changes && dialect.length === 0) changedButNotCounted.push(entry.name);
@@ -630,7 +595,6 @@ describe('§5 dialect contract — the rule is a comparison, not a list', () => 
   });
 
   it('places every loss, because the skip that keeps them out of this channel needs a position', async () => {
-    // A warning with no position cannot suppress a notice, so every corpus warning must be placed.
     const unplaced: string[] = [];
     for (const entry of CORPUS) {
       const { warnings } = await parseWithDiagnostics(entry.input);
@@ -640,7 +604,6 @@ describe('§5 dialect contract — the rule is a comparison, not a list', () => 
   });
 
   it('never falls back to an unattributed `save-side` cause across the corpus', async () => {
-    // The unattributed fallback exists so an unknown change is visible; the corpus never reaches it.
     let reported = 0;
     const unattributed: string[] = [];
     for (const entry of CORPUS) {
@@ -670,7 +633,6 @@ const LONG_FIXTURE_TIMEOUT = 30_000;
 
 describe('§5 dialect contract — the cost of counting', () => {
   it('produces the same per-block text as the prefix algorithm, over the whole corpus', async () => {
-    // The recorder against the prefix algorithm, block for block, over every §13 entry.
     const disagree: string[] = [];
     for (const entry of CORPUS) {
       const { save, parse: parseSide } = await bothDerivations(entry.input);
@@ -697,7 +659,6 @@ describe('§5 dialect contract — the cost of counting', () => {
   });
 
   it('agrees on a 400-block document too, where the prefix algorithm costs 1 586 ms', async () => {
-    // The same comparison on a long manuscript in our own dialect, where any difference is a false positive.
     const body = longManuscript(400);
     const { count, save } = await bothDerivations(body);
     expect(count).toBe(400);
@@ -736,25 +697,20 @@ describe('§5 dialect contract — the cost of counting', () => {
   });
 
   it('renders the document once, and the prefix algorithm once per block', async () => {
-    // The cost as a render count, not a stopwatch: one render of the document, against one per prefix.
     const body = longManuscript(400);
     const { count, save: derivation } = await bothDerivations(body);
     expect(count).toBe(400);
     // Reset and re-run each derivation on its own so the counts are not summed.
     let renders = 0;
     const doc = await parse(body);
-    const boundaries = blockEnds(doc);
-    const counted = (pm: Parameters<typeof fromProseMirror>[0]): Rendered => {
+    const plain = plainPrefix(doc);
+    const prefix = (n: number): Rendered => {
       renders++;
-      return renderPlain(pm);
+      return plain(n);
     };
-    const prefix = (n: number): Rendered =>
-      counted(caotangSchema.topNodeType.create(null, doc.content.cut(0, boundaries[n - 1]!)));
-    renders = 0;
     ownTextsRecorded(400, () => prefix(1), () => {
       renders++;
-      const { text, tree } = renderSaveRecorded(doc);
-      return { text, children: tree.children };
+      return recordedWhole(doc);
     });
     const recordedRenders = renders;
     renders = 0;
@@ -772,29 +728,21 @@ describe('§5 dialect contract — the cost of counting', () => {
     // first, each by identity. Forced with a renderer that does not record.
     const body = longManuscript(6);
     const doc = await parse(body);
-    const tree = unified().use(remarkParse).use(remarkGfm).parse(body) as MdastRoot;
-    const boundaries = blockEnds(doc);
-    const prefix = (n: number): Rendered =>
-      renderPlain(caotangSchema.topNodeType.create(null, doc.content.cut(0, boundaries[n - 1]!)));
+    const count = mdastOf(body).children.length;
+    const prefix = plainPrefix(doc);
     // Correct `children`, a plausible `text`, and no capture.
-    const silent = (): Rendered => {
-      const through = prefix(tree.children.length);
-      return { text: through.text, children: through.children };
-    };
-    expect(ownTextsRecorded(tree.children.length, () => prefix(1), silent)).toBeNull();
+    const silent = (): Rendered => prefix(count);
+    expect(ownTextsRecorded(count, () => prefix(1), silent)).toBeNull();
     // The identity half: the right number of captures, attached to the wrong blocks.
     const rotated = (): Rendered => {
-      const whole = renderSaveRecorded(doc);
-      return { text: whole.text, children: [...whole.tree.children].reverse() };
+      const whole = recordedWhole(doc);
+      return { text: whole.text, children: [...whole.children].reverse() };
     };
-    expect(ownTextsRecorded(tree.children.length, () => prefix(1), rotated)).toBeNull();
+    expect(ownTextsRecorded(count, () => prefix(1), rotated)).toBeNull();
     // The real recorder answers in the same harness, so the nulls are the guard firing.
-    const answered = ownTextsRecorded(tree.children.length, () => prefix(1), () => {
-      const { text, tree: savedTree } = renderSaveRecorded(doc);
-      return { text, children: savedTree.children };
-    });
+    const answered = ownTextsRecorded(count, () => prefix(1), () => recordedWhole(doc));
     expect(answered?.via).toBe('recorded');
-    expect(answered?.own).toEqual(ownTextsByPrefix(tree.children.length, prefix).own);
+    expect(answered?.own).toEqual(ownTextsByPrefix(count, prefix).own);
   });
 
   it('still reports a save-side change no named mechanism accounts for', async () => {
@@ -809,7 +757,7 @@ describe('§5 dialect contract — the cost of counting', () => {
     expect(warnings).toEqual([]);
     // The loose form is canonical, so a rule keyed on "blockquote" would fail here.
     const loose = '> one\n>\n> two\n';
-    expect(await saved(loose)).toBe(loose.replace(/\n+$/, ''));
+    expect(await saved(loose)).toBe(trimmed(loose));
     expect((await parseWithDiagnostics(loose)).dialect).toEqual([]);
   });
 
