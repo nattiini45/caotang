@@ -577,8 +577,7 @@ ordinaryProfile('a folder that differs can be taken as it is, or opened as a sep
 test('the writing history a folder holds comes back when the project is opened from it after it was removed from this browser', async ({ page }) => {
   await folderPicker(page, 'history-folder');
   // A daily target, so the words of a sitting are counted on the session line the workspace shows.
-  const settings = await openSettings(page, { goto: true });
-  await settings.getByRole('button', { name: 'Writing' }).click();
+  const settings = await openSettings(page, { goto: true, tab: 'writing' });
   await settings.getByLabel('Daily target, in words (0 for none)').fill('300');
   await settings.getByRole('button', { name: 'Save writing settings' }).click();
   await expect(settings.getByText(/Saved\. The save delay/)).toBeVisible();

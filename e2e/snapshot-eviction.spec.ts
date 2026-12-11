@@ -202,8 +202,7 @@ test('Settings › Data › Trim to the limits now reduces the open project’s 
   const before = await stored(page, projectId);
   expect(before).toEqual(expect.arrayContaining(['e2e-a@1', 'e2e-a@2', 'e2e-a@3', 'e2e-c@1']));
 
-  const settings = await openSettings(page);
-  await settings.getByRole('button', { name: 'Data' }).click();
+  const settings = await openSettings(page, { tab: 'data' });
   const budget = settings.getByTestId('snapshot-budget');
   await expect(budget).toContainText(`${before.length} checkpoints`);
 

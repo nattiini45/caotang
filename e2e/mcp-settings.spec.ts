@@ -98,8 +98,7 @@ async function changeFixture(page: Page, change: Partial<McpFixtureServer>): Pro
 
 /** Opens Settings on the projects screen, at the MCP & tools section. */
 async function openMcp(page: Page): Promise<Locator> {
-  const settings = await openSettings(page, { goto: true });
-  await settings.getByRole('button', { name: 'MCP & tools' }).click();
+  const settings = await openSettings(page, { goto: true, tab: 'mcp' });
   await expect(settings.getByRole('heading', { name: 'MCP & tools' })).toBeVisible();
   return settings;
 }
@@ -109,13 +108,29 @@ function card(settings: Locator, name: string): Locator {
   return settings.locator(`[data-server="${name}"]`);
 }
 
-/** Adds a server through the form, and waits for the form to say it was added. */
-async function addServer(settings: Locator, name: string, url: string): Promise<void> {
+/** Fills the add-a-server form, with a bearer token when one is given, presses Add server, and returns the form. */
+async function submitServer(settings: Locator, name: string, url: string, token?: string): Promise<Locator> {
   const form = settings.getByRole('form', { name: 'Add a server' });
   await form.getByLabel('Name').fill(name);
   await form.getByLabel('Server address (https://…, or http://localhost…)').fill(url);
+  if (token !== undefined) {
+    await form.getByLabel('Sign-in').selectOption('bearer');
+    await form.getByRole('textbox', { name: 'Bearer token', exact: true }).fill(token);
+  }
   await form.getByRole('button', { name: 'Add server' }).click();
+  return form;
+}
+
+/** Adds a server through the form, and waits for the form to say it was added. */
+async function addServer(settings: Locator, name: string, url: string, token?: string): Promise<void> {
+  await submitServer(settings, name, url, token);
   await expect(settings.getByText(loose(`Added “${name}”`))).toBeVisible();
+}
+
+/** Reloads, opens MCP & tools again, and returns the Story bible card: what the next start shows. */
+async function bibleAfterReload(page: Page): Promise<Locator> {
+  await page.reload();
+  return card(await openMcp(page), 'Story bible');
 }
 
 /**
@@ -184,10 +199,7 @@ test('refused settings writes stay visible without adding servers or losing the 
   await settings.getByTestId('mcp-master').click();
   await expect(settings.getByRole('alert')).toContainText('Fixture settings refusal.');
   await expect(settings.getByTestId('mcp-master')).not.toBeChecked();
-  const form = settings.getByRole('form', { name: 'Add a server' });
-  await form.getByLabel('Name').fill('Refused');
-  await form.getByLabel('Server address (https://…, or http://localhost…)').fill(FIXTURE_URL);
-  await form.getByRole('button', { name: 'Add server' }).click();
+  const form = await submitServer(settings, 'Refused', FIXTURE_URL);
   await expect(form.getByRole('alert')).toContainText('Fixture settings refusal.');
   await expect(form.getByLabel('Name')).toHaveValue('Refused');
   await expect(card(settings, 'Refused')).toHaveCount(0);
@@ -227,9 +239,7 @@ test('a connected server offers its tools for review, and trusts reads only afte
   await bible.getByRole('checkbox', { name: 'Enable delete_scene' }).uncheck();
   await expect(bible.getByRole('checkbox', { name: 'Enable delete_scene' })).not.toBeChecked();
   await expect.poll(async () => storedRecord(page, 'settings')).toContain('enabledTools');
-  await page.reload();
-  const again = await openMcp(page);
-  const kept = card(again, 'Story bible');
+  const kept = await bibleAfterReload(page);
   await kept.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(kept.getByTestId('mcp-state')).toHaveText('Healthy');
   await expect(kept.getByRole('checkbox', { name: 'Enable delete_scene' })).not.toBeChecked();
@@ -291,9 +301,7 @@ test('an import selection is kept through a reload, and a tool it left out stays
   await expect.poll(async () => storedRecord(page, 'settings')).toContain('enabledTools');
 
   // Before anything connects, a reload keeps the selection: the server is still unconnected, and its record still holds it.
-  await page.reload();
-  const again = await openMcp(page);
-  const bible = card(again, 'Story bible');
+  const bible = await bibleAfterReload(page);
   await expect(bible.getByTestId('mcp-state')).toHaveText('Configured');
   await bible.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(bible.getByTestId('mcp-state')).toHaveText('Connected');
@@ -358,14 +366,7 @@ test('a server whose tool list changed since its review waits for a new review, 
 });
 
 test('the server list survives a reload, and the token it was given is kept out of the settings record', async ({ page }) => {
-  const settings = await openMcp(page);
-  const form = settings.getByRole('form', { name: 'Add a server' });
-  await form.getByLabel('Name').fill('Story bible');
-  await form.getByLabel('Server address (https://…, or http://localhost…)').fill(FIXTURE_URL);
-  await form.getByLabel('Sign-in').selectOption('bearer');
-  await form.getByRole('textbox', { name: 'Bearer token', exact: true }).fill('tok-visible-once');
-  await form.getByRole('button', { name: 'Add server' }).click();
-  await expect(settings.getByText(loose('Added “Story bible”'))).toBeVisible();
+  await addServer(await openMcp(page), 'Story bible', FIXTURE_URL, 'tok-visible-once');
 
   await expect.poll(() => storedRecord(page, 'settings')).toContain('Story bible');
   expect(await storedRecord(page, 'settings')).not.toContain('tok-visible-once');
@@ -408,9 +409,7 @@ test('prompts and resource templates a server lists are shown in full on its rev
 
   // The pins are kept with the server: after a reload and a connect the prompt is still verified, with no review asked for.
   await expect.poll(async () => storedRecord(page, 'settings')).toContain('pinnedPrompts');
-  await page.reload();
-  const again = await openMcp(page);
-  const kept = card(again, 'Story bible');
+  const kept = await bibleAfterReload(page);
   await kept.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(kept.getByTestId('mcp-state')).toHaveText('Healthy');
   await expect(kept.getByTestId('mcp-catalog').locator('li[data-prompt="recap"]')).toContainText('Verified');

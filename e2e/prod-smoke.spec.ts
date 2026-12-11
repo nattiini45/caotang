@@ -244,8 +244,7 @@ test('the built app renders the transform witness in English, and a `?pseudo=1` 
 test('the built app lazy-loads German under its policy and restores the saved choice after a reload', async ({ page }) => {
   const problems = await watchForProblems(page);
   const chunks = watchChunks(page);
-  const settings = await openSettings(page, { goto: true });
-  await settings.getByRole('button', { name: 'Appearance', exact: true }).click();
+  const settings = await openSettings(page, { goto: true, tab: 'appearance' });
   await chooseInterfaceLanguage(page, settings, 'de');
   await expect(settings.locator('input[name="interface-language"][value="de"]')).toBeChecked();
   await expect(settings.locator('h2')).toHaveText('Einstellungen');
@@ -274,8 +273,7 @@ test('a failed production German download changes nothing and choosing Deutsch a
     aborted += 1;
     return route.abort('failed');
   });
-  const settings = await openSettings(page);
-  await settings.getByRole('button', { name: 'Appearance', exact: true }).click();
+  const settings = await openSettings(page, { tab: 'appearance' });
   const german = settings.locator('input[name="interface-language"][value="de"]');
   const system = settings.locator('input[name="interface-language"][value="system"]');
   const notice =
@@ -369,8 +367,7 @@ test('the built app carries its Content-Security-Policy, unchanged', async ({ pa
 
 test('the built app opens Settings, and the MCP & tools section is in the build', async ({ page }) => {
   const problems = await watchForProblems(page);
-  const settings = await openSettings(page, { goto: true });
-  await settings.getByRole('button', { name: 'MCP & tools' }).click();
+  const settings = await openSettings(page, { goto: true, tab: 'mcp' });
   await expect(settings.getByRole('heading', { name: 'MCP & tools' })).toBeVisible();
   await expectClean(page, problems);
 });
@@ -408,8 +405,7 @@ test('the first load leaves out Settings, the MCP SDK and the table import, and 
   expect(chunks()).not.toContain('table-source');
 
   // Settings loads when it is opened; the MCP section is in it, and showing it contacts nothing and loads no SDK.
-  const settings = await openSettings(page);
-  await settings.getByRole('button', { name: 'MCP & tools' }).click();
+  const settings = await openSettings(page, { tab: 'mcp' });
   await expect(settings.getByRole('heading', { name: 'MCP & tools' })).toBeVisible();
   expect(chunks()).toContain('Settings');
   await closeSettings(settings);
@@ -448,8 +444,7 @@ test('the agent harness and the exporter are fetched when first used, not with t
 test('connecting a server loads the MCP SDK from the build, under the policy', async ({ page }) => {
   await watchForProblems(page);
   const chunks = watchChunks(page);
-  const settings = await openSettings(page, { goto: true });
-  await settings.getByRole('button', { name: 'MCP & tools' }).click();
+  const settings = await openSettings(page, { goto: true, tab: 'mcp' });
   await settings.getByTestId('mcp-master').check();
   const form = settings.getByRole('form', { name: 'Add a server' });
   await form.getByLabel('Name').fill('Local tools');
