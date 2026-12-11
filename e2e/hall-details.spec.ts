@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { hallOf } from './halls-support.js';
-import { binderRow, binderTitle, traceNames, waitForSaved } from './support.js';
+import { binderRow, binderTitle, downloadOf, traceNames, waitForSaved } from './support.js';
 
 /**
  * Project details and the round trip (halls.md §2, §5.2, H-5): the hall a project has is one line in its panel, changing it adds a starter's
@@ -97,12 +97,7 @@ test('a hall project round-trips through a bundle, and the hall is still there w
   const before = await hallOf(page);
 
   // The bundle is what leaves the browser: the download's own bytes come back through the import, under another name.
-  const [file] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Export bundle', exact: true }).click(),
-  ]);
-  const path = await file.path();
-  if (path === null) throw new Error('the bundle was not written to disk');
+  const { path } = await downloadOf(page, () => page.getByRole('button', { name: 'Export bundle', exact: true }).click());
 
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();

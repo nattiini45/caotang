@@ -2,17 +2,25 @@ import { expect, type BrowserContextOptions, type Locator, type Page } from '@pl
 import { test } from './test.js';
 import { classicPin } from './classic-pin.js';
 import { endpointRoute, fakeEndpoint, planThenAnswer, useFakeEndpoint as addFakeProvider, type FakeRequest } from './endpoint.js';
-import { binderMenu, binderTitle, chooseInterfaceLanguage, idOf, loose, newScene, openSettings, projectTrace, waitForSaved } from './support.js';
+import { binderMenu, binderTitle, chooseInterfaceLanguage, closeSettings, idOf, loose, newScene, openSettings, projectTrace, waitForSaved } from './support.js';
 
 const intent = (page: Page) => page.getByRole('combobox', { name: 'Intent' });
 const choices = (page: Page) => page.getByRole('listbox', { name: 'Context to include' });
 const popup = (page: Page) => page.getByTestId('command-menu');
 const pins = (page: Page) => page.getByRole('list', { name: 'Context choices for the next request' });
 
+/** The fake model's answer to any request: a planner reply, or plain text for a tool-calling request. */
+const answered = (request: FakeRequest) => request.tools === undefined ? JSON.stringify({ reply: 'Answered.' }) : { text: 'Answered.' };
+
+/** The requests that drafted prose. */
+const drafts = (seen: readonly FakeRequest[]) => seen.filter((request) => request.system.startsWith('You are drafting prose'));
+
+const BACKGROUND_NOTE = 'Pins and leave-outs stay with this request when it runs in the background.';
+
 async function sample(page: Page, seen: FakeRequest[] = [], windowTokens?: number): Promise<void> {
   const reply = (request: FakeRequest) => {
     seen.push(request);
-    return request.tools === undefined ? JSON.stringify({ reply: 'Answered.' }) : { text: 'Answered.' };
+    return answered(request);
   };
   if (windowTokens === undefined) await fakeEndpoint(page, reply);
   else await endpointRoute(page, 'https://127.0.0.1:5999', reply, [{ id: 'test-model', context_length: windowTokens }]);
@@ -35,6 +43,12 @@ async function openSavedSample(page: Page, shell: 'classic' | 'modern'): Promise
   await expect(page.getByTestId('agent-sessions')).toHaveAttribute('data-state', 'ready');
   if (shell === 'modern') await page.keyboard.press('Control+j');
   else await page.getByTestId('agent-panel').locator('.agent-toggle').click();
+}
+
+/** Opens the context choices' disclosure by the keyboard. */
+async function openScope(page: Page): Promise<void> {
+  await page.locator('.context-scope summary').focus();
+  await page.keyboard.press('Enter');
 }
 
 /** Switches the interface to German from the open Settings, and closes them with their German Close. */
@@ -83,10 +97,9 @@ test('the shared combobox pins readable context by keyboard, caps document pins 
   await expect(pins(page).getByRole('button')).toHaveCount(3);
   await expect(page.locator('.composer-context')).toContainText('Context choices');
   const scope = page.locator('.context-scope');
-  await scope.locator('summary').focus();
-  await page.keyboard.press('Enter');
+  await openScope(page);
   await expect(scope).toHaveAttribute('open', '');
-  await expect(scope).toContainText('Pins and leave-outs stay with this request when it runs in the background.');
+  await expect(scope).toContainText(BACKGROUND_NOTE);
   await intent(page).fill('Consider @Landing');
   await expect(choices(page).getByRole('option')).toHaveCount(0);
   await expect(popup(page)).toContainText('Three documents are pinned.');
@@ -163,7 +176,7 @@ for (const shell of ['classic', 'modern'] as const) {
   backgroundTest(`${shell} background tasks retain context choices in payloads and review after reload`, { tag: shell === 'modern' ? '@modern' : [] }, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.addInitScript((value) => localStorage.setItem('caotang.interface', value), shell);
-    await fakeEndpoint(page, (request) => request.tools === undefined ? JSON.stringify({ reply: 'Answered.' }) : { text: 'Answered.' });
+    await fakeEndpoint(page, answered);
     await page.goto('/');
     await openSavedSample(page, shell);
     await expect(page.getByTestId('background-tasks').getByTestId('task-status')).toHaveCount(0);
@@ -185,18 +198,16 @@ for (const shell of ['classic', 'modern'] as const) {
     await expect(leaveOut).toBeFocused();
     await page.keyboard.press('Space');
     await expect(pins(page)).toContainText('Optional context left out: Elena');
-    await page.locator('.context-scope summary').focus();
-    await page.keyboard.press('Enter');
-    await expect(page.locator('.context-scope')).toContainText('Pins and leave-outs stay with this request when it runs in the background.');
+    await openScope(page);
+    await expect(page.locator('.context-scope')).toContainText(BACKGROUND_NOTE);
     await captureContextChoices(page, testInfo.outputPath(`context-background-${shell}-en.png`));
     await page.keyboard.press('Enter');
     await intent(page).press('Enter');
     await page.getByTestId('plan-offer').getByRole('button', { name: 'Run in background' }).click();
     const tasks = page.getByTestId('background-tasks');
     await expect(tasks.getByTestId('task-status')).toContainText('Ready to review');
-    const drafts = seen.filter((request) => request.system.startsWith('You are drafting prose'));
-    expect(drafts).toHaveLength(5);
-    for (const request of drafts) {
+    expect(drafts(seen)).toHaveLength(5);
+    for (const request of drafts(seen)) {
       expect(request.user).toContain('The Landing (pinned excerpt)');
       expect(request.user).toContain('The ferry was late, as always.');
       expect(request.user).not.toContain('The keeper of the light, who left the island years ago.');
@@ -212,7 +223,7 @@ for (const shell of ['classic', 'modern'] as const) {
     await expect(card.getByRole('list', { name: 'Included context' }).first()).toContainText('The Landing');
     await expect(card.getByRole('list', { name: 'Excluded context' }).first()).toContainText('Elena');
     await card.getByRole('button', { name: 'Cancel', exact: true }).click();
-    expect(seen.filter((request) => request.system.startsWith('You are drafting prose'))).toHaveLength(5);
+    expect(drafts(seen)).toHaveLength(5);
   });
 }
 
@@ -250,7 +261,7 @@ test('the shared preview names a document excerpt dropped by its L5 budget', asy
   await budgets.getByLabel('Focus document text', { exact: true }).fill('200');
   await budgets.getByRole('button', { name: 'Save budgets', exact: true }).click();
   await expect(settings).toContainText('Saved. The agent’s next request uses these budgets.');
-  await settings.getByRole('button', { name: 'Close', exact: true }).click();
+  await closeSettings(settings);
   await pin(page, 'Landing');
   const context = page.getByTestId('request-context');
   await expect(pins(page)).toContainText('Pinned: The Landing');
@@ -320,14 +331,13 @@ test('leaving optional step context out re-previews its plan before fresh approv
   await expect(card.getByRole('list', { name: 'Included context' })).not.toContainText('The Landing');
   await expect(card.getByRole('button', { name: /Approve/, exact: false }).first()).toBeEnabled();
   expect((await projectTrace(page)).filter((command) => command === 'doc.write' || command === 'editor.insert')).toEqual([]);
-  const drafts = seen.filter((request) => request.system.startsWith('You are drafting prose'));
-  expect(drafts.length).toBeGreaterThanOrEqual(2);
+  expect(drafts(seen).length).toBeGreaterThanOrEqual(2);
   await card.getByRole('button', { name: loose('Clear leave-out for The Landing') }).click();
   await expect(card).not.toContainText('Left out of optional context for this request.');
   await card.locator('.context-preview summary').click();
   await expect(card.getByRole('list', { name: 'Included context' })).toContainText('The Landing');
   await expect(card).not.toContainText('Pinned for this request');
-  const restored = seen.filter((request) => request.system.startsWith('You are drafting prose')).at(-1);
+  const restored = drafts(seen).at(-1);
   expect(restored?.user).not.toContain('The Landing (pinned excerpt)');
 });
 
@@ -403,10 +413,8 @@ test('German Classic context guidance explains background inheritance without a 
   await sample(page, seen);
   await pin(page, 'Landing');
   await chooseGerman(page, await openSettings(page, { tab: 'appearance' }));
-  const summary = page.locator('.context-scope summary');
-  await expect(summary).toHaveText('Kontextauswahl');
-  await summary.focus();
-  await page.keyboard.press('Enter');
+  await expect(page.locator('.context-scope summary')).toHaveText('Kontextauswahl');
+  await openScope(page);
   await expect(page.locator('.context-scope')).toContainText('Angeheftete und ausgelassene Inhalte bleiben mit dieser Anfrage verknüpft');
   expect(seen).toEqual([]);
   await captureContextChoices(page, testInfo.outputPath('context-background-classic-de.png'));

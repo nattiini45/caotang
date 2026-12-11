@@ -161,9 +161,8 @@ async function chapterOfThreeScenes(page: Page): Promise<void> {
   await expect(page.locator('.cards .card-title')).toHaveText(['Alpha', 'Beta', 'Gamma']);
 }
 
-// The layout that once hid the corkboard's second row under the agent drawer. The drawer now takes at most 30% of the centre column
-// when open (styles.css `.agent.is-open`), so the third card of a chapter drags with the panel open as well as closed. Both are
-// plain tests: the panel-closed drag is the control for the setup, and the panel-open drag is the regression it guards.
+// The open agent drawer takes at most 30% of the centre column (styles.css `.agent.is-open`), so the corkboard's second row stays
+// reachable: the panel-closed drag is the control, and the panel-open drag the case it guards.
 test('the third card drags with the agent panel closed', async ({ page }) => {
   await chapterOfThreeScenes(page);
   await card(page, 'Gamma').locator('.card-grip').dragTo(card(page, 'Alpha'), { targetPosition: { x: 4, y: 40 } });

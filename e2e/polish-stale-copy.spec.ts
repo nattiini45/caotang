@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { binderTitle, bodyOf, idbGet, idbPut, idOf, projectIdOf, projectWithScene, treeOf, writerText } from './support.js';
 
@@ -51,6 +51,20 @@ async function openFromProjects(page: Page, name: string): Promise<void> {
   await row.getByRole('button', { name: 'Open', exact: true }).click();
 }
 
+/** Opens the project from the projects screen and returns its offer of the kept words, once it shows. */
+async function offerOf(page: Page, name: string): Promise<Locator> {
+  await openFromProjects(page, name);
+  const offer = page.getByTestId('unsent-words');
+  await expect(offer).toContainText('Kept from a stopped tab', { timeout: 20_000 });
+  return offer;
+}
+
+/** Opens a scene from the binder and expects its text to hold `words`. */
+async function expectSceneText(page: Page, title: string, words: string): Promise<void> {
+  await binderTitle(page, title).click();
+  await expect(page.getByRole('textbox', { name: 'Document text' })).toContainText(words);
+}
+
 /** A page of the same browser context: it shares the browser's storage with the first, as a second tab does. */
 async function secondTab(page: Page): Promise<Page> {
   const other = await page.context().newPage();
@@ -93,10 +107,11 @@ async function stopTab(page: Page, name: string, kept: 'browser' | 'memory' = 'b
   return { projectId, sceneId };
 }
 
-/** Answers the stopped tab's notice: Reload this tab, then the second ask, which goes back to the projects screen. */
+/** Answers the stopped tab's notice: Reload this tab, which is asked for twice, and the second answer goes back to the projects screen. */
 async function reloadKeepingWords(page: Page): Promise<void> {
   const notice = page.getByRole('dialog', { name: 'This project is open in another tab' });
   await notice.getByRole('button', { name: 'Reload this tab' }).click();
+  await expect(notice).toContainText('Reloading this tab keeps the words in this browser');
   page.once('dialog', (dialog) => void dialog.accept());
   await notice.getByRole('button', { name: 'Reload and keep the words here' }).click();
   await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
@@ -109,18 +124,10 @@ test('a stopped tab keeps its words in this browser, and the reopened project pu
   const kept = await keptCopy(page, projectId);
   expect(kept).toContain('More from here.');
 
-  // The reload is asked for twice, and the second answer goes back to the projects screen.
-  const notice = page.getByRole('dialog', { name: 'This project is open in another tab' });
-  await notice.getByRole('button', { name: 'Reload this tab' }).click();
-  await expect(notice).toContainText('Reloading this tab keeps the words in this browser');
-  page.once('dialog', (dialog) => void dialog.accept());
-  await notice.getByRole('button', { name: 'Reload and keep the words here' }).click();
-  await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
+  await reloadKeepingWords(page);
 
   // Opening the project offers the words back, and putting them back adds them as a new document.
-  await openFromProjects(page, 'Kept Words');
-  const offer = page.getByTestId('unsent-words');
-  await expect(offer).toContainText('Kept from a stopped tab', { timeout: 20_000 });
+  const offer = await offerOf(page, 'Kept Words');
   await offer.getByRole('button', { name: 'Put them back as new documents' }).click();
 
   await expect(binderTitle(page, 'The Landing (kept from a stopped tab)')).toBeVisible();
@@ -133,10 +140,8 @@ test('a stopped tab keeps its words in this browser, and the reopened project pu
   expect(tree.some((node) => node.title === 'Kept from a stopped tab')).toBe(false);
 
   // The scene the other tab saved is untouched, and the restored document holds the stopped tab's text.
-  await binderTitle(page, 'The Landing').click();
-  await expect(page.getByRole('textbox', { name: 'Document text' })).toContainText('Written in another tab.');
-  await binderTitle(page, 'The Landing (kept from a stopped tab)').click();
-  await expect(page.getByRole('textbox', { name: 'Document text' })).toContainText('More from here.');
+  await expectSceneText(page, 'The Landing', 'Written in another tab.');
+  await expectSceneText(page, 'The Landing (kept from a stopped tab)', 'More from here.');
 });
 
 test('kept words whose chapter is gone, or that an older build kept with no chapter, go into one new chapter at the end', async ({ page }) => {
@@ -155,9 +160,7 @@ test('kept words whose chapter is gone, or that an older build kept with no chap
     globalThis.localStorage.setItem(`caotang.unsent.${pid}`, JSON.stringify([entry]));
   }, projectId);
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await openFromProjects(page, 'Chapter Gone');
-  const offer = page.getByTestId('unsent-words');
-  await expect(offer).toContainText('Kept from a stopped tab', { timeout: 20_000 });
+  const offer = await offerOf(page, 'Chapter Gone');
   await offer.getByRole('button', { name: 'Put them back as new documents' }).click();
   await expect(page.getByTestId('unsent-words')).toHaveCount(0);
 
@@ -177,17 +180,14 @@ test('the kept words can be discarded, and the offer goes with them', async ({ p
 
   await reloadKeepingWords(page);
 
-  await openFromProjects(page, 'Discarded Words');
-  const offer = page.getByTestId('unsent-words');
-  await expect(offer).toBeVisible({ timeout: 20_000 });
+  const offer = await offerOf(page, 'Discarded Words');
   await offer.getByRole('button', { name: 'Discard them' }).click();
   await expect(page.getByTestId('unsent-words')).toHaveCount(0);
   expect(await keptCopy(page, projectId)).toBeNull();
 
   // Nothing was added to the project: the scene holds the other tab's text, and no restored document exists.
   await expect(binderTitle(page, 'The Landing (kept from a stopped tab)')).toHaveCount(0);
-  await binderTitle(page, 'The Landing').click();
-  await expect(page.getByRole('textbox', { name: 'Document text' })).toContainText('Written in another tab.');
+  await expectSceneText(page, 'The Landing', 'Written in another tab.');
   expect(await bodyOf(page, await idOf(page, 'The Landing'))).toContain('Written in another tab.');
 });
 
@@ -196,9 +196,7 @@ test('a put-back the store refuses keeps the copy, and a second try puts the wor
 
   await reloadKeepingWords(page);
 
-  await openFromProjects(page, 'Refused Put Back');
-  const offer = page.getByTestId('unsent-words');
-  await expect(offer).toBeVisible({ timeout: 20_000 });
+  const offer = await offerOf(page, 'Refused Put Back');
 
   // The first try puts the words back in the session, but the store refuses to save them: the words stay kept, and the offer says so.
   await refuse(page, 'store', true);
@@ -212,8 +210,7 @@ test('a put-back the store refuses keeps the copy, and a second try puts the wor
   await expect(page.getByTestId('unsent-words')).toHaveCount(0);
   expect(await keptCopy(page, projectId)).toBeNull();
   await expect(binderTitle(page, 'The Landing (kept from a stopped tab)')).toHaveCount(1);
-  await binderTitle(page, 'The Landing (kept from a stopped tab)').click();
-  await expect(page.getByRole('textbox', { name: 'Document text' })).toContainText('More from here.');
+  await expectSceneText(page, 'The Landing (kept from a stopped tab)', 'More from here.');
 });
 
 test('a copy the browser refuses to keep is shown as not kept, and the notice never says the words are kept', async ({ page }) => {

@@ -18,6 +18,21 @@ function inspector(page: Page) {
   return page.getByRole('complementary', { name: 'Inspector' });
 }
 
+/** Expects `command` to be logged only once the frozen clock passes the 800 ms pause, not a millisecond before. */
+async function committedAfterPause(page: Page, command: string): Promise<void> {
+  await page.clock.runFor(799);
+  expect(await countOf(page, command)).toBe(0);
+  await page.clock.runFor(1);
+  expect(await countOf(page, command)).toBe(1);
+}
+
+/** Sets the selected node's status to Final from the inspector's picker. */
+async function chooseFinal(page: Page): Promise<void> {
+  await inspector(page).getByRole('button', { name: /^Status: No status/ }).click();
+  await page.getByRole('menuitemradio', { name: 'Final' }).click();
+  await expect(inspector(page).getByRole('button', { name: /^Status: Final/ })).toBeVisible();
+}
+
 test('with nothing selected, the inspector says what to select', async ({ page }) => {
   await createProject(page, 'Nothing Selected');
 
@@ -58,10 +73,7 @@ test('the synopsis is committed 800 ms after the writer pauses, and the counter 
   // "Elena returns to the island." is 28 characters.
   await expect(inspector(page).getByText('28 / 2,000')).toBeVisible();
 
-  await page.clock.runFor(799);
-  expect(await countOf(page, 'binder.setSynopsis')).toBe(0);
-  await page.clock.runFor(1);
-  expect(await countOf(page, 'binder.setSynopsis')).toBe(1);
+  await committedAfterPause(page, 'binder.setSynopsis');
   // The card and the binder tooltip read the same field, so the row now carries the preview.
   await expect(binderRow(page, 'The Landing')).toHaveAttribute('title', 'Elena returns to the island.');
 });
@@ -74,10 +86,7 @@ test('the notes commit 800 ms after the writer pauses, through notes.set', async
 
   await notes.fill('Fix the pacing in the last three paragraphs.');
 
-  await page.clock.runFor(799);
-  expect(await countOf(page, 'notes.set')).toBe(0);
-  await page.clock.runFor(1);
-  expect(await countOf(page, 'notes.set')).toBe(1);
+  await committedAfterPause(page, 'notes.set');
 });
 
 test("a folder's status shows on its binder row and on its corkboard card, once it is set", async ({ page }) => {
@@ -85,9 +94,7 @@ test("a folder's status shows on its binder row and on its corkboard card, once 
   await page.getByRole('button', { name: 'Create Chapter 1' }).click();
 
   // Chapter 1 is selected, so the inspector shows the folder's own fields, status included (ui-modules §4.2).
-  await inspector(page).getByRole('button', { name: /^Status: No status/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Final' }).click();
-  await expect(inspector(page).getByRole('button', { name: /^Status: Final/ })).toBeVisible();
+  await chooseFinal(page);
 
   // The binder row carries the chip, as a document's does.
   await expect(binderRow(page, 'Chapter 1').getByRole('button', { name: /^Status of Chapter 1: Final/ })).toBeVisible();
@@ -119,10 +126,7 @@ test('keywords are added and removed one command at a time, and duplicates are r
 test('the status picker writes binder.setMeta, and the chip and the picker agree afterwards', async ({ page }) => {
   await selectedScene(page);
 
-  await inspector(page).getByRole('button', { name: /^Status: No status/ }).click();
-  await page.getByRole('menuitemradio', { name: 'Final' }).click();
-
-  await expect(inspector(page).getByRole('button', { name: /^Status: Final/ })).toBeVisible();
+  await chooseFinal(page);
   await expect(binderRow(page, 'The Landing').getByRole('button', { name: /^Status of The Landing: Final/ })).toBeVisible();
   expect((await projectTrace(page)).filter((name) => name === 'binder.setMeta')).toHaveLength(1);
 });
