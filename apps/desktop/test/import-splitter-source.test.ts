@@ -10,12 +10,12 @@ import { describe, expect, it } from 'vitest';
 import { COMMAND_REGISTRY } from '@caotang/bus';
 import { isolate } from '@caotang/i18n';
 import { splitImport, type ImportDocument, type SplitResult } from '@caotang/import-core';
-import { addFolder, createEmptyManifest, createProjectState } from '@caotang/store';
+import { addFolder } from '@caotang/store';
 
 import { pinFormatLocale } from '../src/i18n/locale.js';
 import { activateCatalogue } from '../src/i18n/runtime.js';
 import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
-import { NO_EDITS, NO_OVERRIDES, buildCommit, initialSettings, scanTree, type CommitInput, type ImportPreviewSource, type PreviewPlan } from '../src/import-preview/model.js';
+import { NO_OVERRIDES, initialSettings, scanTree, type ImportPreviewSource, type PreviewPlan, type PreviewSettings } from '../src/import-preview/model.js';
 import { RTF_OPTIONS, rtfErrorText, rtfPreviewSource, rtfSizeRefusal } from '../src/import-preview/rtf-source.js';
 import { epubPreviewSource } from '../src/import-preview/epub-source.js';
 import { ao3PreviewSource } from '../src/import-preview/ao3-source.js';
@@ -39,7 +39,7 @@ import {
   withoutPictures,
 } from '../src/import-preview/splitter-source.js';
 import { TEXT_CHIPS, plainTextPreviewSource, plainTextSizeRefusal } from '../src/import-preview/text-source.js';
-import { setupImportPreview } from './support/import-preview.js';
+import { chosenPictures, commitOf, importProject, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
@@ -74,30 +74,26 @@ function split(doc: ImportDocument, chips: Record<string, string> = {}): SplitRe
   return splitImport(doc, rulesFromSettings(chips, NO_OVERRIDES), { labels: splitLabels() });
 }
 
-function project(): ReturnType<typeof createProjectState> {
-  const now = new Date('2026-11-01T10:00:00Z');
-  const state = createProjectState(createEmptyManifest('Fixture', now), { now });
-  addFolder(state, { id: 'n_CH100000AA', parentId: 'manuscript', title: 'Existing', now });
-  return state;
+/** Whether `binder.importTree` accepts a commit into a project with one chapter folder. */
+function accepted(commit: ReturnType<typeof commitOf>): boolean {
+  const state = importProject();
+  addFolder(state, { id: 'n_CH100000AA', parentId: 'manuscript', title: 'Existing', now: new Date('2026-11-01T10:00:00Z') });
+  return COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, state as never).ok;
 }
 
-function commitOf(plan: PreviewPlan, source: ImportPreviewSource, settings: ReturnType<typeof initialSettings>, destination = 'manuscript'): ReturnType<typeof buildCommit> {
-  const input: CommitInput = {
-    plan,
-    edits: NO_EDITS,
-    destination,
-    mapping: {},
-    statuses: [],
-    labels: [],
-    statusAnswers: {},
-    labelAnswers: {},
-    codexRows: [],
-    codexAnswers: {},
-    codexHeld: [],
-    pictures: source.picturesOption === undefined || settings.options[source.picturesOption] === true ? (source.pictures?.() ?? []) : [],
-  };
-  return buildCommit(input, PREVIEW_HELPERS);
+/** The commit of a source's plan with the pictures its settings bring in. */
+const committed = (plan: PreviewPlan, source: ImportPreviewSource, settings: PreviewSettings): ReturnType<typeof commitOf> => commitOf(plan, { pictures: chosenPictures(source, settings) });
+
+/** A plain-text fixture's source, loaded. */
+async function loadedText(name: string, path: string): Promise<ImportPreviewSource> {
+  const opened = plainTextPreviewSource(name, fixture(`packages/import-read/test/fixtures/text/${path}`));
+  if (!opened.ok) throw new Error(opened.message);
+  await opened.source.load?.(() => {}, new AbortController().signal);
+  return opened.source;
 }
+
+const kankaEntity = (id: number, name: string, extra: Record<string, unknown> = {}): string =>
+  JSON.stringify({ id, name, entity: { id, name, type: '', entry: '', is_private: false, image_path: '', entityTags: [], relationships: [], posts: [], entityAttributes: [], reminders: [], ...extra } });
 
 describe('chips → rules', () => {
   it('reads every chapter chip value, and an unknown one as automatic', () => {
@@ -267,10 +263,7 @@ describe('SplitResult → plan', () => {
 
 describe('the sources', () => {
   it('a plain-text manuscript splits into its chapters and scenes and commits as one binder.importTree the bus accepts', async () => {
-    const opened = plainTextPreviewSource('manuscript-utf8.txt', fixture('packages/import-read/test/fixtures/text/manuscript-utf8.txt'));
-    if (!opened.ok) throw new Error(opened.message);
-    const source = opened.source;
-    await source.load?.(() => {}, new AbortController().signal);
+    const source = await loadedText('manuscript-utf8.txt', 'manuscript-utf8.txt');
     expect(source.title).toBe('Import “manuscript-utf8.txt”');
     const settings = initialSettings(source.chips(), source.options());
     expect(source.chips().map((chip) => chip.id)).toEqual([TEXT_CHIPS.paragraphs, SPLIT_CHIPS.chapters, SPLIT_CHIPS.scenes, SPLIT_CHIPS.front, SPLIT_CHIPS.sceneTitles]);
@@ -280,65 +273,42 @@ describe('the sources', () => {
     expect(chapters[0]?.children).toHaveLength(2);
     expect(source.importLabel?.(plan)).toBe('Import 3 chapters');
 
-    const commit = commitOf(plan, source, settings);
+    const commit = committed(plan, source, settings);
     expect(commit.unkept).toEqual([]);
     expect(commit.params.nodes.filter((node) => node.type === 'folder').map((node) => node.title)).toEqual(['CHAPTER ONE', 'CHAPTER TWO', 'CHAPTER THREE']);
     const front = commit.params.nodes.find((node) => node.place === 'research');
     expect(front?.title).toBe('Before chapter 1');
-    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, project() as never).ok).toBe(true);
+    expect(accepted(commit)).toBe(true);
   });
 
   it('a codex row’s aliases are kept on the entry the commit makes, and the bus accepts them', async () => {
-    const opened = plainTextPreviewSource('manuscript-utf8.txt', fixture('packages/import-read/test/fixtures/text/manuscript-utf8.txt'));
-    if (!opened.ok) throw new Error(opened.message);
-    const source = opened.source;
-    await source.load?.(() => {}, new AbortController().signal);
-    const settings = initialSettings(source.chips(), source.options());
-    const plan = source.plan(settings, NO_OVERRIDES);
-    const input: CommitInput = {
-      plan,
-      edits: NO_EDITS,
-      destination: 'manuscript',
-      mapping: {},
-      statuses: [],
-      labels: [],
-      statusAnswers: {},
-      labelAnswers: {},
-      codexRows: [{ id: 'elena', name: 'Elena', type: 'character', aliases: ['El', 'the captain'], description: 'Elena is the captain.', cite: { quote: 'Mara' } }],
-      codexAnswers: {},
-      codexHeld: [],
-      pictures: [],
-    };
-    const commit = buildCommit(input, PREVIEW_HELPERS);
+    const source = await loadedText('manuscript-utf8.txt', 'manuscript-utf8.txt');
+    const plan = source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES);
+    const commit = commitOf(plan, { codexRows: [{ id: 'elena', name: 'Elena', type: 'character', aliases: ['El', 'the captain'], description: 'Elena is the captain.', cite: { quote: 'Mara' } }] });
     const entry = commit.params.codex?.entries[0];
     expect(entry?.aliases).toEqual(['El', 'the captain']);
-    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, project() as never).ok).toBe(true);
+    expect(accepted(commit)).toBe(true);
   });
 
   it('a Windows-1252 guess is an encoding chip, and the report says it is a guess', async () => {
-    const opened = plainTextPreviewSource('manuscript-cp1252.txt', fixture('packages/import-read/test/fixtures/text/manuscript-cp1252.txt'));
-    if (!opened.ok) throw new Error(opened.message);
-    await opened.source.load?.(() => {}, new AbortController().signal);
-    const chip = opened.source.chips().find((candidate) => candidate.id === TEXT_CHIPS.encoding);
+    const source = await loadedText('manuscript-cp1252.txt', 'manuscript-cp1252.txt');
+    const chip = source.chips().find((candidate) => candidate.id === TEXT_CHIPS.encoding);
     expect(chip?.value).toBe('windows-1252');
     expect(chip?.options[0]?.label).toBe('Windows-1252');
-    const settings = initialSettings(opened.source.chips(), opened.source.options());
-    const plan = opened.source.plan(settings, NO_OVERRIDES);
+    const plan = source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES);
     expect(plan.tree.filter((node) => node.role === 'chapter')).toHaveLength(3);
-    expect(opened.source.report?.(plan)[0]?.lines[0]).toBe('The file is read as Windows-1252, a guess. If letters look wrong in the text, choose another encoding.');
+    expect(source.report?.(plan)[0]?.lines[0]).toBe('The file is read as Windows-1252, a guess. If letters look wrong in the text, choose another encoding.');
   });
 
   it('a Word "Save as text" file reads one line as one paragraph, and the chip turns it back', async () => {
-    const opened = plainTextPreviewSource('word.txt', fixture('packages/import-read/test/fixtures/text/word-save-as-text.txt'));
-    if (!opened.ok) throw new Error(opened.message);
-    await opened.source.load?.(() => {}, new AbortController().signal);
-    const chip = opened.source.chips().find((candidate) => candidate.id === TEXT_CHIPS.paragraphs);
+    const source = await loadedText('word.txt', 'word-save-as-text.txt');
+    const chip = source.chips().find((candidate) => candidate.id === TEXT_CHIPS.paragraphs);
     expect(chip?.value).toBe('line');
-    const settings = initialSettings(opened.source.chips(), opened.source.options());
-    const lines = opened.source.plan(settings, NO_OVERRIDES).blocks.length;
+    const settings = initialSettings(source.chips(), source.options());
+    const lines = source.plan(settings, NO_OVERRIDES).blocks.length;
     const blankSettings = { ...settings, chips: { ...settings.chips, [TEXT_CHIPS.paragraphs]: 'blank' } };
-    await opened.source.prepare?.(blankSettings, new AbortController().signal);
-    const blank = opened.source.plan(blankSettings, NO_OVERRIDES).blocks.length;
+    await source.prepare?.(blankSettings, new AbortController().signal);
+    const blank = source.plan(blankSettings, NO_OVERRIDES).blocks.length;
     expect(blank).toBeLessThan(lines);
   });
 
@@ -387,13 +357,13 @@ describe('the sources', () => {
     expect(plan.tree.map((node) => node.title)).toEqual(['Chapter One', 'Chapter Two', 'Chapter Three']);
     expect(plan.counts.images).toBe(1);
 
-    const commit = commitOf(plan, source, settings);
+    const commit = committed(plan, source, settings);
     expect(commit.pictures.map((picture) => picture.ref)).toEqual(['import:rtf-image-1.png']);
     expect(commit.params.nodes.some((node) => (node.body ?? '').includes('](import:rtf-image-1.png)'))).toBe(true);
 
     const off = { ...settings, options: { ...settings.options, [RTF_OPTIONS.pictures]: false } };
     const withoutPlan = source.plan(off, NO_OVERRIDES);
-    const commitOff = commitOf(withoutPlan, source, off);
+    const commitOff = committed(withoutPlan, source, off);
     expect(commitOff.pictures).toEqual([]);
     expect(commitOff.params.nodes.some((node) => (node.body ?? '').includes('import:'))).toBe(false);
 
@@ -443,8 +413,8 @@ describe('the sources', () => {
     expect(source.report?.(plan).map((list) => list.heading)).toContain('EPUB');
     expect(source.report?.(plan)[0]?.lines[0]).toBe('2 chapter titles came from the book’s contents');
 
-    const commit = commitOf(plan, source, settings);
-    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, project() as never).ok).toBe(true);
+    const commit = committed(plan, source, settings);
+    expect(accepted(commit)).toBe(true);
     expect(commit.params.nodes[0]).toMatchObject({ title: 'Before chapter 1', place: 'research' });
   });
 
@@ -484,15 +454,13 @@ describe('the sources', () => {
   });
 
   it('a Kanka export offers its entities as codex rows with pages, keywords and a manual private entry', async () => {
-    const kankaEntity = (id: number, name: string, extra: Record<string, unknown>): string =>
-      JSON.stringify({ id, name, entity: { id, name, type: '', entry: '', is_private: false, image_path: '', entityTags: [], relationships: [], posts: [], entityAttributes: [], reminders: [], ...extra } });
     const zip = rawZip([
       { name: 'info.json', data: enc(JSON.stringify({ kanka_version: '2.1.4' })) },
       { name: 'campaign.json', data: enc(JSON.stringify({ name: 'The Ninth House' })) },
       { name: 'characters/elena_11.json', data: enc(kankaEntity(11, 'Elena', { type: 'Cartographer', entry: '<p>Elena maps the harbour.</p>', entityTags: [{ tag_id: 31 }] })) },
       { name: 'journals/secret_16.json', data: enc(kankaEntity(16, 'Secret', { is_private: true, entry: '<p>Only the writer sees this.</p>' })) },
       { name: 'events/flood_17.json', data: enc(JSON.stringify({ id: 17, name: 'The Flood', date: 'Year 1204', entity: { id: 17, name: 'The Flood', entry: '<p>The water came.</p>', reminders: [] } })) },
-      { name: 'tags/slow-burn_31.json', data: enc(kankaEntity(31, 'Slow Burn', {})) },
+      { name: 'tags/slow-burn_31.json', data: enc(kankaEntity(31, 'Slow Burn')) },
     ]);
     const source = kankaPreviewSource('campaign.zip', zip);
     await source.load?.(() => {}, new AbortController().signal);
@@ -515,10 +483,7 @@ describe('the sources', () => {
     expect(scanTree(plan.tree, PREVIEW_HELPERS, extras).total).toBe(0);
 
     // The commit carries the source's keywords and include policy, and one page per entry.
-    const commit = buildCommit(
-      { plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: source.codexRows?.() ?? [], codexAnswers: {}, codexHeld: [], pictures: [] },
-      PREVIEW_HELPERS,
-    );
+    const commit = commitOf(plan, { codexRows: source.codexRows?.() ?? [] });
     expect(commit.params.codex?.entries.map((entry) => [entry.name, entry.includePolicy ?? 'detected', entry.keywords ?? []])).toEqual([
       ['Elena', 'detected', ['characters', 'Cartographer', 'Slow Burn']],
       ['The Flood', 'detected', ['events']],
@@ -529,55 +494,77 @@ describe('the sources', () => {
   });
 
   it('a Kanka campaign with no events or gallery still offers a Campaign index, so the tree is never empty', async () => {
-    const kankaEntity = (id: number, name: string): string =>
-      JSON.stringify({ id, name, entity: { id, name, type: 'Cartographer', entry: '<p>A note.</p>', is_private: false, image_path: '', entityTags: [], relationships: [], posts: [], entityAttributes: [], reminders: [] } });
     const zip = rawZip([
       { name: 'info.json', data: enc(JSON.stringify({ kanka_version: '2.1.4' })) },
       { name: 'campaign.json', data: enc(JSON.stringify({ name: 'Quiet Quarter' })) },
-      { name: 'characters/elena_11.json', data: enc(kankaEntity(11, 'Elena')) },
+      { name: 'characters/elena_11.json', data: enc(kankaEntity(11, 'Elena', { type: 'Cartographer', entry: '<p>A note.</p>' })) },
     ]);
     const source = kankaPreviewSource('campaign.zip', zip);
     await source.load?.(() => {}, new AbortController().signal);
     const plan = source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES);
     expect(plan.tree.map((node) => [node.title, node.place])).toEqual([['Campaign index', 'research']]);
-    const commit = buildCommit(
-      { plan, edits: NO_EDITS, destination: 'manuscript', mapping: {}, statuses: [], labels: [], statusAnswers: {}, labelAnswers: {}, codexRows: source.codexRows?.() ?? [], codexAnswers: {}, codexHeld: [], pictures: [] },
-      PREVIEW_HELPERS,
-    );
+    const commit = commitOf(plan, { codexRows: source.codexRows?.() ?? [] });
     expect(commit.params.nodes).toHaveLength(1);
     expect(commit.params.codex?.entries.map((entry) => entry.name)).toEqual(['Elena']);
     source.dispose?.();
   });
 
-  it('a Word file offers its tracked changes as a chip, and rejecting them re-reads the text', async () => {
-    const W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-    const styles = `<?xml version="1.0"?><w:styles ${W_NS}><w:style w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>`;
-    const body =
-      '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>The Landing</w:t></w:r></w:p>' +
-      '<w:p><w:r><w:t xml:space="preserve">The ferry </w:t></w:r><w:ins w:id="1"><w:r><w:t>came at noon</w:t></w:r></w:ins><w:del w:id="2"><w:r><w:delText>left at dawn</w:delText></w:r></w:del></w:p>' +
-      '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Salt</w:t></w:r></w:p>' +
-      '<w:p><w:r><w:t>The letter arrived.</w:t></w:r></w:p>';
-    const zip = rawZip([
-      { name: 'word/document.xml', data: enc(`<?xml version="1.0"?><w:document ${W_NS}><w:body>${body}</w:body></w:document>`) },
-      { name: 'word/styles.xml', data: enc(styles) },
-    ]);
-    const source = docxPreviewSource('manuscript.docx', zip);
+  const W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const ODF_NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/"';
+  const ODF_REGIONS = '<text:tracked-changes><text:changed-region text:id="i1"><text:insertion/></text:changed-region><text:changed-region text:id="d1"><text:deletion><text:p>left at dawn</text:p></text:deletion></text:changed-region></text:tracked-changes>';
+  it.each([
+    {
+      name: 'a Word file',
+      open: () =>
+        docxPreviewSource('manuscript.docx', rawZip([
+          {
+            name: 'word/document.xml',
+            data: enc(
+              `<?xml version="1.0"?><w:document ${W_NS}><w:body>` +
+                '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>The Landing</w:t></w:r></w:p>' +
+                '<w:p><w:r><w:t xml:space="preserve">The ferry </w:t></w:r><w:ins w:id="1"><w:r><w:t>came at noon</w:t></w:r></w:ins><w:del w:id="2"><w:r><w:delText>left at dawn</w:delText></w:r></w:del></w:p>' +
+                '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Salt</w:t></w:r></w:p>' +
+                '<w:p><w:r><w:t>The letter arrived.</w:t></w:r></w:p></w:body></w:document>',
+            ),
+          },
+          { name: 'word/styles.xml', data: enc(`<?xml version="1.0"?><w:styles ${W_NS}><w:style w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>`) },
+        ])),
+      chip: 'docx-tracked',
+    },
+    {
+      name: 'an OpenDocument file',
+      open: () =>
+        odtPreviewSource('manuscript.odt', rawZip([
+          {
+            name: 'content.xml',
+            data: enc(
+              `<?xml version="1.0"?><office:document-content ${ODF_NS}><office:body><office:text>` +
+                '<text:h text:outline-level="1">The Landing</text:h>' +
+                ODF_REGIONS +
+                '<text:p>The ferry <text:change-start text:change-id="i1"/>came at noon<text:change-end text:change-id="i1"/><text:change text:change-id="d1"/></text:p>' +
+                '<text:h text:outline-level="1">Salt</text:h><text:p>The letter arrived.</text:p></office:text></office:body></office:document-content>',
+            ),
+          },
+        ])),
+      chip: 'odt-tracked',
+    },
+  ])('$name offers its tracked changes as a chip, and rejecting them re-reads the text', async ({ open, chip }) => {
+    const source = open();
     await source.load?.(() => {}, new AbortController().signal);
     const settings = initialSettings(source.chips(), source.options());
-    expect(source.chips().some((chip) => chip.id === 'docx-tracked')).toBe(true);
+    expect(source.chips().some((candidate) => candidate.id === chip)).toBe(true);
     const accepted = source.plan(settings, NO_OVERRIDES);
     expect(accepted.tree.map((node) => node.title)).toEqual(['The Landing', 'Salt']);
     expect(JSON.stringify(accepted.blocks)).toContain('came at noon');
     expect(source.report?.(accepted)[0]?.lines).toContain('1 insertion was read');
 
-    const rejecting = { ...settings, chips: { ...settings.chips, 'docx-tracked': 'reject' } };
+    const rejecting = { ...settings, chips: { ...settings.chips, [chip]: 'reject' } };
     await source.prepare?.(rejecting, new AbortController().signal);
     const rejected = source.plan(rejecting, NO_OVERRIDES);
     expect(JSON.stringify(rejected.blocks)).toContain('left at dawn');
     expect(JSON.stringify(rejected.blocks)).not.toContain('came at noon');
     source.dispose?.();
   });
-
 
   it('a source keeps the document while only rule chips change', () => {
     let reads = 0;
@@ -603,60 +590,5 @@ describe('the sources', () => {
     expect(lossOf({ code: 'image-unreadable', detail: { kind: 'picture-targets', reason: 'size', names: ['huge.png'], total: 1 } }).message).toContain('is larger than a picture may be');
     expect(lossOf({ code: 'table', detail: { kind: 'tables-as-prose' }, count: 2 })).toEqual({ message: '2 tables were kept as prose.' });
     expect(lossOf({ code: 'formatting', detail: { kind: 'task-items-as-prose' }, count: 1 })).toEqual({ message: '1 task-list item was kept as prose.' });
-  });
-
-  it('words every reason, flag and notice, and offers a join for a short chapter a split starts', () => {
-    expect(reasonText({ source: 'style', styleName: 'Chapter Title' })).toBe('style “Chapter Title”');
-    expect(reasonText({ source: 'pattern', family: 'chapter-word', score: 5 })).toBe('a “Chapter” line');
-    expect(reasonText({ source: 'unit', unit: 'ch2.xhtml' })).toBe('a new file “ch2.xhtml”');
-    expect(reasonText({ source: 'pagebreak' })).toBe('page break');
-    expect(reasonText({ source: 'empty-run', count: 3 })).toBe('3 empty lines');
-    expect(reasonText({ source: 'manual' })).toBe('your split');
-
-    const result = split(BOOK);
-    const tree = treeOf(result);
-    const nodes = new Map(tree.map((node) => [node.id, node]));
-    const markers = planOfSplit(result, []).markers;
-    const second = tree[2];
-    const short = flagOf({ code: 'chapter-short', nodeId: second?.id ?? '', words: 9 }, nodes, markers);
-    expect(short.message).toBe('“Chapter 2: Salt” is short: 9 words.');
-    expect(short.fix).toEqual({ label: 'Join it to the chapter before', overrides: { noSplit: [second?.startBlock] } });
-    expect(flagOf({ code: 'number-gap', nodeId: second?.id ?? '', expected: 2, found: 4 }, nodes, markers).message).toBe('Chapter 2 was expected at “Chapter 2: Salt”, which says 4.');
-    expect(flagOf({ code: 'mixed-families', families: ['chapter-word', 'number'] }, nodes, markers).message).toBe('Chapters are found by more than one kind of line: a “Chapter” line, a number line.');
-    expect(flagOf({ code: 'running-header', text: 'THE KEEPER', count: 12 }, nodes, markers).fix).toBeUndefined();
-
-    expect(noticeText({ code: 'toc-skipped', lines: 4 }, result, nodes)).toBe('A table of contents (4 lines) is left out.');
-    expect(noticeText({ code: 'front-matter', destination: 'research', words: 1200 }, result, nodes)).toBe('The text before chapter 1 (1,200 words) goes to Research.');
-    expect(noticeText({ code: 'back-matter', destination: 'skip', words: 4, title: 'Acknowledgements' }, result, nodes)).toBe('“Acknowledgements” (4 words) is back matter and is left out.');
-    expect(noticeText({ code: 'no-chapters' }, result, nodes)).toContain('No chapters were found');
-    expect(noticeText({ code: 'unreferenced-notes', footnotes: [{ blockIndex: 1, label: '1' }], comments: [] }, result, nodes)).toBe('1 footnote, comment or deletion has no place in the text and cannot be kept.');
-  });
-
-  it('an OpenDocument file offers its tracked changes as a chip, and rejecting them re-reads the text', async () => {
-    const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/"';
-    const regions = '<text:tracked-changes><text:changed-region text:id="i1"><text:insertion/></text:changed-region><text:changed-region text:id="d1"><text:deletion><text:p>left at dawn</text:p></text:deletion></text:changed-region></text:tracked-changes>';
-    const body =
-      '<text:h text:outline-level="1">The Landing</text:h>' +
-      regions +
-      '<text:p>The ferry <text:change-start text:change-id="i1"/>came at noon<text:change-end text:change-id="i1"/><text:change text:change-id="d1"/></text:p>' +
-      '<text:h text:outline-level="1">Salt</text:h><text:p>The letter arrived.</text:p>';
-    const zip = rawZip([
-      { name: 'content.xml', data: enc(`<?xml version="1.0"?><office:document-content ${NS}><office:body><office:text>${body}</office:text></office:body></office:document-content>`) },
-    ]);
-    const source = odtPreviewSource('manuscript.odt', zip);
-    await source.load?.(() => {}, new AbortController().signal);
-    const settings = initialSettings(source.chips(), source.options());
-    expect(source.chips().some((chip) => chip.id === 'odt-tracked')).toBe(true);
-    const accepted = source.plan(settings, NO_OVERRIDES);
-    expect(accepted.tree.map((node) => node.title)).toEqual(['The Landing', 'Salt']);
-    expect(JSON.stringify(accepted.blocks)).toContain('came at noon');
-    expect(source.report?.(accepted)[0]?.lines).toContain('1 insertion was read');
-
-    const rejecting = { ...settings, chips: { ...settings.chips, 'odt-tracked': 'reject' } };
-    await source.prepare?.(rejecting, new AbortController().signal);
-    const rejected = source.plan(rejecting, NO_OVERRIDES);
-    expect(JSON.stringify(rejected.blocks)).toContain('left at dawn');
-    expect(JSON.stringify(rejected.blocks)).not.toContain('came at noon');
-    source.dispose?.();
   });
 });

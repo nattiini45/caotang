@@ -5,11 +5,10 @@
 import { describe, expect, it } from 'vitest';
 
 import { COMMAND_REGISTRY } from '@caotang/bus';
-import { createEmptyManifest, createProjectState } from '@caotang/store';
 
 import { NO_EDITS, defaultCodexAnswer, initialSettings, type ImportPreviewSource, type PreviewPlan } from '../src/import-preview/model.js';
 import { screenplayPreviewSource } from '../src/import-preview/screenplay-source.js';
-import { commitOf, setupImportPreview } from './support/import-preview.js';
+import { commitOf, importProject, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
@@ -38,11 +37,6 @@ function planOf(source: ImportPreviewSource): PreviewPlan {
   return source.plan(initialSettings(source.chips(), source.options()), NO_EDITS.overrides);
 }
 
-function project(): ReturnType<typeof createProjectState> {
-  const now = new Date('2026-11-01T10:00:00Z');
-  return createProjectState(createEmptyManifest('Fixture', now), { now });
-}
-
 describe('the screenplay preview source', () => {
   it('makes Fountain sections and scenes into screenplay documents in a valid import tree', async () => {
     const source = await loaded(FOUNTAIN, 'landing.fountain', 'fountain');
@@ -55,7 +49,7 @@ describe('the screenplay preview source', () => {
     expect(documents).toHaveLength(2);
     expect(documents.every((node) => node.kind === 'screenplay')).toBe(true);
     expect(documents[0]?.body).toContain('INT. HARBOUR - DAY');
-    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate(commit.params, project() as never).ok).toBe(true);
+    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate(commit.params, importProject() as never).ok).toBe(true);
   });
 
   it('offers FDX seeds unticked, keeps a ticked row in the same commit, and maps scene colour to a label', async () => {
@@ -82,7 +76,7 @@ describe('the screenplay preview source', () => {
     expect(commit.params.codex?.entries[0]?.name).toBe('Anna');
     expect(commit.params.codex?.entries[0]?.node).toBeTypeOf('number');
     expect(commit.params.codex?.entries[0]?.cite?.quote).toBe('ANNA');
-    const valid = COMMAND_REGISTRY['binder.importTree'].descriptor.validate(commit.params, project() as never);
+    const valid = COMMAND_REGISTRY['binder.importTree'].descriptor.validate(commit.params, importProject() as never);
     expect(valid.ok).toBe(true);
   });
 

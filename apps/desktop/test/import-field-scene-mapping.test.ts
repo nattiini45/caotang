@@ -2,17 +2,12 @@
  * Field mappings into coherence scene metadata (issue #392): a source field the writer sends to POV or day becomes the document's
  * scene declaration, and values the target cannot hold are named in the preview's losses instead of disappearing.
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { activateEnglish } from '../src/i18n/runtime.js';
-import { pinFormatLocale } from '../src/i18n/locale.js';
-import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
-import { NO_EDITS, buildCommit, sceneMappingLosses, type CommitInput, type PreviewNode, type PreviewPlan } from '../src/import-preview/model.js';
+import { NO_EDITS, sceneMappingLosses, type CommitInput, type PreviewNode, type PreviewPlan } from '../src/import-preview/model.js';
+import { commitOf, setupImportPreview } from './support/import-preview.js';
 
-beforeEach(() => {
-  activateEnglish();
-  pinFormatLocale('en-US');
-});
+setupImportPreview();
 
 const scene = (fields: PreviewNode['fields']): PreviewNode => ({ id: 'scene', role: 'scene', title: 'Arrival', startBlock: 0, endBlock: 0, words: 1, body: 'Text.', fields });
 
@@ -20,49 +15,31 @@ function plan(node: PreviewNode): PreviewPlan {
   return { blocks: [], markers: [], tree: [node], counts: { words: 1, parts: 0, chapters: 0, scenes: 1, images: 0, comments: 0, footnotes: 0 }, losses: [], flags: [] };
 }
 
-function inputFor(node: PreviewNode, mapping: CommitInput['mapping']): CommitInput {
-  return {
-    plan: plan(node),
-    edits: NO_EDITS,
-    destination: 'manuscript',
-    mapping,
-    statuses: [],
-    labels: [],
-    statusAnswers: {},
-    labelAnswers: {},
-    codexRows: [],
-    codexAnswers: {},
-    codexHeld: [],
-    pictures: [],
-  };
-}
+/** The document a commit of this node under this field mapping writes. */
+const documentOf = (node: PreviewNode, mapping: CommitInput['mapping']) => commitOf(plan(node), { mapping }).params.nodes.find((written) => written.type === 'document');
 
 describe('POV and day field mapping', () => {
   it('writes mapped POV and day values into the document scene declarations', () => {
     const node = scene({ 'POV character': 'Mara', 'Story day': '3' });
-    const commit = buildCommit(inputFor(node, { 'POV character': 'pov', 'Story day': 'day' }), PREVIEW_HELPERS);
-    const document = commit.params.nodes.find((node) => node.type === 'document');
+    const document = documentOf(node, { 'POV character': 'pov', 'Story day': 'day' });
     expect(document?.sceneMeta).toEqual({ pov: 'Mara', dayOffset: 3 });
   });
 
   it('lets an explicit field mapping replace reader-supplied scene declarations', () => {
     const node = { ...scene({ 'POV character': 'Mara' }), sceneMeta: { pov: 'Ilena', dayOffset: 8 } };
-    const commit = buildCommit(inputFor(node, { 'POV character': 'pov' }), PREVIEW_HELPERS);
-    const document = commit.params.nodes.find((node) => node.type === 'document');
+    const document = documentOf(node, { 'POV character': 'pov' });
     expect(document?.sceneMeta).toEqual({ pov: 'Mara', dayOffset: 8 });
   });
 
   it('does not keep a reader-supplied day when the writer maps an invalid day field over it', () => {
     const node = { ...scene({ 'Story day': 'tomorrow' }), sceneMeta: { dayOffset: 8 } };
-    const commit = buildCommit(inputFor(node, { 'Story day': 'day' }), PREVIEW_HELPERS);
-    const document = commit.params.nodes.find((node) => node.type === 'document');
+    const document = documentOf(node, { 'Story day': 'day' });
     expect(document?.sceneMeta).toBeUndefined();
   });
 
   it('leaves an invalid day out of the commit instead of making the import fail', () => {
     const node = scene({ 'Story day': 'tomorrow' });
-    const commit = buildCommit(inputFor(node, { 'Story day': 'day' }), PREVIEW_HELPERS);
-    const document = commit.params.nodes.find((node) => node.type === 'document');
+    const document = documentOf(node, { 'Story day': 'day' });
     expect(document?.sceneMeta).toBeUndefined();
   });
 

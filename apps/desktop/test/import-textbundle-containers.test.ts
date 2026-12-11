@@ -5,13 +5,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import { COMMAND_REGISTRY } from '@caotang/bus';
-import { createEmptyManifest, createProjectState } from '@caotang/store';
 
-import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
-import { NO_EDITS, NO_OVERRIDES, buildCommit, initialSettings, type CommitInput, type PreviewNode, type PreviewPlan, type PreviewSettings } from '../src/import-preview/model.js';
+import { NO_OVERRIDES, initialSettings, type PreviewNode, type PreviewSettings } from '../src/import-preview/model.js';
 import { TEXTBUNDLE_CHIPS, textbundlePreviewSource, textbundleZipPreviewSource } from '../src/import-preview/textbundle-source.js';
 import { textZip } from '../../../packages/import-read/test/zip-fixtures.js';
-import { setupImportPreview } from './support/import-preview.js';
+import { commitOf, importProject, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
@@ -35,7 +33,6 @@ const PROJECT: Record<string, string> = {
   'Book.textbundle/data.csv': 'Name,Place\nAda,The Rock',
 };
 
-
 const MIXED: Record<string, string> = {
   'Group/AAA.textbundle/info.json': JSON.stringify({ title: 'First note' }),
   'Group/AAA.textbundle/text.md': 'The first note.',
@@ -57,25 +54,7 @@ async function open(files: Record<string, string>, fileName = 'notes.bear2bk') {
   return source;
 }
 
-function commitOf(plan: PreviewPlan): ReturnType<typeof buildCommit> {
-  const input: CommitInput = {
-    plan,
-    edits: NO_EDITS,
-    destination: 'manuscript',
-    mapping: {},
-    statuses: [],
-    labels: [],
-    statusAnswers: {},
-    labelAnswers: {},
-    codexRows: [],
-    codexAnswers: {},
-    codexHeld: [],
-    pictures: [],
-  };
-  return buildCommit(input, PREVIEW_HELPERS);
-}
-
-const project = () => createProjectState(createEmptyManifest('Fixture', new Date('2026-11-01T10:00:00Z')), { now: new Date('2026-11-01T10:00:00Z') });
+const accepted = (commit: ReturnType<typeof commitOf>): boolean => COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, importProject() as never).ok;
 
 const withChip = (base: PreviewSettings, value: string): PreviewSettings => ({ ...base, chips: { ...base.chips, [TEXTBUNDLE_CHIPS.tags]: value } });
 
@@ -94,7 +73,7 @@ describe('a Bear backup in the preview', () => {
     expect(top).toHaveLength(3);
     expect(top.every((node) => node.place === 'research')).toBe(true);
     expect(commit.params.nodes.filter((node) => node.parent !== undefined).every((node) => node.place === undefined)).toBe(true);
-    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, project() as never).ok).toBe(true);
+    expect(accepted(commit)).toBe(true);
   });
 
   it('threads the .bear2bk file name into a one-note backup’s classification', async () => {
@@ -162,7 +141,7 @@ describe('a Bear backup in the preview', () => {
     expect(source.fixedDestination?.(folders)).toBeUndefined();
     const commit = commitOf(plan);
     expect(commit.params.nodes.some((node) => node.place === 'research')).toBe(false);
-    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, project() as never).ok).toBe(true);
+    expect(accepted(commit)).toBe(true);
   });
 
   it('a tag folder spans the notes it holds', async () => {
@@ -231,7 +210,7 @@ describe('a mixed Fountain and Markdown container in the preview', () => {
     const commit = commitOf(plan);
     expect(commit.params.nodes.filter((node) => node.type === 'document')).toHaveLength(3);
     expect(commit.params.nodes.filter((node) => node.kind === 'screenplay')).toHaveLength(1);
-    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, project() as never).ok).toBe(true);
+    expect(accepted(commit)).toBe(true);
   });
 });
 

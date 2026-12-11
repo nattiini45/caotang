@@ -7,14 +7,13 @@
 import { describe, expect, it } from 'vitest';
 import { COMMAND_REGISTRY } from '@caotang/bus';
 import { parseEpisode } from '@caotang/script';
-import { addDocument, addFolder, createEmptyManifest, createProjectState, MemoryArtifactFs } from '@caotang/store';
+import { addDocument, addFolder, MemoryArtifactFs } from '@caotang/store';
 import { createExporter } from '@caotang/exporter';
 
 import { activateCatalogue } from '../src/i18n/runtime.js';
-import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
-import { NO_EDITS, NO_OVERRIDES, buildCommit, initialSettings, type CommitInput, type ImportPreviewSource, type PreviewPlan, type PreviewSettings } from '../src/import-preview/model.js';
+import { NO_OVERRIDES, initialSettings, type ImportPreviewSource, type PreviewSettings } from '../src/import-preview/model.js';
 import { CAPTIONS_CHIPS, CAPTIONS_OPTIONS, captionsBaseName, captionsPreviewSource, captionsSizeRefusal } from '../src/import-preview/captions-source.js';
-import { setupImportPreview } from './support/import-preview.js';
+import { commitOf, importProject, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
@@ -36,35 +35,17 @@ const VTT = [
 
 const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-function project(): ReturnType<typeof createProjectState> {
-  const now = new Date('2026-11-01T10:00:00Z');
-  return createProjectState(createEmptyManifest('Fixture', now), { now });
-}
-
-async function open(text: string, fileName = 'episode-12.vtt'): Promise<ImportPreviewSource> {
-  const opened = captionsPreviewSource(fileName, bytesOf(text));
+/** The captions source over these bytes, loaded. */
+async function loaded(bytes: Uint8Array, fileName = 'episode-12.vtt'): Promise<ImportPreviewSource> {
+  const opened = captionsPreviewSource(fileName, bytes);
   if (!opened.ok) throw new Error(opened.message);
   await opened.source.load?.(() => {}, new AbortController().signal);
   return opened.source;
 }
 
-function commitOf(plan: PreviewPlan, _source: ImportPreviewSource, _settings: PreviewSettings): ReturnType<typeof buildCommit> {
-  const input: CommitInput = {
-    plan,
-    edits: NO_EDITS,
-    destination: 'manuscript',
-    mapping: {},
-    statuses: [],
-    labels: [],
-    statusAnswers: {},
-    labelAnswers: {},
-    codexRows: [],
-    codexAnswers: {},
-    codexHeld: [],
-    pictures: [],
-  };
-  return buildCommit(input, PREVIEW_HELPERS);
-}
+const open = (text: string, fileName?: string): Promise<ImportPreviewSource> => loaded(bytesOf(text), fileName);
+
+const accepted = (commit: ReturnType<typeof commitOf>): boolean => COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, importProject() as never).ok;
 
 const withSettings = (base: PreviewSettings, chips: Record<string, string> = {}, options: Record<string, boolean> = {}): PreviewSettings => ({
   chips: { ...base.chips, ...chips },
@@ -92,12 +73,12 @@ describe('the captions preview', () => {
     expect(parsed.segments[0]!.lines.filter((line) => line.kind === 'speech').map((line) => line.speaker)).toEqual(['Ada', 'Bob']);
     expect(parsed.segments[0]!.lines.some((line) => line.kind === 'text' && line.text === '> Recorded on the pier')).toBe(true);
 
-    const commit = commitOf(plan, source, settings);
+    const commit = commitOf(plan);
     expect(commit.params.nodes.map((node) => [node.type, node.kind])).toEqual([
       ['folder', 'show'],
       ['document', 'av-script'],
     ]);
-    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, project() as never).ok).toBe(true);
+    expect(accepted(commit)).toBe(true);
   });
 
   it('names the file after itself when the captions carry no title', async () => {
@@ -127,10 +108,10 @@ describe('the captions preview', () => {
     expect(plan.tree).toHaveLength(1);
     expect(plan.tree[0]?.kind).toBe('av-script');
     expect(plan.counts.parts).toBe(0);
-    const commit = commitOf(plan, source, withSettings(base, {}, { [CAPTIONS_OPTIONS.show]: false }));
+    const commit = commitOf(plan);
     expect(commit.params.nodes.map((node) => node.type)).toEqual(['folder', 'document']);
     expect(commit.params.nodes[0]?.kind).toBeUndefined();
-    expect(COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, project() as never).ok).toBe(true);
+    expect(accepted(commit)).toBe(true);
   });
 
   it('the gap choice makes one segment or two, and the silence choice changes the runtime', async () => {
@@ -194,7 +175,7 @@ describe('the round trip with the exporter’s own WebVTT compile', () => {
   /** Compiles a body as an episode of a show, with the real exporter (av-script.md §5, #694). */
   async function compileVtt(body: string): Promise<string> {
     const now = new Date('2026-11-01T10:00:00Z');
-    const state = createProjectState(createEmptyManifest('Fixture', now), { now });
+    const state = importProject();
     const show = addFolder(state, { id: 'n_SHOW000001', parentId: 'manuscript', title: 'The Lighthouse Keeper', now });
     Object.assign(show, { kind: 'show' });
     const episode = addDocument(state, { id: 'n_EPISODE001', parentId: show.id, title: 'The Lighthouse Keeper', body, now });
@@ -241,13 +222,10 @@ describe('a guessed encoding the writer changes', () => {
   const ONE_CUE = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v Ada>The café lamp is lit.</v>\n';
 
   async function openGuessed(): Promise<{ source: ImportPreviewSource; settings: PreviewSettings; choices: string[] }> {
-    const opened = captionsPreviewSource('episode.vtt', utf16(ONE_CUE));
-    expect(opened.ok).toBe(true);
-    if (!opened.ok) throw new Error(opened.message);
-    await opened.source.load?.(() => {}, new AbortController().signal);
-    const chips = opened.source.chips();
+    const source = await loaded(utf16(ONE_CUE), 'episode.vtt');
+    const chips = source.chips();
     const chip = chips.find((held) => held.id === CAPTIONS_CHIPS.encoding);
-    return { source: opened.source, settings: initialSettings(chips, opened.source.options()), choices: (chip?.options ?? []).map((option) => option.value) };
+    return { source, settings: initialSettings(chips, source.options()), choices: (chip?.options ?? []).map((option) => option.value) };
   }
 
   it('an encoding that reads no cue fails with a reason instead of leaving the preview on Reading', async () => {
@@ -260,22 +238,19 @@ describe('a guessed encoding the writer changes', () => {
 
   it('the report names the encoding the text is read as, not the first guess', async () => {
     const latin = Uint8Array.from([...ONE_CUE.replace('lamp', 'café')].map((c) => (c === 'é' ? 0xe9 : c.charCodeAt(0))));
-    const opened = captionsPreviewSource('episode.vtt', latin);
-    expect(opened.ok).toBe(true);
-    if (!opened.ok) return;
-    await opened.source.load?.(() => {}, new AbortController().signal);
-    const settings = initialSettings(opened.source.chips(), opened.source.options());
-    const lineOf = (): string => opened.source.report?.().find((list) => list.heading === 'Encoding')?.lines[0] ?? '';
+    const source = await loaded(latin, 'episode.vtt');
+    const settings = initialSettings(source.chips(), source.options());
+    const lineOf = (): string => source.report?.().find((list) => list.heading === 'Encoding')?.lines[0] ?? '';
     expect(lineOf()).toContain('Windows-1252');
     const other = withSettings(settings, { [CAPTIONS_CHIPS.encoding]: 'iso-8859-15' });
-    await opened.source.prepare?.(other, new AbortController().signal);
-    opened.source.plan(other, NO_OVERRIDES);
+    await source.prepare?.(other, new AbortController().signal);
+    source.plan(other, NO_OVERRIDES);
     expect(lineOf()).toContain('ISO-8859-15');
     expect(lineOf()).not.toContain('Windows-1252');
     // Choosing the first encoding again reads it from the cache; the report must follow the choice back.
     const back = withSettings(settings, { [CAPTIONS_CHIPS.encoding]: 'windows-1252' });
-    await opened.source.prepare?.(back, new AbortController().signal);
-    opened.source.plan(back, NO_OVERRIDES);
+    await source.prepare?.(back, new AbortController().signal);
+    source.plan(back, NO_OVERRIDES);
     expect(lineOf()).toContain('Windows-1252');
     expect(lineOf()).not.toContain('ISO-8859-15');
   });

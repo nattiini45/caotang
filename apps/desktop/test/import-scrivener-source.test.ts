@@ -28,13 +28,40 @@ function fixtureReq(): ReaderOpen {
   return { kind: 'open', reader: 'scrivener-folder', files };
 }
 
+/** A source over a project, loaded. */
+async function loaded(fileName: string, open: ReaderOpen): Promise<ReturnType<typeof scrivenerPreviewSource>> {
+  const source = scrivenerPreviewSource(fileName, open);
+  await source.load?.(() => {}, new AbortController().signal);
+  return source;
+}
+
+const fixtureSource = (): ReturnType<typeof loaded> => loaded('ScrivenerTesting.scriv', fixtureReq());
+
+/** A source over a `.scriv` folder of these files, by path, loaded. */
+function folderSource(fileName: string, files: Readonly<Record<string, string | Uint8Array>>): ReturnType<typeof loaded> {
+  return loaded(fileName, {
+    kind: 'open',
+    reader: 'scrivener-folder',
+    files: Object.entries(files).map(([path, data]) => {
+      const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
+      return { path, size: bytes.length, bytes };
+    }),
+  });
+}
+
+/** A Draft with one folder item, F, whose snapshots are `index` and one RTF snapshot. */
+const snapshotProject = (index: string, rtf: string): Record<string, string> => ({
+  'Book.scriv/Book.scrivx': '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="F" Type="Folder"><Title>Folder scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>',
+  'Book.scriv/Snapshots/F.snapshots/index.xml': index,
+  'Book.scriv/Snapshots/F.snapshots/2026-01-02-03-04-05+0000.rtf': rtf,
+});
+
 const flatten = (nodes: readonly PreviewNode[]): PreviewNode[] => nodes.flatMap((node) => [node, ...flatten(node.children ?? [])]);
 const nodesKeywordSecond = (source: ReturnType<typeof scrivenerPreviewSource>, settings: ReturnType<typeof initialSettings>): readonly string[] => flatten(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === 'Second')?.keywords ?? [];
 
 describe('the Scrivener preview', () => {
   it('shows the binder tree with synopsis, notes, status, label, keywords and compile exclusion', async () => {
-    const source = scrivenerPreviewSource('ScrivenerTesting.scriv', fixtureReq());
-    await source.load?.(() => {}, new AbortController().signal);
+    const source = await fixtureSource();
     const settings = initialSettings(source.chips(), source.options());
     const plan = source.plan(settings, NO_OVERRIDES);
     const nodes = flatten(plan.tree);
@@ -63,10 +90,8 @@ describe('the Scrivener preview', () => {
     expect(source.report?.(plan).flatMap((list) => list.lines).join('\n')).toContain('Scrivener placeholders are kept as text');
   });
 
-
   it('imports snapshots as Research documents by default, with off and newest-one choices', async () => {
-    const source = scrivenerPreviewSource('ScrivenerTesting.scriv', fixtureReq());
-    await source.load?.(() => {}, new AbortController().signal);
+    const source = await fixtureSource();
     const settings = initialSettings(source.chips(), source.options());
     const plan = source.plan(settings, NO_OVERRIDES);
     const nodes = flatten(plan.tree);
@@ -101,54 +126,26 @@ describe('the Scrivener preview', () => {
     expect(cappedOpening?.children?.map((node) => node.title)).toEqual(['Third snapshot — 2026-05-08 16:06:22 -0700']);
   });
 
-
   it('keeps snapshots that belong to a folder item', async () => {
-    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
-    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="F" Type="Folder"><Title>Folder scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
     const index = '<Snapshots Version="1.0"><Snapshot><Title>Folder draft</Title><Date>2026-01-02 03:04:05 +0000</Date></Snapshot></Snapshots>';
-    const rtf = '{\\rtf1\\ansi folder snapshot words\\par}';
-    const files = [
-      { path: 'Book.scriv/Book.scrivx', size: xml.length, bytes: encode(xml) },
-      { path: 'Book.scriv/Snapshots/F.snapshots/index.xml', size: index.length, bytes: encode(index) },
-      { path: 'Book.scriv/Snapshots/F.snapshots/2026-01-02-03-04-05+0000.rtf', size: rtf.length, bytes: encode(rtf) },
-    ];
-    const source = scrivenerPreviewSource('Book.scriv', { kind: 'open', reader: 'scrivener-folder', files });
-    await source.load?.(() => {}, new AbortController().signal);
+    const source = await folderSource('Book.scriv', snapshotProject(index, '{\\rtf1\\ansi folder snapshot words\\par}'));
     const nodes = flatten(source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES).tree);
     const snapshot = nodes.find((node) => node.title === 'Folder draft — 2026-01-02 03:04:05 +0000');
     expect(snapshot?.body).toBe('folder snapshot words');
   });
 
   it('bounds generated snapshot leaf titles to the import limit', async () => {
-    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
     const long = 'Long snapshot '.repeat(30).trim();
-    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="F" Type="Folder"><Title>Folder scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
     const index = `<Snapshots Version="1.0"><Snapshot><Title>${long}</Title><Date>2026-01-02 03:04:05 +0000</Date></Snapshot></Snapshots>`;
-    const rtf = '{\\rtf1\\ansi snapshot words\\par}';
-    const files = [
-      { path: 'Book.scriv/Book.scrivx', size: xml.length, bytes: encode(xml) },
-      { path: 'Book.scriv/Snapshots/F.snapshots/index.xml', size: index.length, bytes: encode(index) },
-      { path: 'Book.scriv/Snapshots/F.snapshots/2026-01-02-03-04-05+0000.rtf', size: rtf.length, bytes: encode(rtf) },
-    ];
-    const source = scrivenerPreviewSource('Book.scriv', { kind: 'open', reader: 'scrivener-folder', files });
-    await source.load?.(() => {}, new AbortController().signal);
+    const source = await folderSource('Book.scriv', snapshotProject(index, '{\\rtf1\\ansi snapshot words\\par}'));
     const leaf = flatten(source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES).tree).find((node) => node.id.includes('scrivener-scrivener-snapshot-'));
     expect([...leaf?.title ?? '']).toHaveLength(200);
     expect(leaf?.title.endsWith(' — 2026-01-02 03:04:05 +0000')).toBe(true);
   });
 
   it('reports an included missing snapshot but not one capped out', async () => {
-    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
-    const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="F" Type="Folder"><Title>Folder scene</Title></BinderItem></Children></BinderItem></Binder></ScrivenerProject>';
     const index = '<Snapshots Version="1.0"><Snapshot><Title>Missing draft</Title><Date>2026-01-01 03:04:05 +0000</Date></Snapshot><Snapshot><Title>Kept draft</Title><Date>2026-01-02 03:04:05 +0000</Date></Snapshot></Snapshots>';
-    const rtf = '{\\rtf1\\ansi kept snapshot words\\par}';
-    const files = [
-      { path: 'Book.scriv/Book.scrivx', size: xml.length, bytes: encode(xml) },
-      { path: 'Book.scriv/Snapshots/F.snapshots/index.xml', size: index.length, bytes: encode(index) },
-      { path: 'Book.scriv/Snapshots/F.snapshots/2026-01-02-03-04-05+0000.rtf', size: rtf.length, bytes: encode(rtf) },
-    ];
-    const source = scrivenerPreviewSource('Book.scriv', { kind: 'open', reader: 'scrivener-folder', files });
-    await source.load?.(() => {}, new AbortController().signal);
+    const source = await folderSource('Book.scriv', snapshotProject(index, '{\\rtf1\\ansi kept snapshot words\\par}'));
     const settings = initialSettings(source.chips(), source.options());
     expect(source.plan(settings, NO_OVERRIDES).losses.some((loss) => loss.message.includes('Missing draft'))).toBe(true);
     const capped = { ...settings, chips: { ...settings.chips, 'scrivener-snapshot-cap': '1' } };
@@ -161,13 +158,7 @@ describe('the Scrivener preview', () => {
     const png = '89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c63f8cfc0000003010100c9fe92ef0000000049454e44ae426082';
     const xml = '<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="A" Type="Text"><Title>Picture scene</Title><MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData></BinderItem></Binder></ScrivenerProject>';
     const rtf = `{\\rtf1\\ansi Before\\par {\\pict\\pngblip\\picw1\\pich1 ${png}}\\par After\\par}`;
-    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
-    const files = [
-      { path: 'Book.scriv/Book.scrivx', size: xml.length, bytes: encode(xml) },
-      { path: 'Book.scriv/Files/Data/A/content.rtf', size: rtf.length, bytes: encode(rtf) },
-    ];
-    const source = scrivenerPreviewSource('Book.scriv', { kind: 'open', reader: 'scrivener-folder', files });
-    await source.load?.(() => {}, new AbortController().signal);
+    const source = await folderSource('Book.scriv', { 'Book.scriv/Book.scrivx': xml, 'Book.scriv/Files/Data/A/content.rtf': rtf });
     const settings = initialSettings(source.chips(), source.options());
     const scene = flatten(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === 'Picture scene');
     expect(scene?.body).toContain('](import:');
@@ -179,19 +170,12 @@ describe('the Scrivener preview', () => {
   });
 
   it('offers every project in one input and rereads the chosen one', async () => {
-    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
     const project = (title: string): string => `<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="${title}" Type="Text"><Title>${title}</Title><MetaData><IncludeInCompile>Yes</IncludeInCompile></MetaData></BinderItem></Binder></ScrivenerProject>`;
-    const rtf = (text: string): string => `{\\rtf1\\ansi ${text}\\par}`;
-    const files = ['One', 'Two'].flatMap((name) => {
-      const xml = project(name);
-      const body = rtf(`${name} text`);
-      return [
-        { path: `${name}.scriv/${name}.scrivx`, size: xml.length, bytes: encode(xml) },
-        { path: `${name}.scriv/Files/Data/${name}/content.rtf`, size: body.length, bytes: encode(body) },
-      ];
-    });
-    const source = scrivenerPreviewSource('two-projects.zip', { kind: 'open', reader: 'scrivener-folder', files });
-    await source.load?.(() => {}, new AbortController().signal);
+    const files = Object.fromEntries(['One', 'Two'].flatMap((name) => [
+      [`${name}.scriv/${name}.scrivx`, project(name)],
+      [`${name}.scriv/Files/Data/${name}/content.rtf`, `{\\rtf1\\ansi ${name} text\\par}`],
+    ]));
+    const source = await folderSource('two-projects.zip', files);
     const chip = source.chips().find((row) => row.id === 'scrivener-project');
     expect(chip?.options.map((option) => option.value)).toEqual(['One.scriv/One.scrivx', 'Two.scriv/Two.scrivx']);
     const settings = initialSettings(source.chips(), source.options());
@@ -206,9 +190,7 @@ describe('the Scrivener preview', () => {
 
   it('offers Trash metadata and keeps an empty child folder structural', async () => {
     const xml = `<ScrivenerProject Version="2.0"><LabelSettings><Labels><Label ID="1" Color="1 0 0">Red</Label></Labels></LabelSettings><StatusSettings><StatusItems><Status ID="2">Done</Status></StatusItems></StatusSettings><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="O" Type="Folder"><Title>Outer</Title><Children><BinderItem UUID="E" Type="Folder"><Title>Empty child</Title></BinderItem></Children></BinderItem></Children></BinderItem><BinderItem UUID="R" Type="TrashFolder"><Title>Trash</Title><Children><BinderItem UUID="X" Type="Text"><Title>Trashed scene</Title><MetaData><LabelID>1</LabelID><StatusID>2</StatusID></MetaData></BinderItem></Children></BinderItem></Binder></ScrivenerProject>`;
-    const file = { path: 'Book.scriv/Book.scrivx', size: xml.length, bytes: new TextEncoder().encode(xml) };
-    const source = scrivenerPreviewSource('Book.scriv', { kind: 'open', reader: 'scrivener-folder', files: [file] });
-    await source.load?.(() => {}, new AbortController().signal);
+    const source = await folderSource('Book.scriv', { 'Book.scriv/Book.scrivx': xml });
     const plan = source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES);
     expect(flatten(plan.tree).find((node) => node.title === 'Outer')?.role).toBe('part');
     expect(source.fields?.().find((field) => field.key === 'Status')?.samples).toContain('Done');
@@ -217,18 +199,11 @@ describe('the Scrivener preview', () => {
 
   it('pre-maps Characters and Places folders as codex, and Research keeps the folder in the tree', async () => {
     const xml = `<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="S" Type="Text"><Title>Scene</Title></BinderItem></Children></BinderItem><BinderItem UUID="R" Type="ResearchFolder"><Title>Research</Title><Children><BinderItem UUID="C" Type="Folder"><Title>Characters</Title><Children><BinderItem UUID="A" Type="Text"><Title>Alice</Title></BinderItem></Children></BinderItem><BinderItem UUID="P" Type="Folder"><Title>Places</Title><Children><BinderItem UUID="L" Type="Text"><Title>Harbour</Title></BinderItem></Children></BinderItem><BinderItem UUID="I" Type="Folder"><Title>Items</Title><Children><BinderItem UUID="O" Type="Text"><Title>Compass</Title></BinderItem></Children></BinderItem></Children></BinderItem></Binder></ScrivenerProject>`;
-    const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
-    const longText = `Alice ${'lorem ipsum '.repeat(180)}end`;
-    const longRtf = `{\\rtf1\\ansi ${longText}\\par}`;
-    const aliceBytes = new Uint8Array(new TextEncoder().encode(longRtf));
-    const harbourBytes = new Uint8Array(readFileSync('packages/import-scrivener/test/fixtures/ScrivenerTesting.scriv/Files/Data/BE948F87-BDA3-4551-8E08-AC248FE89301/content.rtf'));
-    const files = [
-      { path: 'Book.scriv/Book.scrivx', size: xml.length, bytes: encode(xml) },
-      { path: 'Book.scriv/Files/Data/A/content.rtf', size: aliceBytes.length, bytes: aliceBytes },
-      { path: 'Book.scriv/Files/Data/L/content.rtf', size: harbourBytes.length, bytes: harbourBytes },
-    ];
-    const source = scrivenerPreviewSource('Book.scriv', { kind: 'open', reader: 'scrivener-folder', files });
-    await source.load?.(() => {}, new AbortController().signal);
+    const source = await folderSource('Book.scriv', {
+      'Book.scriv/Book.scrivx': xml,
+      'Book.scriv/Files/Data/A/content.rtf': `{\\rtf1\\ansi Alice ${'lorem ipsum '.repeat(180)}end\\par}`,
+      'Book.scriv/Files/Data/L/content.rtf': new Uint8Array(readFileSync('packages/import-scrivener/test/fixtures/ScrivenerTesting.scriv/Files/Data/BE948F87-BDA3-4551-8E08-AC248FE89301/content.rtf')),
+    });
     const settings = initialSettings(source.chips(), source.options());
     const chips = source.chips();
     const characters = chips.find((chip) => chip.label.includes('Characters'));
@@ -261,9 +236,7 @@ describe('the Scrivener preview', () => {
 
   it('maps custom metadata, collections, references and project targets into the proposal', async () => {
     const xml = `<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" ID="77" Type="Text"><Title>First</Title><MetaData><CustomMetaData><MetaDataItem><FieldID>pov</FieldID><Value>Alice</Value></MetaDataItem><MetaDataItem><FieldID>when</FieldID><Value>2026-05-07 10:00:00 +0000</Value></MetaDataItem><MetaDataItem><FieldID>mode</FieldID><Value>2</Value></MetaDataItem></CustomMetaData></MetaData><TextSettings><Target Type="Words">500</Target></TextSettings><References><Reference Destination="https://example.com/map">Map</Reference><Reference BinderID="77" Destination="[Internal Link]">First scene</Reference><Reference Destination="javascript:alert(1)">Bad link</Reference></References></BinderItem><BinderItem UUID="B" Type="Text"><Title>Second</Title><MetaData><CustomMetaData><MetaDataItem><FieldID>when</FieldID><Value>2026-05-09 10:00:00 +0000</Value></MetaDataItem></CustomMetaData></MetaData></BinderItem></Children></BinderItem><BinderItem UUID="R" Type="ResearchFolder"><Title>Research</Title><Children><BinderItem UUID="Q" Type="Text"><Title>Research note</Title><MetaData><CustomMetaData><MetaDataItem><FieldID>pov</FieldID><Value>Alice</Value></MetaDataItem><MetaDataItem><FieldID>when</FieldID><Value>2026-05-10 10:00:00 +0000</Value></MetaDataItem></CustomMetaData></MetaData></BinderItem></Children></BinderItem></Binder><Collections><Collection Type="Arbitrary" ID="C"><Title>To Do</Title><BinderIDs><BinderID>77</BinderID></BinderIDs></Collection><Collection Type="Arbitrary" ID="C2"><Title>Rewrite</Title><BinderUUIDs>B,A</BinderUUIDs></Collection><Collection Type="RecentSearch" ID="S"><Title>Search Results</Title></Collection></Collections><CustomMetaDataSettings><MetaDataField Type="Text" ID="pov"><Title>POV</Title></MetaDataField><MetaDataField Type="Date" ID="when"><Title>Scene date</Title></MetaDataField><MetaDataField Type="List" ID="mode"><Title>POV mode</Title><ListOptions><Option ID="1">First</Option><Option ID="2">Third limited</Option></ListOptions></MetaDataField></CustomMetaDataSettings><ProjectBookmarks><Bookmark BinderUUID="A"/></ProjectBookmarks><ProjectTargets><DraftTarget Type="Words" Deadline="2026-05-05 00:00:00 +0000" IgnoreDeadline="No">50000</DraftTarget><SessionTarget Type="Words">800</SessionTarget></ProjectTargets></ScrivenerProject>`;
-    const file = { path: 'Book.scriv/Book.scrivx', size: xml.length, bytes: new TextEncoder().encode(xml) };
-    const source = scrivenerPreviewSource('Book.scriv', { kind: 'open', reader: 'scrivener-folder', files: [file] });
-    await source.load?.(() => {}, new AbortController().signal);
+    const source = await folderSource('Book.scriv', { 'Book.scriv/Book.scrivx': xml });
     const settings = initialSettings(source.chips(), source.options());
     const first = flatten(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === 'First');
     expect(first?.sceneMeta?.pov).toBe('Alice');
@@ -301,8 +274,7 @@ describe('the Scrivener preview', () => {
   });
 
   it('keeps media stubs by default and Trash only after the explicit choice', async () => {
-    const source = scrivenerPreviewSource('ScrivenerTesting.scriv', fixtureReq());
-    await source.load?.(() => {}, new AbortController().signal);
+    const source = await fixtureSource();
     const settings = initialSettings(source.chips(), source.options());
     const initial = flatten(source.plan(settings, NO_OVERRIDES).tree);
     expect(initial.some((node) => node.title === 'Standard Manuscript' && node.place === 'research')).toBe(true);
