@@ -23,7 +23,7 @@ function unfence(text: string): string | null {
 }
 
 /** The fields the draft reply may carry. Audio and negatives are read only when the template takes them. */
-export const DRAFT_FIELDS = ['camera', 'subject', 'action', 'context', 'style', 'dialogue', 'sfx', 'ambient', 'music', 'negativePrompt'] as const;
+const DRAFT_FIELDS = ['camera', 'subject', 'action', 'context', 'style', 'dialogue', 'sfx', 'ambient', 'music', 'negativePrompt'] as const;
 export type DraftField = (typeof DRAFT_FIELDS)[number];
 
 function isRecord(value: unknown): value is Obj {

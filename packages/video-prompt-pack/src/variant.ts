@@ -46,7 +46,7 @@ export function fieldOf(variation: Variation): VariationField {
 }
 
 /** The current value of the axis's field. Empty when the record does not set it. */
-export function currentValueOf(ref: VideoShotRef, variation: Variation): string {
+function currentValueOf(ref: VideoShotRef, variation: Variation): string {
   return AXES[variation].get(ref) ?? '';
 }
 

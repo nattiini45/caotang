@@ -273,8 +273,13 @@ export function firstMentionOffsets(text: string, compiled: CompiledCodex): Map<
   return scanMentions(text, compiled).firstOffsets;
 }
 
-/** Run compiled detection over several texts and merge the per-text counts. */
-export function detectCompiled(docs: readonly DetectionDoc[], compiled: CompiledCodex): DetectionResult {
+/**
+ * codex.md §4's `detect(docs, entries)`: the per-text counts over several texts, merged. Use this for texts that are not
+ * cached (instruction, selection, a one-off scan). For document bodies, go through `MentionIndex`, which compiles once
+ * per codex revision and caches per document.
+ */
+export function detect(docs: readonly DetectionDoc[], entries: readonly CodexEntry[]): DetectionResult {
+  const compiled = compileCodex(entries);
   const found = new Map<string, { count: number; where: string[] }>();
   for (const doc of docs) {
     for (const [entryId, count] of countMentions(doc.text, compiled, doc.terms ?? [])) {
@@ -285,13 +290,4 @@ export function detectCompiled(docs: readonly DetectionDoc[], compiled: Compiled
     }
   }
   return found;
-}
-
-/**
- * codex.md §4's `detect(docs, entries)`. Use this for texts that are not cached
- * (instruction, selection, a one-off scan). For document bodies, go through
- * `MentionIndex`, which compiles once per codex revision and caches per document.
- */
-export function detect(docs: readonly DetectionDoc[], entries: readonly CodexEntry[]): DetectionResult {
-  return detectCompiled(docs, compileCodex(entries));
 }

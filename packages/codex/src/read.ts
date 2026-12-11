@@ -23,14 +23,14 @@ import type { CodexEntry, CodexIncludePolicy } from '@caotang/store';
 import { compareCodex } from './order.js';
 import { canonical, caseFold, tokensForChars } from './text.js';
 
-export const CODEX_READ_DEFAULT_LIMIT = 25;
+const CODEX_READ_DEFAULT_LIMIT = 25;
 export const CODEX_READ_MAX_LIMIT = 100;
 /** agent-harness.md row 12: "Cap 8k tokens", on the context-assembly §3 estimate. */
 export const CODEX_READ_TOKEN_CAP = 8000;
 /** codex.md §7: "query-hit ±80 chars context". */
-export const CODEX_READ_WINDOW = 80;
+const CODEX_READ_WINDOW = 80;
 /** codex.md §7: "else first 200 chars". */
-export const CODEX_READ_PREVIEW = 200;
+const CODEX_READ_PREVIEW = 200;
 
 const EMPTY_NOTE = 'no entries match; use codex.write to create';
 const CAP_NOTE = 'result capped at 8k tokens; narrow the query or fetch one entry by id';

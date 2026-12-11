@@ -20,7 +20,6 @@ export {
   compileCodex,
   countMentions,
   detect,
-  detectCompiled,
   firstMentionOffsets,
   scanMentions,
   type CompiledCodex,
@@ -54,11 +53,8 @@ export {
 } from './candidates.js';
 
 export {
-  CODEX_READ_DEFAULT_LIMIT,
   CODEX_READ_MAX_LIMIT,
-  CODEX_READ_PREVIEW,
   CODEX_READ_TOKEN_CAP,
-  CODEX_READ_WINDOW,
   codexRead,
   type CodexEntryLinks,
   type CodexMatchField,

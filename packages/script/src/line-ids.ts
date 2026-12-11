@@ -14,10 +14,10 @@ import { CROCKFORD_ALPHABET, CROCKFORD_ALPHABET_ESCAPED, ID_LENGTH, type RandomB
 import { classifyBodyLines, trimSpacesEnd } from './parse.js';
 
 /** A minted line id: `sl_` plus ten Crockford characters. */
-export const SCRIPT_LINE_ID = new RegExp(`^sl_[${CROCKFORD_ALPHABET_ESCAPED}]{${ID_LENGTH}}$`);
+const SCRIPT_LINE_ID = new RegExp(`^sl_[${CROCKFORD_ALPHABET_ESCAPED}]{${ID_LENGTH}}$`);
 
 /** A minted cue id: `sc_` plus ten Crockford characters. */
-export const SCRIPT_CUE_ID = new RegExp(`^sc_[${CROCKFORD_ALPHABET_ESCAPED}]{${ID_LENGTH}}$`);
+const SCRIPT_CUE_ID = new RegExp(`^sc_[${CROCKFORD_ALPHABET_ESCAPED}]{${ID_LENGTH}}$`);
 
 export interface ScriptMintOptions {
   /** Randomness, injectable so a fixture mints the same ids every run. */
