@@ -442,7 +442,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(guide).toContain('A container with no locale uses the project\'s language. A container with its own locale puts it in the Ink story\'s file name, such as `Tavern.de.ink.json`.');
     expect(read('apps/desktop/src/components/InspectorDialogue.tsx')).toMatch(/get 'yarn-csv'\(\) \{\s*return t`Yarn string table \(CSV\)`;/);
     const media = read('packages/exporter/src/media/dialogue.ts');
-    expect(media).toContain('name: `${request.base} (dialogue, Yarn).csv`');
+    expect(media).toContain('textFile(request, `${request.base} (dialogue, Yarn).csv`');
     expect(media).toContain('`${fileStem(title)}.${locale}.ink.json`');
     expect(media).toContain('{ includeLocale: true }');
     expect(read('packages/dialogue/src/table.ts')).toContain("export const YARN_COLUMNS = ['language', 'id', 'text', 'file', 'node', 'lineNumber', 'lock', 'comment'] as const;");
