@@ -37,6 +37,7 @@ import {
   placeRecoveredFolder,
   readUtf8,
   recordEncodingIssue,
+  tellWriter,
 } from './read-orphans.js';
 
 export { RECOVERED_TITLE, importOrphanCodex, importOrphanDocuments, recoveredFolder } from './read-orphans.js';
@@ -358,16 +359,11 @@ async function readBody(
     // The node is kept with no body record, and the writer will not save over its file (write.ts).
     state.declinedDocFiles.add(docName);
     const issue = recordEncodingIssue(encodingIssues, docPath, 'document', docRead.bytes);
-    notices.push({
-      path: docPath,
-      message: `the document “${node.title}” is not UTF-8 text (${encodingDetail(issue.encoding)}), so it is held: it opens empty, its file is left as it is, and saving will not overwrite it`,
-      say: `Caotang cannot read the text of “${node.title}”, so it opens empty. Its file is left as it is, and saving will not overwrite it.`,
-      messageRef: {
-        id: 'store.load.unreadableDocument',
-        message:
-          'Caotang cannot read the text of “{title}”, so it opens empty. Its file is left as it is, and saving will not overwrite it.',
-        values: { title: node.title },
-      },
+    tellWriter(notices, docPath, `the document “${node.title}” is not UTF-8 text (${encodingDetail(issue.encoding)}), so it is held: it opens empty, its file is left as it is, and saving will not overwrite it`, {
+      id: 'store.load.unreadableDocument',
+      message:
+        'Caotang cannot read the text of “{title}”, so it opens empty. Its file is left as it is, and saving will not overwrite it.',
+      values: { title: node.title },
     });
     return;
   }
@@ -380,16 +376,11 @@ async function readBody(
   try {
     parsedDoc = parseDocumentFile(raw);
   } catch (cause) {
-    notices.push({
-      path: docPath,
-      message: `the front matter of “${node.title}” cannot be read (${(cause as FrontMatterError).message}); its body is kept and the manifest’s details are used`,
-      say: `The details at the top of “${node.title}” could not be read. Its text is kept, and the project’s own details for it are used.`,
-      messageRef: {
-        id: 'store.load.unreadableFrontMatter',
-        message:
-          'The details at the top of “{title}” could not be read. Its text is kept, and the project’s own details for it are used.',
-        values: { title: node.title },
-      },
+    tellWriter(notices, docPath, `the front matter of “${node.title}” cannot be read (${(cause as FrontMatterError).message}); its body is kept and the manifest’s details are used`, {
+      id: 'store.load.unreadableFrontMatter',
+      message:
+        'The details at the top of “{title}” could not be read. Its text is kept, and the project’s own details for it are used.',
+      values: { title: node.title },
     });
     keepWhole();
     return;
@@ -404,15 +395,10 @@ async function readBody(
     // The id is not a detail the writer sees, so a file that differs only there is said without naming a field.
     const named = divergences.filter((field) => field !== 'id');
     const which = named.length === 0 ? 'its details' : `its ${joinWords(named)}`;
-    notices.push({
-      path: docPath,
-      message: `the front matter of “${node.title}” differs from the manifest (${divergences.join(', ')}); the manifest’s details are kept`,
-      say: `The file for “${node.title}” disagrees with the project about ${which}. The project’s details are kept.`,
-      messageRef: {
-        id: 'store.load.frontMatterDiverged',
-        message: 'The file for “{title}” disagrees with the project about {which}. The project’s details are kept.',
-        values: { title: node.title, which },
-      },
+    tellWriter(notices, docPath, `the front matter of “${node.title}” differs from the manifest (${divergences.join(', ')}); the manifest’s details are kept`, {
+      id: 'store.load.frontMatterDiverged',
+      message: 'The file for “{title}” disagrees with the project about {which}. The project’s details are kept.',
+      values: { title: node.title, which },
     });
   }
   state.documents.set(node.id, { id: node.id, body: parsedDoc.body, revision: 0 });

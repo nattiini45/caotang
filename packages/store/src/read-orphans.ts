@@ -7,6 +7,8 @@
  * dead manifest are the same event with a different cause, so one implementation gives both a node.
  */
 
+import type { MessageRef } from '@caotang/i18n';
+
 import type { ArtifactFs } from './artifact-fs.js';
 import { codexFile, parseCodexFile } from './codex-file.js';
 import { parseDocumentFile, type FrontMatterError } from './document-file.js';
@@ -31,6 +33,12 @@ export async function readUtf8(fs: ArtifactFs, path: string): Promise<{ text: st
   } catch {
     return { text: undefined, bytes };
   }
+}
+
+/** Adds a notice the writer is told: its `say` is the English of `ref` with the values filled in, so the two cannot drift apart. */
+export function tellWriter(notices: LoadNotice[], path: string, message: string, ref: MessageRef): void {
+  const say = ref.message.replace(/\{(\w+)\}/g, (_, name: string) => String(ref.values?.[name]));
+  notices.push({ path, message, say, messageRef: ref });
 }
 
 /** Records a file whose bytes are not UTF-8 on the load's encoding report, and returns the entry so its notice can name the guess. */
@@ -235,33 +243,22 @@ export async function importOrphanDocuments(
     if (raw === undefined) {
       state.declinedDocFiles.add(name);
       const issue = recordEncodingIssue(encodingIssues, path, 'document', orphanRead.bytes);
-      notices.push({
-        path,
+      const held =
+        `imported as a Recovered document under the ${RECOVERED_TITLE} folder (§2 step 4), but its body is not UTF-8 text ` +
+        `(${encodingDetail(issue.encoding)}): ` +
+        'the document is held and opens empty; the file is left untouched on disk, and saving will not overwrite it';
+      tellWriter(notices, path, held, {
+        id: 'store.load.recoveredUnreadable',
         message:
-          `imported as a Recovered document under the ${RECOVERED_TITLE} folder (§2 step 4), but its body is not UTF-8 text ` +
-          `(${encodingDetail(issue.encoding)}): ` +
-          'the document is held and opens empty; the file is left untouched on disk, and saving will not overwrite it',
-        say:
-          `“${title}” was in the project’s folder but not in the project, so it is added under ${RECOVERED_TITLE}. ` +
-          'Caotang cannot read its text, so it opens empty, and saving will not overwrite its file.',
-        messageRef: {
-          id: 'store.load.recoveredUnreadable',
-          message:
-            '“{title}” was in the project’s folder but not in the project, so it is added under {folder}. Caotang cannot read its text, so it opens empty, and saving will not overwrite its file.',
-          values: { title, folder: RECOVERED_TITLE },
-        },
+          '“{title}” was in the project’s folder but not in the project, so it is added under {folder}. Caotang cannot read its text, so it opens empty, and saving will not overwrite its file.',
+        values: { title, folder: RECOVERED_TITLE },
       });
     } else {
       state.documents.set(id, { id, body: meta.body, revision: 0 });
-      notices.push({
-        path,
-        message: `imported as a Recovered document under the ${RECOVERED_TITLE} folder (§2 step 4)`,
-        say: `“${title}” was in the project’s folder but not in the project, so it is added under ${RECOVERED_TITLE}.`,
-        messageRef: {
-          id: 'store.load.recovered',
-          message: '“{title}” was in the project’s folder but not in the project, so it is added under {folder}.',
-          values: { title, folder: RECOVERED_TITLE },
-        },
+      tellWriter(notices, path, `imported as a Recovered document under the ${RECOVERED_TITLE} folder (§2 step 4)`, {
+        id: 'store.load.recovered',
+        message: '“{title}” was in the project’s folder but not in the project, so it is added under {folder}.',
+        values: { title, folder: RECOVERED_TITLE },
       });
     }
     imported.push(name);
@@ -368,21 +365,17 @@ export async function importOrphanCodex(
     if (state.manifest.codex === undefined) state.manifest.codex = [];
     state.manifest.codex.push(entry);
     orphans.push(name);
-    notices.push({
-      path,
-      // A file named for another id than its front matter's leaves a file no entry owns, which the next save prunes (write.ts
-      // `pruneCodexFiles`); the notice says so, and that the text is kept under the entry's own id.
-      message:
-        entry.id === stem
-          ? `imported codex entry "${entry.name}" from its redundancy file (codex.md §3)`
-          : `imported codex entry "${entry.name}" as ${entry.id}, but ${path} is named for ${stem}; ` +
-            `${path} is removed on the next save and the text is kept under codex/${entry.id}.md`,
-      say: `The codex entry “${entry.name}” was in the project’s folder but not in the project, so it is added to the codex.`,
-      messageRef: {
-        id: 'store.load.recoveredCodexEntry',
-        message: 'The codex entry “{name}” was in the project’s folder but not in the project, so it is added to the codex.',
-        values: { name: entry.name },
-      },
+    // A file named for another id than its front matter's leaves a file no entry owns, which the next save prunes (write.ts
+    // `pruneCodexFiles`); the notice says so, and that the text is kept under the entry's own id.
+    const imported =
+      entry.id === stem
+        ? `imported codex entry "${entry.name}" from its redundancy file (codex.md §3)`
+        : `imported codex entry "${entry.name}" as ${entry.id}, but ${path} is named for ${stem}; ` +
+          `${path} is removed on the next save and the text is kept under codex/${entry.id}.md`;
+    tellWriter(notices, path, imported, {
+      id: 'store.load.recoveredCodexEntry',
+      message: 'The codex entry “{name}” was in the project’s folder but not in the project, so it is added to the codex.',
+      values: { name: entry.name },
     });
   }
 
