@@ -298,17 +298,14 @@ const createDegradeHandlers = (schema: Schema, sink: LossWarning[], capture: Pro
     // An unresolvable reference degrades to literal text rather than throwing.
     imageReference: (node: ImageReference, _parent: MdastParent, state: PmState) => {
       const { definition, raw } = resolveReference(node, state);
-      if (definition !== undefined && raw !== null) {
-        const prov = keep('image', node, raw, node.alt ?? '', definition);
-        return schema.nodes.image!.create({ src: definition.url, alt: node.alt ?? null, title: definition.title ?? null, prov });
+      if (definition === undefined) {
+        warnReference(node, 'image', definition);
+        return [schema.text(`![${node.alt ?? ''}]`)];
       }
+      const attrs = { src: definition.url, alt: node.alt ?? null, title: definition.title ?? null };
+      if (raw !== null) return schema.nodes.image!.create({ ...attrs, prov: keep('image', node, raw, node.alt ?? '', definition) });
       warnReference(node, 'image', definition);
-      if (!definition) return [schema.text(`![${node.alt ?? ''}]`)];
-      return schema.nodes.image!.create({
-        src: definition.url,
-        alt: node.alt ?? null,
-        title: definition.title ?? null,
-      });
+      return schema.nodes.image!.create(attrs);
     },
 
     // 0.1.5 resolves a link reference on its own and says nothing; this handler adds the warning.
@@ -316,27 +313,25 @@ const createDegradeHandlers = (schema: Schema, sink: LossWarning[], capture: Pro
     // link mark is not marked twice.
     linkReference: (node: LinkReference, _parent: MdastParent, state: PmState) => {
       const { definition, raw } = resolveReference(node, state);
-      if (definition !== undefined && raw !== null) {
+      if (definition === undefined) {
+        warnReference(node, 'link', definition);
+        return [schema.text(linkReferenceText(node))];
+      }
+      const attrs = { href: definition.url, title: definition.title ?? null };
+      if (raw !== null) {
         const children = state.all(node) as PmNode[];
         // Only a run of plain text can be written back as the reference: marks inside it would be marks around it too, once saved.
         if (children.length > 0 && children.every((child) => child.isText && child.marks.length === 0)) {
           const prov = keep('link', node, raw, children.map((child) => child.text).join(''), definition);
-          const kept = schema.marks.link!.create({ href: definition.url, title: definition.title ?? null, prov });
+          const kept = schema.marks.link!.create({ ...attrs, prov });
           return children.map((child) => child.mark([kept]));
         }
       }
       warnReference(node, 'link', definition);
-      if (!definition) return [schema.text(linkReferenceText(node))];
-      const link = schema.marks.link!.create({
-        href: definition.url,
-        title: definition.title ?? null,
-      });
-      return state.all(node).map((child) => {
-        const built = child as PmNode;
-        return built.marks.some((mark) => mark.type.name === 'link')
-          ? built
-          : built.mark([...built.marks, link]);
-      });
+      const link = schema.marks.link!.create(attrs);
+      return (state.all(node) as PmNode[]).map((child) =>
+        child.marks.some((mark) => mark.type.name === 'link') ? child : child.mark([...child.marks, link]),
+      );
     },
   };
 };
