@@ -18,6 +18,11 @@ const listen = <T,>(channel: string) => (listener: (value: T) => void): (() => v
   return () => { ipcRenderer.off(channel, notify); };
 };
 
+/** Bridge methods that are each one invoke on `<prefix>:<name>`, by the names they share with their channels. */
+const invokeAll = <K extends string,>(prefix: string, ...names: K[]) => (
+  Object.fromEntries(names.map((name) => [name, invoke(`${prefix}:${name}`)])) as Record<K, ReturnType<typeof invoke>>
+);
+
 const mcpStatus = listen<McpHostStatus>('mcp:status');
 
 const bridge: DesktopBridge = {
@@ -27,33 +32,12 @@ const bridge: DesktopBridge = {
     recentFolders: invoke('folders:recent'),
     rememberFolder: invoke('folders:remember'),
     forgetFolder: invoke('folders:forget'),
-    list: invoke('folders:list'),
-    read: invoke('folders:read'),
-    write: invoke('folders:write'),
-    mkdir: invoke('folders:mkdir'),
-    remove: invoke('folders:remove'),
-    watch: invoke('folders:watch'),
-    unwatch: invoke('folders:unwatch'),
+    ...invokeAll('folders', 'list', 'read', 'write', 'mkdir', 'remove', 'watch', 'unwatch'),
     onChanged: listen<NativeFolderChange>('folders:changed'),
   },
-  vault: {
-    available: invoke('vault:available'),
-    put: invoke('vault:put'),
-    putReplacement: invoke('vault:putReplacement'),
-    putHeaders: invoke('vault:putHeaders'),
-    remove: invoke('vault:remove'),
-    has: invoke('vault:has'),
-    revision: invoke('vault:revision'),
-    restore: invoke('vault:restore'),
-    headers: invoke('vault:headers'),
-    keyState: invoke('vault:keyState'),
-  },
+  vault: invokeAll('vault', 'available', 'put', 'putReplacement', 'putHeaders', 'remove', 'has', 'revision', 'restore', 'headers', 'keyState'),
   mcp: {
-    start: invoke('mcp:start'),
-    stop: invoke('mcp:stop'),
-    status: invoke('mcp:status'),
-    pause: invoke('mcp:pause'),
-    resume: invoke('mcp:resume'),
+    ...invokeAll('mcp', 'start', 'stop', 'status', 'pause', 'resume'),
     onStatus: (listener) => {
       const stop = mcpStatus(listener);
       ipcRenderer.send('mcp:subscribe');
@@ -65,9 +49,7 @@ const bridge: DesktopBridge = {
     },
   },
   net: {
-    configure: invoke('net:configure'),
-    start: invoke('net:start'),
-    abort: invoke('net:abort'),
+    ...invokeAll('net', 'configure', 'start', 'abort'),
     onChunk: listen<EgressChunk>('net:chunk'),
     onEnd: listen<EgressEnd>('net:end'),
   },
