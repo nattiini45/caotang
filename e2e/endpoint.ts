@@ -11,6 +11,7 @@
 import { expect, type Page, type Route } from '@playwright/test';
 
 import { addCustomEndpoint } from './provider-setup-support.js';
+import { openSettings } from './support.js';
 
 export const FAKE_ENDPOINT = 'https://127.0.0.1:5999/v1';
 
@@ -187,9 +188,7 @@ export function planThenAnswer(plan: unknown, answer = 'Done.', draft = 'A draft
  * endpoint must be routed (`fakeEndpoint`) before this, since setting it up lists its models.
  */
 export async function useFakeEndpoint(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
+  const settings = await openSettings(page, { goto: true });
   await addCustomEndpoint(settings, { name: 'Fake endpoint' });
   await expect(settings.locator('[data-profile="Fake endpoint"]')).toContainText('Active');
   await settings.getByRole('button', { name: 'Close' }).click();

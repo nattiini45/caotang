@@ -12,6 +12,12 @@ import { FAKE_ENDPOINT } from './endpoint.js';
 /** The name the custom path gives a profile; the writer renames it with Edit. */
 export const CUSTOM_PROFILE_NAME = 'OpenAI-compatible endpoint';
 
+/** Dollars per 1,000 tokens, typed under Advanced. */
+interface Prices {
+  readonly prompt: string;
+  readonly reply: string;
+}
+
 /** Opens the add-a-provider form: already open on a fresh install (only the demo profile exists), else behind its button. */
 export async function openProviderSetup(settings: Locator): Promise<Locator> {
   const form = settings.getByRole('form', { name: 'Add a provider' });
@@ -28,8 +34,7 @@ export interface CustomEndpointOptions {
   readonly model?: string;
   readonly url?: string;
   readonly key?: string;
-  /** Dollars per 1,000 tokens, typed under Advanced. */
-  readonly prices?: { readonly prompt: string; readonly reply: string };
+  readonly prices?: Prices;
   /** Several models picked under the one key, after `model` or in its place. */
   readonly models?: readonly string[];
 }
@@ -82,25 +87,27 @@ export async function addCustomEndpoint(settings: Locator, options: CustomEndpoi
   return options.name;
 }
 
-/** Presses the models step's finish button and waits for the ready screen, then closes the setup. */
-export async function finishModelPick(settings: Locator): Promise<void> {
+/**
+ * Presses the models step's finish button and waits for the ready screen, then closes the setup. Resolves to the name of the profile
+ * it made, as the ready screen's heading gives it.
+ */
+export async function finishModelPick(settings: Locator): Promise<string> {
   await settings.getByRole('button', { name: /^Use (this model|these \d+ models)$/ }).click();
-  await expect(settings.getByRole('heading', { name: /is ready$/ })).toBeVisible();
+  const ready = settings.getByRole('heading', { name: /is ready$/ });
+  await expect(ready).toBeVisible();
+  const made = (await ready.innerText()).replace(/[\u2066-\u2069]/g, '').replace(/ is ready$/, '');
   await settings.getByRole('button', { name: 'Done', exact: true }).click();
+  return made;
 }
 
 /** Adds a hosted provider from its key: pastes the key, picks the provider when the key does not name it, presses a model. */
-export async function addHostedProvider(settings: Locator, options: { readonly key: string; readonly provider?: string; readonly model: string; readonly name?: string; readonly prices?: { readonly prompt: string; readonly reply: string } }): Promise<string> {
+export async function addHostedProvider(settings: Locator, options: { readonly key: string; readonly provider?: string; readonly model: string; readonly name?: string; readonly prices?: Prices }): Promise<string> {
   const form = await openProviderSetup(settings);
   await form.getByLabel('API key', { exact: true }).fill(options.key);
   if (options.provider !== undefined) await form.getByRole('radio', { name: options.provider }).check();
   await expect(settings.getByRole('heading', { name: 'Choose the models' })).toBeVisible();
   await pickModels(settings, [options.model]);
-  await settings.getByRole('button', { name: /^Use (this model|these \d+ models)$/ }).click();
-  await expect(settings.getByRole('heading', { name: /is ready$/ })).toBeVisible();
-  const ready = await settings.getByRole('heading', { name: /is ready$/ }).innerText();
-  await settings.getByRole('button', { name: 'Done', exact: true }).click();
-  const made = ready.replace(/[\u2066-\u2069]/g, '').replace(/ is ready$/, '');
+  const made = await finishModelPick(settings);
   if (options.name === undefined && options.prices === undefined) return made;
   const name = options.name ?? made;
   await editProfile(settings, made, { name, ...(options.prices === undefined ? {} : { prices: options.prices }) });
@@ -108,7 +115,7 @@ export async function addHostedProvider(settings: Locator, options: { readonly k
 }
 
 /** Changes a saved profile with Edit: a new name, a price under Advanced, or both. */
-export async function editProfile(settings: Locator, from: string, change: { readonly name?: string; readonly prices?: { readonly prompt: string; readonly reply: string } }): Promise<void> {
+export async function editProfile(settings: Locator, from: string, change: { readonly name?: string; readonly prices?: Prices }): Promise<void> {
   await settings.locator('[data-profile="' + from + '"]').getByRole('button', { name: 'Edit' }).click();
   const form = settings.getByRole('form', { name: 'Edit provider' });
   if (change.name !== undefined) await form.getByLabel('Name').fill(change.name);
