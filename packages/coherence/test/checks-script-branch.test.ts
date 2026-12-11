@@ -34,8 +34,7 @@ function screenplayState(
   });
   for (const doc of docs) {
     const node = state.manifest.tree.find((candidate) => candidate.id === doc.id);
-    if (node !== undefined && doc.kind !== undefined) Object.assign(node, { kind: doc.kind });
-    else if (node !== undefined) Object.assign(node, { kind: 'screenplay' });
+    if (node !== undefined) Object.assign(node, { kind: doc.kind ?? 'screenplay' });
   }
   return state;
 }
@@ -54,8 +53,9 @@ function capturedOver(body: string, passage: string): Anchor {
   return { from, to, exact: passage, prefix: body.slice(Math.max(0, from - 32), from), suffix: body.slice(to, to + 32), capturedRevision: 1 };
 }
 
-function scriptFindings(drafts: readonly DraftFinding[]): DraftFinding[] {
-  return drafts.filter((draft) => draft.checkId.startsWith('script.'));
+/** The script findings `script.shot-coverage` drafts over an empty coherence file. */
+function shotCoverage(state: ProjectState): DraftFinding[] {
+  return run(state, emptyCoherenceFile(), ['script.shot-coverage']).drafts.filter((draft) => draft.checkId.startsWith('script.'));
 }
 
 const CUE_BODY = 'INT. HALL - DAY\n\nBOB\nWhere were you?\n';
@@ -126,9 +126,9 @@ describe('script.cue-consistency (screenplay.md §4)', () => {
 
 describe('script.shot-coverage (storyboard.md §5)', () => {
   it('reports an uncovered cue, an uncovered line of dialogue and a shot with no duration, when a shot exists and covers nothing', () => {
-    const state = screenplayState([{ id: SCRIPT, body: CUE_BODY }], [entry(ALICE, 'Alice')]);
+    const state = screenplayState([{ id: SCRIPT, body: CUE_BODY }]);
     addShot(state, 'shotA', {});
-    const drafts = scriptFindings(run(state, emptyCoherenceFile(), ['script.shot-coverage']).drafts);
+    const drafts = shotCoverage(state);
     const uncovered = drafts.filter((draft) => draft.type === 'uncovered');
     expect(uncovered.map((draft) => draft.message)).toEqual([
       'The cue at this point in "sScript" is covered by no shot',
@@ -140,24 +140,24 @@ describe('script.shot-coverage (storyboard.md §5)', () => {
   });
 
   it('is silent when a shot covers the cue and its dialogue and declares a duration', () => {
-    const state = screenplayState([{ id: SCRIPT, body: CUE_BODY }], [entry(ALICE, 'Alice')]);
+    const state = screenplayState([{ id: SCRIPT, body: CUE_BODY }]);
     const cover = { from: CUE_BODY.indexOf('BOB'), to: CUE_BODY.length - 1, exact: 'BOB\nWhere were you?', prefix: '', suffix: '', capturedRevision: 1 };
     addShot(state, 'shotA', { durationSec: 4, dialogue: [{ docId: SCRIPT, anchor: cover }] });
-    expect(scriptFindings(run(state, emptyCoherenceFile(), ['script.shot-coverage']).drafts)).toEqual([]);
+    expect(shotCoverage(state)).toEqual([]);
   });
 
   it('is silent about coverage when the project has no shot at all, since a manuscript with no storyboard is not a gap', () => {
-    const state = screenplayState([{ id: SCRIPT, body: CUE_BODY }], [entry(ALICE, 'Alice')]);
-    expect(scriptFindings(run(state, emptyCoherenceFile(), ['script.shot-coverage']).drafts)).toEqual([]);
+    const state = screenplayState([{ id: SCRIPT, body: CUE_BODY }]);
+    expect(shotCoverage(state)).toEqual([]);
   });
 
   it('reports an anchor whose text no longer resolves in its scene as drift, and leaves a matching anchor alone', () => {
     const body = CUE_BODY;
     const stale = { from: 0, to: 5, exact: 'WRONG', prefix: '', suffix: '', capturedRevision: 1 };
-    const state = screenplayState([{ id: SCRIPT, body }], [entry(ALICE, 'Alice')]);
+    const state = screenplayState([{ id: SCRIPT, body }]);
     addShot(state, 'shotDrift', { durationSec: 2, dialogue: [{ docId: SCRIPT, anchor: stale }] });
     addShot(state, 'shotFine', { durationSec: 2, dialogue: [{ docId: SCRIPT, anchor: anchorOver(body, 'BOB') }] });
-    const drift = scriptFindings(run(state, emptyCoherenceFile(), ['script.shot-coverage']).drafts).filter((d) => d.type === 'anchor-drift');
+    const drift = shotCoverage(state).filter((d) => d.type === 'anchor-drift');
     expect(drift).toEqual([
       expect.objectContaining({ checkId: 'script.shot-coverage', severity: 'info', factGroup: 'shotdrift|anchor-drift|wrong' }),
     ]);
@@ -166,38 +166,38 @@ describe('script.shot-coverage (storyboard.md §5)', () => {
 
   it('keeps a covered line covered when a line is typed directly above it, so ordinary editing reports nothing', () => {
     const cover = capturedOver(CUE_BODY, 'BOB\nWhere were you?');
-    const state = screenplayState([{ id: SCRIPT, body: 'INT. HALL - DAY\n\nNew line.\nBOB\nWhere were you?\n' }], [entry(ALICE, 'Alice')]);
+    const state = screenplayState([{ id: SCRIPT, body: 'INT. HALL - DAY\n\nNew line.\nBOB\nWhere were you?\n' }]);
     addShot(state, 'shotA', { durationSec: 4, dialogue: [{ docId: SCRIPT, anchor: cover }] });
-    expect(scriptFindings(run(state, emptyCoherenceFile(), ['script.shot-coverage']).drafts)).toEqual([]);
+    expect(shotCoverage(state)).toEqual([]);
   });
 
   it('reports drift, and no line, when the covered text itself is deleted', () => {
     const cover = capturedOver(CUE_BODY, 'BOB\nWhere were you?');
-    const state = screenplayState([{ id: SCRIPT, body: 'INT. HALL - DAY\n\n' }], [entry(ALICE, 'Alice')]);
+    const state = screenplayState([{ id: SCRIPT, body: 'INT. HALL - DAY\n\n' }]);
     addShot(state, 'shotA', { durationSec: 4, dialogue: [{ docId: SCRIPT, anchor: cover }] });
-    const drafts = scriptFindings(run(state, emptyCoherenceFile(), ['script.shot-coverage']).drafts);
+    const drafts = shotCoverage(state);
     expect(drafts.map((draft) => draft.type)).toEqual(['anchor-drift']);
   });
 
   it('keeps a covered line covered when only its case has changed, since the search that finds moved text ignores case', () => {
     const cover = capturedOver(CUE_BODY, 'BOB\nWhere were you?');
-    const state = screenplayState([{ id: SCRIPT, body: 'INT. HALL - DAY\n\nNew line.\nBOB\nWHERE WERE YOU?\n' }], [entry(ALICE, 'Alice')]);
+    const state = screenplayState([{ id: SCRIPT, body: 'INT. HALL - DAY\n\nNew line.\nBOB\nWHERE WERE YOU?\n' }]);
     addShot(state, 'shotA', { durationSec: 4, dialogue: [{ docId: SCRIPT, anchor: cover }] });
-    expect(scriptFindings(run(state, emptyCoherenceFile(), ['script.shot-coverage']).drafts)).toEqual([]);
+    expect(shotCoverage(state)).toEqual([]);
   });
 
   it('keeps a covered line covered in a CRLF scene, whose offsets the parse reads one character shorter per line', () => {
     const crlf = `INT. HALL - DAY\r\n${'\r\n'.repeat(20)}BOB\r\nWhere were you?\r\n`;
     const cover = capturedOver(crlf, 'BOB\r\nWhere were you?');
-    const state = screenplayState([{ id: SCRIPT, body: crlf }], [entry(ALICE, 'Alice')]);
+    const state = screenplayState([{ id: SCRIPT, body: crlf }]);
     addShot(state, 'shotA', { durationSec: 4, dialogue: [{ docId: SCRIPT, anchor: cover }] });
-    expect(scriptFindings(run(state, emptyCoherenceFile(), ['script.shot-coverage']).drafts)).toEqual([]);
+    expect(shotCoverage(state)).toEqual([]);
   });
 });
 
 describe('script.shot-coverage findings keep their identity across edits (coherence.md §6.1)', () => {
   it('a dismissed uncovered cue stays dismissed when text is typed earlier in the scene, and no open card replaces it', () => {
-    const first = screenplayState([{ id: SCRIPT, body: CUE_BODY }], [entry(ALICE, 'Alice')]);
+    const first = screenplayState([{ id: SCRIPT, body: CUE_BODY }]);
     addShot(first, 'shotA', { durationSec: 4 });
     const found = runScan(first, emptyCoherenceFile());
     const cueCard = found.file.findings.find(
@@ -206,7 +206,7 @@ describe('script.shot-coverage findings keep their identity across edits (cohere
     if (cueCard === undefined) throw new Error('fixture: the scan made no uncovered cue card');
     const dismissed = dismissFinding(found.file, cueCard.id, { reason: 'intentional' }, NOW);
 
-    const edited = screenplayState([{ id: SCRIPT, body: 'INT. HALL - DAY\n\nRain on the glass.\n\nBOB\nWhere were you?\n' }], [entry(ALICE, 'Alice')]);
+    const edited = screenplayState([{ id: SCRIPT, body: 'INT. HALL - DAY\n\nRain on the glass.\n\nBOB\nWhere were you?\n' }]);
     addShot(edited, 'shotA', { durationSec: 4 });
     const again = runScan(edited, dismissed, { now: LATER });
 
@@ -218,14 +218,14 @@ describe('script.shot-coverage findings keep their identity across edits (cohere
   it('an anchor-drift card stays dismissed when an earlier anchor of the same shot is removed, so its position does not matter', () => {
     const gone = { from: 0, to: 4, exact: 'GONE', prefix: '', suffix: '', capturedRevision: 1 };
     const kept = { from: 0, to: 5, exact: 'WRONG', prefix: '', suffix: '', capturedRevision: 1 };
-    const first = screenplayState([{ id: SCRIPT, body: CUE_BODY }], [entry(ALICE, 'Alice')]);
+    const first = screenplayState([{ id: SCRIPT, body: CUE_BODY }]);
     addShot(first, 'shotX', { durationSec: 2, dialogue: [{ docId: SCRIPT, anchor: gone }, { docId: SCRIPT, anchor: kept }] });
     const found = runScan(first, emptyCoherenceFile());
     const keptCard = found.file.findings.find((finding) => finding.factGroup === 'shotx|anchor-drift|wrong');
     if (keptCard === undefined) throw new Error('fixture: the scan made no drift card for the second anchor');
     const dismissed = dismissFinding(found.file, keptCard.id, { reason: 'intentional' }, NOW);
 
-    const reordered = screenplayState([{ id: SCRIPT, body: CUE_BODY }], [entry(ALICE, 'Alice')]);
+    const reordered = screenplayState([{ id: SCRIPT, body: CUE_BODY }]);
     addShot(reordered, 'shotX', { durationSec: 2, dialogue: [{ docId: SCRIPT, anchor: kept }] });
     const again = runScan(reordered, dismissed, { now: LATER });
 
@@ -259,7 +259,7 @@ describe('dialogue branch checks (dialogue-narrative.md §5)', () => {
   };
 
   it('takes the branch findings the dialogue module computed into a full scan, in the inbox, with their group keys', () => {
-    const state = screenplayState([{ id: SCRIPT, body: CUE_BODY }], [entry(ALICE, 'Alice')]);
+    const state = screenplayState([{ id: SCRIPT, body: CUE_BODY }]);
     const result = runScan(state, emptyCoherenceFile(), { dialogue: facts });
     const branch = result.file.findings.filter((finding) => finding.checkId.startsWith('branch.') || finding.checkId.startsWith('dialogue.'));
     expect(branch.map((finding) => [finding.checkId, finding.factGroup]).sort()).toEqual([
@@ -270,7 +270,7 @@ describe('dialogue branch checks (dialogue-narrative.md §5)', () => {
   });
 
   it('does not run on a document scope, and says so in the run report, so the open branch findings are left alone', () => {
-    const state = screenplayState([{ id: SCRIPT, body: CUE_BODY }], [entry(ALICE, 'Alice')]);
+    const state = screenplayState([{ id: SCRIPT, body: CUE_BODY }]);
     const result = runScan(state, emptyCoherenceFile(), { scope: { mode: 'doc', docIds: [SCRIPT] }, dialogue: facts });
     expect(result.file.findings.some((finding) => finding.checkId.startsWith('branch.'))).toBe(false);
     expect(result.run.notes).toContain('dialogue checks not run: they run on a full scan');
@@ -278,7 +278,7 @@ describe('dialogue branch checks (dialogue-narrative.md §5)', () => {
   });
 
   it('keeps the open branch findings of an earlier scan when a later full scan has no dialogue facts to read', () => {
-    const state = screenplayState([{ id: SCRIPT, body: CUE_BODY }], [entry(ALICE, 'Alice')]);
+    const state = screenplayState([{ id: SCRIPT, body: CUE_BODY }]);
     const first = runScan(state, emptyCoherenceFile(), { dialogue: facts });
     const second = runScan(state, first.file);
     expect(second.file.findings.filter((finding) => finding.checkId.startsWith('branch.'))).toHaveLength(1);
