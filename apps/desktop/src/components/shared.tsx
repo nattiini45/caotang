@@ -369,19 +369,16 @@ export function Menu({
       keyed.onSelect();
       return;
     }
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      onClose();
-    } else if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      move(target, 1);
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      move(target, -1);
-    } else if (event.key === 'Tab') {
-      event.preventDefault();
-      onClose();
-    }
+    const keys: Partial<Record<string, () => void>> = {
+      Escape: onClose,
+      ArrowDown: () => move(target, 1),
+      ArrowUp: () => move(target, -1),
+      Tab: onClose,
+    };
+    const handler = keys[event.key];
+    if (handler === undefined) return;
+    event.preventDefault();
+    handler();
   };
 
   return (
