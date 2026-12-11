@@ -75,6 +75,20 @@ const idOf = (f: { session: ProjectSession }, title: string): string => idOfTitl
 /** The turns of the recent-turns section of a drafting request, as the lines the model reads. */
 const turnsIn = (request: string | undefined): string => (request ?? '').slice((request ?? '').indexOf('# Recent turns'), (request ?? '').indexOf('# Task'));
 
+/** The message of a refused restore; fails the test when the restore went through. */
+function refusal(outcome: { readonly ok: true } | { readonly ok: false; readonly message: string }): string {
+  expect(outcome.ok).toBe(false);
+  return outcome.ok ? '' : outcome.message;
+}
+
+/** After the turn: a committed change to The Reef, and typing in The Quay that is not yet saved. */
+function typedAfter(f: { session: ProjectSession }): void {
+  f.session.dispatch('doc.write', { docId: idOf(f, 'The Reef'), body: 'Committed after the turn.' });
+  const quay = idOf(f, 'The Quay');
+  f.session.autosave.open(quay, { body: getBody(f.session.state, quay), revision: getRevision(f.session.state, quay) });
+  f.session.autosave.noteEdit(quay, 'Typed and not yet saved.');
+}
+
 /** A change of the writer's whose undo throws, put on the stack now. */
 function registerFailing(f: { session: ProjectSession }): void {
   const failing = { issuedBy: 'user', name: 'doc.write' } as unknown as Command;
@@ -155,8 +169,7 @@ test('restore both with a compensation that fails leaves the conversation alone,
 
   const outcome = await f.controller.restoreBoth(first!.turnId);
 
-  expect(outcome.ok).toBe(false);
-  if (!outcome.ok) expect(outcome.message).toContain('the stored text moved');
+  expect(refusal(outcome)).toContain('the stored text moved');
   // The second turn was taken back before the failure, so it is marked restored; the conversation is not rewound.
   expect(f.controller.snapshot().turns.map((turn) => turn.rewound)).toEqual([false, false]);
   expect(f.controller.snapshot().turns.map((turn) => turn.restoredAt !== null)).toEqual([false, true]);
@@ -304,9 +317,8 @@ test('restoring only says an error in the check stopped it, not that the checkpo
   });
   try {
     const outcome = await f.controller.restoreOnly(first!.turnId);
-    expect(outcome.ok).toBe(false);
-    expect(outcome.ok ? '' : outcome.message).toContain('hit an error while checking');
-    expect(outcome.ok ? '' : outcome.message).not.toContain('no longer be on the undo stack');
+    expect(refusal(outcome)).toContain('hit an error while checking');
+    expect(refusal(outcome)).not.toContain('no longer be on the undo stack');
     expect(errors.length).toBeGreaterThan(0);
   } finally {
     Object.defineProperty(ferry, 'parentId', { configurable: true, enumerable: true, writable: true, value: parentId });
@@ -390,16 +402,14 @@ test('restoring only says why it refused: a later change that cannot be read, or
   // A change to the project's name is not a change to any one scene: the planner cannot tell it apart from the turn's.
   expect(f.session.dispatch('project.rename', { title: 'The Keeper’s Year' }).ok).toBe(true);
   const unclassified = await f.controller.restoreOnly(first!.turnId);
-  expect(unclassified.ok).toBe(false);
-  expect(unclassified.ok ? '' : unclassified.message).toContain('cannot be told apart');
-  expect(unclassified.ok ? '' : unclassified.message).not.toMatch(/overlap|touches the same part|your edits/i);
+  expect(refusal(unclassified)).toContain('cannot be told apart');
+  expect(refusal(unclassified)).not.toMatch(/overlap|touches the same part|your edits/i);
   expect(unclassified.undone).toEqual([]);
 
   // A checkpoint that is not on the stack.
   const gone = await f.session.restoreExact('grp_missing');
-  expect(gone.ok).toBe(false);
-  expect(gone.ok ? '' : gone.message).toContain('could not be checked');
-  expect(gone.ok ? '' : gone.message).not.toMatch(/overlap|touches the same part|your edits/i);
+  expect(refusal(gone)).toContain('could not be checked');
+  expect(refusal(gone)).not.toMatch(/overlap|touches the same part|your edits/i);
   expect(f.bodyOf('The Ferry')).not.toBe('');
 });
 
@@ -410,8 +420,7 @@ test('restoring only names an overlap as a later change that touches the same pa
 
   const outcome = await f.controller.restoreOnly(first!.turnId);
 
-  expect(outcome.ok).toBe(false);
-  expect(outcome.ok ? '' : outcome.message).toContain('touches the same part of the project');
+  expect(refusal(outcome)).toContain('touches the same part of the project');
   expect(outcome.kept).toBe(0);
 });
 
@@ -423,15 +432,13 @@ test('a restore that stops part way says how many later changes it had already t
   await f.controller.submit(INTENTS[1]);
 
   const some = await f.controller.restore(first!.turnId);
-  expect(some.ok).toBe(false);
-  expect(some.ok ? '' : some.message).toContain('1 later change was already taken back.');
+  expect(refusal(some)).toContain('1 later change was already taken back.');
   expect(some.undone).toHaveLength(1);
 
   // The failing change is now the newest one, so nothing could be taken back before it stopped.
   const none = await f.controller.restore(first!.turnId);
-  expect(none.ok).toBe(false);
-  expect(none.ok ? '' : none.message).not.toContain('already taken back');
-  expect(none.ok ? '' : none.message).not.toContain('taken back too');
+  expect(refusal(none)).not.toContain('already taken back');
+  expect(refusal(none)).not.toContain('taken back too');
   expect(none.undone).toEqual([]);
 });
 
@@ -458,11 +465,10 @@ test('a step restore that fails inside its own steps marks the turn as restored 
 
   const outcome = await f.controller.restoreStep(turn!.turnId, cards[1]!);
 
-  expect(outcome.ok).toBe(false);
   expect(f.session.undo.group(group)!.entries.length).toBeLessThan(before);
   // The message says part of the step went, since nothing later had been taken back and the count alone would read as nothing.
-  expect(outcome.ok ? '' : outcome.message).toContain('Part of the step was taken back too.');
-  expect(outcome.ok ? '' : outcome.message).not.toContain('later change');
+  expect(refusal(outcome)).toContain('Part of the step was taken back too.');
+  expect(refusal(outcome)).not.toContain('later change');
   expect(f.statusOf('The Storm')).not.toBe('revised');
   const marked = f.controller.snapshot().turns[0]!;
   expect(marked.restoredFromStep).toBe(2);
@@ -475,10 +481,7 @@ test('a step restore that fails inside its own steps marks the turn as restored 
 test('restoring only counts the typing it saved first among the later changes it kept, for a whole turn and for a step', async ({ store, track }) => {
   const f = track(await fixture(store));
   const [first] = await f.run(1);
-  f.session.dispatch('doc.write', { docId: idOf(f, 'The Reef'), body: 'Committed after the turn.' });
-  const quay = idOf(f, 'The Quay');
-  f.session.autosave.open(quay, { body: getBody(f.session.state, quay), revision: getRevision(f.session.state, quay) });
-  f.session.autosave.noteEdit(quay, 'Typed and not yet saved.');
+  typedAfter(f);
 
   const whole = await f.controller.restoreOnly(first!.turnId);
   expect(whole).toMatchObject({ ok: true, kept: 2 });
@@ -487,10 +490,7 @@ test('restoring only counts the typing it saved first among the later changes it
   const g = track(await fixture(await openRuntimeStore(new MemoryIndexedDb())));
   const turn = await g.controller.submit(STATUSES);
   const cards = g.controller.snapshot().turns[0]!.cards.map((card) => card.id);
-  g.session.dispatch('doc.write', { docId: idOf(g, 'The Reef'), body: 'Committed after the turn.' });
-  const gQuay = idOf(g, 'The Quay');
-  g.session.autosave.open(gQuay, { body: getBody(g.session.state, gQuay), revision: getRevision(g.session.state, gQuay) });
-  g.session.autosave.noteEdit(gQuay, 'Typed and not yet saved.');
+  typedAfter(g);
 
   const step = await g.controller.restoreOnly(turn!.turnId, cards[1]);
   expect(step).toMatchObject({ ok: true, kept: 2 });
@@ -510,10 +510,7 @@ test('restore both says why the conversation was not rewound when no turn is run
   const outcome = await f.controller.restoreBoth(first!.turnId);
   lookup.sessionOf = real;
 
-  expect(outcome.ok).toBe(false);
-  if (!outcome.ok) {
-    expect(outcome.projectRestored).toBe(true);
-    expect(outcome.message).toContain('no longer in this session’s conversation');
-    expect(outcome.message).not.toContain('a turn is running');
-  }
+  expect(outcome).toMatchObject({ ok: false, projectRestored: true });
+  expect(refusal(outcome)).toContain('no longer in this session’s conversation');
+  expect(refusal(outcome)).not.toContain('a turn is running');
 });
