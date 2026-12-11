@@ -33,6 +33,7 @@ import {
   withTemplate,
   type DrawnPage,
 } from '../src/media/comic-model.js';
+import { arrowStepOf, draggedRectOf, draggedTo, droppedPage, edgeRect, sameShape, shapeDrag, withTailAt } from '../src/media/comic-gestures.js';
 
 const BOOK = { readingDirection: 'ltr', letteringFace: 'comic-neue', capsTransform: true, esszett: false, pageSize: 'us-comic' };
 
@@ -348,13 +349,20 @@ describe('where a panel picture is drawn (imagePlacementOf)', () => {
     expect(got.height).toBeCloseTo(want.height, 6);
   };
 
-  it('stretches the whole picture onto the panel when there is no crop and no pixel size', () => {
-    close(imagePlacementOf(panel, undefined, undefined, undefined), panel);
-  });
-
-  it('stretches a crop region onto the panel when the pixel size is unknown', () => {
+  it.each([
+    ['stretches the whole picture onto the panel when there is no crop and no pixel size', undefined, undefined, undefined, panel],
     // The right half of the picture fills the panel, so the whole picture is twice as wide and starts one panel width to the left.
-    close(imagePlacementOf(panel, [0.5, 0, 0.5, 1], undefined, undefined), { x: -30, y: 20, width: 80, height: 20 });
+    ['stretches a crop region onto the panel when the pixel size is unknown', [0.5, 0, 0.5, 1], undefined, undefined, { x: -30, y: 20, width: 80, height: 20 }],
+    // 400 x 100 into 40 x 20 mm: the height decides (scale 0.2), so 80 x 20 mm with 20 mm cut off each side.
+    ['covers the panel with a wide picture, centred, and keeps its proportions', undefined, 400, 100, { x: -10, y: 20, width: 80, height: 20 }],
+    // 100 x 400 into 40 x 20 mm: the width decides (scale 0.4), so 40 x 160 mm with 70 mm cut off top and bottom.
+    ['covers the panel with a tall picture, centred, and keeps its proportions', undefined, 100, 400, { x: 10, y: -50, width: 40, height: 160 }],
+    // 200 x 200 picture, crop = top half (200 x 100 px) into 40 x 20 mm: scale 0.2, drawn 40 x 40 mm, its top edge on the panel's.
+    ['shows the top of the picture for a crop of its top half, as the comic PDF does', [0, 0, 1, 0.5], 200, 200, { x: 10, y: 20, width: 40, height: 40 }],
+    // The bottom half sits one panel height higher.
+    ['shows the bottom half one panel height higher', [0, 0.5, 1, 0.5], 200, 200, { x: 10, y: 0, width: 40, height: 40 }],
+  ] as const)('%s', (_name, crop, width, height, want) => {
+    close(imagePlacementOf(panel, crop, width, height), want);
   });
 
   it('treats a zero or negative crop as no pixel size, never dividing the scale by it', () => {
@@ -362,21 +370,47 @@ describe('where a panel picture is drawn (imagePlacementOf)', () => {
     expect(Number.isFinite(placed.height)).toBe(true);
     expect(placed.y).toBeCloseTo(20, 6);
   });
+});
 
-  it('covers the panel with a wide picture, centred, and keeps its proportions', () => {
-    // 400 x 100 into 40 x 20 mm: the height decides (scale 0.2), so 80 x 20 mm with 20 mm cut off each side.
-    close(imagePlacementOf(panel, undefined, 400, 100), { x: -10, y: 20, width: 80, height: 20 });
+describe('the gestures (comic-gestures)', () => {
+  const rounded = (rect: readonly number[]): number[] => rect.map((value) => Math.round(value * 1e9) / 1e9);
+
+  it('moves only the named edges of a rectangle, the opposite ones staying put', () => {
+    expect(rounded(edgeRect([0.2, 0.2, 0.4, 0.4], { left: true }, 0.1, 0.1))).toEqual([0.3, 0.2, 0.3, 0.4]);
+    expect(rounded(edgeRect([0.2, 0.2, 0.4, 0.4], { right: true, bottom: true }, 0.1, -0.1))).toEqual([0.2, 0.2, 0.5, 0.3]);
   });
 
-  it('covers the panel with a tall picture, centred, and keeps its proportions', () => {
-    // 100 x 400 into 40 x 20 mm: the width decides (scale 0.4), so 40 x 160 mm with 70 mm cut off top and bottom.
-    close(imagePlacementOf(panel, undefined, 100, 400), { x: 10, y: -50, width: 40, height: 160 });
+  it.each([
+    ['ArrowLeft', { dx: -1, dy: 0, edges: { left: true }, offset: -1 }],
+    ['ArrowDown', { dx: 0, dy: 1, edges: { bottom: true }, offset: 1 }],
+    ['Enter', undefined],
+    ['toString', undefined],
+  ])('reads the arrow step of %s', (key, step) => {
+    expect(arrowStepOf(key)).toEqual(step);
   });
 
-  it('shows the top of the picture for a crop of its top half, as the comic PDF does', () => {
-    // 200 x 200 picture, crop = top half (200 x 100 px) into 40 x 20 mm: scale 0.2, drawn 40 x 40 mm, its top edge on the panel's.
-    close(imagePlacementOf(panel, [0, 0, 1, 0.5], 200, 200), { x: 10, y: 20, width: 40, height: 40 });
-    // The bottom half sits one panel height higher.
-    close(imagePlacementOf(panel, [0, 0.5, 1, 0.5], 200, 200), { x: 10, y: 0, width: 40, height: 40 });
+  it('writes nothing for a press that did not move the shape, and the dragged rectangle once it did', () => {
+    const page = gridPage();
+    const first = page.panels[0] as Panel;
+    const target = { kind: 'panel', panelId: first.id } as const;
+    const pressed = shapeDrag(target, first.rect, null, [0.5, 0.5]);
+    expect(droppedPage(page, pressed)).toBeNull();
+    expect(draggedRectOf(pressed, target)).toEqual(first.rect);
+    expect(draggedRectOf(pressed, { kind: 'panel', panelId: 'pn_other' })).toBeUndefined();
+    const moved = draggedTo(page, pressed, [0.5, 0.6]);
+    expect(droppedPage(page, moved)?.panels[0]?.rect).toEqual(draggedRectOf(moved, target));
+  });
+
+  it('marks a tail aimed outside its panel off-panel, and one inside on it', () => {
+    const page = pageOf([{ id: 'pn_1', rect: [0, 0, 0.5, 0.5], border: 'thin', balloons: [balloonOf('speech')] }]);
+    expect(withTailAt(page, 'pn_1', 'bl_test0001', [0.9, 0.9]).panels[0]?.balloons[0]).toMatchObject({ tail: [0.9, 0.9], offPanel: true });
+    expect(withTailAt(page, 'pn_1', 'bl_test0001', [0.2, 0.2]).panels[0]?.balloons[0]?.offPanel).toBeUndefined();
+  });
+
+  it('tells shapes apart by kind, panel and balloon', () => {
+    expect(sameShape(null, { kind: 'panel', panelId: 'pn_1' })).toBe(false);
+    expect(sameShape({ kind: 'panel', panelId: 'pn_1' }, { kind: 'panel', panelId: 'pn_1' })).toBe(true);
+    expect(sameShape({ kind: 'panel', panelId: 'pn_1' }, { kind: 'balloon', panelId: 'pn_1', balloonId: 'bl_1' })).toBe(false);
+    expect(sameShape({ kind: 'balloon', panelId: 'pn_1', balloonId: 'bl_1' }, { kind: 'balloon', panelId: 'pn_1', balloonId: 'bl_2' })).toBe(false);
   });
 });
