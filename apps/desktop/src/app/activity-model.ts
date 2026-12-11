@@ -198,8 +198,6 @@ export function activityRows(
 ): ActivityRow[] {
   const claimed = new Set<string>();
   const rows: ActivityRow[] = [];
-  // A whole, non-negative count of rows: the check below runs before each push, so `0` builds nothing and a fractional limit is
-  // floored rather than rounded up. Without this the signature would promise "the newest `limit` rows" and hand back one more.
   const limit = limitOf(options.limit);
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     if (rows.length >= limit) break;
@@ -217,12 +215,8 @@ export function activityRows(
 }
 
 /**
- * The number of rows a window holds.
- *
- * A whole, non-negative count: `0` holds none, and a fractional count is floored rather than rounded
- * up. A count that is not a number is not a count at all, and a check against one never ends — so the
- * window would hold every row of the log, which is the cost it exists to prevent. It holds none
- * instead. A count of infinity is the one that says "all of them", and it is kept.
+ * The number of rows a window holds: a whole, non-negative count, floored. NaN holds none, because a check against it never ends and
+ * the window would hold every row; infinity, or no limit, holds them all.
  */
 function limitOf(requested: number | undefined): number {
   if (requested === undefined) return Number.POSITIVE_INFINITY;
@@ -237,13 +231,8 @@ function limitOf(requested: number | undefined): number {
  */
 export function visibleActivityCount(entries: readonly ActivityEntry[], showViews: boolean): number {
   let count = 0;
-  // The same walk `activityRows` makes, guarding a hole the same way, so the count and the rows the panel builds agree: a row
-  // `activityRows` refuses to build is a row this does not count, and "Show older" can always reach zero.
-  for (let index = 0; index < entries.length; index += 1) {
-    const entry = entries[index];
-    if (entry === undefined) continue;
-    if (showViews || !isViewEvent(entry.command)) count += 1;
-  }
+  // A hole is skipped as `activityRows` skips it, so the count and the rows agree and "Show older" can always reach zero.
+  for (const entry of entries) if (entry !== undefined && (showViews || !isViewEvent(entry.command))) count += 1;
   return count;
 }
 
@@ -256,11 +245,9 @@ export interface ActivityMarkdownInput {
 }
 
 /**
- * The activity log and the agent's turns as one Markdown file (agent-harness §5: the Markdown export carries the whole
- * log). Every executed
- * command is a row, in the order it ran, with who issued it and where it came from. Each agent turn is a section: its intent,
- * how it ended, what it wrote, and the checkpoint that takes it back. View events are left out, as the panel leaves them out
- * unless asked for.
+ * The activity log and the agent's turns as one Markdown file (agent-harness §5: the Markdown export carries the whole log). Every
+ * executed command is a row, in the order it ran, with who issued it and where it came from. Each agent turn is a section: its intent,
+ * how it ended, what it wrote, and the checkpoint that takes it back. View events are left out, as the panel leaves them out.
  */
 export function activityMarkdown(input: ActivityMarkdownInput): string {
   const at = new Date(input.now ?? Date.now()).toISOString();
