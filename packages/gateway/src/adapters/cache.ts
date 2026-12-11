@@ -3,7 +3,7 @@
  *
  * A request says where its reusable prefix ends with `ChatMessage.parts[].cacheBoundary`; the gateway settles whether this
  * call caches at all (the profile's or request's {@link CachePolicy} against the model row's `cache`) and hands the adapter a
- * {@link CacheSettings}, or nothing. An adapter with nothing sends what it sent before caching existed, byte for byte.
+ * {@link CacheSettings}, or nothing. An adapter with nothing sends no cache field.
  */
 
 import type { CachePart, CachePolicy, ChatMessage, ChatRequest, ModelCaps } from '../types.js';

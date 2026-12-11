@@ -194,7 +194,7 @@ interface BlockAcc {
 function anthropicStreamParser(): StreamParser {
   const blocks = new Map<number, BlockAcc>();
   // `input_tokens` counts only what follows the last breakpoint; the cache reads and writes are reported beside it, and all
-  // three together are what the call billed as input (issue #78, step 2).
+  // three together are what the call billed as input.
   let inputTokens = 0;
   let cacheRead: number | undefined;
   let cacheWrite: number | undefined;

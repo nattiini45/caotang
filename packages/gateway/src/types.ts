@@ -258,8 +258,7 @@ export type MessageContent = string | readonly ContentPart[];
 /**
  * One ordered piece of a message's text (provider-gateway §3, "Prompt caching"). A part marked `cacheBoundary` says that
  * everything up to and including it is a prefix worth caching: the adapters that cache place a breakpoint there, and the
- * ones that do not join the parts and ignore the mark. (Main's `ContentPart`; renamed in the merge because the PR's image
- * parts took that name.)
+ * ones that do not join the parts and ignore the mark.
  */
 export interface CachePart {
   readonly text: string;
@@ -289,7 +288,7 @@ export interface ChatMessage {
 /**
  * What one call used. `promptTokens` is every input token the provider billed, cache reads and writes included (Anthropic
  * reports those outside its `input_tokens`; the adapter adds them back), and `completionTokens` every output token, reasoning
- * included. The breakdown fields are subsets of those two, present only when the provider reported them (issue #78, step 2).
+ * included. The breakdown fields are subsets of those two, present only when the provider reported them.
  */
 export interface Usage {
   promptTokens: number;
@@ -430,7 +429,7 @@ export interface ChatRequest {
   role?: TaskRole;
   /**
    * The kind of step this request is, inside its role (§6). A role may resolve a different target for a step than for the role
-   * itself; a request that names no step resolves the role's own target, exactly as before step routing existed.
+   * itself; a request that names no step resolves the role's own target.
    */
   step?: StepClass;
   /**
@@ -491,7 +490,7 @@ export interface ModelCaps {
    * How the route caches a prompt prefix for this model (provider-gateway §3, "Prompt caching"): `explicit` takes breakpoints
    * the adapter places (Anthropic `cache_control`, OpenAI Responses `prompt_cache_breakpoint`); `automatic` caches on its own
    * and the adapter only keeps the prefix stable (and sends a `prompt_cache_key` on OpenAI Responses); absent or `none` sends
-   * no cache field, so the body is what it was before caching existed.
+   * no cache field.
    */
   readonly cache?: 'explicit' | 'automatic' | 'none';
   /** The smallest prefix the provider caches, in tokens. A breakpoint before a shorter prefix is not sent. */
@@ -548,7 +547,7 @@ export interface RoleTarget {
 
 /**
  * What a role resolves to now: its primary target, then the fallbacks the writer listed for that role, in order. A role with
- * no fallbacks sends through its primary alone, exactly as before the list existed.
+ * no fallbacks sends through its primary alone.
  */
 export interface RoleResolution extends RoleTarget {
   /** Up to two targets tried in order after the primary, and only the ones the writer authorised for this role. */
