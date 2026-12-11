@@ -5,27 +5,18 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { addDocument, createEmptyManifest, createProjectState, type CodexEntry, type ProjectState } from '@caotang/store';
 import { MediaRefusedError } from '../src/errors.js';
 import type { ExportFormat } from '../src/index.js';
-import { PROJECT_NAME } from './fixture.js';
-import { mediaRig, type ExporterRig } from './rig.js';
-import { OPENED, SHOW_ID, makeShowProject } from './show-fixture.js';
-
-/** A rig (`rig.ts`) over the show project (`show-fixture.ts`), under the media tests' byline. */
-function rig(options: { state?: ProjectState } = {}): ExporterRig {
-  return mediaRig({ state: options.state ?? makeShowProject(), pictures: false });
-}
+import { HOST_ALICE, addEpisode, compileShow, emptyProject, firstShowText, makeShowProject } from './show-fixture.js';
 
 /** The first file a compile of the show project writes, with `episode` as its one episode's body. */
-async function episodeText(episode: string, format: ExportFormat): Promise<string> {
-  const result = await rig({ state: makeShowProject({ episode }) }).exporter.compile({ includeRootIds: ['manuscript'] }, format);
-  return result.files[0]!.blob.text();
+function episodeText(episode: string, format: ExportFormat): Promise<string> {
+  return firstShowText(format, makeShowProject({ episode }));
 }
 
 describe('the WebVTT captions', () => {
   it('writes one cue per speech line with the period separator and the voice span', async () => {
-    const result = await rig().exporter.compile({ includeRootIds: ['manuscript'] }, 'vtt');
+    const result = await compileShow('vtt');
     const file = result.files[0]!;
     expect(result.files.length).toBe(1);
     expect(file.fileName).toContain('captions');
@@ -52,22 +43,7 @@ describe('the WebVTT captions', () => {
   });
 
   it('writes the codex entry’s display name in the voice span', async () => {
-    const codex: CodexEntry[] = [
-      {
-        id: 'c_HOSTA00001',
-        name: 'Host Alice',
-        aliases: ['HOST_A'],
-        type: 'character',
-        description: '',
-        includePolicy: 'auto',
-        caseSensitive: false,
-        exclude: [],
-        attachments: [],
-        keywords: [],
-      } as unknown as CodexEntry,
-    ];
-    const result = await rig({ state: makeShowProject({ codex }) }).exporter.compile({ includeRootIds: ['manuscript'] }, 'vtt');
-    expect(await result.files[0]!.blob.text()).toContain('<v Host Alice>Welcome back to the show today.</v>');
+    expect(await firstShowText('vtt', makeShowProject({ codex: [HOST_ALICE] }))).toContain('<v Host Alice>Welcome back to the show today.</v>');
   });
 
   it('escapes the cue text and speaker so markup cannot close the voice span', async () => {
@@ -96,7 +72,7 @@ describe('the WebVTT captions', () => {
       episode:
         '## A\nHOST_A: Before. [0:10] <!-- lineId: sl_1000000011 -->\nHOST_A: Vast. [' + '9'.repeat(400) + 's] <!-- lineId: sl_1000000012 -->\nHOST_A: Still here. [1s] <!-- lineId: sl_1000000013 -->\n',
     });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'vtt');
+    const result = await compileShow('vtt', state);
     const text = await result.files[0]!.blob.text();
     expect(text).not.toContain('Infinity');
     expect(text).not.toContain('Vast.');
@@ -108,13 +84,10 @@ describe('the WebVTT captions', () => {
   });
 
   it('refuses a selection with no episode, and an episode whose lines all lack a duration', async () => {
-    const state = createProjectState(createEmptyManifest(PROJECT_NAME, OPENED, { locale: 'en-US' }));
-    await expect(rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'vtt')).rejects.toBeInstanceOf(MediaRefusedError);
+    await expect(compileShow('vtt', emptyProject())).rejects.toBeInstanceOf(MediaRefusedError);
     // A body of text lines only parses to segments with no speech and no timing.
     const textOnly = makeShowProject({ episode: '## A\nOnly a text line.\n' });
-    await expect(rig({ state: textOnly }).exporter.compile({ includeRootIds: ['manuscript'] }, 'vtt')).rejects.toThrow(
-      /no episode in the selection holds a cue whose timing writes a caption/,
-    );
+    await expect(compileShow('vtt', textOnly)).rejects.toThrow(/no episode in the selection holds a cue whose timing writes a caption/);
   });
 
   it('keeps a cue its whole duration when a segment boundary clamps its start', async () => {
@@ -131,22 +104,13 @@ describe('the WebVTT captions', () => {
     const state = makeShowProject({
       episode: '## A\nHOST_A: Vast. [' + '9'.repeat(400) + 's] <!-- lineId: sl_1000000016 -->\n',
     });
-    await expect(rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'vtt')).rejects.toThrow(
-      /overflows a WebVTT timestamp/,
-    );
+    await expect(compileShow('vtt', state)).rejects.toThrow(/overflows a WebVTT timestamp/);
   });
 
   it('gives two episodes of one title their own file names', async () => {
     const state = makeShowProject();
-    const twin = addDocument(state, {
-      parentId: SHOW_ID,
-      title: 'Episode 1',
-      body: '## A\nHOST_A: Same name. [0:10] <!-- lineId: sl_1000000017 -->\n',
-      now: OPENED,
-      id: 'n_EPISODE004',
-    });
-    Object.assign(twin, { kind: 'av-script' });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'vtt');
+    addEpisode(state, 'n_EPISODE004', 'Episode 1', '## A\nHOST_A: Same name. [0:10] <!-- lineId: sl_1000000017 -->\n');
+    const result = await compileShow('vtt', state);
     expect(result.files.length).toBe(2);
     expect(new Set(result.files.map((f) => f.fileName)).size).toBe(2);
     expect(result.files.some((f) => f.fileName.includes('n_EPISODE004'))).toBe(true);
@@ -154,24 +118,10 @@ describe('the WebVTT captions', () => {
 
   it('keeps every file name its own when a real title equals a generated one', async () => {
     const state = makeShowProject();
-    const twin = addDocument(state, {
-      parentId: SHOW_ID,
-      title: 'Episode 1',
-      body: '## A\nHOST_A: Same name. [0:10] <!-- lineId: sl_1000000020 -->\n',
-      now: OPENED,
-      id: 'n_EPISODE005',
-    });
-    Object.assign(twin, { kind: 'av-script' });
-    const lookalike = addDocument(state, {
-      parentId: SHOW_ID,
-      // This title is exactly the `title id` spelling the duplicate Episode 1s generate.
-      title: 'Episode 1 n_EPISODE001',
-      body: '## A\nHOST_A: Lookalike. [0:10] <!-- lineId: sl_1000000021 -->\n',
-      now: OPENED,
-      id: 'n_EPISODE006',
-    });
-    Object.assign(lookalike, { kind: 'av-script' });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'vtt');
+    addEpisode(state, 'n_EPISODE005', 'Episode 1', '## A\nHOST_A: Same name. [0:10] <!-- lineId: sl_1000000020 -->\n');
+    // This title is exactly the `title id` spelling the duplicate Episode 1s generate.
+    addEpisode(state, 'n_EPISODE006', 'Episode 1 n_EPISODE001', '## A\nHOST_A: Lookalike. [0:10] <!-- lineId: sl_1000000021 -->\n');
+    const result = await compileShow('vtt', state);
     expect(result.files.length).toBe(3);
     expect(new Set(result.files.map((f) => f.fileName)).size).toBe(3);
   });
@@ -179,7 +129,7 @@ describe('the WebVTT captions', () => {
 
 describe('the chapters document', () => {
   it('is application/json+chapters with startTime, title and endTime per segment', async () => {
-    const result = await rig().exporter.compile({ includeRootIds: ['manuscript'] }, 'chapters-json');
+    const result = await compileShow('chapters-json');
     const file = result.files[0]!;
     expect(file.mimeType).toBe('application/json+chapters');
     expect(file.fileName).toContain('chapters');
@@ -203,7 +153,7 @@ describe('the chapters document', () => {
         'HOST_A: Bye. [0:10] <!-- lineId: sl_1000000003 -->',
       ].join('\n'),
     });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'chapters-json');
+    const result = await compileShow('chapters-json', state);
     const doc = JSON.parse(await result.files[0]!.blob.text()) as { chapters: { title: string }[] };
     expect(doc.chapters.map((c) => c.title)).toEqual(['One', 'Three']);
     expect(result.log.notes.some((n) => n.includes('untimed'))).toBe(true);
@@ -220,7 +170,7 @@ describe('the chapters document', () => {
         'HOST_A: Bye. [0:10] <!-- lineId: sl_1000000003 -->',
       ].join('\n'),
     });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'chapters-json');
+    const result = await compileShow('chapters-json', state);
     const doc = JSON.parse(await result.files[0]!.blob.text()) as { chapters: { startTime: number; title: string; endTime: number }[] };
     expect(doc.chapters.map((c) => c.title)).toEqual(['One', 'Three']);
     expect(doc.chapters.every((c) => c.endTime > c.startTime)).toBe(true);
@@ -229,16 +179,13 @@ describe('the chapters document', () => {
 
   it('writes no chapters document for an episode whose segments overflow a timestamp', async () => {
     const state = makeShowProject();
-    const vast = addDocument(state, {
-      parentId: SHOW_ID,
-      title: 'Episode 2',
-      body:
-        '## Vast\nHOST_A: Hi. [' + '9'.repeat(400) + 's] <!-- lineId: sl_1000000014 -->\n## After\nHOST_A: Bye. [0:10] <!-- lineId: sl_1000000015 -->\n',
-      now: OPENED,
-      id: 'n_EPISODE003',
-    });
-    Object.assign(vast, { kind: 'av-script' });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'chapters-json');
+    addEpisode(
+      state,
+      'n_EPISODE003',
+      'Episode 2',
+      '## Vast\nHOST_A: Hi. [' + '9'.repeat(400) + 's] <!-- lineId: sl_1000000014 -->\n## After\nHOST_A: Bye. [0:10] <!-- lineId: sl_1000000015 -->\n',
+    );
+    const result = await compileShow('chapters-json', state);
     // In Episode 2 the first segment's duration and the second's start both reach Infinity — each is
     // skipped rather than serializing a `null` timestamp, so it writes no chapters document.
     expect(result.files.length).toBe(1);
@@ -248,15 +195,8 @@ describe('the chapters document', () => {
 
   it('writes no chapters document for an episode with no timed segment', async () => {
     const state = makeShowProject();
-    const untimed = addDocument(state, {
-      parentId: SHOW_ID,
-      title: 'Episode 2',
-      body: '## A\nOnly a note for the editor.\n',
-      now: OPENED,
-      id: 'n_EPISODE002',
-    });
-    Object.assign(untimed, { kind: 'av-script' });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'chapters-json');
+    addEpisode(state, 'n_EPISODE002', 'Episode 2', '## A\nOnly a note for the editor.\n');
+    const result = await compileShow('chapters-json', state);
     expect(result.files.length).toBe(1);
     expect(result.log.notes.some((n) => n.includes('Episode 2') && n.includes('no chapters document'))).toBe(true);
   });
@@ -265,7 +205,7 @@ describe('the chapters document', () => {
     const state = makeShowProject({
       episode: '#\nHOST_A: Hi. [0:10] <!-- lineId: sl_1000000018 -->\n## Two\nHOST_A: Bye. [0:10] <!-- lineId: sl_1000000019 -->\n',
     });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'chapters-json');
+    const result = await compileShow('chapters-json', state);
     const doc = JSON.parse(await result.files[0]!.blob.text()) as { chapters: { title: string }[] };
     // A bare `#` parses to an empty episode title — the chapter falls back to the document's title.
     expect(doc.chapters.map((c) => c.title)).toEqual(['Episode 1', 'Two']);
@@ -273,8 +213,6 @@ describe('the chapters document', () => {
 
   it('refuses an episode with no timed segment', async () => {
     const state = makeShowProject({ episode: '## A\nOnly a text line.\n' });
-    await expect(rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'chapters-json')).rejects.toThrow(
-      /no episode in the selection holds a segment whose timing writes a chapter/,
-    );
+    await expect(compileShow('chapters-json', state)).rejects.toThrow(/no episode in the selection holds a segment whose timing writes a chapter/);
   });
 });

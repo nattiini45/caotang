@@ -6,22 +6,11 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { addDocument, createEmptyManifest, createProjectState, type CodexEntry, type ProjectState } from '@caotang/store';
 import { renderMedia } from '../src/media.js';
 import { MediaRefusedError } from '../src/errors.js';
-import { COMPILED_AT, PROJECT_NAME } from './fixture.js';
-import { mediaRig, type ExporterRig } from './rig.js';
-import { EPISODE_BODY, OPENED, SHOW_ID, makeShowProject } from './show-fixture.js';
-
-/** A rig (`rig.ts`) over the show project (`show-fixture.ts`), under the media tests' byline. */
-function rig(options: { state?: ProjectState } = {}): ExporterRig {
-  return mediaRig({ state: options.state ?? makeShowProject(), pictures: false });
-}
-
-async function textOf(state: ProjectState, format: 'show-notes' | 'transcript-md' | 'teleprompter'): Promise<string> {
-  const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, format);
-  return result.files[0]!.blob.text();
-}
+import { COMPILED_AT } from './fixture.js';
+import { mediaRequest } from './rig.js';
+import { EPISODE_BODY, HOST_ALICE, addEpisode, compileShow, emptyProject, firstShowText, makeShowProject, showRig } from './show-fixture.js';
 
 describe('multi-episode export filenames', () => {
   it.each(['show-notes', 'transcript-md', 'teleprompter', 'vtt', 'chapters-json'] as const)(
@@ -29,10 +18,9 @@ describe('multi-episode export filenames', () => {
     async (format) => {
       const state = makeShowProject();
       for (const [i, title] of ['Arrival: Part 1', 'Arrival/Part 1', 'arrival Part 1'].entries()) {
-        const episode = addDocument(state, { parentId: SHOW_ID, title, body: EPISODE_BODY, now: OPENED, id: `n_EPISODE00${i + 2}` });
-        Object.assign(episode, { kind: 'av-script' });
+        addEpisode(state, `n_EPISODE00${i + 2}`, title, EPISODE_BODY);
       }
-      const { exporter } = rig({ state });
+      const { exporter } = showRig(state);
       await exporter.ready();
       const { digest } = exporter.commandPort().compile(state, { selection: { kind: 'manuscript' }, format, at: COMPILED_AT });
       expect(digest.outputs?.every((path) => path.startsWith('exports/'))).toBe(true);
@@ -48,7 +36,7 @@ describe('multi-episode export filenames', () => {
 
 describe('show notes', () => {
   it('lists the segments with their timestamps, the show description first, then the YouTube chapter lines', async () => {
-    const text = await textOf(makeShowProject({ showMeta: { description: 'A show about lamps.' } }), 'show-notes');
+    const text = await firstShowText('show-notes', makeShowProject({ showMeta: { description: 'A show about lamps.' } }));
     expect(text).toBe(
       [
         '# Episode 1',
@@ -72,7 +60,7 @@ describe('show notes', () => {
   it('names the gate that failed in the compile log and leaves the chapter lines out', async () => {
     // Two segments: the "at least three" gate fails.
     const state = makeShowProject({ episode: '## One\nHOST_A: Hi. [0:10] <!-- lineId: sl_1000000001 -->\n## Two\nHOST_A: Bye. [0:10] <!-- lineId: sl_1000000002 -->' });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'show-notes');
+    const result = await compileShow('show-notes', state);
     const text = await result.files[0]!.blob.text();
     expect(text).not.toContain('## Chapters');
     expect(result.log.notes.some((n) => n.includes('fewer than three chapters'))).toBe(true);
@@ -89,7 +77,7 @@ describe('show notes', () => {
         'HOST_A: Bye. [0:10] <!-- lineId: sl_1000000003 -->',
       ].join('\n'),
     });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'show-notes');
+    const result = await compileShow('show-notes', state);
     expect(result.log.notes.some((n) => n.includes('under 10 s apart'))).toBe(true);
   });
 
@@ -104,7 +92,7 @@ describe('show notes', () => {
         'HOST_A: Bye. [0:10] <!-- lineId: sl_1000000003 -->',
       ].join('\n'),
     });
-    const result = await rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'show-notes');
+    const result = await compileShow('show-notes', state);
     const text = await result.files[0]!.blob.text();
     expect(text).toContain('- (untimed) Untimed middle');
     expect(result.log.notes.some((n) => n.includes('untimed segments'))).toBe(true);
@@ -113,7 +101,7 @@ describe('show notes', () => {
 
 describe('the transcript', () => {
   it('writes each speaker and the text, segment by segment, narration set apart — no cues or timings', async () => {
-    const text = await textOf(makeShowProject(), 'transcript-md');
+    const text = await firstShowText('transcript-md', makeShowProject());
     expect(text).toBe(
       [
         '# Episode 1',
@@ -137,28 +125,14 @@ describe('the transcript', () => {
   });
 
   it('writes the codex entry’s display name when the speaker resolved to one', async () => {
-    const codex: CodexEntry[] = [
-      {
-        id: 'c_HOSTA00001',
-        name: 'Host Alice',
-        aliases: ['HOST_A'],
-        type: 'character',
-        description: '',
-        includePolicy: 'auto',
-        caseSensitive: false,
-        exclude: [],
-        attachments: [],
-        keywords: [],
-      } as unknown as CodexEntry,
-    ];
-    const text = await textOf(makeShowProject({ codex }), 'transcript-md');
+    const text = await firstShowText('transcript-md', makeShowProject({ codex: [HOST_ALICE] }));
     expect(text).toContain('**Host Alice:** Welcome back to the show today.');
   });
 });
 
 describe('the teleprompter', () => {
   it('writes the spoken lines only — no labels, cues or headings — one script line per paragraph', async () => {
-    const text = await textOf(makeShowProject(), 'teleprompter');
+    const text = await firstShowText('teleprompter', makeShowProject());
     expect(text).toBe(
       [
         'Previously, on the show.',
@@ -174,27 +148,16 @@ describe('the teleprompter', () => {
   });
 
   it('wraps at the recipe’s teleprompterWidth when one is set', () => {
-    const output = renderMedia({
-      state: makeShowProject(),
-      format: 'teleprompter',
-      includeRootIds: ['manuscript'],
-      title: 'The Show',
-      author: '',
-      date: '2026-11-15',
-      titlePage: false,
-      base: 'Episode 1',
-      assets: new Map(),
-      teleprompterWidth: 20,
-    });
+    const output = renderMedia(
+      mediaRequest(makeShowProject(), 'teleprompter', { title: 'The Show', date: '2026-11-15', base: 'Episode 1', teleprompterWidth: 20 }),
+    );
     expect(output.files[0]?.text).toContain('Welcome back to the\nshow today.');
   });
 
   it('refuses a selection with no episode', async () => {
-    const state = createProjectState(createEmptyManifest(PROJECT_NAME, OPENED, { locale: 'en-US' }));
-    await expect(rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'teleprompter')).rejects.toBeInstanceOf(
-      MediaRefusedError,
-    );
-    await expect(rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'show-notes')).rejects.toThrow(/no episode/);
-    await expect(rig({ state }).exporter.compile({ includeRootIds: ['manuscript'] }, 'transcript-md')).rejects.toThrow(/no episode/);
+    const state = emptyProject();
+    await expect(compileShow('teleprompter', state)).rejects.toBeInstanceOf(MediaRefusedError);
+    await expect(compileShow('show-notes', state)).rejects.toThrow(/no episode/);
+    await expect(compileShow('transcript-md', state)).rejects.toThrow(/no episode/);
   });
 });
