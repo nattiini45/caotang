@@ -13,6 +13,7 @@
  * also gets an `attach` list, the files the writer uploads by hand in the vendor's own tool (§3).
  */
 
+import { AUDIO_CUES } from './compose.js';
 import { requireTemplate } from './draft.js';
 import { resolveReferences, type ReferenceProvenance, type SuppliedEntry, type WithheldEntry } from './references.js';
 import { inStoryboardOrder, requireShotIds, shotNumbers, vendorRefOf } from './shot.js';
@@ -245,7 +246,7 @@ function markdownPack(run: PackRun): string {
     const prompt = template.compose(ref);
     lines.push('**Prompt**', '', quote(prompt === '' ? '(empty)' : prompt), '');
     const audio: VideoAudio = ref.audio ?? {};
-    const cues = (['dialogue', 'sfx', 'ambient', 'music'] as const).filter((cue) => audio[cue] !== undefined && audio[cue] !== '');
+    const cues = AUDIO_CUES.filter((cue) => audio[cue] !== undefined && audio[cue] !== '');
     if (cues.length > 0) {
       lines.push('**Audio**', '');
       for (const cue of cues) lines.push(`- ${cue}: ${cell(audio[cue] ?? '')}`);

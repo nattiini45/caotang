@@ -34,25 +34,22 @@ export function joinWords(parts: readonly (string | undefined)[]): string {
     .join(' ');
 }
 
+/** The prompt's five parts and the four audio cues, each in the normalized schema's order (§2). */
+export const PROMPT_PARTS = ['camera', 'subject', 'action', 'context', 'style'] as const satisfies readonly (keyof VideoPrompt)[];
+export const AUDIO_CUES = ['dialogue', 'sfx', 'ambient', 'music'] as const satisfies readonly (keyof VideoAudio)[];
+
+function cleaned<K extends string>(keys: readonly K[], record: Partial<Record<K, string>> | undefined): Readonly<Record<K, string>> {
+  return Object.fromEntries(keys.map((key) => [key, clean(record?.[key])])) as Record<K, string>;
+}
+
 /** The prompt's five cleaned parts, in the normalized schema's order. */
 export function promptParts(prompt: VideoPrompt): Readonly<Record<keyof VideoPrompt, string>> {
-  return {
-    camera: clean(prompt.camera),
-    subject: clean(prompt.subject),
-    action: clean(prompt.action),
-    context: clean(prompt.context),
-    style: clean(prompt.style),
-  };
+  return cleaned(PROMPT_PARTS, prompt);
 }
 
 /** The four audio cues, cleaned. An absent cue is the empty string. */
 export function audioParts(audio: VideoAudio | undefined): Readonly<Record<keyof VideoAudio, string>> {
-  return {
-    dialogue: clean(audio?.dialogue),
-    sfx: clean(audio?.sfx),
-    ambient: clean(audio?.ambient),
-    music: clean(audio?.music),
-  };
+  return cleaned(AUDIO_CUES, audio);
 }
 
 /** True when at least one audio cue has text. */

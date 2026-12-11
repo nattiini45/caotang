@@ -17,7 +17,7 @@
 import { estimateTokens } from '@caotang/codex';
 
 import { PromptPackError, MalformedReplyError } from './errors.js';
-import { clean, compact } from './compose.js';
+import { AUDIO_CUES, PROMPT_PARTS, clean, compact } from './compose.js';
 import { assembleShotContext, type LayerPreview } from './context.js';
 import { parseDraftReply, type DraftField, type DraftReply } from './parse.js';
 import type { PromptModel, PromptModelRequest } from './port.js';
@@ -165,9 +165,11 @@ interface BuildRefInput {
  */
 function buildRef(input: BuildRefInput): VideoShotRef {
   const { shot, template, existing, fields } = input;
-  const text = (field: DraftField): string | undefined => nonEmpty(fields[field]);
-  const prompt = compact({ camera: nonEmpty(input.camera), subject: text('subject'), action: text('action'), context: text('context'), style: text('style') });
-  const audio = compact({ dialogue: text('dialogue'), sfx: text('sfx'), ambient: text('ambient'), music: text('music') });
+  const text = (field: DraftField): string | undefined => (field === 'camera' ? nonEmpty(input.camera) : nonEmpty(fields[field]));
+  const drafted = <K extends DraftField>(keys: readonly K[]): Partial<Record<K, string>> =>
+    compact(Object.fromEntries(keys.map((key) => [key, text(key)])) as Partial<Record<K, string>>);
+  const prompt = drafted(PROMPT_PARTS);
+  const audio = drafted(AUDIO_CUES);
   const hasAudio = Object.keys(audio).length > 0;
   return compact({
     vendor: template.id,
@@ -214,9 +216,8 @@ function userMessage(shot: ShotNode, number: number, instruction: string | undef
 
 /** The reply fields the template reads, as the JSON schema the provider is asked to follow. */
 function fieldsFor(template: VideoVendorTemplate, cameraFromParameters: boolean): DraftField[] {
-  const fields: DraftField[] = ['subject', 'action', 'context', 'style'];
-  if (!cameraFromParameters) fields.unshift('camera');
-  if (template.limits.audio) fields.push('dialogue', 'sfx', 'ambient', 'music');
+  const fields: DraftField[] = cameraFromParameters ? PROMPT_PARTS.slice(1) : [...PROMPT_PARTS];
+  if (template.limits.audio) fields.push(...AUDIO_CUES);
   if (template.limits.negativeChars !== undefined) fields.push('negativePrompt');
   return fields;
 }
