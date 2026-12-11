@@ -7,7 +7,6 @@ import { binderTitle, bodyOf, createProject, idOf, newScene, waitForSaved } from
  * in this browser, it is there after a reload, and each scene opens with its own words.
  */
 
-
 test('document-boundary keys keep the caret and Shift range after focusing the scene (#569)', async ({ page }) => {
   await createProject(page, 'Boundary Keys Book');
   await newScene(page, 'Boundary Keys');
@@ -72,9 +71,7 @@ test('each scene opens with its own words, and moving between scenes never carri
   page,
 }) => {
   await createProject(page, 'Two Scenes');
-  await newScene(page, 'Alpha');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('Alpha is the first scene.');
-  await waitForSaved(page);
+  await newScene(page, 'Alpha', { text: 'Alpha is the first scene.' });
 
   await newScene(page, 'Beta');
   const surface = page.getByRole('textbox', { name: 'Document text' });
@@ -108,9 +105,7 @@ test('Ctrl+Z inside the editor takes back the writer’s own typing, and the sav
 
 test('the status bar counts the words the store counts, and says when they are saved', async ({ page }) => {
   await createProject(page, 'Counting Book');
-  await newScene(page, 'Counted');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('Two words here.');
-  await waitForSaved(page);
+  await newScene(page, 'Counted', { text: 'Two words here.' });
 
   const status = page.getByLabel('Document status');
   await expect(status).toContainText('3 words');

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { bodyOf, idOf, openSettings, waitForSaved } from './support.js';
+import { bodyOf, idOf, openSample, openSettings, waitForSaved } from './support.js';
 
 /**
  * Apply-then-review (editor-engine §15): with Settings > Writing set to mark the changes for review, an approved agent edit keeps the
@@ -42,14 +42,19 @@ async function markChangesForReview(page: Page, mode: 'suggestions' | 'ghost' = 
 
 /** The sample project, open on The Friend with its sentence typed, saved and selected. */
 async function openFriendWithText(page: Page): Promise<string> {
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await openSample(page, { goto: false });
   await page.getByRole('treeitem', { name: /The Friend/ }).locator('.row-title').click();
   await page.getByRole('textbox', { name: 'Document text' }).click();
   await page.keyboard.type(BEFORE);
   await waitForSaved(page);
   await page.keyboard.press('Control+A');
   return idOf(page, 'The Friend');
+}
+
+/** Opens the sample project from the projects screen, on The Friend. */
+async function reopenFriend(page: Page): Promise<void> {
+  await page.getByRole('listitem').filter({ hasText: 'Sample manuscript' }).getByRole('button', { name: 'Open' }).click();
+  await page.getByRole('treeitem', { name: /The Friend/ }).locator('.row-title').click();
 }
 
 /** Sends the intent and approves the plan once its draft is on screen. */
@@ -120,8 +125,7 @@ test('reloading with changes still marked keeps the agent’s text and says so o
   await waitForSaved(page);
 
   await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'Sample manuscript' }).getByRole('button', { name: 'Open' }).click();
-  await page.getByRole('treeitem', { name: /The Friend/ }).locator('.row-title').click();
+  await reopenFriend(page);
 
   await expect(page.getByText(/2 suggestions from the last agent turn were kept as written on reload/)).toBeVisible();
   await expect(page.getByTestId('review-bar')).toHaveCount(0);
@@ -137,11 +141,9 @@ test('changes left marked are announced on the next open even when it opens in t
 
   await page.reload();
   await markChangesForReview(page, 'ghost');
-  await page.getByRole('listitem').filter({ hasText: 'Sample manuscript' }).getByRole('button', { name: 'Open' }).click();
-  await page.getByRole('treeitem', { name: /The Friend/ }).locator('.row-title').click();
+  await reopenFriend(page);
 
   await expect(page.getByText(/2 suggestions from the last agent turn were kept as written on reload/)).toBeVisible();
   await expect(page.getByTestId('review-bar')).toHaveCount(0);
-  expect(await bodyOf(page, friend)).toBe(`${REWRITE}
-`);
+  expect(await bodyOf(page, friend)).toBe(`${REWRITE}\n`);
 });
