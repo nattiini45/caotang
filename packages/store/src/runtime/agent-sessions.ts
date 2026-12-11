@@ -1,7 +1,8 @@
 import { runStatusTable, type RunRow } from './run-log-store.js';
+import { isRecord } from '@caotang/ids';
 import {
   AGENT_SESSION_PROJECT_INDEX, AGENT_SESSION_STORE, PROJECT_STORE, ProjectNotFoundError,
-  RUN_EVENT_RUN_INDEX, RUN_EVENT_STORE, RUN_STORE, type RuntimeStore,
+  RUN_EVENT_RUN_INDEX, RUN_EVENT_STORE, RUN_STORE, pastRetention, type LogRetention, type RuntimeStore,
 } from './schema.js';
 import { deleteByIndex, getAllByIndex, guarded, readByIndex, transact } from './transact.js';
 
@@ -41,19 +42,14 @@ export interface AgentSessionRow {
   readonly forkedFrom?: { readonly sessionId: string; readonly turnSeq: number };
 }
 
-export interface AgentSessionRetention {
-  readonly days: number;
-  readonly count: number;
-}
+export type AgentSessionRetention = LogRetention;
 
 export const DEFAULT_AGENT_SESSION_RETENTION: AgentSessionRetention = Object.freeze({ days: 30, count: 50 });
 
-function validSummary(value: unknown): boolean {
-  if (typeof value !== 'object' || value === null) return false;
-  const summary = value as Record<string, unknown>;
-  const covers = summary['covers'];
-  if (typeof covers !== 'object' || covers === null) return false;
-  const span = covers as Record<string, unknown>;
+function validSummary(summary: unknown): boolean {
+  if (!isRecord(summary)) return false;
+  const span = summary['covers'];
+  if (!isRecord(span)) return false;
   return summary['version'] === 1 && typeof summary['text'] === 'string' && summary['text'].trim() !== '' &&
     (summary['origin'] === 'auto' || summary['origin'] === 'manual') && typeof summary['external'] === 'boolean' &&
     (summary['focus'] === undefined || typeof summary['focus'] === 'string') &&
@@ -159,7 +155,7 @@ export function planAgentSessionEviction(rows: readonly AgentSessionRow[], now: 
   if (!Number.isFinite(now)) throw new Error('agent session retention needs a finite clock');
   if (!Number.isSafeInteger(keep.days) || keep.days <= 0 || !Number.isSafeInteger(keep.count) || keep.count <= 0) throw new Error('agent session retention needs positive whole-number days and count');
   const ordered = [...rows].sort((a, b) => Number(b.active) - Number(a.active) || byUpdated(a, b));
-  return ordered.filter((row, index) => !(index === 0 && row.active) && (index >= keep.count || row.updatedAt < now - keep.days * 86_400_000));
+  return pastRetention(ordered, now, keep).filter((row) => !(row === ordered[0] && row.active));
 }
 
 export function pruneAgentSessions(store: RuntimeStore, projectId: string, now: number, keep: AgentSessionRetention = DEFAULT_AGENT_SESSION_RETENTION): Promise<number> {

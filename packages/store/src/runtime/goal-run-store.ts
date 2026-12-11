@@ -2,21 +2,19 @@
  * Durable goal records in the runtime store — [agent-harness.md §7.2](docs/architecture/agent-harness.md), and
  * [project-format.md](docs/architecture/project-format.md) for the version-6 upgrade.
  *
- * A goal run outlives a turn: it works iteration after iteration until its checks pass. Its record therefore has to outlive a
- * reload too, or a laptop that slept mid-goal would silently spend money on work nobody can account for. The record holds the
- * checkpoint the harness saved before an iteration, the turns that iteration ran, and whether the run is still going. It holds no
- * provider key, no request body and no conversation: the checkpoint is the goal, its checks and its spend, and each iteration's
- * messages live in the run log as any turn's do.
- *
- * Nothing here resumes a goal. A row left `running` when a tab died is marked `interrupted` when the project opens, and stays so
- * until the writer explicitly resumes it: recovery is never automatic.
+ * A goal run outlives a turn and a reload, so a laptop that slept mid-goal cannot spend money on work nobody can account for. The
+ * record holds the harness's checkpoint, the turns its iterations ran and its status; never a provider key, a request body or a
+ * conversation. Nothing here resumes a goal: a row left `running` is marked `interrupted` when the project opens, and only the
+ * writer resumes it.
  */
 
 import { canMove, type Machine, type MachineTable } from '@caotang/machine';
 import { isRecord } from '@caotang/ids';
-import { AGENT_SESSION_STORE, GOAL_RUN_PROJECT_INDEX, GOAL_RUN_STORE, RUN_STORE, type RuntimeStore } from './schema.js';
+import {
+  AGENT_SESSION_STORE, GOAL_RUN_PROJECT_INDEX, GOAL_RUN_STORE, RUN_STORE, pastRetention, type LogRetention, type RuntimeStore,
+} from './schema.js';
 import { addNew, deleteByIndex, getAllByIndex, getOrFail, readByIndex, readByKey, transact } from './transact.js';
-import { goalVerifierDataReadable, hasGoalVerifierData } from './goal-verifier-data.js';
+import { goalVerifierDataReadable, hasGoalVerifierData, isAmount, isCount, isId } from './goal-verifier-data.js';
 
 /** One goal's record. `schema` is the record's own version: a row this build does not know is not offered for recovery. */
 export interface GoalRunRow {
@@ -78,12 +76,6 @@ export type GoalRecovery =
   | { readonly kind: 'offer'; readonly row: GoalRunRow }
   | { readonly kind: 'none' }
   | { readonly kind: 'unreadable'; readonly row: GoalRunRow };
-
-const isAmount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
-
-const isCount = (value: unknown): value is number => isAmount(value) && Number.isSafeInteger(value);
-
-const isId = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
 
 const isStatus = (value: unknown): value is GoalRunStatus => typeof value === 'string' && Object.hasOwn(goalRunTable.on, value);
 
@@ -238,11 +230,8 @@ export function deleteGoalRun(store: RuntimeStore, goalId: string): Promise<void
   });
 }
 
-export interface GoalRetention {
-  readonly days: number;
-  /** How many settled goals a project keeps. An unsettled goal is never evicted. */
-  readonly count: number;
-}
+/** How long a settled goal is kept, and how many a project keeps. An unsettled goal is never evicted. */
+export type GoalRetention = LogRetention;
 
 export const DEFAULT_GOAL_RETENTION: GoalRetention = Object.freeze({ days: 30, count: 50 });
 
@@ -251,11 +240,10 @@ export const DEFAULT_GOAL_RETENTION: GoalRetention = Object.freeze({ days: 30, c
  * it is the record a recovery needs, however old it is.
  */
 export function pruneGoalRuns(store: RuntimeStore, projectId: string, now: number = Date.now(), keep: GoalRetention = DEFAULT_GOAL_RETENTION): Promise<number> {
-  const cutoff = now - keep.days * 86_400_000;
   return transact<number>(store.db, [GOAL_RUN_STORE, AGENT_SESSION_STORE], 'readwrite', (tx, done, fail) => {
     getAllByIndex<GoalRunRow>(tx, GOAL_RUN_STORE, GOAL_RUN_PROJECT_INDEX, projectId, fail, (rows, goals) => {
       const settled = rows.filter((row) => row.status === 'settled').sort((a, b) => b.updatedAt - a.updatedAt);
-      const evict = settled.filter((row, index) => index >= keep.count || row.updatedAt < cutoff);
+      const evict = pastRetention(settled, now, keep);
       for (const row of evict) goals.delete(row.goalId);
       done(evict.length);
     });

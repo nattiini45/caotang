@@ -15,7 +15,7 @@ export interface RunBaseline {
 function baselineOf(row: RunRow): RunBaseline | undefined {
   const value = (row as RunRow & { readonly baseline?: unknown }).baseline;
   if (value === undefined) return undefined;
-  const record = typeof value === 'object' && value !== null ? value as Record<string, unknown> : undefined;
+  const record = isRecord(value) ? value : undefined;
   if (record?.['version'] !== 1 || typeof record['capturedAt'] !== 'number' || !Number.isFinite(record['capturedAt'])
     || !isRecord(record['textFiles']) || !Object.values(record['textFiles']).every((text) => typeof text === 'string')
     || !isRecord(record['binaryFiles']) || !Object.values(record['binaryFiles']).every((bytes) => bytes instanceof Uint8Array)

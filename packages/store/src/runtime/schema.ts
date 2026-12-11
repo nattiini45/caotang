@@ -124,6 +124,20 @@ export function documentKey(projectId: string, docId: string): IDBValidKey {
   return [projectId, docId];
 }
 
+/** How long a settled run, goal or agent session is kept, and how many a project keeps. */
+export interface LogRetention {
+  readonly days: number;
+  readonly count: number;
+}
+
+const DAY_MS = 86_400_000;
+
+/** The rows of `newestFirst` a project no longer keeps: past the newest `count`, or last written more than `days` ago. */
+export function pastRetention<R extends { readonly updatedAt: number }>(newestFirst: readonly R[], now: number, keep: LogRetention): R[] {
+  const cutoff = now - keep.days * DAY_MS;
+  return newestFirst.filter((row, index) => index >= keep.count || row.updatedAt < cutoff);
+}
+
 /** One object store: its key path and its one non-unique index. */
 interface ObjectStoreSpec {
   readonly name: string;
