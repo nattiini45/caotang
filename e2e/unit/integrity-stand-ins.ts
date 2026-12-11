@@ -79,11 +79,14 @@ function overDb(store: RuntimeStore, db: IDBDatabase): RuntimeStore {
   return { db, name: store.name, close: () => store.close() };
 }
 
-/** A store whose transactions over one object store are refused, as a full disk refuses them. Every other transaction runs as usual. */
-export function refusingStore(store: RuntimeStore, storeName: string): RuntimeStore {
+/**
+ * A store that refuses, as a full disk refuses them, the transactions `refuses` names: those over the object store it names, or every
+ * one while the function returns true. Every other transaction runs as usual.
+ */
+export function refusingStore(store: RuntimeStore, refuses: string | (() => boolean)): RuntimeStore {
   const transaction = (original: Method) => (storeNames: string | string[], mode?: IDBTransactionMode) => {
     const names = typeof storeNames === 'string' ? [storeNames] : storeNames;
-    if (names.includes(storeName)) throw new Error('the disk is full');
+    if (typeof refuses === 'string' ? names.includes(refuses) : refuses()) throw new Error('the disk is full');
     return (original as IDBDatabase['transaction'])(storeNames, mode);
   };
   return overDb(store, intercept(store.db, 'transaction', transaction));
