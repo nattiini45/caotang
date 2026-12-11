@@ -90,45 +90,31 @@ export async function loadTasks(fs: ArtifactFs, options: { readonly now?: Date }
     return { status: 'read-only', file: emptyTasksFile(), notices: [notice], writable: false };
   }
 
+  // Unreadable: the damaged copy is kept, and the newest snapshot that reads, or an empty list when none does, replaces it.
   const preservedAs = corruptTasksFile(options.now ?? new Date());
   await fs.writeAtomic(preservedAs, text);
   const snapshot = await newestReadableSnapshot(fs);
-  if (snapshot !== undefined) {
-    await fs.writeAtomic(TASKS_FILE, serializeTasksFile(snapshot.file));
-    return {
-      status: 'recovered',
-      file: snapshot.file,
-      notices: [
-        ...snapshot.notices,
-        {
-          code: 'restored-from-snapshot',
-          message:
-            `tasks.json could not be read (${outcome.reason}). The unreadable file is kept as ${preservedAs}, and the file was restored from ` +
-            `${snapshot.path}, the newest earlier version that reads. Changes made after that version was saved are not in it.`,
-        },
-      ],
-      writable: true,
-      preservedAs,
-    };
-  }
-
-  const file = emptyTasksFile();
+  const file = snapshot?.file ?? emptyTasksFile();
   await fs.writeAtomic(TASKS_FILE, serializeTasksFile(file));
-  return {
-    status: 'recovered',
-    file,
-    notices: [
-      {
-        code: 'corrupt-file',
-        message:
-          `tasks.json could not be read (${outcome.reason}). The unreadable file is kept as ${preservedAs}, and no earlier version of it reads, ` +
-          'so the list of tasks starts empty. The tasks are in the kept copy and nowhere else.',
-      },
-    ],
-    writable: true,
-    preservedAs,
-  };
+  const kept = `tasks.json could not be read (${outcome.reason}). The unreadable file is kept as ${preservedAs}`;
+  const notices: LoadNotice[] =
+    snapshot === undefined
+      ? [{ code: 'corrupt-file', message: `${kept}, and no earlier version of it reads, so the list of tasks starts empty. The tasks are in the kept copy and nowhere else.` }]
+      : [
+          ...snapshot.notices,
+          {
+            code: 'restored-from-snapshot',
+            message: `${kept}, and the file was restored from ${snapshot.path}, the newest earlier version that reads. Changes made after that version was saved are not in it.`,
+          },
+        ];
+  return { status: 'recovered', file, notices, writable: true, preservedAs };
 }
+
+/** Why a save refuses a live file that changed under it into one it must not overwrite. */
+const REPLACED_WHILE_OPEN = {
+  newer: 'tasks.json was written by a newer Caotang while this one was open, and it cannot be saved over.',
+  foreign: 'tasks.json is not a Caotang tasks file (it has no formatVersion), and it cannot be saved over.',
+} as const;
 
 /**
  * Moves the live file one generation down before a changed save. A save that changes nothing makes no generation. A live file that
@@ -139,16 +125,8 @@ async function rotateTasks(fs: ArtifactFs, next: string, now: Date): Promise<voi
   const current = await fs.read(TASKS_FILE);
   if (current === next) return;
   const outcome = parseTasksFile(current);
-  if (outcome.kind === 'newer') {
-    throw new TasksError('read-only', 'tasks.json was written by a newer Caotang while this one was open, and it cannot be saved over.');
-  }
-  if (outcome.kind === 'foreign') {
-    throw new TasksError('read-only', 'tasks.json is not a Caotang tasks file (it has no formatVersion), and it cannot be saved over.');
-  }
-  if (outcome.kind === 'corrupt') {
-    await fs.writeAtomic(corruptTasksFile(now), current);
-    return;
-  }
+  if (outcome.kind === 'newer' || outcome.kind === 'foreign') throw new TasksError('read-only', REPLACED_WHILE_OPEN[outcome.kind]);
+  if (outcome.kind === 'corrupt') return fs.writeAtomic(corruptTasksFile(now), current);
   const oldest = tasksSnapshotFile(TASKS_SNAPSHOT_COUNT);
   if (await fs.exists(oldest)) await fs.remove(oldest);
   for (let n = TASKS_SNAPSHOT_COUNT - 1; n >= 1; n -= 1) {
