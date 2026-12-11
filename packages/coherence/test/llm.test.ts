@@ -260,19 +260,14 @@ describe('assembleFindings (Stage 4)', () => {
     ['sA', 1],
     ['sB', 2],
   ]);
+  const assemble = (verdicts: readonly ParsedVerdict[], pairs: readonly PairRef[], maxFindings = 50) =>
+    assembleFindings(verdicts, { pairs: new Map(pairs.map((p) => [p.pairId, p])), entries, model: 'fake-1', docOrder, maxFindings, usageByPair: new Map() });
 
   it('maps each category to the spec severity, and orders the cap by severity first', () => {
     const p1 = pair('p1', span('sA', 0, 'one', 'narrative-style'), span('sB', 0, 'two', 'narrative-style'));
     const p2 = pair('p2', span('sA', 10, 'three', 'timeline-plot'), span('sB', 10, 'four', 'timeline-plot'));
     const p3 = pair('p3', span('sA', 20, 'five', 'characterization'), span('sB', 20, 'six', 'characterization'));
-    const out = assembleFindings([contradiction('p1'), contradiction('p2'), contradiction('p3')], {
-      pairs: new Map([['p1', p1], ['p2', p2], ['p3', p3]]),
-      entries,
-      model: 'fake-1',
-      docOrder,
-      maxFindings: 50,
-      usageByPair: new Map(),
-    });
+    const out = assemble([contradiction('p1'), contradiction('p2'), contradiction('p3')], [p1, p2, p3]);
     expect(out.drafts.map((d) => [d.checkId, d.severity])).toEqual([
       ['llm:timeline-plot', 'error'],
       ['llm:characterization', 'warning'],
@@ -284,26 +279,15 @@ describe('assembleFindings (Stage 4)', () => {
   it('merges repeat verdicts with one identity into one finding, and reports the merge', () => {
     const p1 = pair('p1', span('sA', 0, 'one', 'characterization'), span('sB', 0, 'two', 'characterization'));
     const p2 = pair('p2', span('sA', 10, 'three', 'characterization'), span('sB', 10, 'four', 'characterization'));
-    const out = assembleFindings([contradiction('p1'), contradiction('p2')], {
-      pairs: new Map([['p1', p1], ['p2', p2]]),
-      entries,
-      model: 'fake-1',
-      docOrder,
-      maxFindings: 50,
-      usageByPair: new Map(),
-    });
+    const out = assemble([contradiction('p1'), contradiction('p2')], [p1, p2]);
     expect(out.drafts).toHaveLength(1);
     expect(out.folded).toBe(1);
   });
 
   it('caps the findings, keeps the most severe, and says how many it left out', () => {
-    const pairs = new Map<string, PairRef>();
-    const verdicts: ParsedVerdict[] = [];
-    ['p1', 'p2', 'p3'].forEach((id, i) => {
-      pairs.set(id, pair(id, span('sA', i * 10, `a${i}`, 'characterization'), span('sB', i * 10, `b${i}`, 'characterization')));
-      verdicts.push(contradiction(id, 'Lena', `attr${i}`));
-    });
-    const out = assembleFindings(verdicts, { pairs, entries, model: 'fake-1', docOrder, maxFindings: 2, usageByPair: new Map() });
+    const ids = ['p1', 'p2', 'p3'];
+    const pairs = ids.map((id, i) => pair(id, span('sA', i * 10, `a${i}`, 'characterization'), span('sB', i * 10, `b${i}`, 'characterization')));
+    const out = assemble(ids.map((id, i) => contradiction(id, 'Lena', `attr${i}`)), pairs, 2);
     expect(out.drafts).toHaveLength(2);
     expect(out.overflow).toBe(1);
     expect(out.notes).toContain('1 further contradiction(s) not recorded; raise maxFindings or narrow the scope');
@@ -312,7 +296,7 @@ describe('assembleFindings (Stage 4)', () => {
   it('ignores anything that is not a contradiction', () => {
     const p1 = pair('p1', span('sA', 0, 'one', 'factual'), span('sB', 0, 'two', 'factual'));
     const consistent: ParsedVerdict = { pairId: 'p1', verdict: 'consistent', reasoning: '', entity: '', attribute: '' };
-    const out = assembleFindings([consistent], { pairs: new Map([['p1', p1]]), entries, model: 'fake-1', docOrder, maxFindings: 50, usageByPair: new Map() });
+    const out = assemble([consistent], [p1]);
     expect(out.drafts).toEqual([]);
   });
 });
@@ -424,9 +408,8 @@ describe('runReview (the approved run, against a fake port)', () => {
 
   it('sends the category guide and the output contract with every extraction', async () => {
     const state = twoDocs();
-    const plan = planFull(state);
     const model = reviewing();
-    await runReview(state, emptyCoherenceFile(), plan, { model, approved: true, now: NOW });
+    await runReview(state, emptyCoherenceFile(), planFull(state), { model, approved: true, now: NOW });
     const first = model.calls[0];
     expect(first?.system).toContain('continuity extractor');
     for (const category of ALL_CATEGORIES) expect(first?.system).toContain(category);
