@@ -15,6 +15,7 @@ import type { Node as PmNode } from '@tiptap/pm/model';
 
 import * as seam from '../src/index.js';
 import type {
+  EditorMountOptions,
   LossWarning,
   LoadDiagnostics,
   ProjectionMap,
@@ -60,6 +61,19 @@ const corpusMaps = async (): Promise<Array<{ name: string; doc: PmNode; map: Pro
   }
   return out;
 };
+
+/** `input`'s document and its projection map. */
+const mapOf = async (input: string): Promise<{ doc: PmNode; map: ProjectionMap }> => {
+  const doc = (await seam.parse(input)) as PmNode;
+  return { doc, map: seam.buildProjectionMap(doc) };
+};
+
+/** Every body offset inside a located run, with its run. */
+function* interiorOffsets(map: ProjectionMap): Generator<[ProjectionRun, number]> {
+  for (const run of map.runs) {
+    for (let o = run.bodyStart; o < run.bodyEnd; o += 1) yield [run, o];
+  }
+}
 
 /** `map`'s round trip is a retraction: composing it twice equals composing it once, both ways. */
 const expectRetraction = (map: ProjectionMap): void => {
@@ -120,9 +134,7 @@ describe('the projection map, measured over the whole §13 corpus', () => {
     };
 
     const maps = await corpusMaps();
-    let standalone = 0;
-    let raw = 0;
-    let escaped = 0;
+    const counts: Record<RunMatch, number> = { standalone: 0, raw: 0, escaped: 0 };
     for (const entry of maps) {
       const map = entry.map;
       const leaves = map.runs.map((run) => ({
@@ -135,9 +147,7 @@ describe('the projection map, measured over the whole §13 corpus', () => {
         expect(['standalone', 'raw', 'escaped'], `${entry.name} declared locator`).toContain(
           leaf.matched,
         );
-        if (leaf.matched === 'standalone') standalone += 1;
-        if (leaf.matched === 'raw') raw += 1;
-        if (leaf.matched === 'escaped') escaped += 1;
+        counts[leaf.matched] += 1;
       }
       expect(nonDefault, `${entry.name} leaves not located by the first search`).toEqual(
         expected[entry.name] ?? [],
@@ -147,16 +157,14 @@ describe('the projection map, measured over the whole §13 corpus', () => {
     expect(maps.length, 'corpus entries that failed to load').toBe(CORPUS.length);
     // A cross-check on the per-leaf assertions: an escape cuts a leaf into several runs, so these
     // count runs (75 / 5 / 0 with the source provenance).
-    expect({ standalone, raw, escaped }).toEqual({ standalone: 75, raw: 5, escaped: 0 });
+    expect(counts).toEqual({ standalone: 75, raw: 5, escaped: 0 });
     // A `matched` hardcoded to 'standalone' passes the totals and fails these.
-    expect(raw, 'leaves the first search could not find').toBeGreaterThan(0);
+    expect(counts.raw, 'leaves the first search could not find').toBeGreaterThan(0);
     expect(Object.keys(expected), 'leaves named per leaf in the test').toHaveLength(3);
   });
 
   it("the map's body is serialize(doc), and the block spans partition it", async () => {
-    const body = '> quoted\n\n- item';
-    const doc = (await seam.parse(body)) as PmNode;
-    const map = seam.buildProjectionMap(doc);
+    const { doc, map } = await mapOf('> quoted\n\n- item');
     expect(map.body).toBe(seam.serialize(doc));
     // A partition: contiguous, non-overlapping, and covering the body exactly.
     expect(map.blocks[0]!.bodyStart).toBe(0);
@@ -169,8 +177,7 @@ describe('the projection map, measured over the whole §13 corpus', () => {
 
   it('adjacent lists: the spans follow the body, not §4\'s per-block concatenation', async () => {
     // `- a\n\n* b` is two lists; their per-block concatenation would re-parse as one, so the spans follow the body.
-    const doc = (await seam.parse('- a\n\n* b')) as PmNode;
-    const map = seam.buildProjectionMap(doc);
+    const { map } = await mapOf('- a\n\n* b');
     expect(map.blocks).toHaveLength(2);
     // The two blocks' text, as the body actually spells them.
     expect(map.body.slice(map.blocks[0]!.bodyStart, map.blocks[0]!.bodyEnd)).toBe('- a\n');
@@ -185,15 +192,10 @@ describe('the escape-tolerant locator, which measured zero and had never run', (
   // a leaf written with escapes. It never fires over the corpus, and its first construction threw
   // `SyntaxError: Nothing to repeat` for any escapable character; these ordinary shapes reach it.
 
-  /** `locate`'s three arms over one document, and what it produced. */
+  /** `locate`'s three arms over one document, and how many runs the escape-tolerant one resolved. */
   const located = async (input: string) => {
-    const doc = (await seam.parse(input)) as PmNode;
-    const map = seam.buildProjectionMap(doc);
-    return {
-      doc,
-      map,
-      escaped: map.runs.filter((run) => run.matched === 'escaped').length,
-    };
+    const { doc, map } = await mapOf(input);
+    return { doc, map, escaped: map.runs.filter((run) => run.matched === 'escaped').length };
   };
 
   // 2 each: a leaf with one escape is two runs with the backslash between them.
@@ -212,35 +214,6 @@ describe('the escape-tolerant locator, which measured zero and had never run', (
     // And the run it returned is a run like any other: equal length on both sides.
     for (const run of map.runs.filter((r) => r.matched === 'escaped')) {
       expect(run.bodyEnd - run.bodyStart).toBe(run.pmTo - run.pmFrom);
-    }
-  });
-
-  it('no leaf text produces an invalid pattern — the construction cannot throw', async () => {
-    // Every character §5 may escape. Six reach the third arm, whose construction is uniform over
-    // characters; each document must yield a complete map.
-    const family = [
-      '**a\\*b** and 2. c\\*d',
-      'a\\*b *2. c*',
-      '**a\\-b** and 2. c\\-d',
-      '**a\\.b** and 2. c\\.d',
-      '**a\\_b** and 2. c\\_d',
-      '**a\\?b** and 2. c\\?d',
-      '**a\\(b** and 2. c\\(d',
-      '**a\\[b** and 2. c\\[d',
-      '**a\\|b** and 2. c\\|d',
-      '**a\\{b** and 2. c\\{d',
-      '**a\\}b** and 2. c\\}d',
-      '**a\\!b** and 2. c\\!d',
-      '**a\\~b** and 2. c\\~d',
-      '**a\\+b** and 2. c\\+d',
-      '**a\\`b** and 2. c\\`d',
-      '**a\\{b\\}c** and 2. d\\*e',
-    ];
-    for (const input of family) {
-      const { map } = await located(input);
-      expect(map.unlocated, `blocks degraded in ${input}`).toEqual([]);
-      // Non-vacuous: "not empty" is satisfied by a document with no text at all.
-      expect(map.runs.length, `runs located in ${input}`).toBeGreaterThan(0);
     }
   });
 
@@ -290,7 +263,11 @@ const disagreements = (doc: PmNode, map: ProjectionMap, run: ProjectionRun): str
 };
 
 describe('a leaf carrying an escape is cut at it, and every run reads the same on both sides', () => {
-  /** The row's two families: the four that escape inside strong, then the rest of ESCAPABLE_SET. */
+  /**
+   * Every character §5 may escape: the four that escape inside strong, then the rest of
+   * ESCAPABLE_SET, then two shapes whose escape sits outside strong. Six reach the third arm, whose
+   * construction is uniform over characters, so no leaf text may produce an invalid pattern.
+   */
   const FAMILY = [
     '**a\\*b** and 2. c\\*d',
     '**a\\[b** and 2. c\\[d',
@@ -307,11 +284,12 @@ describe('a leaf carrying an escape is cut at it, and every run reads the same o
     '**a\\!b** and 2. c\\!d',
     '**a\\-b** and 2. c\\-d',
     '**a\\.b** and 2. c\\.d',
+    'a\\*b *2. c*',
+    '**a\\{b\\}c** and 2. d\\*e',
   ];
 
   it.each(FAMILY)('every offset inside every run holds the same character on both sides: %s', async (input) => {
-    const doc = (await seam.parse(input)) as PmNode;
-    const map = seam.buildProjectionMap(doc);
+    const { doc, map } = await mapOf(input);
     expect(map.unlocated, `blocks degraded in ${input}`).toEqual([]);
     // Non-vacuous: this family degrades to nothing when the construction is wrong.
     expect(map.runs.length, `runs located in ${input}`).toBeGreaterThan(1);
@@ -320,8 +298,7 @@ describe('a leaf carrying an escape is cut at it, and every run reads the same o
   });
 
   it('the check can fail: a run moved one character disagrees with itself', async () => {
-    const doc = (await seam.parse('**a\\*b** and 2. c\\*d')) as PmNode;
-    const map = seam.buildProjectionMap(doc);
+    const { doc, map } = await mapOf('**a\\*b** and 2. c\\*d');
     const first = map.runs[0]!;
     expect(disagreements(doc, map, first), 'the unshifted run agrees').toEqual([]);
     // The mutation the criterion names moves `bodyStart` by one, so the longest run is used: a
@@ -338,13 +315,8 @@ describe('a leaf carrying an escape is cut at it, and every run reads the same o
   it('the run\'s own claim is the map\'s conversion, so the check above is about this map', async () => {
     // Inside a run the conversion's clamp is a no-op, so it must equal the run's own claim.
     for (const { name, map } of await corpusMaps()) {
-      for (const run of map.runs) {
-        for (let o = run.bodyStart; o < run.bodyEnd; o += 1) {
-          expect(
-            seam.pmFromBodyOffset(map, o),
-            `${name} body ${o} inside a run`,
-          ).toBe(run.pmFrom + (o - run.bodyStart));
-        }
+      for (const [run, o] of interiorOffsets(map)) {
+        expect(seam.pmFromBodyOffset(map, o), `${name} body ${o} inside a run`).toBe(run.pmFrom + (o - run.bodyStart));
       }
     }
   });
@@ -390,11 +362,9 @@ describe("§4's fixture sentence, read out of the spec and then obeyed", () => {
 
     let checked = 0;
     for (const { name, map } of await corpusMaps()) {
-      for (const run of map.runs) {
-        for (let o = run.bodyStart; o < run.bodyEnd; o += 1) {
-          expect(outer(map, inner(map, o)), `${name} offset ${o}`).toBe(o);
-          checked += 1;
-        }
+      for (const [, o] of interiorOffsets(map)) {
+        expect(outer(map, inner(map, o)), `${name} offset ${o}`).toBe(o);
+        checked += 1;
       }
     }
     // Non-vacuous: the loop above is satisfied by a map with no runs.
@@ -408,7 +378,7 @@ describe("§4's fixture sentence, read out of the spec and then obeyed", () => {
     let bodyOffsets = 0;
     let pmPositions = 0;
     let identityFailures = 0;
-    let interiorOffsets = 0;
+    let interior = 0;
     const f = seam.pmFromBodyOffset;
     const g = seam.bodyOffsetFromPmPos;
     for (const { name, map } of await corpusMaps()) {
@@ -421,11 +391,9 @@ describe("§4's fixture sentence, read out of the spec and then obeyed", () => {
         const inside = map.runs.some((r) => o >= r.bodyStart && o < r.bodyEnd);
         expect(inside, `${name} offset ${o} fails the identity outside every run`).toBe(false);
       }
-      for (const run of map.runs) {
-        for (let o = run.bodyStart; o < run.bodyEnd; o += 1) {
-          interiorOffsets += 1;
-          expect(g(map, f(map, o)), `${name} offset ${o} inside a located run`).toBe(o);
-        }
+      for (const [, o] of interiorOffsets(map)) {
+        interior += 1;
+        expect(g(map, f(map, o)), `${name} offset ${o} inside a located run`).toBe(o);
       }
       for (let p = 0; p <= map.docSize; p += 1) {
         pmPositions += 1;
@@ -436,24 +404,21 @@ describe("§4's fixture sentence, read out of the spec and then obeyed", () => {
     // Ranges, not the measured figures, so a growing corpus does not fail a true property.
     expect(bodyOffsets, 'body offsets measured').toBeGreaterThan(1000);
     expect(pmPositions, 'PM positions measured').toBeGreaterThan(900);
-    expect(interiorOffsets, 'offsets inside a located run').toBeGreaterThan(500);
+    expect(interior, 'offsets inside a located run').toBeGreaterThan(500);
     expect(identityFailures, 'offsets where the composition is not the identity').toBeGreaterThan(0);
   });
 
   it('clamps rather than throws off either end, and the composed pair is a retraction', async () => {
     // §4: offsets map to the nearest position, so out-of-range input clamps, and the round trip is
     // idempotent, `(f∘g)² = f∘g`, rather than the identity: a separator position has no body counterpart.
-    const doc = (await seam.parse('line one  \nline two\n\n> quoted')) as PmNode;
-    const map = seam.buildProjectionMap(doc);
+    const { map } = await mapOf('line one  \nline two\n\n> quoted');
     expect(seam.pmFromBodyOffset(map, -50)).toBeGreaterThanOrEqual(0);
     expect(seam.bodyOffsetFromPmPos(map, 10_000)).toBeLessThanOrEqual(map.body.length);
 
     expectRetraction(map);
     // And the identity, on the domain where it is claimed: inside a run.
-    for (const run of map.runs) {
-      for (let o = run.bodyStart; o < run.bodyEnd; o += 1) {
-        expect(seam.bodyOffsetFromPmPos(map, seam.pmFromBodyOffset(map, o)), `offset ${o} in a located run`).toBe(o);
-      }
+    for (const [, o] of interiorOffsets(map)) {
+      expect(seam.bodyOffsetFromPmPos(map, seam.pmFromBodyOffset(map, o)), `offset ${o} in a located run`).toBe(o);
     }
   });
 });
@@ -573,8 +538,8 @@ describe('the banner groups for display and says how many nodes it merged', () =
 });
 
 describe('§4 through the in-memory implementation', () => {
-  const mount = async (initialBody: string, extra: Record<string, unknown> = {}) => {
-    const api = createMemoryEditorApi();
+  const mount = async (initialBody: string, extra: Partial<EditorMountOptions> = {}, readRevision?: () => number) => {
+    const api = createMemoryEditorApi(readRevision ? { readRevision } : undefined);
     return api.mount({} as HTMLElement, { docId: 'doc-1', initialBody, ...extra });
   };
 
@@ -631,11 +596,7 @@ describe('§4 through the in-memory implementation', () => {
     withoutStore.revealRange({ from: 0, to: 5 });
     expect(withoutStore.captureAnchor()).toBeNull();
 
-    const withStore = createMemoryEditorApi({ readRevision: () => 7 });
-    const instance = await withStore.mount({} as HTMLElement, {
-      docId: 'doc-1',
-      initialBody: 'hello world',
-    });
+    const instance = await mount('hello world', {}, () => 7);
     instance.revealRange({ from: 0, to: 5 });
     expect(instance.captureAnchor()).toEqual({
       from: 0,
@@ -661,12 +622,9 @@ describe('§4 through the in-memory implementation', () => {
   it('onChange fires once per change, and onSelectionChange reports the collapse', async () => {
     let changes = 0;
     const selections: Array<unknown> = [];
-    const api = createMemoryEditorApi();
-    const instance = await api.mount({} as HTMLElement, {
-      docId: 'doc-1',
-      initialBody: 'hello world',
+    const instance = await mount('hello world', {
       onChange: () => (changes += 1),
-      onSelectionChange: (sel) => selections.push(sel),
+      onSelectionChange: (sel: unknown) => selections.push(sel),
     });
     instance.revealRange({ from: 0, to: 5 });
     instance.insertAtSelection('!');
