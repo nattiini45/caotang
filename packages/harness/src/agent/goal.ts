@@ -349,62 +349,78 @@ async function firstStop(after: AfterIteration): Promise<Stop | undefined> {
   return undefined;
 }
 
+/** What a goal starts with once nothing before its first turn refuses it. */
+interface Admitted {
+  /** A goal with a verifier is a copy, so the saved definitions cannot change under the run. */
+  readonly goal: Goal;
+  readonly checks: readonly CheckSpec[];
+  readonly verifier: GoalVerifierCheck | undefined;
+  readonly plan: ReturnType<typeof scanPlan>;
+  readonly approvedLargeScope: boolean;
+}
+
+/** Admits a goal, or says why it cannot start: everything here is known before the first model call, and nothing runs. */
+function admit(goal: Goal, options: GoalOptions): Admitted | { readonly goal: Goal; readonly problem: string } {
+  const { state, meter } = options;
+  const refuse = (problem: string): { readonly goal: Goal; readonly problem: string } => ({ goal, problem });
+  const problem = goalProblem(goal, meter);
+  if (problem !== undefined) return refuse(problem);
+  if (goal.checks.some(spec => spec.kind === 'verifier')) {
+    if (typeof options.saveIteration !== 'function' || typeof options.saveCheckpoint !== 'function') return refuse('Configure durable iteration and checkpoint saves before starting an independent review.');
+    try { goal = structuredClone(goal); } catch { return refuse('the verifier goal must contain only plain saved data'); }
+  }
+
+  // A check named twice is evaluated once.
+  const keys = goal.checks.map((spec) => canonicalJson(spec));
+  const definitions = goal.checks.filter((spec, index) => keys.indexOf(canonicalJson(spec)) === index);
+  if (options.checkpoint !== undefined && !checkpointReadable(options.checkpoint, goal.id)) return refuse('the saved goal checkpoint cannot be read safely');
+  if (options.checkpoint?.pendingVerification?.phase === 'reserved') return refuse('the unresolved verifier reservation needs conservative recovery before the goal can resume');
+  const checks = definitions.filter((spec): spec is CheckSpec => spec.kind !== 'verifier');
+  const verifier = definitions.find((spec): spec is GoalVerifierCheck => spec.kind === 'verifier');
+  if (verifier !== undefined && options.checkpoint !== undefined) {
+    if (canonicalJson(options.checkpoint.goal.checks) !== canonicalJson(goal.checks)) return refuse('the saved goal’s check definitions cannot change during verifier recovery');
+    const spent = meter.spend();
+    if ((['modelCalls', 'promptTokens', 'completionTokens', 'estimatedTokens', 'steps', 'activeMs', 'costUsd'] as const).some(key => (spent[key] ?? 0) < (options.checkpoint?.spend[key] ?? 0))) return refuse('the verifier goal’s meter does not retain its saved spend');
+  }
+  const approvedLargeScope = options.approvedLargeScope === true ||
+    (options.checkpoint?.approvedLargeScope === true && canonicalJson(options.checkpoint.goal.checks) === canonicalJson(goal.checks));
+
+  // The scope guard (coherence.md §6.2) is satisfied here, once. The scan the run ends with reads a scope too, so it counts.
+  const plan = scanPlan(checks, options.checks?.enabled);
+  const large = largeScopes(plan === undefined ? checks : [...checks, { kind: 'coherence.clean', scope: plan.scope }], state, options.withheld());
+  if (large.length > 0 && !approvedLargeScope) {
+    return refuse(`a coherence scope of this goal reads ${large[0]?.documents} documents, over the guard that asks first; approve the scope when setting the goal, or narrow it`);
+  }
+  // A words, status or synopsis check over a scope that holds nothing would pass without measuring anything: the writer probably aimed
+  // it wrong. The `changed` scope is legitimately empty when nothing has changed, so it stays vacuous.
+  for (const spec of checks) {
+    if (spec.kind === 'coherence.clean' || spec.scope.mode === 'changed') continue;
+    const read = documentsInScope(state, spec.scope, options.withheld());
+    if (read.nodes.length === 0 && read.missing.length === 0) {
+      // Say what keeps the scope empty, by count: the documents exist, and a rule or the archive is the cause. Never a title or an id.
+      const causes = [
+        ...(read.withheld > 0 ? [`${plural(read.withheld, 'document')} of its scope ${read.withheld === 1 ? 'is' : 'are'} withheld from the agent by a rule`] : []),
+        ...(read.archived.length > 0 ? [`${plural(read.archived.length, 'document')} of its scope ${read.archived.length === 1 ? 'is' : 'are'} archived, which a goal does not read`] : []),
+      ];
+      const why =
+        causes.length === 0
+          ? 'its scope holds nothing a goal can read; name a scope with documents, or add them first'
+          : `${causes.join(' and ')}; name a scope with documents the agent may read`;
+      return refuse(`check "${checkLabel(spec)}" reads no document: ${why}`);
+    }
+  }
+  return { goal, checks, verifier, plan, approvedLargeScope };
+}
+
 export function createGoalRunner(): GoalRunner {
   return {
     async start(goal, options) {
       const { session, state, meter } = options;
       const now = options.now ?? ((): Date => new Date());
-      const refuse = (reason: string): GoalRun => ({ goal, status: 'refused', reason, iterations: [], results: [], notes: [] });
-      const problem = goalProblem(goal, meter);
-      if (problem !== undefined) return refuse(problem);
-      if (goal.checks.some(spec => spec.kind === 'verifier')) {
-        if (typeof options.saveIteration !== 'function' || typeof options.saveCheckpoint !== 'function') return refuse('Configure durable iteration and checkpoint saves before starting an independent review.');
-        try { goal = structuredClone(goal); } catch { return refuse('the verifier goal must contain only plain saved data'); }
-      }
-
-      const seen = new Set<string>();
-      const definitions = goal.checks.filter((spec) => {
-        const key = canonicalJson(spec);
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      });
-      if (options.checkpoint !== undefined && !checkpointReadable(options.checkpoint, goal.id)) return refuse('the saved goal checkpoint cannot be read safely');
-      if (options.checkpoint?.pendingVerification?.phase === 'reserved') return refuse('the unresolved verifier reservation needs conservative recovery before the goal can resume');
-      const checks = definitions.filter((spec): spec is CheckSpec => spec.kind !== 'verifier');
-      const verifier = definitions.find((spec): spec is GoalVerifierCheck => spec.kind === 'verifier');
-      if (verifier !== undefined && options.checkpoint !== undefined) {
-        if (canonicalJson(options.checkpoint.goal.checks) !== canonicalJson(goal.checks)) return refuse('the saved goal’s check definitions cannot change during verifier recovery');
-        const spent = meter.spend();
-        if ((['modelCalls', 'promptTokens', 'completionTokens', 'estimatedTokens', 'steps', 'activeMs', 'costUsd'] as const).some(key => (spent[key] ?? 0) < (options.checkpoint?.spend[key] ?? 0))) return refuse('the verifier goal’s meter does not retain its saved spend');
-      }
-      const approvedLargeScope = options.approvedLargeScope === true ||
-        (options.checkpoint?.approvedLargeScope === true && canonicalJson(options.checkpoint.goal.checks) === canonicalJson(goal.checks));
-
-      // The scope guard (coherence.md §6.2) is satisfied here, once. The scan the run ends with reads a scope too, so it counts.
-      const plan = scanPlan(checks, options.checks?.enabled);
-      const large = largeScopes(plan === undefined ? checks : [...checks, { kind: 'coherence.clean', scope: plan.scope }], state, options.withheld());
-      if (large.length > 0 && !approvedLargeScope) {
-        return refuse(`a coherence scope of this goal reads ${large[0]?.documents} documents, over the guard that asks first; approve the scope when setting the goal, or narrow it`);
-      }
-      // A words, status or synopsis check over a scope that holds nothing would pass without measuring anything: the writer probably aimed
-      // it wrong. The `changed` scope is legitimately empty when nothing has changed, so it stays vacuous.
-      for (const spec of checks) {
-        if (spec.kind === 'coherence.clean' || spec.scope.mode === 'changed') continue;
-        const read = documentsInScope(state, spec.scope, options.withheld());
-        if (read.nodes.length === 0 && read.missing.length === 0) {
-          // Say what keeps the scope empty, by count: the documents exist, and a rule or the archive is the cause. Never a title or an id.
-          const causes = [
-            ...(read.withheld > 0 ? [`${plural(read.withheld, 'document')} of its scope ${read.withheld === 1 ? 'is' : 'are'} withheld from the agent by a rule`] : []),
-            ...(read.archived.length > 0 ? [`${plural(read.archived.length, 'document')} of its scope ${read.archived.length === 1 ? 'is' : 'are'} archived, which a goal does not read`] : []),
-          ];
-          const why =
-            causes.length === 0
-              ? 'its scope holds nothing a goal can read; name a scope with documents, or add them first'
-              : `${causes.join(' and ')}; name a scope with documents the agent may read`;
-          return refuse(`check "${checkLabel(spec)}" reads no document: ${why}`);
-        }
-      }
+      const admitted = admit(goal, options);
+      goal = admitted.goal;
+      if ('problem' in admitted) return { goal, status: 'refused', reason: admitted.problem, iterations: [], results: [], notes: [] };
+      const { checks, verifier, plan, approvedLargeScope } = admitted;
 
       const maxIterations = goal.maxIterations ?? DEFAULT_MAX_ITERATIONS;
       const stallAfter = goal.stallAfter ?? DEFAULT_STALL_AFTER;
