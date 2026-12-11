@@ -28,6 +28,15 @@ export function isHttpUrl(url: unknown): url is string {
   return typeof url === 'string' && (url.startsWith('https://') || url.startsWith('http://'));
 }
 
+/** The value a JSON text holds, or undefined when the text is not JSON. */
+export function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The text of a file, or undefined when its bytes are not UTF-8. A leading byte-order mark is dropped. */
 export function utf8(bytes: Uint8Array): string | undefined {
   try {
@@ -61,12 +70,8 @@ function collides(paths: readonly string[]): string | undefined {
 
 /** Reads `mcp.json` (§6): name, url and an optional bearer hint — a token, a header or a trust flag is refused, never ignored. */
 function readServers(text: string): { readonly servers?: readonly SuggestedServer[]; readonly error?: string } {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return { error: 'mcp.json is not JSON' };
-  }
+  const parsed = jsonOf(text);
+  if (parsed === undefined) return { error: 'mcp.json is not JSON' };
   const list = Array.isArray(parsed) ? parsed : (parsed as { servers?: unknown })?.servers;
   if (!Array.isArray(list)) return { error: 'mcp.json is a list of servers' };
   const servers: SuggestedServer[] = [];

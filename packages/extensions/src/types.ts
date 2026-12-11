@@ -8,7 +8,9 @@
 import type { Skill } from '@caotang/skills';
 
 /** The closed set of permissions a manifest may declare (extensions.md §2). The three refused ones parse, so a manifest written for a later build is refused by name rather than misread. */
-export type ExtensionPermission = 'skills' | 'commands' | 'mcp' | 'hooks:check' | 'hooks:mcp' | 'macros';
+export const EXTENSION_PERMISSIONS = ['skills', 'commands', 'mcp', 'hooks:check', 'hooks:mcp', 'macros'] as const;
+
+export type ExtensionPermission = (typeof EXTENSION_PERMISSIONS)[number];
 
 /** The permissions in the enum this build refuses (§2): their feature has not landed in a bundle yet. */
 export const REFUSED_PERMISSIONS: readonly ExtensionPermission[] = ['hooks:check', 'hooks:mcp', 'macros'];

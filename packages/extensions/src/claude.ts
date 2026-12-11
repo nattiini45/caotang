@@ -8,7 +8,7 @@
 import { isRecord } from '@caotang/ids';
 import { FrontMatterError, isSkillName, readFrontMatter } from '@caotang/skills';
 
-import { isHttpUrl, readBundle, utf8, type ReadBundleOptions } from './bundle.js';
+import { isHttpUrl, jsonOf, readBundle, utf8, type ReadBundleOptions } from './bundle.js';
 import type { ExtensionBundle, ExtensionLoadError, SkippedPart, SuggestedServer } from './types.js';
 
 /** Claude Code runs the text inside `` !`…` `` as a shell command when the command is used; a skill is never a shell, so a command holding one is skipped whole. */
@@ -48,12 +48,8 @@ interface ClaudePluginManifest {
 
 /** The plugin's own manifest: only what the import carries over. `author` may be a string or Claude's `{ name, url }` object; the url is never carried. */
 function readPluginManifest(text: string): { readonly manifest?: ClaudePluginManifest; readonly error?: string } {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return { error: '.claude-plugin/plugin.json is not JSON' };
-  }
+  const parsed = jsonOf(text);
+  if (parsed === undefined) return { error: '.claude-plugin/plugin.json is not JSON' };
   if (!isRecord(parsed)) return { error: '.claude-plugin/plugin.json is not an object' };
   const { name, version, description, author } = parsed;
   if (typeof name !== 'string' || name.length === 0) return { error: '.claude-plugin/plugin.json has no name' };
@@ -70,12 +66,7 @@ function readPluginManifest(text: string): { readonly manifest?: ClaudePluginMan
 
 /** `.mcp.json` as Claude Code writes it, the servers map at the top level or under `mcpServers`: each http server a suggestion, every other one skipped. */
 function readMcpServers(path: string, text: string, suggestions: SuggestedServer[], skipped: SkippedPart[]): void {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return;
-  }
+  const parsed = jsonOf(text);
   if (!isRecord(parsed)) return;
   const table = (typeof parsed.mcpServers === 'object' && parsed.mcpServers !== null ? parsed.mcpServers : parsed) as Record<string, unknown>;
   for (const [name, entry] of Object.entries(table)) {

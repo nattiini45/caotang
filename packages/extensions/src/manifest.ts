@@ -6,10 +6,9 @@
 import { isRecord } from '@caotang/ids';
 
 import { NAME_PATTERN } from './name-pattern.js';
-import type { ExtensionManifest, ExtensionPermission } from './types.js';
+import { EXTENSION_PERMISSIONS, type ExtensionManifest, type ExtensionPermission } from './types.js';
 
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
-const PERMISSIONS: readonly ExtensionPermission[] = ['skills', 'commands', 'mcp', 'hooks:check', 'hooks:mcp', 'macros'];
 const KNOWN_KEYS = ['manifestVersion', 'name', 'version', 'title', 'description', 'author', 'caotang', 'permissions'];
 
 /** Compares two semver strings numerically, ignoring build metadata: negative when `a` is the older. */
@@ -60,7 +59,7 @@ export function readManifest(text: string): { readonly manifest?: ExtensionManif
     errors.push('permissions is a list');
   } else {
     for (const entry of parsed.permissions) {
-      if (typeof entry !== 'string' || !PERMISSIONS.includes(entry as ExtensionPermission)) {
+      if (typeof entry !== 'string' || !(EXTENSION_PERMISSIONS as readonly string[]).includes(entry)) {
         errors.push(`the permission ${JSON.stringify(entry)} is not one this build knows`);
       } else if (!permissions.includes(entry as ExtensionPermission)) {
         permissions.push(entry as ExtensionPermission);

@@ -85,14 +85,9 @@ export function updateDiff(installed: ExtensionBundle, offered: ExtensionBundle,
     else if (after === undefined) removed.push(key);
     else if (before !== after) changed.push(key);
   }
+  // The first of major, minor and patch where the offered version is ordered against the installed one; a part that is not a number orders neither way.
   const [a, b] = [installed.manifest.version.split('.').map(Number), offered.manifest.version.split('.').map(Number)];
-  let downgrade = false;
-  for (let index = 0; index < 3; index += 1) {
-    if ((b[index] ?? 0) < (a[index] ?? 0)) {
-      downgrade = true;
-      break;
-    }
-    if ((b[index] ?? 0) > (a[index] ?? 0)) break;
-  }
-  return { added, removed, changed, downgrade };
+  const before = (index: number): boolean => (b[index] ?? 0) < (a[index] ?? 0);
+  const at = [0, 1, 2].find((index) => before(index) || (b[index] ?? 0) > (a[index] ?? 0));
+  return { added, removed, changed, downgrade: at !== undefined && before(at) };
 }
