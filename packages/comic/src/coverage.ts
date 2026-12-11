@@ -12,7 +12,7 @@ import { excerpt, type ComicDraftFinding, type ComicFindingWhere, type ComicPage
 import { msg, type MessageRef } from './message.js';
 import { stripEmphasis } from './lettering.js';
 import type { TextAnchor } from './model.js';
-import { parseComicScript, type ScriptLine } from './script.js';
+import { letteringName, parseComicScript, type ScriptLine } from './script.js';
 
 const CHECK = 'comic.balloon-coverage' as const;
 
@@ -129,7 +129,6 @@ export function checkBalloonCoverage(input: CoverageInput): ComicDraftFinding[] 
     const panel = page?.page.panels[f.panelIndex - 1];
     const wanted = normalize(f.line.text);
     if (panel !== undefined && panel.balloons.some((b) => normalize(b.text) === wanted)) continue;
-    const who = f.line.speakerName ?? (f.line.kind === 'sfx' ? 'SFX' : 'CAPTION');
     findings.push({
       checkId: CHECK,
       code: 'unletteredLine',
@@ -138,7 +137,7 @@ export function checkBalloonCoverage(input: CoverageInput): ComicDraftFinding[] 
       message: msg(
         'comic.coverage.unletteredLine',
         'The script line for {speaker} on page {page}, panel {panel} has no balloon.',
-        { speaker: who, page: f.pageNumber, panel: f.panelIndex },
+        { speaker: letteringName(f.line), page: f.pageNumber, panel: f.panelIndex },
       ),
       nextAction: msg(
         'comic.coverage.unletteredLine.next',

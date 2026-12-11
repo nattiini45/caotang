@@ -29,6 +29,15 @@ export const SCRIPT_MODIFIERS: Readonly<Record<string, { offPanel: true } | { ki
   ELEC: { kind: 'radio' },
 };
 
+/** The lettering names that are not speakers, and the kind each letters. */
+const FIXED_NAMES: ReadonlyMap<string, BalloonKind> = new Map([
+  ['CAPTION', 'caption'],
+  ['SFX', 'sfx'],
+]);
+
+/** The fixed name `scriptFromPages` writes for a kind, the inverse of {@link FIXED_NAMES}. */
+const NAME_OF_KIND: ReadonlyMap<BalloonKind, string> = new Map([...FIXED_NAMES].map(([name, kind]) => [kind, name]));
+
 /** The spelling `scriptFromPages` writes for each kind that needs a modifier. */
 const KIND_MODIFIER: Partial<Record<BalloonKind, string>> = {
   whisper: 'WHISPER',
@@ -185,8 +194,7 @@ function matchLettering(raw: string): LetteringHead | undefined {
   const m = LETTERING.exec(raw.trim());
   if (m === null) return undefined;
   const name = (m[2] ?? '').trim();
-  const upper = name.toUpperCase();
-  const fixed = upper === 'CAPTION' || upper === 'SFX';
+  const fixed = FIXED_NAMES.has(name.toUpperCase());
   if (!fixed && (/\p{Ll}/u.test(name) || !/\p{L}/u.test(name))) return undefined;
   const head: LetteringHead = { name, groups: m[3] ?? '', text: (m[4] ?? '').trim() };
   if (m[1] !== undefined) head.number = Number(m[1]);
@@ -207,9 +215,9 @@ function parenthesised(text: string): string[] {
 }
 
 function readLine(head: LetteringHead, source: Source): ScriptLine {
-  const upper = head.name.toUpperCase();
-  let kind: BalloonKind = upper === 'CAPTION' ? 'caption' : upper === 'SFX' ? 'sfx' : 'speech';
-  const speech = kind === 'speech';
+  const fixed = FIXED_NAMES.get(head.name.toUpperCase());
+  let kind: BalloonKind = fixed ?? 'speech';
+  const speech = fixed === undefined;
   let offPanel = false;
   let kindSet = false;
   const modifiers: string[] = [];
@@ -241,10 +249,17 @@ function readLine(head: LetteringHead, source: Source): ScriptLine {
     to: source.to,
     line: source.line,
   };
-  if (kind !== 'caption' && kind !== 'sfx') line.speakerName = head.name;
+  if (speech) line.speakerName = head.name;
   if (head.number !== undefined) line.number = head.number;
   return line;
 }
+
+/** Who a line is lettered for: its speaker, or `CAPTION` or `SFX`. */
+export function letteringName(line: Pick<ScriptLine, 'kind' | 'speakerName'>): string {
+  return line.speakerName ?? NAME_OF_KIND.get(line.kind) ?? 'CAPTION';
+}
+
+const joinLine = (text: string, line: string): string => (text.length > 0 ? `${text}\n${line}` : line);
 
 export function parseComicScript(body: string): ParsedComicScript {
   const pages: ScriptPage[] = [];
@@ -256,9 +271,7 @@ export function parseComicScript(body: string): ParsedComicScript {
   const closeLine = (): void => {
     if (current === undefined) return;
     const tail = current.parts.join('\n');
-    if (tail.length > 0) {
-      current.line.text = [current.line.text, tail].filter((s) => s.length > 0).join('\n');
-    }
+    if (tail.length > 0) current.line.text = joinLine(current.line.text, tail);
     current = undefined;
   };
   const touch = (to: number): void => {
@@ -335,10 +348,9 @@ export function parseComicScript(body: string): ParsedComicScript {
     if (current !== undefined) {
       current.parts.push(trimmed);
       current.line.to = source.to;
-    } else if (panel !== undefined) {
-      panel.description = panel.description.length > 0 ? `${panel.description}\n${trimmed}` : trimmed;
     } else {
-      page.description = page.description.length > 0 ? `${page.description}\n${trimmed}` : trimmed;
+      const described = panel ?? page;
+      described.description = joinLine(described.description, trimmed);
     }
     touch(source.to);
   }
@@ -410,6 +422,7 @@ export function scriptFromPages(
 ): GeneratedScript {
   const numbered = options.numberLines ?? true;
   const fallback = options.fallbackSpeaker ?? 'VOICE';
+  const speakerOf = (id: string | undefined): string | undefined => (id === undefined ? undefined : options.speakerName?.(id));
   let body = '';
   const lines: GeneratedScriptLine[] = [];
   const emit = (text: string): void => {
@@ -429,13 +442,7 @@ export function scriptFromPages(
       for (const balloon of panel.balloons) {
         const kind = drawnKind(balloon.kind);
         lettering += 1;
-        let name: string;
-        if (kind === 'caption') name = 'CAPTION';
-        else if (kind === 'sfx') name = 'SFX';
-        else {
-          const resolved = balloon.speaker === undefined ? undefined : options.speakerName?.(balloon.speaker);
-          name = scriptSpeakerName(resolved ?? fallback, fallback);
-        }
+        const name = NAME_OF_KIND.get(kind) ?? scriptSpeakerName(speakerOf(balloon.speaker) ?? fallback, fallback);
         const mods: string[] = [];
         if (balloon.offPanel === true) mods.push('OFF');
         const kindWord = KIND_MODIFIER[kind];
