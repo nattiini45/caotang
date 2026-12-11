@@ -323,20 +323,26 @@ function checkId(errors: Errors, path: string, id: unknown, ids: Set<string>): v
   else ids.add(id);
 }
 
-/** Validates each entry of a list against the stored entry with the same id, the one whose enum values may be written back. */
-function validateEach<T extends { id: string }>(
-  entries: readonly unknown[],
+/** A list of at most `max` `noun`, each entry checked against the stored entry with its id, whose enum values may be written back. */
+function validateList<T extends { id: string }>(
+  errors: Errors,
+  path: string,
+  raw: unknown,
+  max: number,
+  noun: string,
   previous: readonly T[] | undefined,
-  validate: (entry: unknown, index: number, previous: T | undefined) => T | undefined,
+  validate: (entry: unknown, path: string, previous: T | undefined) => T | undefined,
 ): T[] {
-  const previousById = new Map((previous ?? []).map((item) => [item.id, item]));
-  const out: T[] = [];
-  entries.forEach((entry, index) => {
-    const id = isRecord(entry) && typeof entry['id'] === 'string' ? entry['id'] : undefined;
-    const valid = validate(entry, index, id === undefined ? undefined : previousById.get(id));
-    if (valid !== undefined) out.push(valid);
-  });
-  return out;
+  if (!Array.isArray(raw)) errors.add(path, 'array', `must be a list of ${noun}.`);
+  else if (raw.length > max) errors.add(path, 'tooMany', `may hold at most {max} ${noun}.`, { max });
+  else {
+    const previousById = new Map((previous ?? []).map((item) => [item.id, item]));
+    return raw.flatMap((entry: unknown, index) => {
+      const id = isRecord(entry) && typeof entry['id'] === 'string' ? entry['id'] : undefined;
+      return validate(entry, `${path}[${index}]`, id === undefined ? undefined : previousById.get(id)) ?? [];
+    });
+  }
+  return [];
 }
 
 export function validateComicBook(raw: unknown, previous?: ComicBookSettings): Validation<ComicBookSettings> {
@@ -441,13 +447,9 @@ function validatePanel(
   if (crop !== undefined && !isNormalizedRect(crop)) errors.add(`${path}.crop`, 'rect', RECT_RULE);
   if (border !== undefined) checkEnum(errors, `${path}.border`, border, PANEL_BORDERS, previous?.border);
 
-  let outBalloons: Balloon[] = [];
-  if (!Array.isArray(balloons)) errors.add(`${path}.balloons`, 'array', 'must be a list of balloons.');
-  else if (balloons.length > MAX_BALLOONS_PER_PANEL) {
-    errors.add(`${path}.balloons`, 'tooMany', 'may hold at most {max} balloons.', { max: MAX_BALLOONS_PER_PANEL });
-  } else {
-    outBalloons = validateEach(balloons, previous?.balloons, (entry, i, before) => validateBalloon(errors, `${path}.balloons[${i}]`, entry, ids, before));
-  }
+  const outBalloons = validateList(errors, `${path}.balloons`, balloons, MAX_BALLOONS_PER_PANEL, 'balloons', previous?.balloons, (entry, at, before) =>
+    validateBalloon(errors, at, entry, ids, before),
+  );
 
   let outScript: DialogueCoverage[] | undefined;
   if (script !== undefined) {
@@ -490,49 +492,44 @@ export function validateComicPage(raw: unknown, previous?: ComicPage): Validatio
   if (layout !== undefined && (typeof layout !== 'string' || layout.length === 0 || layout.length > 64)) {
     errors.add('layout', 'layout', 'must be a template id of 1 to 64 characters, or left out.');
   }
-  let out: Panel[] = [];
-  if (!Array.isArray(panels)) errors.add('panels', 'array', 'must be a list of panels.');
-  else if (panels.length > MAX_PANELS_PER_PAGE) {
-    errors.add('panels', 'tooMany', 'may hold at most {max} panels.', { max: MAX_PANELS_PER_PAGE });
-  } else {
-    const ids = new Set<string>();
-    out = validateEach(panels, previous?.panels, (entry, i, before) => validatePanel(errors, `panels[${i}]`, entry, ids, before));
-  }
+  const ids = new Set<string>();
+  const out = validateList(errors, 'panels', panels, MAX_PANELS_PER_PAGE, 'panels', previous?.panels, (entry, at, before) =>
+    validatePanel(errors, at, entry, ids, before),
+  );
   if (errors.list.length > 0) return { ok: false, errors: errors.list };
   return { ok: true, value: { ...raw, size: size as string, panels: out } };
 }
 
-/** A plain JSON copy with the spec's own keys first, so a saved page diffs the same way every time. */
-export function serializeComicPage(page: ComicPage): Record<string, unknown> {
-  const { size, layout, panels, ...rest } = page;
-  const out: Record<string, unknown> = { size };
-  if (layout !== undefined) out['layout'] = layout;
-  out['panels'] = panels.map((panel) => {
-    const { id, rect, assetId, crop, border, balloons, script, ...panelRest } = panel;
-    const p: Record<string, unknown> = { id, rect: [...rect] };
-    if (assetId !== undefined) p['assetId'] = assetId;
-    if (crop !== undefined) p['crop'] = [...crop];
-    if (border !== undefined) p['border'] = border;
-    p['balloons'] = balloons.map((balloon) => {
-      const { id: bid, kind, text, speaker, rect: brect, tail, offPanel, fontSize, style, ...balloonRest } = balloon;
-      const b: Record<string, unknown> = { id: bid, kind, text };
-      if (speaker !== undefined) b['speaker'] = speaker;
-      b['rect'] = [...brect];
-      if (tail !== undefined) b['tail'] = [...tail];
-      if (offPanel !== undefined) b['offPanel'] = offPanel;
-      if (fontSize !== undefined) b['fontSize'] = fontSize;
-      if (style !== undefined) b['style'] = style;
-      return Object.assign(b, balloonRest);
-    });
-    if (script !== undefined) p['script'] = script.map((entry) => ({ ...entry, anchor: { ...entry.anchor } }));
-    return Object.assign(p, panelRest);
+/** A plain JSON copy: the spec's `keys` first, in that order and only when set (each through its `copy`), then every other key as it was. */
+function ordered(value: object, keys: readonly string[], copy: Readonly<Record<string, (value: unknown) => unknown>> = {}): Record<string, unknown> {
+  const source = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of keys) {
+    const field = source[key];
+    if (field !== undefined) out[key] = copy[key]?.(field) ?? field;
+  }
+  for (const [key, field] of Object.entries(source)) if (!keys.includes(key)) out[key] = field;
+  return out;
+}
+
+const copyList = (value: unknown): unknown[] => [...(value as readonly unknown[])];
+
+const serializeBalloon = (balloon: Balloon): Record<string, unknown> =>
+  ordered(balloon, ['id', 'kind', 'text', 'speaker', 'rect', 'tail', 'offPanel', 'fontSize', 'style'], { rect: copyList, tail: copyList });
+
+const serializePanel = (panel: Panel): Record<string, unknown> =>
+  ordered(panel, ['id', 'rect', 'assetId', 'crop', 'border', 'balloons', 'script'], {
+    rect: copyList,
+    crop: copyList,
+    balloons: (balloons) => (balloons as Balloon[]).map(serializeBalloon),
+    script: (script) => (script as DialogueCoverage[]).map((entry) => ({ ...entry, anchor: { ...entry.anchor } })),
   });
-  return Object.assign(out, rest);
+
+/** The spec's own keys come first, so a saved page diffs the same way every time. */
+export function serializeComicPage(page: ComicPage): Record<string, unknown> {
+  return ordered(page, ['size', 'layout', 'panels'], { panels: (panels) => (panels as Panel[]).map(serializePanel) });
 }
 
 export function serializeComicBook(settings: ComicBookSettings): Record<string, unknown> {
-  const { readingDirection, letteringFace, capsTransform, esszett, pageSize, scriptDocId, ...rest } = settings;
-  const out: Record<string, unknown> = { readingDirection, letteringFace, capsTransform, esszett, pageSize };
-  if (scriptDocId !== undefined) out['scriptDocId'] = scriptDocId;
-  return Object.assign(out, rest);
+  return ordered(settings, ['readingDirection', 'letteringFace', 'capsTransform', 'esszett', 'pageSize', 'scriptDocId']);
 }
