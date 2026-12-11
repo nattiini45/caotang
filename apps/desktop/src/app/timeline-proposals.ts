@@ -757,4 +757,4 @@ export function batchWords(projection: TimelineProjection | undefined): BatchWor
 }
 
 /** Whether a number is a day the patch accepts, for a cell or a field to check before it proposes. */
-export const isProposableDay = isDayOffset;
+export const isProposableDay: (value: number) => boolean = isDayOffset;

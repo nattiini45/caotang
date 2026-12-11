@@ -346,7 +346,6 @@ export class FurnitureStore {
 
   /** Saves the stored entries the manifest does not hold through their commands, and marks the record once they are saved. The failure, in words, or `null`. */
   private async moveStored(db: AppDb, stored: StoredFurniture): Promise<string | null> {
-
     const manifest = this.session.state.manifest;
     const held = new Set(manifest.filters?.map((filter) => filter.id) ?? []);
     const heldGoals = new Set(manifest.goals?.map((goal) => goal.id) ?? []);

@@ -26,11 +26,11 @@ const CAUSE_OF_KIND = {
   context_length: 'provider',
 } as const satisfies Record<ProviderError['kind'], Cause>;
 
-const NETWORK_CAUSE: Readonly<Partial<Record<string, Cause>>> = { timeout: 'timeout', 'model-list-unreadable': 'unreadable' };
+const NETWORK_CAUSE = { timeout: 'timeout', 'model-list-unreadable': 'unreadable' } as const satisfies Record<NonNullable<ProviderError['reason']>, Cause>;
 
 export function probeFailureOf(error: unknown): ProbeFailure {
   if (!(error instanceof ProviderError)) return { cause: 'unknown' };
-  const cause = error.kind === 'network' ? (NETWORK_CAUSE[error.reason ?? ''] ?? 'network') : CAUSE_OF_KIND[error.kind];
+  const cause = error.kind === 'network' ? (error.reason === undefined ? 'network' : NETWORK_CAUSE[error.reason]) : CAUSE_OF_KIND[error.kind];
   return {
     cause,
     ...(error.providerReply === undefined ? {} : { providerReply: error.providerReply }),

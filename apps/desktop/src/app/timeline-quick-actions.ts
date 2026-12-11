@@ -40,27 +40,28 @@ interface QuickContext {
   readonly offer: (kind: QuickKind, target: TimelineItem, other: TimelineItem, change: Pick<QuickAction, 'intent' | 'move'>) => void;
 }
 
-const QUICK_BY_CHECK: Readonly<Partial<Record<string, (context: QuickContext) => void>>> = {
-  'timeline.gap': ({ early, late, lastReading, offer }) => {
+/** What each check offers, by its id; a Map, so a check id read from a hand-edited coherence file never reaches a prototype key. */
+const QUICK_BY_CHECK = new Map<string, (context: QuickContext) => void>([
+  ['timeline.gap', ({ early, late, lastReading, offer }) => {
     offer('time-skip', late, early, { intent: { mode: 'time-skip' } });
     if (late.readingIndex === lastReading && late.part === 'main') offer('epilogue', late, early, { intent: { part: 'epilogue' } });
     else if (early.readingIndex === 0 && early.part === 'main') offer('prologue', early, late, { intent: { part: 'prologue' } });
-  },
-  'timeline.overlap': ({ early, late, offer }) => offer('simultaneous', late, early, { intent: { mode: 'simultaneous' } }),
-  'timeline.order-drift': ({ state, a, b, offer }) => {
+  }],
+  ['timeline.overlap', ({ early, late, offer }) => offer('simultaneous', late, early, { intent: { mode: 'simultaneous' } })],
+  ['timeline.order-drift', ({ state, a, b, offer }) => {
     const [read, readLater] = a.readingIndex <= b.readingIndex ? [a, b] : [b, a];
     offer('flashback', readLater, read, { intent: { mode: 'flashback' } });
     const place = placeOf(state.manifest.tree, read.nodeId);
     if (place !== undefined && place.predecessorId !== readLater.nodeId) offer('match-days', readLater, read, { move: { parentId: place.parentId, anchorId: place.predecessorId } });
-  },
-  'timeline.relation': ({ state, a, b, offer }) => {
+  }],
+  ['timeline.relation', ({ state, a, b, offer }) => {
     const follows = declaredOf(state, a.nodeId).after?.includes(b.nodeId) === true;
     const follower = follows ? a : b;
     const followed = follows ? b : a;
     const day = dayOf(followed) + (followed.durationDays ?? 0);
     if (isDayOffset(day)) offer('relation-day', follower, followed, { intent: { day } });
-  },
-};
+  }],
+]);
 
 /** The quick actions of the open findings on one scene. */
 export function quickActions(state: ProjectState, model: TimelineModel, item: TimelineItem): QuickAction[] {
@@ -81,7 +82,7 @@ export function quickActions(state: ProjectState, model: TimelineModel, item: Ti
     const b = byNode.get(connector.toNode);
     if (a === undefined || b === undefined || a.nodeId === b.nodeId) continue;
     const [early, late] = dayOf(a) < dayOf(b) || (dayOf(a) === dayOf(b) && a.readingIndex <= b.readingIndex) ? [a, b] : [b, a];
-    QUICK_BY_CHECK[finding.checkId]?.({
+    QUICK_BY_CHECK.get(finding.checkId)?.({
       state,
       a,
       b,

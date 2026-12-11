@@ -64,7 +64,8 @@ export function xOfDay(frames: readonly DayFrame[], part: StoryPart, day: number
   if (frames.length === 0) return undefined;
   const mine = frames.filter((frame) => frame.part === part);
   const pool = mine.length > 0 ? mine : part === 'prologue' ? [frames[0] as DayFrame] : part === 'epilogue' ? [frames[frames.length - 1] as DayFrame] : frames;
-  const best = nearestBy(pool, (frame) => daysOutside(frame.from, frame.to, day)) as DayFrame;
+  // The first run stands when no distance is finite (a day of ±Infinity or NaN).
+  const best = nearestBy(pool, (frame) => daysOutside(frame.from, frame.to, day)) ?? (pool[0] as DayFrame);
   return best.x + (day - best.from) * ppd;
 }
 
@@ -75,8 +76,8 @@ export function xOfDay(frames: readonly DayFrame[], part: StoryPart, day: number
 export function dayAtX(frames: readonly DayFrame[], x: number, ppd: number, part?: StoryPart): number | undefined {
   const pool = part === undefined ? frames : frames.filter((frame) => frame.part === part);
   const use = pool.length > 0 ? pool : frames;
-  const best = nearestBy(use, (frame) => gapTo(frame.x, frame.x + (frame.to - frame.from) * ppd, x));
-  if (best === undefined) return undefined;
+  if (use.length === 0) return undefined;
+  const best = nearestBy(use, (frame) => gapTo(frame.x, frame.x + (frame.to - frame.from) * ppd, x)) ?? (use[0] as DayFrame);
   const index = use.indexOf(best);
   const raw = best.from + (x - best.x) / ppd;
   if (raw < best.from && index > 0) return clampDay(best.from);
