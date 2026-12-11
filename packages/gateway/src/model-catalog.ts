@@ -62,11 +62,10 @@ export function chooseModels(preset: PresetDef | undefined, listed: readonly Mod
         ? preset.defaultModel
         : kept.find((info) => tableRank(preset, info.id) >= 0)?.id;
 
-  const order = (info: ModelInfo): [number, number, number] => [
-    info.id === recommendedId ? 0 : 1,
-    tableRank(preset, info.id) >= 0 ? tableRank(preset, info.id) : Number.MAX_SAFE_INTEGER,
-    -(info.created ?? 0),
-  ];
+  const order = (info: ModelInfo): [number, number, number] => {
+    const rank = tableRank(preset, info.id);
+    return [info.id === recommendedId ? 0 : 1, rank >= 0 ? rank : Number.MAX_SAFE_INTEGER, -(info.created ?? 0)];
+  };
   const sorted = [...kept].sort((a, b) => {
     const [x, y] = [order(a), order(b)];
     for (let index = 0; index < 3; index += 1) if (x[index] !== y[index]) return (x[index] ?? 0) - (y[index] ?? 0);

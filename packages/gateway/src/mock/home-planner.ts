@@ -3,7 +3,7 @@
 import { isRecord } from '../guards.js';
 import { textOf } from '../parts.js';
 import type { ChatMessage } from '../types.js';
-import { plannerScript, userTextOf } from './agent-scripts.js';
+import { oneStep, plannerScript, said, userTextOf } from './agent-scripts.js';
 
 /** The writer's instruction inside the assembled context's task layer, never the project context before it. */
 function taskInstructionOf(message: ChatMessage | undefined): string {
@@ -60,16 +60,16 @@ export const homePlanner = plannerScript((req) => {
   if (create !== null) {
     const title = (create[1] ?? '').trim();
     if (!toolRan) {
-      return JSON.stringify({ steps: [{ tool: 'setup.createProject', params: { title, location: 'browser' }, expect: `create the project “${title}” after confirmation` }] });
+      return oneStep('setup.createProject', { title, location: 'browser' }, `create the project “${title}” after confirmation`);
     }
     const outcome = toolOutcomeOf(results, 'setup.createProject');
-    if (outcome?.ok !== true) return JSON.stringify({ reply: failureSentence(`create “${title}”`, outcome?.reason) });
-    return JSON.stringify({ reply: `The demo created “${title}” after your confirmation. Caotang is opening it now.` });
+    if (outcome?.ok !== true) return said(failureSentence(`create “${title}”`, outcome?.reason));
+    return said(`The demo created “${title}” after your confirmation. Caotang is opening it now.`);
   }
   if (!toolRan) {
-    return JSON.stringify({ steps: [{ tool: 'help.search', params: { query: user.slice(0, 300), limit: 3 }, expect: 'answer the question from the bundled guide' }] });
+    return oneStep('help.search', { query: user.slice(0, 300), limit: 3 }, 'answer the question from the bundled guide');
   }
   const outcome = toolOutcomeOf(results, 'help.search');
-  if (outcome?.ok !== true) return JSON.stringify({ reply: failureSentence('search the bundled guide', outcome?.reason) });
-  return JSON.stringify({ reply: 'The demo searched the bundled guide. The relevant sections are quoted in the step above; the setup actions there can open provider settings, create a project, or import a file, each after your confirmation.' });
+  if (outcome?.ok !== true) return said(failureSentence('search the bundled guide', outcome?.reason));
+  return said('The demo searched the bundled guide. The relevant sections are quoted in the step above; the setup actions there can open provider settings, create a project, or import a file, each after your confirmation.');
 });

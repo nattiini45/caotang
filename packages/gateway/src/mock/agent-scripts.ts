@@ -121,12 +121,12 @@ export function draftScript(reply: (req: ChatRequest) => string | undefined): Mo
  * ------------------------------------------------------------------ */
 
 /** A planner reply with one step: the tool, its params and the effect it should have. */
-function oneStep(tool: string, params: Record<string, unknown>, expect: string): string {
+export function oneStep(tool: string, params: Record<string, unknown>, expect: string): string {
   return JSON.stringify({ steps: [{ tool, params, expect }] });
 }
 
 /** A planner reply in words. */
-function said(reply: string): string {
+export function said(reply: string): string {
   return JSON.stringify({ reply });
 }
 

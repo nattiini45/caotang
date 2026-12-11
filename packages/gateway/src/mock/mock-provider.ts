@@ -95,6 +95,9 @@ async function* responseChunks(req: ChatRequest, response: MockResponse): AsyncG
   yield { finishReason: response.finishReason ?? 'stop' };
 }
 
+/** What answers when no script matched: §8's fallback is `echo`, and a caller that removed it still gets an answer rather than a hang. */
+const NO_MATCH: MockScript = { match: () => true, respond: () => ({ content: '' }) };
+
 export interface MockProviderOptions {
   /** Replaces the default library. Order is match order; first match wins. */
   scripts?: MockScript[];
@@ -128,20 +131,10 @@ export class MockProvider implements ProviderGateway {
     this.capsVision = options.capsVision ?? false;
   }
 
-  private pick(req: ChatRequest): MockScript {
-    const found = this.scripts.find((s) => s.match(req));
-    if (!found) {
-      // No script matched. §8 says first-match-wins with `echo` as the shipped
-      // fallback; if a caller removed `echo` we still answer rather than hang.
-      return { match: () => true, respond: () => ({ content: '' }) };
-    }
-    return found;
-  }
-
   async *complete(req: ChatRequest, signal?: AbortSignal): AsyncIterable<ChatChunk> {
     this.calls.push(req);
     this.sequence += 1;
-    const result = this.pick(req).respond(req, this.sequence);
+    const result = (this.scripts.find((s) => s.match(req)) ?? NO_MATCH).respond(req, this.sequence);
     const source = isAsyncIterable(result) ? result : responseChunks(req, result as MockResponse);
     yield* settle(req, source, signal);
   }

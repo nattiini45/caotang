@@ -132,15 +132,11 @@ export function handleIds(text: string): readonly string[] {
 export function nativeEgressTargets(entries: readonly unknown[]): ReadonlyMap<string, NativeEgressAllowance> {
   const targets = new Map<string, NativeEgressAllowance>();
   for (const entry of entries) {
-    if (entry === null || typeof entry !== 'object') continue;
-    const candidate = entry as { origin?: unknown; keys?: unknown; local?: unknown };
-    if (typeof candidate.origin !== 'string') continue;
-    const local = candidate.local === true;
-    const origin = normalizeOrigin(candidate.origin, local);
+    if (!isRecord(entry) || typeof entry.origin !== 'string') continue;
+    const local = entry.local === true;
+    const origin = normalizeOrigin(entry.origin, local);
     if (origin === undefined) continue;
-    const keys = Array.isArray(candidate.keys)
-      ? candidate.keys.filter((key): key is string => typeof key === 'string' && KEY_ID.test(key))
-      : [];
+    const keys = Array.isArray(entry.keys) ? entry.keys.filter((key): key is string => typeof key === 'string' && KEY_ID.test(key)) : [];
     const known = targets.get(origin);
     targets.set(origin, { keys: new Set([...(known?.keys ?? []), ...keys]), local: known?.local === true || local });
   }
@@ -180,9 +176,8 @@ export function checkNativeEgress(
   candidate: unknown,
   limits: NativeEgressLimits = NATIVE_EGRESS_LIMITS,
 ): NativeEgressCheck {
-  if (candidate === null || typeof candidate !== 'object') return INVALID;
-  const spec = candidate as { url?: unknown; method?: unknown; headers?: unknown; body?: unknown };
-  const url = typeof spec.url === 'string' && spec.url.length <= 2048 ? parseUrl(spec.url) : undefined;
+  if (!isRecord(candidate)) return INVALID;
+  const url = typeof candidate.url === 'string' && candidate.url.length <= 2048 ? parseUrl(candidate.url) : undefined;
   if (url === undefined || hasCredentials(url)) return INVALID;
   // Only a local entry may be plain http, and only to a loopback literal: anywhere else a non-https address is a shape this port
   // does not carry, which is a malformed request rather than an address the writer did not configure.
@@ -192,13 +187,13 @@ export function checkNativeEgress(
   if (target === undefined) return plain ? INVALID : DENIED;
   if (plain && !(target.local && isLoopbackLiteral(url.hostname))) return INVALID;
 
-  if (typeof spec.method !== 'string' || !METHODS.has(spec.method)) return INVALID;
-  const method = spec.method as NativeEgressRequest['method'];
+  if (typeof candidate.method !== 'string' || !METHODS.has(candidate.method)) return INVALID;
+  const method = candidate.method as NativeEgressRequest['method'];
 
-  if (!isRecord(spec.headers)) return INVALID;
+  if (!isRecord(candidate.headers)) return INVALID;
   const headers: Record<string, string> = {};
   let headerBytes = 0;
-  const entries = Object.entries(spec.headers);
+  const entries = Object.entries(candidate.headers);
   if (entries.length > limits.maxHeaders) return TOO_LARGE;
   for (const [name, value] of entries) {
     const lower = name.toLowerCase();
@@ -210,13 +205,13 @@ export function checkNativeEgress(
   }
 
   let body: string | undefined;
-  if (spec.body !== undefined && spec.body !== null) {
-    if (typeof spec.body !== 'string') return INVALID;
+  if (candidate.body !== undefined && candidate.body !== null) {
+    if (typeof candidate.body !== 'string') return INVALID;
     // A GET carries no body: the network stack refuses one outright, and a request that fails inside it would reach the page
     // as a dead network rather than as the malformed request it is.
     if (method === 'GET') return INVALID;
-    if (byteLength(spec.body) > limits.maxBodyBytes) return TOO_LARGE;
-    body = spec.body;
+    if (byteLength(candidate.body) > limits.maxBodyBytes) return TOO_LARGE;
+    body = candidate.body;
   }
 
   // A handle is only a request to attach a secret where that secret belongs: an address this key was not configured for is
@@ -270,6 +265,17 @@ function byteLength(text: string): number {
     bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
   }
   return bytes;
+}
+
+/** The parts joined into one new array. */
+function concat(parts: readonly Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0));
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.byteLength;
+  }
+  return out;
 }
 
 /** Where a response's bytes go as they arrive: the host forwards them to the page it is answering. */
@@ -375,26 +381,12 @@ export function createSecretScrubber(secrets: readonly string[], sink: EgressSin
 
   /** One message per chunk for the page, whatever number of pieces the pass made of it. */
   const emit = (parts: readonly Uint8Array[]): void => {
-    const only = parts.length === 1 ? parts[0] : undefined;
-    if (only !== undefined) {
-      sink(only);
-      return;
-    }
-    if (parts.length === 0) return;
-    const out = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0));
-    let offset = 0;
-    for (const part of parts) {
-      out.set(part, offset);
-      offset += part.byteLength;
-    }
-    sink(out);
+    if (parts.length > 0) sink(parts.length === 1 ? parts[0]! : concat(parts));
   };
 
   return {
     write(bytes) {
-      const joined = new Uint8Array(pending.byteLength + bytes.byteLength);
-      joined.set(pending);
-      joined.set(bytes, pending.byteLength);
+      const joined = concat([pending, bytes]);
       const decided = decide(joined, Math.max(0, joined.byteLength - hold));
       pending = joined.slice(decided.at);
       emit(decided.parts);
