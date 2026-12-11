@@ -33,6 +33,8 @@ export interface MockCaps {
   readonly vision?: boolean;
   /** Fields of the active mock profile: its output cap or its price. */
   readonly profile?: Partial<NewProfile>;
+  /** Where every request the gateway is asked to complete is recorded, in order. */
+  readonly seen?: ChatRequest[];
 }
 
 export async function mockGateway(scripts: readonly MockScript[], hooks?: GatewayHooks, caps: MockCaps = {}): Promise<Gateway> {
@@ -42,7 +44,7 @@ export async function mockGateway(scripts: readonly MockScript[], hooks?: Gatewa
   let profileId = 0;
   const profiles = createProfileStore({ keys, randomBytes: (n: number) => new Uint8Array(n).fill(profileId++) });
   await profiles.create({ name: 'Mock', kind: 'mock', isActive: true, ...caps.profile } as NewProfile);
-  return createGateway({
+  const gateway = createGateway({
     profiles,
     keys,
     clock,
@@ -53,6 +55,18 @@ export async function mockGateway(scripts: readonly MockScript[], hooks?: Gatewa
     }),
     ...(hooks === undefined ? {} : { observe: hooks.observe }),
   });
+  return caps.seen === undefined ? gateway : recorded(gateway, caps.seen);
+}
+
+/** The gateway, with every request it is asked to complete recorded in `seen`, in order. */
+export function recorded<G extends Pick<Gateway, 'complete'>>(gateway: G, seen: ChatRequest[]): G {
+  return {
+    ...gateway,
+    complete: (...args: Parameters<Gateway['complete']>) => {
+      seen.push(args[0]);
+      return gateway.complete(...args);
+    },
+  };
 }
 
 /** A native planner request: the one that declares tools, which is how the wire tells itself apart from JSON mode. */

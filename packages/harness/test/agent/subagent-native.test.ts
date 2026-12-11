@@ -35,15 +35,8 @@ describe('a delegation on the native wire', () => {
       },
       subagentScript((req) => (repliesOf(req) === 0 ? call('call_child_1', 'doc.read', { doc: 'The Storm' }) : { content: 'The keeper alone knows the lamp failed.' })),
     ];
-    const base = await mockGateway(scripts);
-    const gateway: Gateway = {
-      ...base,
-      modelCaps: () => ({ tools: true }),
-      complete: (req, signal) => {
-        seen.push(req);
-        return base.complete(req, signal);
-      },
-    };
+    const base = await mockGateway(scripts, undefined, { seen });
+    const gateway: Gateway = { ...base, modelCaps: () => ({ tools: true }) };
     const state = makeState();
     const harness = makeHarness({ ports: createAgentPorts() }, state);
     const { session } = await sessionFixture({ harness, gateway, session: { sessionId: 'native' } });

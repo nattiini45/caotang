@@ -12,7 +12,7 @@ import { userTextOf, type MockScript } from '@caotang/gateway/mock';
 import { createPictureOutbox, type AgentSessionOptions, type AsyncToolPort, type Harness, type PictureOutbox } from '../../src/index.js';
 import { refusal } from '../../src/errors.js';
 import { makeHarness } from '../fixtures.js';
-import { mockGateway } from './gateway.js';
+import { mockGateway, recorded } from './gateway.js';
 import { answer, steps, transcript } from './scripts.js';
 import { sessionFixture } from './session.js';
 
@@ -103,15 +103,8 @@ describe('pictures.view in the agent loop', () => {
               toolCalls: [{ id: 'view-1', name: 'pictures.view', argumentsJson: JSON.stringify({ assetIds: ['a_0000000001'] }) }],
             },
     };
-    const base = await pictureGateway([script], true);
     const seen: ChatRequest[] = [];
-    const gateway: Gateway = {
-      ...base,
-      complete: (request, signal) => {
-        seen.push(request);
-        return base.complete(request, signal);
-      },
-    };
+    const gateway = recorded(await pictureGateway([script], true), seen);
     const { session, asked } = await cancelling(harness, gateway, { pictureOutbox: outbox, sessionId: 'picture-native' });
 
     const report = await session.submit(intent);
