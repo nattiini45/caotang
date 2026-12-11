@@ -2,7 +2,9 @@ import { writeFileSync } from 'node:fs';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { addDocument, createEmptyManifest, createProjectState, exportProjectZip } from '../packages/store/src/index.js';
+import { exportProjectZip } from '../packages/store/src/index.js';
+import { projectWith } from '../packages/store/src/testing.js';
+import { closeSettings, openSettings } from './support.js';
 
 /**
  * Carried extensions (extensions.md §7): a project may carry `.agents/extensions/<name>/` — the bundle here is written with one.
@@ -24,8 +26,7 @@ const MANIFEST = JSON.stringify({
 
 async function carriedBundle(path: string): Promise<void> {
   const now = new Date('2026-10-01T09:00:00.000Z');
-  const state = createProjectState(createEmptyManifest('The Carried Book', now, { locale: 'en-US' }), { now });
-  addDocument(state, { parentId: 'manuscript', title: 'Chapter 1', body: 'The keeper lit the lamp.\n', now });
+  const state = projectWith({ title: 'The Carried Book', now, identity: { locale: 'en-US' }, nodes: [{ title: 'Chapter 1', body: 'The keeper lit the lamp.\n' }] });
   const enc = new TextEncoder();
   state.carriedExtensions.set('screenplay-coverage', [
     { path: 'manifest.json', bytes: enc.encode(MANIFEST) },
@@ -66,11 +67,9 @@ test('a carried extension the writer has not reviewed is named in the banner, re
   // Approving installs in app scope: the banner is gone, and the extension is listed in Settings.
   await card.getByTestId('extension-approve').click();
   await expect(banner).toHaveCount(0);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="extensions"]').click();
+  const settings = await openSettings(page, { tab: 'extensions' });
   await expect(settings.locator('[data-extension="screenplay-coverage"]')).toBeVisible();
-  await settings.getByRole('button', { name: 'Close', exact: true }).click();
+  await closeSettings(settings);
 
   // Reopening the project shows no banner: the carried pin matches the reviewed install.
   await page.getByRole('button', { name: 'Projects', exact: true }).click();

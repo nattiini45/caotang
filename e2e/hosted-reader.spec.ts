@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import type Axe from 'axe-core';
-import { expect, test, type Page, type Route } from '@playwright/test';
+import { expect, test, type Page, type Route, type TestInfo } from '@playwright/test';
 import { generateProjectKey } from '../packages/crypto/src/index.js';
 import { EncryptedRemoteArtifactFs, saveProjectToAccount } from '../packages/remote-store/src/index.js';
 import { FakeBlobServer } from '../packages/remote-store/test/fake-blob-server.js';
-import { addDocument, createEmptyManifest, createProjectState } from '../packages/store/src/index.js';
+import { createEmptyManifest } from '../packages/store/src/index.js';
+import { projectWith } from '../packages/store/src/testing.js';
+import { axeScan } from './a11y-support.js';
 
 declare global {
   interface Window {
@@ -15,7 +14,6 @@ declare global {
       projectKey(bytes: number[]): Promise<CryptoKey>;
       editorState(): unknown;
     };
-    axe: typeof Axe;
     readerStorageReads: { queue: number; indexedDb: number };
   }
 }
@@ -37,11 +35,12 @@ async function accountProject(mismatch = false) {
   const store = new FakeBlobServer().client();
   const key = generateProjectKey();
   const now = new Date(0);
-  const state = createProjectState(createEmptyManifest(title, now));
+  const state = projectWith({ title, now, nodes: [
+    { id: scene, title: 'The Landing',
+      body: 'The harbour lay **quiet**. Still, the keeper lifted the lantern and watched the tide carry its reflection past the breakwater.\n\n> Leave one light burning.\n\n[Logbook](https://manuscript.example/log) ![A small lantern](https://manuscript.example/picture.png)' },
+    { id: script, parentId: 'research', title: 'The Signal', body: 'INT. LANTERN ROOM - NIGHT' },
+  ] });
   const projectId = mismatch ? createEmptyManifest('Other project', now).project.id : state.manifest.project.id;
-  addDocument(state, { id: scene, parentId: 'manuscript', title: 'The Landing',
-    body: 'The harbour lay **quiet**. Still, the keeper lifted the lantern and watched the tide carry its reflection past the breakwater.\n\n> Leave one light burning.\n\n[Logbook](https://manuscript.example/log) ![A small lantern](https://manuscript.example/picture.png)', now });
-  addDocument(state, { id: script, parentId: 'research', title: 'The Signal', body: 'INT. LANTERN ROOM - NIGHT', now });
   state.manifest.tree.find((node) => node.id === script)!.kind = 'screenplay';
   const fs = await EncryptedRemoteArtifactFs.open({ store, projectId, projectKey: key });
   expect((await saveProjectToAccount(fs, state)).kind).toBe('written');
@@ -73,6 +72,13 @@ async function serveProject(page: Page, project: Awaited<ReturnType<typeof accou
       { status: 200, headers: { ...headers, ETag: blob.etag }, body: Buffer.from(blob.bytes) });
   });
   return calls;
+}
+
+/** A screenshot of the page, saved under `file` in the test's output and attached to the report as `name`. */
+async function attachScreenshot(page: Page, info: TestInfo, file: string, name: string): Promise<void> {
+  const path = info.outputPath(file);
+  await page.screenshot({ path });
+  await info.attach(name, { path, contentType: 'image/png' });
 }
 
 async function read(page: Page, { projectId, bytes }: Awaited<ReturnType<typeof accountProject>>) {
@@ -116,20 +122,14 @@ test('the read-only frame browses the encrypted account copy without starting st
   await expect(main.getByRole('link')).toHaveCount(0);
   await expect(page.locator('[contenteditable], textarea')).toHaveCount(0);
   expect(calls).toEqual(['GET', 'GET', 'GET']);
-  const screenshot = info.outputPath('reader-wide.png');
-  await page.screenshot({ path: screenshot });
-  await info.attach('Read-only manuscript', { path: screenshot, contentType: 'image/png' });
+  await attachScreenshot(page, info, 'reader-wide.png', 'Read-only manuscript');
 
-  await page.evaluate(readFileSync(createRequire(import.meta.url).resolve('axe-core'), 'utf8'));
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
-    const violations = await page.evaluate(async () => {
-      const report = await window.axe.run(document, {
-        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
-      });
-      return report.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) }));
-    });
-    expect(violations, colorScheme).toEqual([]);
+    const report = await axeScan(page, 'document', {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'] },
+    }, { inject: 'source' });
+    expect(report.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) })), colorScheme).toEqual([]);
   }
 
   await page.keyboard.press('Tab');
@@ -250,7 +250,5 @@ test('the German reader fits a narrow viewport without horizontal scrolling', as
   await expect(page.getByText('Nur lesen', { exact: true })).toBeVisible();
   await expect(page.getByRole('main').locator('strong')).toHaveText('quiet');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
-  const screenshot = info.outputPath('reader-narrow.png');
-  await page.screenshot({ path: screenshot });
-  await info.attach('Read-only manuscript at 390 pixels', { path: screenshot, contentType: 'image/png' });
+  await attachScreenshot(page, info, 'reader-narrow.png', 'Read-only manuscript at 390 pixels');
 });
