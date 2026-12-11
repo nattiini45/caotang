@@ -289,21 +289,36 @@ interface RawAttribute {
   readonly value: string;
 }
 
+type Bindings = ReadonlyMap<string, string | null>;
+
 /** One open element on the stack, with the namespace bindings in force inside it. */
 interface Frame {
   readonly element: MutableElement;
-  readonly bindings: ReadonlyMap<string, string | null>;
+  readonly bindings: Bindings;
 }
+
+/** The prefixes bound in every document before any declaration. */
+const ROOT_BINDINGS: Bindings = new Map<string, string | null>([
+  ['xml', XML_NAMESPACE],
+  ['xmlns', XMLNS_NAMESPACE],
+]);
 
 function splitName(name: string): { prefix: string | null; local: string } {
   const colon = name.indexOf(':');
   return colon <= 0 ? { prefix: null, local: name } : { prefix: name.slice(0, colon), local: name.slice(colon + 1) };
 }
 
+/**
+ * The scan. A refusal is thrown as an {@link XmlReadError} from wherever it is found and {@link readXml} returns it, so no step
+ * passes an error back by hand; nothing thrown leaves this module.
+ */
 class Scanner {
   private at = 0;
   private nodes = 0;
   private readonly warnings = new Map<XmlWarningCode, { example: string; count: number }>();
+  private readonly stack: Frame[] = [];
+  private root: MutableElement | null = null;
+  private rootClosed = false;
 
   constructor(
     private readonly src: string,
@@ -311,17 +326,14 @@ class Scanner {
     private readonly maxNodes: number,
   ) {}
 
-  warn(code: XmlWarningCode, example: string): void {
+  private warn(code: XmlWarningCode, example: string): void {
     const seen = this.warnings.get(code);
     if (seen === undefined) this.warnings.set(code, { example, count: 1 });
     else seen.count += 1;
   }
 
-  warningList(): XmlWarning[] {
-    return [...this.warnings].map(([code, { example, count }]) => ({ code, example, count }));
-  }
-
-  fail(code: XmlErrorCode, message: string, at = this.at): XmlReadError {
+  /** Refuses the input with where in the text it went wrong (`at`, by default where the scan stands). */
+  private refuse(code: XmlErrorCode, message: string, at = this.at): never {
     let line = 1;
     let lineStart = 0;
     for (let i = 0; i < at && i < this.src.length; i += 1) {
@@ -330,11 +342,11 @@ class Scanner {
         lineStart = i + 1;
       }
     }
-    return new XmlReadError(code, message, line, at - lineStart + 1);
+    throw new XmlReadError(code, message, line, at - lineStart + 1);
   }
 
   /** Decodes references in `raw` (text or an attribute value). Unknown and forbidden references are kept as written. */
-  decode(raw: string): string {
+  private decode(raw: string): string {
     if (raw.indexOf('&') === -1) return raw;
     let out = '';
     let from = 0;
@@ -372,11 +384,11 @@ class Scanner {
   }
 
   /** XML 1.0 §2.11: every `\r\n` and lone `\r` is a line feed. */
-  static lineEnds(text: string): string {
+  private static lineEnds(text: string): string {
     return text.indexOf('\r') === -1 ? text : text.replace(/\r\n?/g, '\n');
   }
 
-  readName(): string | null {
+  private readName(): string | null {
     const start = this.at;
     if (!isNameStart(this.src.charCodeAt(start))) return null;
     let i = start + 1;
@@ -385,20 +397,19 @@ class Scanner {
     return this.src.slice(start, i);
   }
 
-  skipSpace(): void {
+  private skipSpace(): void {
     while (this.at < this.src.length && isSpace(this.src.charCodeAt(this.at))) this.at += 1;
   }
 
-  /** Skips to just after `token`, or fails with `unterminated`. */
-  skipPast(token: string, what: string): XmlReadError | null {
+  /** Skips to just after `token`, or refuses with `unterminated`. */
+  private skipPast(token: string, what: string): void {
     const end = this.src.indexOf(token, this.at);
-    if (end === -1) return this.fail('unterminated', `${what} is not closed`);
+    if (end === -1) this.refuse('unterminated', `${what} is not closed`);
     this.at = end + token.length;
-    return null;
   }
 
   /** Skips a DOCTYPE, internal subset included, without reading anything in it. */
-  skipDoctype(): XmlReadError | null {
+  private skipDoctype(): void {
     const start = this.at;
     this.at += '<!DOCTYPE'.length;
     this.skipSpace();
@@ -415,179 +426,165 @@ class Scanner {
       else if (c === 0x5d) inSubset = false;
       else if (c === 0x3e && !inSubset) {
         this.warn('doctype-ignored', rootName);
-        return null;
-      } else if (c === 0x3c && inSubset && this.src.startsWith('!--', this.at)) {
-        const err = this.skipPast('-->', 'A comment');
-        if (err !== null) return err;
-      }
+        return;
+      } else if (c === 0x3c && inSubset && this.src.startsWith('!--', this.at)) this.skipPast('-->', 'A comment');
     }
-    return this.fail('unterminated', 'The DOCTYPE is not closed', start);
+    this.refuse('unterminated', 'The DOCTYPE is not closed', start);
   }
 
-  parse(): XmlReadResult {
+  private addNode(node: XmlNode): void {
+    this.nodes += 1;
+    if (this.nodes > this.maxNodes) this.refuse('too-many-nodes', `The file holds more than ${this.maxNodes} elements and text runs`);
+    this.stack[this.stack.length - 1]?.element.children.push(node);
+  }
+
+  parse(): XmlDocument {
     const src = this.src;
-    const stack: Frame[] = [];
-    let root: MutableElement | null = null;
-    let rootClosed = false;
-    const rootBindings: ReadonlyMap<string, string | null> = new Map<string, string | null>([
-      ['xml', XML_NAMESPACE],
-      ['xmlns', XMLNS_NAMESPACE],
-    ]);
-
-    const addNode = (node: XmlNode): XmlReadError | null => {
-      this.nodes += 1;
-      if (this.nodes > this.maxNodes) return this.fail('too-many-nodes', `The file holds more than ${this.maxNodes} elements and text runs`);
-      stack[stack.length - 1]?.element.children.push(node);
-      return null;
-    };
-
     while (this.at < src.length) {
       const lt = src.indexOf('<', this.at);
       const textEnd = lt === -1 ? src.length : lt;
-      if (textEnd > this.at) {
-        const raw = src.slice(this.at, textEnd);
-        if (stack.length > 0) {
-          const err = addNode({ type: 'text', text: this.decode(Scanner.lineEnds(raw)), cdata: false });
-          if (err !== null) return { ok: false, error: err };
-        } else if (raw.trim() !== '') {
-          return { ok: false, error: this.fail(root === null ? 'no-root' : 'content-after-root', root === null ? 'There is text before the first element' : 'There is text after the last element') };
-        }
-      }
+      if (textEnd > this.at) this.text(src.slice(this.at, textEnd));
       if (lt === -1) break;
       this.at = lt;
+      this.markup(lt);
+    }
+    const root = this.root;
+    if (root === null) this.refuse('no-root', 'The file holds no element');
+    const open = this.stack[this.stack.length - 1];
+    if (open !== undefined) this.refuse('unclosed-tag', `<${open.element.name}> is never closed`);
+    return { root, encoding: 'string', declaredEncoding: null, warnings: [...this.warnings].map(([code, { example, count }]) => ({ code, example, count })) };
+  }
 
-      if (src.startsWith('<!--', lt)) {
-        this.at = lt + 4;
-        const err = this.skipPast('-->', 'A comment');
-        if (err !== null) return { ok: false, error: err };
-        continue;
-      }
-      if (src.startsWith('<?', lt)) {
-        this.at = lt + 2;
-        const err = this.skipPast('?>', 'A processing instruction');
-        if (err !== null) return { ok: false, error: err };
-        continue;
-      }
-      if (src.startsWith('<![CDATA[', lt)) {
-        if (stack.length === 0) return { ok: false, error: this.fail('content-after-root', 'A CDATA section is outside the root element') };
-        const end = src.indexOf(']]>', lt + 9);
-        if (end === -1) return { ok: false, error: this.fail('unterminated', 'A CDATA section is not closed') };
-        const err = addNode({ type: 'text', text: Scanner.lineEnds(src.slice(lt + 9, end)), cdata: true });
-        if (err !== null) return { ok: false, error: err };
-        this.at = end + 3;
-        continue;
-      }
-      if (src.startsWith('<!DOCTYPE', lt)) {
-        if (root !== null) return { ok: false, error: this.fail('content-after-root', 'A DOCTYPE comes after the root element') };
-        const err = this.skipDoctype();
-        if (err !== null) return { ok: false, error: err };
-        continue;
-      }
-      if (src.charCodeAt(lt + 1) === 0x2f) {
-        // A closing tag.
-        this.at = lt + 2;
-        const name = this.readName();
-        if (name === null) return { ok: false, error: this.fail('bad-name', 'A closing tag has no name') };
-        this.skipSpace();
-        if (src.charCodeAt(this.at) !== 0x3e) return { ok: false, error: this.fail('unterminated', `The closing tag </${name}> is not closed`) };
-        this.at += 1;
-        const open = stack.pop();
-        if (open === undefined) {
-          return { ok: false, error: this.fail(rootClosed ? 'content-after-root' : 'unexpected-close', `</${name}> closes nothing`, lt) };
-        }
-        if (open.element.name !== name) {
-          return { ok: false, error: this.fail('mismatched-tag', `</${name}> closes <${open.element.name}>`, lt) };
-        }
-        if (stack.length === 0) rootClosed = true;
-        continue;
-      }
+  /** Character data between tags: a text node inside the root, and only white space outside it. */
+  private text(raw: string): void {
+    if (this.stack.length > 0) this.addNode({ type: 'text', text: this.decode(Scanner.lineEnds(raw)), cdata: false });
+    else if (raw.trim() !== '') {
+      if (this.root === null) this.refuse('no-root', 'There is text before the first element');
+      this.refuse('content-after-root', 'There is text after the last element');
+    }
+  }
 
-      // An opening tag.
-      if (rootClosed) return { ok: false, error: this.fail('content-after-root', 'There is a second root element') };
-      this.at = lt + 1;
-      const name = this.readName();
-      if (name === null) return { ok: false, error: this.fail('bad-name', 'A tag has no name, or a "<" is not escaped') };
-      const raw: RawAttribute[] = [];
-      // A set, so a tag with many attributes is checked for a duplicate in linear time, not quadratic.
-      const seen = new Set<string>();
-      let selfClosing = false;
-      for (;;) {
-        const before = this.at;
-        this.skipSpace();
-        const c = src.charCodeAt(this.at);
-        if (c === 0x3e) {
-          this.at += 1;
-          break;
-        }
-        if (c === 0x2f && src.charCodeAt(this.at + 1) === 0x3e) {
-          this.at += 2;
-          selfClosing = true;
-          break;
-        }
-        if (this.at >= src.length) return { ok: false, error: this.fail('unclosed-tag', `The tag <${name}> is not closed`, lt) };
-        if (this.at === before) return { ok: false, error: this.fail('bad-attribute', `The tag <${name}> needs a space before an attribute`) };
-        const attrName = this.readName();
-        if (attrName === null) return { ok: false, error: this.fail('bad-attribute', `The tag <${name}> has a character that cannot start an attribute name`) };
-        this.skipSpace();
-        if (src.charCodeAt(this.at) !== 0x3d) return { ok: false, error: this.fail('bad-attribute', `The attribute ${attrName} has no value`) };
-        this.at += 1;
-        this.skipSpace();
-        const quote = src.charCodeAt(this.at);
-        if (quote !== 0x22 && quote !== 0x27) return { ok: false, error: this.fail('bad-attribute', `The value of ${attrName} is not in quotes`) };
-        const end = src.indexOf(quote === 0x22 ? '"' : "'", this.at + 1);
-        if (end === -1) return { ok: false, error: this.fail('unterminated', `The value of ${attrName} is not closed`) };
-        const value = src.slice(this.at + 1, end);
-        if (value.indexOf('<') !== -1) return { ok: false, error: this.fail('bad-attribute', `The value of ${attrName} holds a "<"`) };
-        if (seen.has(attrName)) return { ok: false, error: this.fail('duplicate-attribute', `The tag <${name}> has ${attrName} twice`) };
-        // §3.3.3: a literal tab, line feed or carriage return in a value is a space; a reference to one stays itself.
-        seen.add(attrName);
-        raw.push({ name: attrName, value: this.decode(value.replace(/\r\n|[\t\n\r]/g, ' ')) });
-        this.at = end + 1;
-      }
+  /** The construct that starts at `lt`: a comment, a processing instruction, CDATA, a DOCTYPE, a closing tag or an opening tag. */
+  private markup(lt: number): void {
+    const src = this.src;
+    if (src.startsWith('<!--', lt)) {
+      this.at = lt + 4;
+      this.skipPast('-->', 'A comment');
+    } else if (src.startsWith('<?', lt)) {
+      this.at = lt + 2;
+      this.skipPast('?>', 'A processing instruction');
+    } else if (src.startsWith('<![CDATA[', lt)) this.cdata(lt);
+    else if (src.startsWith('<!DOCTYPE', lt)) {
+      if (this.root !== null) this.refuse('content-after-root', 'A DOCTYPE comes after the root element');
+      this.skipDoctype();
+    } else if (src.charCodeAt(lt + 1) === 0x2f) this.closeTag(lt);
+    else this.openTag(lt);
+  }
 
-      // Namespace declarations first, then the names they bind.
-      const parentBindings = stack[stack.length - 1]?.bindings ?? rootBindings;
-      let bindings = parentBindings;
-      for (const a of raw) {
-        if (a.name === 'xmlns' || a.name.startsWith('xmlns:')) {
-          if (bindings === parentBindings) bindings = new Map(parentBindings);
-          (bindings as Map<string, string | null>).set(a.name === 'xmlns' ? '' : a.name.slice(6), a.value === '' ? null : a.value);
-        }
-      }
-      const resolve = (prefix: string | null, isAttribute: boolean, qname: string): string | null => {
-        if (prefix === null) return isAttribute ? null : (bindings.get('') ?? null);
-        if (!bindings.has(prefix)) {
-          this.warn('unbound-prefix', qname);
-          return null;
-        }
-        return bindings.get(prefix) ?? null;
-      };
-      const { prefix, local } = splitName(name);
-      const attributes: XmlAttribute[] = raw.map((a) => {
-        const parts = splitName(a.name);
-        const ns = a.name === 'xmlns' ? XMLNS_NAMESPACE : resolve(parts.prefix, true, a.name);
-        return { name: a.name, prefix: parts.prefix, local: parts.local, ns, value: a.value };
-      });
-      const element: MutableElement = { type: 'element', name, prefix, local, ns: resolve(prefix, false, name), attributes, children: [] };
-      if (root === null) {
-        root = element;
-        this.nodes += 1;
-      } else {
-        const err = addNode(element);
-        if (err !== null) return { ok: false, error: err };
-      }
-      if (selfClosing) {
-        if (stack.length === 0) rootClosed = true;
-      } else {
-        if (stack.length + 1 > this.maxDepth) return { ok: false, error: this.fail('too-deep', `Elements are nested deeper than ${this.maxDepth}`, lt) };
-        stack.push({ element, bindings });
+  private cdata(lt: number): void {
+    if (this.stack.length === 0) this.refuse('content-after-root', 'A CDATA section is outside the root element');
+    const end = this.src.indexOf(']]>', lt + 9);
+    if (end === -1) this.refuse('unterminated', 'A CDATA section is not closed');
+    this.addNode({ type: 'text', text: Scanner.lineEnds(this.src.slice(lt + 9, end)), cdata: true });
+    this.at = end + 3;
+  }
+
+  private closeTag(lt: number): void {
+    this.at = lt + 2;
+    const name = this.readName();
+    if (name === null) this.refuse('bad-name', 'A closing tag has no name');
+    this.skipSpace();
+    if (this.src.charCodeAt(this.at) !== 0x3e) this.refuse('unterminated', `The closing tag </${name}> is not closed`);
+    this.at += 1;
+    const open = this.stack.pop();
+    if (open === undefined) this.refuse(this.rootClosed ? 'content-after-root' : 'unexpected-close', `</${name}> closes nothing`, lt);
+    if (open.element.name !== name) this.refuse('mismatched-tag', `</${name}> closes <${open.element.name}>`, lt);
+    if (this.stack.length === 0) this.rootClosed = true;
+  }
+
+  private openTag(lt: number): void {
+    if (this.rootClosed) this.refuse('content-after-root', 'There is a second root element');
+    this.at = lt + 1;
+    const name = this.readName();
+    if (name === null) this.refuse('bad-name', 'A tag has no name, or a "<" is not escaped');
+    const { raw, selfClosing } = this.attributes(name, lt);
+
+    // Namespace declarations first, then the names they bind.
+    const parentBindings = this.stack[this.stack.length - 1]?.bindings ?? ROOT_BINDINGS;
+    let bindings = parentBindings;
+    for (const a of raw) {
+      if (a.name === 'xmlns' || a.name.startsWith('xmlns:')) {
+        if (bindings === parentBindings) bindings = new Map(parentBindings);
+        (bindings as Map<string, string | null>).set(a.name === 'xmlns' ? '' : a.name.slice(6), a.value === '' ? null : a.value);
       }
     }
+    const { prefix, local } = splitName(name);
+    const attributes: XmlAttribute[] = raw.map((a) => {
+      const parts = splitName(a.name);
+      const ns = a.name === 'xmlns' ? XMLNS_NAMESPACE : this.resolve(bindings, parts.prefix, true, a.name);
+      return { name: a.name, prefix: parts.prefix, local: parts.local, ns, value: a.value };
+    });
+    const element: MutableElement = { type: 'element', name, prefix, local, ns: this.resolve(bindings, prefix, false, name), attributes, children: [] };
+    if (this.root === null) {
+      this.root = element;
+      this.nodes += 1;
+    } else this.addNode(element);
+    if (selfClosing) {
+      if (this.stack.length === 0) this.rootClosed = true;
+    } else {
+      if (this.stack.length + 1 > this.maxDepth) this.refuse('too-deep', `Elements are nested deeper than ${this.maxDepth}`, lt);
+      this.stack.push({ element, bindings });
+    }
+  }
 
-    if (root === null) return { ok: false, error: this.fail('no-root', 'The file holds no element') };
-    const open = stack[stack.length - 1];
-    if (open !== undefined) return { ok: false, error: this.fail('unclosed-tag', `<${open.element.name}> is never closed`) };
-    return { ok: true, document: { root, encoding: 'string', declaredEncoding: null, warnings: this.warningList() } };
+  /** The attributes of the tag `<name` that opened at `lt`, up to and including its `>` or `/>`. */
+  private attributes(name: string, lt: number): { raw: RawAttribute[]; selfClosing: boolean } {
+    const src = this.src;
+    const raw: RawAttribute[] = [];
+    // A set, so a tag with many attributes is checked for a duplicate in linear time, not quadratic.
+    const seen = new Set<string>();
+    for (;;) {
+      const before = this.at;
+      this.skipSpace();
+      const c = src.charCodeAt(this.at);
+      if (c === 0x3e) {
+        this.at += 1;
+        return { raw, selfClosing: false };
+      }
+      if (c === 0x2f && src.charCodeAt(this.at + 1) === 0x3e) {
+        this.at += 2;
+        return { raw, selfClosing: true };
+      }
+      if (this.at >= src.length) this.refuse('unclosed-tag', `The tag <${name}> is not closed`, lt);
+      if (this.at === before) this.refuse('bad-attribute', `The tag <${name}> needs a space before an attribute`);
+      const attrName = this.readName();
+      if (attrName === null) this.refuse('bad-attribute', `The tag <${name}> has a character that cannot start an attribute name`);
+      this.skipSpace();
+      if (src.charCodeAt(this.at) !== 0x3d) this.refuse('bad-attribute', `The attribute ${attrName} has no value`);
+      this.at += 1;
+      this.skipSpace();
+      const quote = src.charCodeAt(this.at);
+      if (quote !== 0x22 && quote !== 0x27) this.refuse('bad-attribute', `The value of ${attrName} is not in quotes`);
+      const end = src.indexOf(quote === 0x22 ? '"' : "'", this.at + 1);
+      if (end === -1) this.refuse('unterminated', `The value of ${attrName} is not closed`);
+      const value = src.slice(this.at + 1, end);
+      if (value.indexOf('<') !== -1) this.refuse('bad-attribute', `The value of ${attrName} holds a "<"`);
+      if (seen.has(attrName)) this.refuse('duplicate-attribute', `The tag <${name}> has ${attrName} twice`);
+      // §3.3.3: a literal tab, line feed or carriage return in a value is a space; a reference to one stays itself.
+      seen.add(attrName);
+      raw.push({ name: attrName, value: this.decode(value.replace(/\r\n|[\t\n\r]/g, ' ')) });
+      this.at = end + 1;
+    }
+  }
+
+  /** The namespace a name's prefix is bound to; an unprefixed attribute is in none, an unprefixed element in the default one. */
+  private resolve(bindings: Bindings, prefix: string | null, isAttribute: boolean, qname: string): string | null {
+    if (prefix === null) return isAttribute ? null : (bindings.get('') ?? null);
+    if (!bindings.has(prefix)) {
+      this.warn('unbound-prefix', qname);
+      return null;
+    }
+    return bindings.get(prefix) ?? null;
   }
 }
 
@@ -610,11 +607,11 @@ export function readXml(input: string | Uint8Array, options: XmlReadOptions = {}
     ({ text, encoding, declaredEncoding } = decoded);
   }
   try {
-    const result = new Scanner(text, capOf(options.maxDepth, XML_LIMITS.maxDepth), capOf(options.maxNodes, XML_LIMITS.maxNodes)).parse();
-    if (!result.ok) return result;
-    return { ok: true, document: { ...result.document, encoding, declaredEncoding } };
+    const document = new Scanner(text, capOf(options.maxDepth, XML_LIMITS.maxDepth), capOf(options.maxNodes, XML_LIMITS.maxNodes)).parse();
+    return { ok: true, document: { ...document, encoding, declaredEncoding } };
   } catch (cause) {
-    // Nothing above throws by design; an engine limit (an allocation failure on a huge string) still must not reach the UI.
+    if (cause instanceof XmlReadError) return { ok: false, error: cause };
+    // An engine limit (an allocation failure on a huge string) still must not reach the UI.
     return {
       ok: false,
       error: new XmlReadError('internal-error', `The file could not be read: ${cause instanceof Error ? cause.message : String(cause)}`, 0, 0, { cause }),
