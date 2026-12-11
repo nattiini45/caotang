@@ -1,40 +1,18 @@
 import { chmod, mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import { _electron, expect, test } from '@playwright/test';
-import type { ElectronApplication } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import { createEmptyManifest, createProjectState, exportProjectZip } from '@caotang/store';
 
 import type {} from '../src/folder-contract.cjs';
-
-import { dismissDialogs } from './dialogs.js';
-import { closeShell } from './teardown.js';
-
-const executablePath = createRequire(import.meta.url)('electron') as string;
-const shell = fileURLToPath(new URL('..', import.meta.url));
-
-async function launch(profile: string): Promise<ElectronApplication> {
-  await mkdir(profile, { recursive: true });
-  const electron = await _electron.launch({ executablePath, args: [shell, `--user-data-dir=${profile}`], chromiumSandbox: true });
-  dismissDialogs(electron);
-  return electron;
-}
-
-async function choose(electron: ElectronApplication, path: string): Promise<void> {
-  await electron.evaluate(({ dialog }, selected) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] });
-  }, path);
-}
+import { choose, closeShell, launch, withShell } from './shell.js';
 
 test('folder saves land on disk, and a recent folder never opens a stale mirror', async () => {
   const dir = test.info().outputPath('Harbor folder');
   const profile = test.info().outputPath('profile');
   const manifest = join(dir, 'caotang.json');
   await mkdir(dir, { recursive: true });
-  const electron = await launch(profile);
-  try {
+  await withShell(profile, async (electron) => {
     await choose(electron, dir);
     const page = await electron.firstWindow();
     await page.getByRole('textbox', { name: 'Project name' }).fill('Harbor Notebook');
@@ -55,9 +33,7 @@ test('folder saves land on disk, and a recent folder never opens a stale mirror'
       ];
     });
     expect(boundary).toEqual([['id', 'name'], { ok: false, error: 'invalid' }, { ok: false, error: 'invalid' }]);
-  } finally {
-    await closeShell(electron);
-  }
+  });
 
   const onDisk = await readFile(manifest, 'utf8');
   await writeFile(manifest, onDisk.replace('Harbor Notebook', 'Folder Version'));
@@ -95,8 +71,7 @@ test('a recent-folder list that cannot be read costs the list, not the window', 
   await mkdir(profile, { recursive: true });
   await mkdir(dir, { recursive: true });
   await writeFile(join(profile, 'native-project-folders.json'), '[{"id": "half a record"');
-  const electron = await launch(profile);
-  try {
+  await withShell(profile, async (electron) => {
     const page = await electron.firstWindow();
     await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
     await choose(electron, dir);
@@ -104,9 +79,7 @@ test('a recent-folder list that cannot be read costs the list, not the window', 
     await page.getByRole('button', { name: 'Create project', exact: true }).click();
     await expect(page.getByText('Ash Notebook', { exact: true })).toBeVisible();
     await expect.poll(() => readFile(join(dir, 'caotang.json'), 'utf8')).toContain('"name": "Ash Notebook"');
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });
 
 test('forgetting a recent folder leaves its folder writable for a closing session', async () => {
@@ -114,8 +87,7 @@ test('forgetting a recent folder leaves its folder writable for a closing sessio
   const dir = test.info().outputPath('Wren folder');
   await mkdir(profile, { recursive: true });
   await mkdir(dir, { recursive: true });
-  const electron = await launch(profile);
-  try {
+  await withShell(profile, async (electron) => {
     const page = await electron.firstWindow();
     await choose(electron, dir);
     await page.getByRole('textbox', { name: 'Project name' }).fill('Wren Notebook');
@@ -136,9 +108,7 @@ test('forgetting a recent folder leaves its folder writable for a closing sessio
     expect(outcome.write).toEqual({ ok: true, value: null });
     expect(outcome.listed).toEqual([]);
     expect(await readFile(join(dir, 'docs', 'note.md'), 'utf8')).toBe('The closing save.');
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });
 
 test('explicit copy leaves an IndexedDB-only project available', async () => {
@@ -146,8 +116,7 @@ test('explicit copy leaves an IndexedDB-only project available', async () => {
   await mkdir(dir, { recursive: true });
   const state = createProjectState(createEmptyManifest('Reed Notebook'));
   const bundle = await exportProjectZip(state);
-  const electron = await launch(test.info().outputPath('profile'));
-  try {
+  await withShell(test.info().outputPath('profile'), async (electron) => {
     const page = await electron.firstWindow();
     const bundleInput = page.locator('input[type=file][accept*=".caotang"]');
     await bundleInput.setInputFiles({ name: 'reed.caotang', mimeType: 'application/zip', buffer: Buffer.from(bundle.bytes) });
@@ -163,9 +132,7 @@ test('explicit copy leaves an IndexedDB-only project available', async () => {
     await page.reload();
     await expect(page.getByRole('button', { name: 'Copy to a folder…', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Reopen folder', exact: true })).toBeVisible();
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });
 
 test('a recovery accepted in a native folder saves to that folder, not to a copy in the browser', async () => {
@@ -173,8 +140,7 @@ test('a recovery accepted in a native folder saves to that folder, not to a copy
   const profile = test.info().outputPath('profile');
   const manifest = join(dir, 'caotang.json');
   await mkdir(dir, { recursive: true });
-  const electron = await launch(profile);
-  try {
+  await withShell(profile, async (electron) => {
     await choose(electron, dir);
     const page = await electron.firstWindow();
     await page.getByRole('textbox', { name: 'Project name' }).fill('Kelp Notebook');
@@ -183,15 +149,12 @@ test('a recovery accepted in a native folder saves to that folder, not to a copy
     // A chapter, so the folder holds a document the ladder can rebuild the project from.
     await page.getByRole('button', { name: 'New chapter', exact: true }).first().click();
     await expect.poll(() => readFile(manifest, 'utf8')).toContain('"title": "Untitled"');
-  } finally {
-    await closeShell(electron);
-  }
+  });
 
   // The manifest another program broke: the folder's open offers the recovery ladder instead of refusing.
   await writeFile(manifest, '{"project": "not a manifest"');
 
-  const reopened = await launch(profile);
-  try {
+  await withShell(profile, async (reopened) => {
     const page = await reopened.firstWindow();
     await page.getByRole('button', { name: 'Reopen folder', exact: true }).click();
     const dialog = page.getByTestId('recovery-dialog');
@@ -205,9 +168,7 @@ test('a recovery accepted in a native folder saves to that folder, not to a copy
     await newChapter.click();
     await expect.poll(async () => (await readFile(manifest, 'utf8')) !== recovered, { timeout: 10_000 }).toBe(true);
     await expect.poll(() => readFile(manifest, 'utf8')).toContain('"title": "Untitled"');
-  } finally {
-    await closeShell(reopened);
-  }
+  });
 });
 
 test('a recovery that pauses on a file that is not UTF-8 text still opens and saves in its folder', async () => {
@@ -215,8 +176,7 @@ test('a recovery that pauses on a file that is not UTF-8 text still opens and sa
   const profile = test.info().outputPath('profile');
   const manifest = join(dir, 'caotang.json');
   await mkdir(dir, { recursive: true });
-  const electron = await launch(profile);
-  try {
+  await withShell(profile, async (electron) => {
     await choose(electron, dir);
     const page = await electron.firstWindow();
     await page.getByRole('textbox', { name: 'Project name' }).fill('Driftwood Notebook');
@@ -227,9 +187,7 @@ test('a recovery that pauses on a file that is not UTF-8 text still opens and sa
     await page.getByRole('menuitem', { name: /^Scene/ }).click();
     await page.getByRole('textbox', { name: 'Document text' }).fill('The ferry leaves at dusk.');
     await expect.poll(async () => (await readdir(join(dir, 'docs'))).filter((name) => name.endsWith('.md')).length).toBe(1);
-  } finally {
-    await closeShell(electron);
-  }
+  });
 
   // The scene's document replaced by bytes that are not UTF-8 text, so the recovery pauses for the writer's answer before the
   // project opens, and a manifest another program broke, so the folder offers the ladder instead of refusing.
@@ -238,8 +196,7 @@ test('a recovery that pauses on a file that is not UTF-8 text still opens and sa
   await writeFile(join(dir, 'docs', documents[0] as string), Buffer.from([0x54, 0x68, 0x65, 0x20, 0xe9, 0x74, 0xe9, 0x0a]));
   await writeFile(manifest, '{"project": "not a manifest"');
 
-  const reopened = await launch(profile);
-  try {
+  await withShell(profile, async (reopened) => {
     const page = await reopened.firstWindow();
     await page.getByRole('button', { name: 'Reopen folder', exact: true }).click();
     const recovery = page.getByTestId('recovery-dialog');
@@ -255,7 +212,5 @@ test('a recovery that pauses on a file that is not UTF-8 text still opens and sa
     const recovered = await readFile(manifest, 'utf8');
     await newChapter.click();
     await expect.poll(async () => (await readFile(manifest, 'utf8')) !== recovered, { timeout: 10_000 }).toBe(true);
-  } finally {
-    await closeShell(reopened);
-  }
+  });
 });

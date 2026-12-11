@@ -9,32 +9,13 @@
  */
 
 import { mkdir, readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import { _electron, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import type { ElectronApplication } from '@playwright/test';
 
 import type {} from '../src/folder-contract.cjs';
-import { dismissDialogs } from './dialogs.js';
-import { closeShell } from './teardown.js';
-
-const executablePath = createRequire(import.meta.url)('electron') as string;
-const shell = fileURLToPath(new URL('..', import.meta.url));
-
-async function launch(profile: string): Promise<ElectronApplication> {
-  await mkdir(profile, { recursive: true });
-  const electron = await _electron.launch({ executablePath, args: [shell, `--user-data-dir=${profile}`], chromiumSandbox: true });
-  dismissDialogs(electron);
-  return electron;
-}
-
-async function choose(electron: ElectronApplication, path: string): Promise<void> {
-  await electron.evaluate(({ dialog }, selected) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] });
-  }, path);
-}
+import { choose, withShell } from './shell.js';
 
 /** A project opened from a folder, and the grant id the page calls the server with. */
 async function openFolderProject(electron: ElectronApplication, dir: string, name: string): Promise<{ page: Awaited<ReturnType<ElectronApplication['firstWindow']>>; folderId: string }> {
@@ -64,8 +45,7 @@ async function callWriteTool(url: string, token: string): Promise<{ isError?: bo
 }
 
 test('the page is given the six server calls and nothing else', async () => {
-  const electron = await launch(test.info().outputPath('profile'));
-  try {
+  await withShell(test.info().outputPath('profile'), async (electron) => {
     const page = await electron.firstWindow();
     await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
     const surface = await page.evaluate(() => {
@@ -74,17 +54,14 @@ test('the page is given the six server calls and nothing else', async () => {
     });
     // A new channel here is a new power the page has over the writer's folder, so the list is the contract.
     expect(surface).toEqual(['onStatus', 'pause', 'resume', 'start', 'status', 'stop']);
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });
 
 test('starting over the folder the writer opened serves it, and a save still lands while it runs', async () => {
   const dir = test.info().outputPath('Served folder');
   await mkdir(dir, { recursive: true });
   const manifest = join(dir, 'caotang.json');
-  const electron = await launch(test.info().outputPath('profile'));
-  try {
+  await withShell(test.info().outputPath('profile'), async (electron) => {
     const { page, folderId } = await openFolderProject(electron, dir, 'Kestrel Notebook');
     const started = await page.evaluate((id) => window.caotangDesktop!.mcp.start(id, false), folderId);
     expect(started.ok).toBe(true);
@@ -102,16 +79,13 @@ test('starting over the folder the writer opened serves it, and a save still lan
     await page.getByRole('button', { name: 'New chapter', exact: true }).first().click();
     await expect.poll(() => readFile(manifest, 'utf8'), { timeout: 15_000 }).not.toBe(before);
     await expect(page.getByText('All changes saved to the project folder', { exact: true }).first()).toBeVisible();
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });
 
 test('a paused server refuses a write tool and takes it again after the resume', async () => {
   const dir = test.info().outputPath('Paused folder');
   await mkdir(dir, { recursive: true });
-  const electron = await launch(test.info().outputPath('profile'));
-  try {
+  await withShell(test.info().outputPath('profile'), async (electron) => {
     const { page, folderId } = await openFolderProject(electron, dir, 'Petrel Notebook');
     // Writes on, so the refusal the pause earns is the pause's and not the read-only server's.
     const started = await page.evaluate((id) => window.caotangDesktop!.mcp.start(id, true), folderId);
@@ -131,7 +105,5 @@ test('a paused server refuses a write tool and takes it again after the resume',
 
     const stopped = await page.evaluate(() => window.caotangDesktop!.mcp.stop());
     expect(stopped.ok && stopped.value.state).toBe('stopped');
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });

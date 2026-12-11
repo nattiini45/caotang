@@ -1,15 +1,11 @@
 import { mkdir, readFile, readdir, stat } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import { _electron, expect, test } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import type { ElectronApplication } from '@playwright/test';
 
 import type {} from '../src/folder-contract.cjs';
-
-import { dismissDialogs } from './dialogs.js';
-import { closeShell } from './teardown.js';
+import { choose, withShell } from './shell.js';
 
 /**
  * The operating system's side of the shell: the native menu, `caotang://` links and the folder a file manager hands over, the Save
@@ -19,26 +15,6 @@ import { closeShell } from './teardown.js';
  * The native dialogs are answered by the spec, the way `folder-storage.spec.ts` answers the folder picker: everything else is the
  * shell's own code, the page's own code, and a file on disk.
  */
-
-const executablePath = createRequire(import.meta.url)('electron') as string;
-const shell = fileURLToPath(new URL('..', import.meta.url));
-
-async function launch(profile: string, extra: readonly string[] = []): Promise<ElectronApplication> {
-  await mkdir(profile, { recursive: true });
-  const electron = await _electron.launch({
-    executablePath,
-    args: [shell, `--user-data-dir=${profile}`, ...extra],
-    chromiumSandbox: true,
-  });
-  dismissDialogs(electron);
-  return electron;
-}
-
-async function choose(electron: ElectronApplication, path: string): Promise<void> {
-  await electron.evaluate(({ dialog }, selected) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] });
-  }, path);
-}
 
 /** The application menu as the writer sees it: one row per item, by id. */
 async function menuItems(electron: ElectronApplication) {
@@ -67,8 +43,7 @@ test('the native menu is the page\'s words, and its items do what the page does'
   const profile = test.info().outputPath('profile');
   const folder = test.info().outputPath('Harbor folder');
   await mkdir(folder, { recursive: true });
-  const electron = await launch(profile);
-  try {
+  await withShell(profile, async (electron) => {
     const page = await electron.firstWindow();
     await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
     // The page published the words, so the menu is there and it is the page's language.
@@ -100,17 +75,14 @@ test('the native menu is the page\'s words, and its items do what the page does'
     expect(open.find((item) => item.id === 'command:compile')).toMatchObject({ label: 'Compile…', enabled: true });
     await electron.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('command:compile')?.click());
     await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeVisible();
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });
 
 test('the menu goes to each view and sidebar panel on CmdOrCtrl+1 to 8, and the chord reaches it from the page (#492)', async () => {
   const profile = test.info().outputPath('profile');
   const folder = test.info().outputPath('Lantern folder');
   await mkdir(folder, { recursive: true });
-  const electron = await launch(profile);
-  try {
+  await withShell(profile, async (electron) => {
     const page = await electron.firstWindow();
     await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
     await expect.poll(async () => (await menuItems(electron)).length).toBeGreaterThan(4);
@@ -157,98 +129,73 @@ test('the menu goes to each view and sidebar panel on CmdOrCtrl+1 to 8, and the 
     await expect(page.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
     await press('6');
     await expect(page.getByRole('tab', { name: 'Binder' })).toHaveAttribute('aria-selected', 'true');
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });
 
 test('a caotang:// link opens the project folder it names, and one that names nothing opens nothing', async () => {
   const profile = test.info().outputPath('profile');
   const folder = test.info().outputPath('Wren folder');
   await mkdir(folder, { recursive: true });
-  const first = await launch(profile);
-  let id: string;
-  try {
+  const id = await withShell(profile, async (first) => {
     await choose(first, folder);
     const page = await first.firstWindow();
     await page.getByRole('textbox', { name: 'Project name' }).fill('Wren Ledger');
     await page.getByRole('button', { name: 'Create project', exact: true }).click();
     await expect(page.getByText('Wren Ledger', { exact: true })).toBeVisible();
-    id = await page.evaluate(async () => {
+    return page.evaluate(async () => {
       const api = window.caotangDesktop?.folders;
       const folders = await api?.recentFolders();
       if (!folders?.ok || folders.value[0] === undefined) throw new Error('No recent project folder');
       return folders.value[0].id;
     });
-  } finally {
-    await closeShell(first);
-  }
+  });
 
-  const linked = await launch(profile, [`caotang://project/${id}`]);
-  try {
+  await withShell(profile, async (linked) => {
     const page = await linked.firstWindow();
     await expect(page.getByText('Wren Ledger', { exact: true })).toBeVisible();
-  } finally {
-    await closeShell(linked);
-  }
+  }, [`caotang://project/${id}`]);
 
-  const unknown = await launch(profile, ['caotang://project/00000000-0000-4000-8000-000000000000']);
-  try {
+  await withShell(profile, async (unknown) => {
     const page = await unknown.firstWindow();
     await expect(page.getByRole('status').filter({ hasText: 'That link names a project this copy of Caotang does not have.' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
-  } finally {
-    await closeShell(unknown);
-  }
+  }, ['caotang://project/00000000-0000-4000-8000-000000000000']);
 
-  const nonsense = await launch(profile, ['caotang://print/the-harbor']);
-  try {
+  await withShell(profile, async (nonsense) => {
     const page = await nonsense.firstWindow();
     await expect(page.getByRole('status').filter({ hasText: 'not a Caotang project link' })).toBeVisible();
-  } finally {
-    await closeShell(nonsense);
-  }
+  }, ['caotang://print/the-harbor']);
 });
 
 test('the folder a file manager hands over opens, and a folder that is not a project does not', async () => {
   const profile = test.info().outputPath('profile');
   const folder = test.info().outputPath('Ash folder');
   await mkdir(folder, { recursive: true });
-  const first = await launch(profile);
-  try {
+  await withShell(profile, async (first) => {
     await choose(first, folder);
     const page = await first.firstWindow();
     await page.getByRole('textbox', { name: 'Project name' }).fill('Ash Notebook');
     await page.getByRole('button', { name: 'Create project', exact: true }).click();
     await expect(page.getByText('Ash Notebook', { exact: true })).toBeVisible();
-  } finally {
-    await closeShell(first);
-  }
+  });
 
-  const handed = await launch(profile, [folder]);
-  try {
+  await withShell(profile, async (handed) => {
     const page = await handed.firstWindow();
     await expect(page.getByText('Ash Notebook', { exact: true })).toBeVisible();
-  } finally {
-    await closeShell(handed);
-  }
+  }, [folder]);
 
   const empty = test.info().outputPath('Empty folder');
   await mkdir(empty, { recursive: true });
-  const refused = await launch(profile, [empty]);
-  try {
+  await withShell(profile, async (refused) => {
     const page = await refused.firstWindow();
     await expect(page.getByRole('status').filter({ hasText: 'That folder does not hold a Caotang project' })).toBeVisible();
-  } finally {
-    await closeShell(refused);
-  }
+  }, [empty]);
 });
 
 test('the Save dialog writes the bytes once, and cancelling writes nothing', async () => {
   const profile = test.info().outputPath('profile');
   const target = test.info().outputPath('Harbor.md');
-  const electron = await launch(profile);
-  try {
+  await withShell(profile, async (electron) => {
     const page = await electron.firstWindow();
     await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
     await electron.evaluate(({ dialog }, chosen) => {
@@ -283,14 +230,11 @@ test('the Save dialog writes the bytes once, and cancelling writes nothing', asy
       return os.saveFile({ name: '../escape.md', bytes: new Uint8Array([1]) });
     });
     expect(refused).toEqual({ ok: false, error: 'invalid' });
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });
 
 test('closing the window quits after the studio is ready, unless the writer opts into the system tray', async () => {
-  const electron = await launch(test.info().outputPath('profile'));
-  try {
+  await withShell(test.info().outputPath('profile'), async (electron) => {
     const page = await electron.firstWindow();
     await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
     await expect.poll(async () => menuItems(electron).then((items) => items.length)).toBeGreaterThan(4);
@@ -299,15 +243,12 @@ test('closing the window quits after the studio is ready, unless the writer opts
     void electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close()).catch(() => undefined);
     await closed;
     expect(process.exitCode).toBe(0);
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });
 
 test('an opt-in tray shows a notice only on the first hide and keeps the renderer running', async () => {
   const profile = test.info().outputPath('profile');
-  const electron = await launch(profile);
-  try {
+  await withShell(profile, async (electron) => {
     const page = await electron.firstWindow();
     await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
     await electron.evaluate(({ dialog }) => {
@@ -390,7 +331,5 @@ test('an opt-in tray shows a notice only on the first hide and keeps the rendere
       'Caotang is still running in the system tray. Use Open Caotang to bring it back, or Quit Caotang to stop it.',
     ]);
     expect(JSON.parse(await readFile(join(profile, 'window.json'), 'utf8'))).toMatchObject({ trayNoticeSeen: true });
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });

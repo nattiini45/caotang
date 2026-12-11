@@ -7,31 +7,16 @@
  * that is not the studio's own is refused.
  */
 
-import { mkdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 
-import { _electron, expect, test } from '@playwright/test';
-import type { ElectronApplication } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import type {} from '../src/folder-contract.cjs';
-import { dismissDialogs } from './dialogs.js';
-import { closeShell } from './teardown.js';
-
-const executablePath = createRequire(import.meta.url)('electron') as string;
-const shell = fileURLToPath(new URL('..', import.meta.url));
-
-async function launch(profile: string): Promise<ElectronApplication> {
-  await mkdir(profile, { recursive: true });
-  const electron = await _electron.launch({ executablePath, args: [shell, `--user-data-dir=${profile}`], chromiumSandbox: true });
-  dismissDialogs(electron);
-  return electron;
-}
+import { withShell } from './shell.js';
 
 test('the page can store a secret and can never read one back', async () => {
-  const electron = await launch(test.info().outputPath('profile'));
-  try {
+  await withShell(test.info().outputPath('profile'), async (electron) => {
     const page = await electron.firstWindow();
     await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
 
@@ -94,9 +79,7 @@ test('the page can store a secret and can never read one back', async () => {
       expect(await page.evaluate(() => window.caotangDesktop!.vault.put('prv_ABCDEFGHJK', { apiKey: 'sk-live-x' }, 'https://api.example.com')))
         .toEqual({ ok: false, error: 'unavailable' });
     }
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });
 
 /**
@@ -106,9 +89,8 @@ test('the page can store a secret and can never read one back', async () => {
  */
 test('a key survives the app closing, and the file it sits in holds no plain text', async () => {
   const profile = test.info().outputPath('profile-relaunch');
-  const first = await launch(profile);
   const id = 'prv_RELAUNCH01';
-  try {
+  await withShell(profile, async (first) => {
     const page = await first.firstWindow();
     await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
     const available = await page.evaluate(() => window.caotangDesktop!.vault.available());
@@ -117,19 +99,14 @@ test('a key survives the app closing, and the file it sits in holds no plain tex
     expect(stored).toEqual({ ok: true, value: null });
     const file = await readFile(join(profile, 'native-key-vault.json'), 'utf8');
     expect(file).not.toContain('sk-relaunch-secret');
-  } finally {
-    await closeShell(first);
-  }
+  });
 
-  const second = await launch(profile);
-  try {
+  await withShell(profile, async (second) => {
     const page = await second.firstWindow();
     await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
     expect(await page.evaluate((id) => window.caotangDesktop!.vault.has(id), id)).toEqual({ ok: true, value: true });
     // The extra headers come back only if the next process could open what the first one sealed.
     expect(await page.evaluate((id) => window.caotangDesktop!.vault.headers(id), id)).toEqual({ ok: true, value: { 'x-workspace': 'w1' } });
     expect(await page.evaluate((id) => window.caotangDesktop!.vault.remove(id), id)).toEqual({ ok: true, value: null });
-  } finally {
-    await closeShell(second);
-  }
+  });
 });

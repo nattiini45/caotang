@@ -5,19 +5,12 @@
  */
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import { _electron, expect, test } from '@playwright/test';
-import type { ElectronApplication } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import type {} from '../src/folder-contract.cjs';
-import { dismissDialogs } from './dialogs.js';
-import { closeShell } from './teardown.js';
-
-const executablePath = createRequire(import.meta.url)('electron') as string;
-const shell = fileURLToPath(new URL('..', import.meta.url));
+import { choose, withShell } from './shell.js';
 
 /** The detection budget the issue names: from the write in another program to the renderer hearing about it. */
 const BUDGET_MS = 500;
@@ -35,26 +28,10 @@ declare global {
   }
 }
 
-async function launch(profile: string): Promise<ElectronApplication> {
-  await mkdir(profile, { recursive: true });
-  const electron = await _electron.launch({ executablePath, args: [shell, `--user-data-dir=${profile}`], chromiumSandbox: true });
-  // A session with words still to write warns before its window unloads, and Playwright's own handling of that dialog races the
-  // window going away. Dismissing from here keeps a teardown from being the thing that fails (dialogs.ts).
-  dismissDialogs(electron);
-  return electron;
-}
-
-async function choose(electron: ElectronApplication, path: string): Promise<void> {
-  await electron.evaluate(({ dialog }, selected) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] });
-  }, path);
-}
-
 test('a change another program makes reaches the renderer within the detection budget', async () => {
   const dir = test.info().outputPath('Watched folder');
   await mkdir(dir, { recursive: true });
-  const electron = await launch(test.info().outputPath('profile'));
-  try {
+  await withShell(test.info().outputPath('profile'), async (electron) => {
     await choose(electron, dir);
     const page = await electron.firstWindow();
     await page.getByRole('textbox', { name: 'Project name' }).fill('Fen Notebook');
@@ -79,16 +56,13 @@ test('a change another program makes reaches the renderer within the detection b
 
     expect(received?.paths).toContain('docs/written-elsewhere.md');
     expect(received!.at - before).toBeLessThan(BUDGET_MS);
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });
 
 test('the temp file of an artifact write never arrives as a change', async () => {
   const dir = test.info().outputPath('Quiet folder');
   await mkdir(dir, { recursive: true });
-  const electron = await launch(test.info().outputPath('profile'));
-  try {
+  await withShell(test.info().outputPath('profile'), async (electron) => {
     await choose(electron, dir);
     const page = await electron.firstWindow();
     await page.getByRole('textbox', { name: 'Project name' }).fill('Lark Notebook');
@@ -124,16 +98,13 @@ test('the temp file of an artifact write never arrives as a change', async () =>
     }, SETTLE_MS);
     expect(paths).toContain('docs/written-here.md');
     expect(paths.filter((path) => path.endsWith('.tmp'))).toEqual([]);
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });
 
 test('an external edit is offered, and the writer reopening loads the folder’s version', async () => {
   const dir = test.info().outputPath('Offered folder');
   await mkdir(dir, { recursive: true });
-  const electron = await launch(test.info().outputPath('profile'));
-  try {
+  await withShell(test.info().outputPath('profile'), async (electron) => {
     await choose(electron, dir);
     const page = await electron.firstWindow();
     await page.getByRole('textbox', { name: 'Project name' }).fill('Wren Notebook');
@@ -161,16 +132,13 @@ test('an external edit is offered, and the writer reopening loads the folder’s
     await expect(offer).toContainText('caotang.json');
     await offer.getByRole('button', { name: 'Reopen the folder’s version', exact: true }).click();
     await expect(page.getByText('Folder Version', { exact: true })).toBeVisible();
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });
 
 test('a watch released after a later one arrived leaves the later watch running', async () => {
   const dir = test.info().outputPath('Shared folder');
   await mkdir(dir, { recursive: true });
-  const electron = await launch(test.info().outputPath('profile'));
-  try {
+  await withShell(test.info().outputPath('profile'), async (electron) => {
     await choose(electron, dir);
     const page = await electron.firstWindow();
     await page.getByRole('textbox', { name: 'Project name' }).fill('Kestrel Notebook');
@@ -201,7 +169,5 @@ test('a watch released after a later one arrived leaves the later watch running'
     await writeFile(join(dir, 'docs', 'still-watched.md'), 'Written after the release.');
     const received = await page.evaluate(() => window.folderChange);
     expect(received?.paths).toContain('docs/still-watched.md');
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });
