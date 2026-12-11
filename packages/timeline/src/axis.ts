@@ -12,6 +12,7 @@ import type { CalendarLens } from './calendar.js';
 import type { TimelineLabels } from './labels.js';
 import {
   PART_ORDER,
+  PART_RANK,
   type AxisBreak,
   type AxisFold,
   type AxisSegment,
@@ -166,7 +167,7 @@ export function segmentIndexOf(segments: readonly AxisSegment[], part: StoryPart
     const mid = (lo + hi) >> 1;
     const segment = segments[mid] as AxisSegment;
     if (segment.part !== part) {
-      if (PART_ORDER.indexOf(segment.part) < PART_ORDER.indexOf(part)) lo = mid + 1;
+      if (PART_RANK[segment.part] < PART_RANK[part]) lo = mid + 1;
       else hi = mid - 1;
     } else if (day < segment.from) hi = mid - 1;
     else if (day >= segment.to) lo = mid + 1;

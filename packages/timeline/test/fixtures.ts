@@ -5,6 +5,7 @@
 
 import { emptyCoherenceFile, type CoherenceFile, type Finding, type SceneMeta } from '@caotang/coherence';
 import { addDocument, addFolder, createEmptyManifest, createProjectState, type CodexEntry, type ProjectState } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 
 export const NOW = new Date('2026-10-01T09:00:00.000Z');
 
@@ -66,23 +67,7 @@ export function sceneList(ids: readonly string[], parent?: string): SceneSpec[] 
 }
 
 export function entry(id: string, name: string, extra: Partial<CodexEntry> = {}): CodexEntry {
-  return {
-    id,
-    name,
-    aliases: [],
-    type: 'character',
-    description: `${name}, described.`,
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    createdAt: NOW.toISOString(),
-    updatedAt: NOW.toISOString(),
-    ...extra,
-  };
+  return codexEntry({ id, name, description: `${name}, described.`, createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(), ...extra });
 }
 
 export function finding(

@@ -136,10 +136,6 @@ export const SCREENPLAY_ADAPTER: MediumAdapter = {
   unit: () => 'pages',
 };
 
-/* ------------------------------------------------------------------ *
- * Dialogue (Ink)
- * ------------------------------------------------------------------ */
-
 /** A target a divert cannot resolve is not a link. */
 const inkFacts = parsedByBody((body): { lines: number; branches: BranchFacts } => {
   const parsed = parseInk(body);
@@ -182,10 +178,6 @@ export const DIALOGUE_ADAPTER: MediumAdapter = {
     };
   },
 };
-
-/* ------------------------------------------------------------------ *
- * Storyboard
- * ------------------------------------------------------------------ */
 
 function isStoryboardFolder(node: TreeNode): boolean {
   return node.type === 'folder' && node.kind === 'storyboard';
@@ -245,10 +237,6 @@ export const STORYBOARD_ADAPTER: MediumAdapter = {
   },
 };
 
-/* ------------------------------------------------------------------ *
- * Comics
- * ------------------------------------------------------------------ */
-
 function isComicBook(node: TreeNode): boolean {
   return node.type === 'folder' && node.kind === 'comic';
 }
@@ -263,10 +251,6 @@ function scriptRefOf(book: TreeNode): string | undefined {
   return typeof id === 'string' && id !== '' ? id : undefined;
 }
 
-function pagesOf(book: TreeNode, children: (id: string) => readonly TreeNode[]): TreeNode[] {
-  return children(book.id).filter((node) => node.type === 'comic-page');
-}
-
 function panelsOf(page: TreeNode): unknown[] {
   const panels = isRecord(page.comicPage) ? page.comicPage['panels'] : undefined;
   return Array.isArray(panels) ? panels : [];
@@ -279,7 +263,7 @@ function scriptPages(script: TreeNode, state: ProjectState): number {
 }
 
 function pageStrip(book: TreeNode, context: MediaContext, links?: MediaLink[]): StripDraft | undefined {
-  const pages = pagesOf(book, context.children);
+  const pages = context.children(book.id).filter((node) => node.type === 'comic-page');
   if (pages.length === 0) return undefined;
   const cells: StripCell[] = pages.map((page, at) => {
     const panels = panelsOf(page);
