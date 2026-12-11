@@ -1,14 +1,7 @@
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type CommandName,
-} from '../../packages/bus/src/index.js';
-import { newId } from '../../packages/ids/src/index.js';
-import { createProjectCommandRegistry, type ProjectState } from '../../packages/store/src/index.js';
+import type { CommandName } from '../../packages/bus/src/index.js';
+import { fixedClock } from '../../packages/bus/src/testing.js';
+import type { ProjectState } from '../../packages/store/src/index.js';
+import { storeHarness } from '../../packages/store/src/testing.js';
 
 import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
 
@@ -19,21 +12,12 @@ import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
  */
 export function busSession(state: ProjectState, options: { projectId: string; now: number; sittingWords?: number }): ProjectSession {
   const { projectId, now, sittingWords = 0 } = options;
-  const registry = createProjectCommandRegistry({ clock: { now: () => now } });
+  const harness = storeHarness({ state, clock: fixedClock(now), createdAt: now });
   const listeners = new Set<() => void>();
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo: createUndoStore({ dispatch: (command) => execute(command, bus, registry) }),
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
   return {
     projectId,
     state,
-    undo: bus.undo,
+    undo: harness.undo,
     sittingWords: () => sittingWords,
     settle: async () => {},
     saveState: () => 'saved',
@@ -44,7 +28,7 @@ export function busSession(state: ProjectState, options: { projectId: string; no
       };
     },
     dispatch: (name: CommandName, params: Record<string, unknown>) => {
-      const result = execute({ id: newId('cmd'), name, params, issuedBy: 'user', createdAt: now }, bus, registry);
+      const result = harness.send(name, params);
       for (const listener of listeners) listener();
       return result;
     },
