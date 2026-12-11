@@ -1,0 +1,352 @@
+/* ------------------------------------------------------------------ *
+ * Storyboard (storyboard.md §3), loaded by media.css: the cards, the frame, the editor
+ * ------------------------------------------------------------------ */
+
+.sb-board {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sb-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sb-bar .muted {
+  margin: 0;
+}
+
+/* The card size and the New shot button, at the end of the bar (zoom is shared with the corkboard, ui-modules §3.2). */
+.sb-bar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.sb-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.sb-workspace.has-editor {
+  grid-template-columns: minmax(0, 1fr) 280px;
+}
+
+.sb-number {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sb-frame {
+  margin: 0;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+}
+
+.sb-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sb-frame-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: var(--space-4);
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.sb-spec {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}
+
+.sb-action {
+  margin: 0;
+  font-size: var(--text-lg);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sb-notes {
+  margin: 0;
+}
+
+.sb-foot {
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+/*
+ * At S the footer (Earlier, Later, Fields) is hidden from sight but stays in the tab order. It shows as soon as focus is inside it,
+ * so the button a key reaches is in view (WCAG 2.4.7).
+ */
+.sb-foot.is-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.sb-foot.is-visually-hidden:focus-within {
+  position: static;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+}
+
+.sb-step {
+  display: inline-flex;
+  gap: var(--space-1);
+}
+
+.sb-step .button {
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.sb-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--elev-1);
+}
+
+.sb-editor .eyebrow {
+  margin: 0;
+}
+
+.sb-editor select,
+.sb-editor input[type='number'] {
+  width: 100%;
+  font: inherit;
+  font-size: var(--text-lg);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.sb-editor .counter {
+  margin: -6px 0 0;
+  text-align: end;
+}
+
+/* ------------------------------------------------------------------ *
+ * Storyboard: the image slot, the lightbox, the card drag, the notices, and the sections under a shot's fields
+ * ------------------------------------------------------------------ */
+
+.sb-card[draggable='true'] {
+  cursor: grab;
+}
+
+.sb-card.is-drop-target {
+  outline: 2px dashed var(--line);
+  outline-offset: 2px;
+}
+
+.sb-frame-button {
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.sb-notices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+}
+
+.sb-notices .field-note,
+.sb-notices .findings {
+  margin: 0;
+}
+
+.sb-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-5);
+  padding: 24px;
+}
+
+.sb-lightbox-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.72);
+}
+
+.sb-lightbox-frame {
+  position: relative;
+  margin: 0;
+  max-width: min(96vw, 1200px);
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-4);
+  color: #fff;
+}
+
+.sb-lightbox-frame img {
+  display: block;
+  max-width: 100%;
+  max-height: 78vh;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+
+.sb-lightbox-close {
+  position: relative;
+}
+
+.sb-editor-column {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.sb-image,
+.sb-coverage,
+.sb-prompt {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--raised);
+}
+
+.sb-image .field-label,
+.sb-coverage .field-label,
+.sb-prompt .field-label {
+  margin: 0;
+}
+
+.sb-image label,
+.sb-coverage label,
+.sb-prompt label,
+.sb-prompt .sb-reference label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.sb-image select,
+.sb-coverage select,
+.sb-prompt select,
+.sb-prompt input[type='text'],
+.sb-prompt input[type='number'],
+.sb-prompt textarea,
+.sb-coverage textarea {
+  width: 100%;
+  font: inherit;
+  font-size: var(--text-lg);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.sb-cover-text {
+  font-family: inherit;
+  white-space: pre-wrap;
+}
+
+.sb-covers {
+  margin: 0;
+  padding-inline-start: 18px;
+  font-size: var(--text-lg);
+}
+
+.sb-prompt-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4) 10px;
+}
+
+.sb-check {
+  flex-direction: row !important;
+  align-items: center;
+  gap: var(--space-4) !important;
+}
+
+.sb-references,
+.sb-take {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.sb-reference {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr) auto;
+  gap: var(--space-4);
+  align-items: end;
+}
+
+.sb-references:focus {
+  outline: var(--focus-width) solid var(--line);
+  outline-offset: var(--focus-offset);
+}
+
+.sb-checks {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .sb-prompt-grid,
+  .sb-reference {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
