@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { createProject, newScene, openSettings, reopenProject, waitForSaved } from './support.js';
+import { reopenToTree, setDailyTarget } from './binder-flow.js';
+import { createProject, newScene, openSettings, waitForSaved } from './support.js';
 
 /**
  * The daily target's notice (goals-progress §2.1): the writing that crosses today's target says so once, in the status line, and
@@ -8,12 +9,7 @@ import { createProject, newScene, openSettings, reopenProject, waitForSaved } fr
  */
 
 test('the daily target is announced when today’s words reach it, and not before', async ({ page }) => {
-  const settings = await openSettings(page, { goto: true });
-  await settings.getByRole('button', { name: 'Writing' }).click();
-  await settings.getByLabel('Daily target, in words (0 for none)').fill('300');
-  await settings.getByRole('button', { name: 'Save writing settings' }).click();
-  await expect(settings.getByText(/Saved\. The save delay/)).toBeVisible();
-  await settings.getByRole('button', { name: 'Close' }).click();
+  await setDailyTarget(page, 300);
 
   await createProject(page, 'Target Notice');
   await newScene(page, 'The Landing');
@@ -68,8 +64,7 @@ test('the editor quick-set saves the daily target: the status line and the foote
 
   // And it is still there after a reload: the footer shows it, and Settings reads it back.
   await waitForSaved(page);
-  await reopenProject(page, 'Quick Target');
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await reopenToTree(page, 'Quick Target');
   await expect(page.getByTestId('binder-totals')).toContainText('0 / 1,234 words today');
   const reloaded = await openSettings(page);
   await reloaded.getByRole('button', { name: 'Writing' }).click();

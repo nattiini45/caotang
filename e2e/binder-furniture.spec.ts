@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 
-import { binderRow, binderTitle, createProject, newScene, openSettings, reopenProject, traceNames, waitForSaved } from './support.js';
+import { addGoal, chapterWithScenes as chapterOf, reopenToTree as reopen, setDailyTarget } from './binder-flow.js';
+import { binderRow, binderTitle, traceNames, waitForSaved } from './support.js';
 import { expect, test } from './test.js';
 
 /**
@@ -10,21 +11,7 @@ import { expect, test } from './test.js';
  */
 
 /** A chapter with two scenes, built from the binder the way a writer would. */
-async function chapterWithScenes(page: Page): Promise<void> {
-  await createProject(page, 'Furniture Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await expect(binderRow(page, 'Chapter 1')).toBeVisible();
-  for (const scene of ['The Lamp', 'The Harbour']) {
-    await newScene(page, scene);
-    await expect(binderRow(page, scene)).toBeVisible();
-  }
-}
-
-/** Opens the project from the projects screen, after a reload, on the binder tree. */
-async function reopen(page: Page, name: string): Promise<void> {
-  await reopenProject(page, name);
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
+const chapterWithScenes = (page: Page): Promise<void> => chapterOf(page, 'Furniture Book', ['The Lamp', 'The Harbour']);
 
 test('the binder filters by text, a saved filter is kept across a reload, and goals and the sprint sit in the footer', async ({
   page,
@@ -166,12 +153,7 @@ test('Chinese text is counted by words: the footer, the word filter and the dail
   }, text);
   expect(expected).toBeGreaterThan(1);
 
-  const settings = await openSettings(page, { goto: true });
-  await settings.getByRole('button', { name: 'Writing' }).click();
-  await settings.getByLabel('Daily target, in words (0 for none)').fill(String(expected));
-  await settings.getByRole('button', { name: 'Save writing settings' }).click();
-  await expect(settings.getByText(/Saved\. The save delay/)).toBeVisible();
-  await settings.getByRole('button', { name: 'Close' }).click();
+  await setDailyTarget(page, expected);
 
   await chapterWithScenes(page);
   await binderTitle(page, 'The Lamp').click();
@@ -192,8 +174,7 @@ test('a goal is added and removed in the inspector of the manuscript, and the re
 
   await binderRow(page, 'Manuscript').click();
   const goals = page.getByTestId('inspector-goals');
-  await goals.getByLabel('Inspector goal words').fill('500');
-  await goals.getByRole('button', { name: 'Add goal' }).click();
+  await addGoal(goals, '500');
   await expect(goals.locator('.goal-sentence')).toContainText('at least 500 words on');
 
   // The goal is a manifest entry (goals-progress §3), so it is kept by the project: after a reload the footer's one line still shows it.

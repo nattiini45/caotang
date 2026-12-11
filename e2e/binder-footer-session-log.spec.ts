@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { addGoal } from './binder-flow.js';
 import { binderRow, createProject, newScene } from './support.js';
 
 /**
@@ -51,8 +52,7 @@ test('the footer does not read every project’s session log on every keystroke'
   await binderRow(page, 'Manuscript').click();
   const goals = page.getByTestId('inspector-goals');
   await goals.getByRole('combobox', { name: 'Inspector goal kind' }).selectOption('weekly');
-  await goals.getByLabel('Inspector goal words').fill('500');
-  await goals.getByRole('button', { name: 'Add goal' }).click();
+  await addGoal(goals, '500');
   await expect(goals.locator('.goal-sentence')).toContainText('at least 500 words this week');
 
   // The counter moves: the page reads the log when it opens, and the footer's goal makes it read the log

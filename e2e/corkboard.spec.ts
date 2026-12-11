@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { addCard } from './binder-flow.js';
 import { binderTitle, card, countOf, createProject, freezeClock, projectTrace, trace } from './support.js';
 
 /**
@@ -13,15 +14,6 @@ async function emptyChapter(page: Page): Promise<void> {
   await createProject(page, 'Board Book');
   await page.getByRole('button', { name: 'Create Chapter 1' }).click();
   await expect(page.getByRole('heading', { name: 'No cards yet' })).toBeVisible();
-}
-
-/** Add one card to the open corkboard and name it. */
-async function addCard(page: Page, title: string): Promise<void> {
-  await page.locator('.corkboard-head').getByRole('button', { name: 'New card' }).click();
-  const field = page.getByRole('textbox', { name: 'Rename Untitled' });
-  await field.fill(title);
-  await page.keyboard.press('Enter');
-  await expect(card(page, title)).toBeVisible();
 }
 
 /**

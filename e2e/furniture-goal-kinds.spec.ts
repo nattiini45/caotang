@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderRow, createProject, newScene, reopenProject, waitForSaved } from './support.js';
+import { addGoal, chapterWithScenes, reopenToTree as reopen } from './binder-flow.js';
+import { binderRow, waitForSaved } from './support.js';
 
 /**
  * The goal picker in the inspector of the manuscript (goals-progress §9.2, §9.3): a goal counted in characters, and a weekly goal on
@@ -9,18 +10,7 @@ import { binderRow, createProject, newScene, reopenProject, waitForSaved } from 
  */
 
 /** A chapter with one scene that holds fourteen non-whitespace characters: "The lamp was lit." */
-async function chapterWithText(page: Page, name: string): Promise<void> {
-  await createProject(page, name);
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await expect(binderRow(page, 'Chapter 1')).toBeVisible();
-  await newScene(page, 'The Lamp', { text: 'The lamp was lit.' });
-}
-
-/** Opens a project from the projects screen, after a reload, and waits for its binder tree. */
-async function reopen(page: Page, name: string): Promise<void> {
-  await reopenProject(page, name);
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
+const chapterWithText = (page: Page, name: string): Promise<void> => chapterWithScenes(page, name, ['The Lamp'], 'The lamp was lit.');
 
 /** The manuscript's goals in the inspector: the manuscript is selected in the binder, which opens its inspector. */
 async function manuscriptGoals(page: Page): Promise<ReturnType<Page['getByTestId']>> {
@@ -57,8 +47,7 @@ test('a weekly goal is set on the manuscript as a minimum, reads as its week, an
   await expect(goals.getByRole('combobox', { name: 'Inspector goal comparison' })).toBeDisabled();
   await expect(goals.getByRole('combobox', { name: 'Inspector goal measure' })).toBeDisabled();
   await expect(goals.getByLabel('By (optional)')).toBeDisabled();
-  await goals.getByLabel('Inspector goal words').fill('500');
-  await goals.getByRole('button', { name: 'Add goal' }).click();
+  await addGoal(goals, '500');
   await expect(goals.locator('.goal-sentence')).toContainText('at least 500 words this week');
   // The words written this week are the sessions that have ended and the sitting that is open, so the count is not asserted here.
   await expect(goals.locator('.goal-line')).toContainText(/of 500 words · in progress/);
@@ -75,8 +64,7 @@ test('a weekly goal is set on the manuscript as a minimum, reads as its week, an
 test('Cancel in the goal form returns the focus to the Edit button that opened it', async ({ page }) => {
   await chapterWithText(page, 'Cancel Focus');
   const goals = await manuscriptGoals(page);
-  await goals.getByLabel('Inspector goal words').fill('300');
-  await goals.getByRole('button', { name: 'Add goal' }).click();
+  await addGoal(goals, '300');
 
   await goals.getByRole('button', { name: /^Edit the goal/ }).click();
   await expect(goals.getByRole('button', { name: 'Save goal' })).toBeVisible();
@@ -89,10 +77,7 @@ test('Cancel in the goal form returns the focus to the Edit button that opened i
 test('Remove moves the focus to the next goal’s Edit button, and to the form’s figure once no goal is left', async ({ page }) => {
   await chapterWithText(page, 'Remove Focus');
   const goals = await manuscriptGoals(page);
-  for (const amount of ['300', '600']) {
-    await goals.getByLabel('Inspector goal words').fill(amount);
-    await goals.getByRole('button', { name: 'Add goal' }).click();
-  }
+  for (const amount of ['300', '600']) await addGoal(goals, amount);
   await expect(goals.locator('[data-goal]')).toHaveCount(2);
 
   // Remove leaves the page with its row, so the focus moves to the goal that takes the row's place, not to the body.
@@ -111,8 +96,7 @@ test('removing the goal that is being changed clears the form, so a later save a
 }) => {
   await chapterWithText(page, 'Remove Editing');
   const goals = await manuscriptGoals(page);
-  await goals.getByLabel('Inspector goal words').fill('300');
-  await goals.getByRole('button', { name: 'Add goal' }).click();
+  await addGoal(goals, '300');
 
   await goals.getByRole('button', { name: /^Edit the goal/ }).click();
   await goals.getByRole('button', { name: /^Remove the goal/ }).click();
@@ -121,8 +105,7 @@ test('removing the goal that is being changed clears the form, so a later save a
   await expect(goals.getByRole('button', { name: 'Add goal' })).toBeVisible();
   await expect(goals.getByLabel('Inspector goal words')).toHaveValue('');
 
-  await goals.getByLabel('Inspector goal words').fill('400');
-  await goals.getByRole('button', { name: 'Add goal' }).click();
+  await addGoal(goals, '400');
   await expect(goals.locator('[data-goal]')).toHaveCount(1);
   await expect(goals.locator('.goal-sentence')).toContainText('at least 400 words');
 });
