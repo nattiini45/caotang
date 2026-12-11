@@ -96,6 +96,14 @@ function pinFirstPerDoc(rows: readonly SnapshotRow[]): Set<string> {
   return pins;
 }
 
+/** `rows` split by `take`, each half in the order given. */
+function partition<T>(rows: readonly T[], take: (row: T) => boolean): [taken: T[], kept: T[]] {
+  const taken: T[] = [];
+  const kept: T[] = [];
+  for (const row of rows) (take(row) ? taken : kept).push(row);
+  return [taken, kept];
+}
+
 export interface EvictionPlan {
   /** The rows that survive, oldest first. */
   readonly retain: readonly SnapshotRow[];
@@ -123,29 +131,20 @@ export function planSnapshotEviction(
 
   // Rule 5, from the rows this sweep was given, not the survivors.
   const pins = pinFirstPerDoc(ordered);
-  const pinned = ordered.filter((row) => pins.has(snapshotKey(row)));
+  const isPinned = (row: SnapshotRow): boolean => pins.has(snapshotKey(row));
+  const pinned = ordered.filter(isPinned);
 
   // Rule 3: a row exactly `checkpointDays` old is still inside the limit, and a pinned row is past nothing.
   const cutoff = today - resolved.checkpointDays * DAY_MS;
-  const withinDays: SnapshotRow[] = [];
-  const expired: SnapshotRow[] = [];
-  for (const row of ordered) {
-    if (row.capturedAt < cutoff && !pins.has(snapshotKey(row))) expired.push(row);
-    else withinDays.push(row);
-  }
+  const [expired, withinDays] = partition(ordered, (row) => row.capturedAt < cutoff && !isPinned(row));
 
   // Rule 2, oldest first, skipping what rule 5 protects; `excess` stays above zero exactly when the pins exceed the cap.
   let excess = withinDays.length - resolved.checkpointCap;
-  const retain: SnapshotRow[] = [];
-  const overCap: SnapshotRow[] = [];
-  for (const row of withinDays) {
-    if (excess > 0 && !pins.has(snapshotKey(row))) {
-      overCap.push(row);
-      excess -= 1;
-    } else {
-      retain.push(row);
-    }
-  }
+  const [overCap, retain] = partition(withinDays, (row) => {
+    if (excess <= 0 || isPinned(row)) return false;
+    excess -= 1;
+    return true;
+  });
 
   const evicted = [...expired, ...overCap];
 
