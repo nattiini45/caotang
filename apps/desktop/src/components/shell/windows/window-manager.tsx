@@ -20,7 +20,7 @@ import './window-manager.css';
 
 import { onInspectorRequest } from '../../../app/inspector-request.js';
 import { onNativeCommand, publishNativeDesktop } from '../../../app/native-os.js';
-import { isOpenInEditorChord, isTextFieldTarget, resolveKey } from '../../../app/keymap.js';
+import { isImeEnter, isOpenInEditorChord, isTextFieldTarget, resolveKey } from '../../../app/keymap.js';
 import type { PaletteWindowCommand } from '../../../app/palette-model.js';
 import { DocumentModeOutlet } from '../../DocumentModes.js';
 import { LazyRegion, type LazyRegionName } from '../center-views.js';
@@ -174,7 +174,7 @@ function ProjectDesktop({ regions, notices, palette: Palette }: DesktopProps): R
     key: (event, facts, action) => {
       const target = event.target;
       // Ctrl+J toggles the agent here as Modern's companion does (modern-interface.md §8.11), before the text-field rule.
-      if (resolveKey(facts, { inTextField: false, inBinder: false, shell: 'modern' }) === 'agent-toggle') {
+      if (resolveKey({ ...facts, composing: isImeEnter(event) }, { inTextField: false, inBinder: false, shell: 'modern' }) === 'agent-toggle') {
         event.preventDefault();
         setAgentOpen(!agentOpen);
         return true;
