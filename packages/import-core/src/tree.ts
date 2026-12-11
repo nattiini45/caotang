@@ -23,10 +23,12 @@ interface Chunk {
   pendingBreak: boolean;
   /** Blocks this chunk owns (for moving them when an empty chunk is dropped). */
   owned: number[];
+  /** A part's own text before its first chapter, rather than a scene. */
+  text: boolean;
 }
 
-function newChunk(id: string, title: string, start: number): Chunk {
-  return { id, title, startBlock: start, endBlock: start, parts: [], words: 0, footnotes: [], notes: [], pendingBreak: false, owned: [] };
+function newChunk(id: string, title: string, start: number, text = false): Chunk {
+  return { id, title, startBlock: start, endBlock: start, parts: [], words: 0, footnotes: [], notes: [], pendingBreak: false, owned: [], text };
 }
 
 function chunkBody(c: Chunk): string {
@@ -99,7 +101,7 @@ export function buildTree(doc: ImportDocument, s: Survey, roles: Roles, labels: 
   const partStack: ProposedFolder[] = [];
   let chapter: ProposedFolder | null = null;
   let scene: Chunk | null = null;
-  let sceneIsText = false;
+  /** Before the first boundary (front matter), in the body, or in back matter. */
   let mode: 'front' | 'body' | 'back' = hasStructure ? 'front' : 'body';
   const pendingOwners: number[] = [];
   const chunkById = new Map<string, Chunk>();
@@ -121,7 +123,7 @@ export function buildTree(doc: ImportDocument, s: Survey, roles: Roles, labels: 
     const docNode: ProposedDoc = {
       kind: 'doc',
       id: sc.id,
-      role: sceneIsText ? 'text' : 'scene',
+      role: sc.text ? 'text' : 'scene',
       title: sc.title,
       body: chunkBody(sc),
       startBlock: sc.startBlock,
@@ -129,7 +131,7 @@ export function buildTree(doc: ImportDocument, s: Survey, roles: Roles, labels: 
       words: sc.words,
     };
     chunkById.set(sc.id, sc);
-    if (sceneIsText) {
+    if (sc.text) {
       if (part && !flatten) part.children.push(docNode);
       else tree.push(docNode);
     } else if (chapter) chapter.children.push(docNode);
@@ -144,6 +146,12 @@ export function buildTree(doc: ImportDocument, s: Survey, roles: Roles, labels: 
       backChunk = null;
     }
   };
+  /** The boundary at block `i` starts the body or back matter. */
+  const enter = (i: number, next: typeof mode): void => {
+    reached.add(i);
+    closeBoundary();
+    mode = next;
+  };
 
   const target = (i: number): Chunk => {
     if (mode === 'front') {
@@ -151,11 +159,8 @@ export function buildTree(doc: ImportDocument, s: Survey, roles: Roles, labels: 
       return front;
     }
     if (mode === 'back') return backChunk as Chunk;
-    if (!scene) {
-      // Before a part's first chapter, the part's own text.
-      sceneIsText = !chapter;
-      scene = chapter ? newChunk(`scene-${i}`, '', i) : newChunk(`text-${i}`, part ? part.title : '', i);
-    }
+    // Before a part's first chapter, the part's own text.
+    scene ??= chapter ? newChunk(`scene-${i}`, '', i) : newChunk(`text-${i}`, part ? part.title : '', i, true);
     return scene;
   };
   const own = (c: Chunk, i: number): void => {
@@ -166,6 +171,62 @@ export function buildTree(doc: ImportDocument, s: Survey, roles: Roles, labels: 
     pendingOwners.length = 0;
     owner[i] = c.id;
     c.owned.push(i);
+  };
+  /** A boundary's block that is its title or marker waits for the chunk after it; true when it is not content. */
+  const consumed = (role: Role, i: number): boolean => {
+    if (role.consume) pendingOwners.push(i);
+    return role.consume;
+  };
+
+  /** What each boundary does at its block; true when the block is the boundary's own and not content. */
+  const boundaries: { readonly [K in Role['type']]: (role: Role, i: number) => boolean } = {
+    part: (role, i) => {
+      enter(i, 'body');
+      partCount++;
+      const depth = role.partDepth ?? 0;
+      part = { kind: 'folder', id: `part-${i}`, role: 'part', title: role.title ?? '', startBlock: i, words: 0, children: [] };
+      if (!flatten) {
+        partStack.length = depth;
+        const parent = depth > 0 ? partStack[depth - 1] : undefined;
+        if (parent !== undefined) parent.children.push(part);
+        else tree.push(part);
+        partStack[depth] = part;
+      }
+      pendingOwners.push(i);
+      return true;
+    },
+    chapter: (role, i) => {
+      enter(i, 'body');
+      if (role.topLevel) {
+        part = null;
+        partStack.length = 0;
+      } else if (!flatten && role.partDepth !== undefined) {
+        partStack.length = role.partDepth;
+        part = role.partDepth === 0 ? null : (partStack[role.partDepth - 1] ?? null);
+      }
+      const folder: ProposedFolder = { kind: 'folder', id: `chapter-${i}`, role: 'chapter', title: role.title ?? '', startBlock: i, words: 0, children: [] };
+      chapter = folder;
+      if (part && flatten) folder.keywords = [part.title];
+      if (part && !flatten) part.children.push(folder);
+      else tree.push(folder);
+      return consumed(role, i);
+    },
+    back: (role, i) => {
+      enter(i, 'back');
+      part = null;
+      partStack.length = 0;
+      backChunk = newChunk(`back-${i}`, role.title ?? '', i);
+      own(backChunk, i);
+      return true;
+    },
+    scene: (role, i) => {
+      // A scene role in front or back matter, or in a part's own text, is not a split: the block is written as content.
+      if (mode !== 'body' || !chapter) return false;
+      reached.add(i);
+      closeScene();
+      scene = newChunk(`scene-${i}`, role.consume && role.reason.source === 'heading' ? (role.title ?? '') : '', i);
+      return consumed(role, i);
+    },
   };
 
   for (let i = 0; i < n; i++) {
@@ -180,63 +241,8 @@ export function buildTree(doc: ImportDocument, s: Survey, roles: Roles, labels: 
       } else pendingOwners.push(i);
       continue;
     }
-    const role: Role | undefined = roles[i];
-    if (role?.type === 'part') {
-      reached.add(i);
-      closeBoundary();
-      mode = 'body';
-      partCount++;
-      const depth = role.partDepth ?? 0;
-      part = { kind: 'folder', id: `part-${i}`, role: 'part', title: role.title ?? '', startBlock: i, words: 0, children: [] };
-      if (!flatten) {
-        partStack.length = depth;
-        const parent = depth > 0 ? partStack[depth - 1] : undefined;
-        if (parent !== undefined) parent.children.push(part);
-        else tree.push(part);
-        partStack[depth] = part;
-      }
-      pendingOwners.push(i);
-      continue;
-    }
-    if (role?.type === 'chapter') {
-      reached.add(i);
-      closeBoundary();
-      mode = 'body';
-      if (role.topLevel) {
-        part = null;
-        partStack.length = 0;
-      } else if (!flatten && role.partDepth !== undefined) {
-        partStack.length = role.partDepth;
-        part = role.partDepth === 0 ? null : (partStack[role.partDepth - 1] ?? null);
-      }
-      chapter = { kind: 'folder', id: `chapter-${i}`, role: 'chapter', title: role.title ?? '', startBlock: i, words: 0, children: [] };
-      if (part && flatten) chapter.keywords = [part.title];
-      if (part && !flatten) part.children.push(chapter);
-      else tree.push(chapter);
-      if (role.consume) {
-        pendingOwners.push(i);
-        continue;
-      }
-    } else if (role?.type === 'back') {
-      reached.add(i);
-      closeBoundary();
-      part = null;
-      partStack.length = 0;
-      mode = 'back';
-      backChunk = newChunk(`back-${i}`, role.title ?? '', i);
-      own(backChunk, i);
-      continue;
-    } else if (role?.type === 'scene' && mode === 'body' && chapter) {
-      // A scene role in front or back matter, or in a part's own text, is not a split: the block is written as content below.
-      reached.add(i);
-      closeScene();
-      scene = newChunk(`scene-${i}`, role.consume && role.reason.source === 'heading' ? (role.title ?? '') : '', i);
-      sceneIsText = false;
-      if (role.consume) {
-        pendingOwners.push(i);
-        continue;
-      }
-    }
+    const role = roles[i];
+    if (role !== undefined && boundaries[role.type](role, i)) continue;
 
     // Content.
     if (b.kind === 'pagebreak' || f.empty) continue;
