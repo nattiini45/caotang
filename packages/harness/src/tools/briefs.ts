@@ -269,7 +269,7 @@ export const FRAMING =
  * What the assembly left out, as the turn's report lists it (`dropLinesOf`), less the lines that name an item a read rule withholds: those
  * are for the writer, and a host is told only how many items there are. The notes keep that count.
  */
-export function droppedFor(prompt: AssembledPrompt): string[] {
+function droppedFor(prompt: AssembledPrompt): string[] {
   return prompt.layers.flatMap((layer) => [
     ...layer.dropped.filter((_line, index) => layer.drops[index]?.reason.kind !== 'withheld'),
     ...layer.notes.map((note) => `${layer.name}: ${note}`),
