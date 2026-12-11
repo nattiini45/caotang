@@ -21,7 +21,7 @@ import {
   type PictureTranscriptionPlan,
 } from '@caotang/harness';
 
-import { png } from '../../../packages/pictures/test/fixtures.js';
+import { png, pngHeader } from '../../../packages/pictures/test/fixtures.js';
 import * as runner from '../src/media/picture-transcription.js';
 import { runPictureTranscription, TRANSCRIPTION_MAX_EDGE, type PictureTranscriptionRunInput } from '../src/media/picture-transcription.js';
 
@@ -32,8 +32,7 @@ const NOW = new Date('2026-10-30T09:00:00.000Z');
  * ------------------------------------------------------------------ */
 
 /** A structurally valid greyscale PNG whose IHDR names `width` × `height`; the pixel data is never decoded. */
-const pngBytes = (width: number, height: number, idat?: Uint8Array): Uint8Array =>
-  png({ width, height, colorType: 0, idat: idat ?? deflateSync(new Uint8Array(2 + width).fill(0x40)) });
+const pngBytes = (width: number, height: number): Uint8Array => png({ width, height, colorType: 0, idat: deflateSync(new Uint8Array(2 + width).fill(0x40)) });
 
 /* ------------------------------------------------------------------ *
  * Fake model calls: a gateway that records each request and streams a scripted reply
@@ -47,7 +46,9 @@ interface FakeCall {
   readonly requests: ChatRequest[];
 }
 
-function fakeCall(script: Script, options: { model?: string; profileId?: string; signal?: AbortSignal } = {}): FakeCall {
+type CallOptions = { model?: string; profileId?: string; signal?: AbortSignal };
+
+function fakeCall(script: Script, options: CallOptions = {}): FakeCall {
   const requests: ChatRequest[] = [];
   const call: ModelCall = {
     turnId: 't_transcription',
@@ -166,6 +167,16 @@ function runInput(w: World, plan: PictureTranscriptionPlan, call: ModelCall, ove
   };
 }
 
+/** `count` default pages, their plan, and a fake call running `script`; `run` generates against them. */
+function setup(count: number, script: Script = okScript(), options: CallOptions = {}, overPlan: Partial<PictureTranscriptionPlan> = {}) {
+  const w = world();
+  const ids = Array.from({ length: count }, () => addPage(w));
+  const plan = makePlan(w, ids, overPlan);
+  const { call, requests } = fakeCall(script, options);
+  const run = (over: Partial<PictureTranscriptionRunInput> = {}) => runPictureTranscription(runInput(w, plan, call, over));
+  return { w, ids, plan, requests, run };
+}
+
 /** A refusal of `code` with a corrective hint, given before any request was sent. */
 const expectRefusedUnsent = (error: CommandError, code: CommandError['code'], requests: readonly ChatRequest[]): void => {
   expect(error.code).toBe(code);
@@ -185,12 +196,9 @@ const imagePartsOf = (request: ChatRequest): ImagePart[] => {
 
 describe('runPictureTranscription', () => {
   it('sends one user message per batch — the prompt text, then the batch’s images in order — at temperature 0', async () => {
-    const w = world();
-    const ids = [addPage(w), addPage(w), addPage(w)];
-    const plan = makePlan(w, ids);
-    const { call, requests } = fakeCall(okScript(), { model: 'vision-one', profileId: 'p1' });
+    const { w, ids, requests, run } = setup(3, okScript(), { model: 'vision-one', profileId: 'p1' });
 
-    const generation = valueOf(await runPictureTranscription(runInput(w, plan, call)));
+    const generation = valueOf(await run());
 
     expect(requests).toHaveLength(1);
     const request = requests[0]!;
@@ -226,22 +234,15 @@ describe('runPictureTranscription', () => {
   });
 
   it('labels the generation “default” when the call names no model', async () => {
-    const w = world();
-    const ids = [addPage(w)];
-    const plan = makePlan(w, ids);
-    const { call } = fakeCall(okScript());
-    const generation = valueOf(await runPictureTranscription(runInput(w, plan, call)));
+    const generation = valueOf(await setup(1).run());
     expect(generation.model).toBe('default');
   });
 
   it('runs the plan’s 7-page schedule as two requests — 6 pages, then 1 — keeping page order and exact texts', async () => {
-    const w = world();
-    const ids = Array.from({ length: 7 }, () => addPage(w));
-    const plan = makePlan(w, ids);
+    const { ids, plan, requests, run } = setup(7);
     expect(plan.batches.map((batch) => batch.pages.length)).toEqual([6, 1]);
-    const { call, requests } = fakeCall(okScript());
 
-    const generation = valueOf(await runPictureTranscription(runInput(w, plan, call)));
+    const generation = valueOf(await run());
 
     expect(requests).toHaveLength(2);
     expect(idsOf(requests[0]!)).toEqual(ids.slice(0, 6));
@@ -251,15 +252,12 @@ describe('runPictureTranscription', () => {
   });
 
   it('retries a malformed batch page by page and keeps the exact parsed texts, line breaks included', async () => {
-    const w = world();
-    const ids = [addPage(w), addPage(w), addPage(w)];
-    const plan = makePlan(w, ids);
-    const { call, requests } = fakeCall((request, served) => {
+    const { ids, requests, run } = setup(3, (request, served) => {
       if (served === 0) return { text: 'I cannot answer in that format.' };
       return { text: wireOf(idsOf(request).map((id) => ({ assetId: id, text: `exact ${id}\nsecond line` }))) };
     });
 
-    const generation = valueOf(await runPictureTranscription(runInput(w, plan, call)));
+    const generation = valueOf(await run());
 
     expect(requests).toHaveLength(4);
     expect(idsOf(requests[0]!)).toEqual(ids);
@@ -270,30 +268,24 @@ describe('runPictureTranscription', () => {
   });
 
   it('retries page by page when the provider throws on the batch', async () => {
-    const w = world();
-    const ids = [addPage(w), addPage(w)];
-    const plan = makePlan(w, ids);
-    const { call, requests } = fakeCall((request, served) => {
+    const { ids, requests, run } = setup(2, (request, served) => {
       if (served === 0) return new Error('provider exploded');
       return okScript()(request, served);
     });
 
-    const generation = valueOf(await runPictureTranscription(runInput(w, plan, call)));
+    const generation = valueOf(await run());
 
     expect(requests).toHaveLength(3);
     expect(generation.pages.map((page) => [page.assetId, page.text])).toEqual(ids.map((id) => [id, `text of ${id}`]));
   });
 
   it('treats a cut reply as malformed and falls back page by page', async () => {
-    const w = world();
-    const ids = [addPage(w), addPage(w)];
-    const plan = makePlan(w, ids);
-    const { call, requests } = fakeCall((request, served) => {
+    const { ids, requests, run } = setup(2, (request, served) => {
       if (served === 0) return { text: wireOf([{ assetId: ids[0]!, text: 'partial' }]), cut: true };
       return okScript()(request, served);
     });
 
-    const generation = valueOf(await runPictureTranscription(runInput(w, plan, call)));
+    const generation = valueOf(await run());
 
     expect(requests).toHaveLength(3);
     expect(requests[0]!.messages).toHaveLength(1);
@@ -301,18 +293,13 @@ describe('runPictureTranscription', () => {
   });
 
   it('refuses the whole generation when a page still fails on its own request — no partial draft, nothing sent on', async () => {
-    const w = world();
-    const ids = [addPage(w), addPage(w)];
-    const plan = makePlan(w, ids);
-    const { call, requests } = fakeCall((_request, served) => {
+    const { ids, requests, run } = setup(2, (_request, served) => {
       if (served === 0) return { text: 'garbage, not the wire format' };
       if (served === 1) return new Error('provider exploded');
       return { text: wireOf([{ assetId: 'a_never0000', text: 'unused' }]) };
     });
 
-    const result = await runPictureTranscription(runInput(w, plan, call));
-
-    const error = refusalOf(result);
+    const error = refusalOf(await run());
     expect(error.code).toBe('internal');
     expect(error.message).toContain(ids[0]!);
     expect(error.target).toBe(ids[0]!);
@@ -347,12 +334,9 @@ describe('runPictureTranscription', () => {
   });
 
   it('refuses when the plan names a second read but no second model call was supplied', async () => {
-    const w = world();
-    const ids = [addPage(w)];
-    const plan = makePlan(w, ids, { secondRead: { profileId: 'p2' } });
-    const { call, requests } = fakeCall(okScript(), { model: 'vision-one', profileId: 'p1' });
+    const { requests, run } = setup(1, okScript(), { model: 'vision-one', profileId: 'p1' }, { secondRead: { profileId: 'p2' } });
 
-    const error = refusalOf(await runPictureTranscription(runInput(w, plan, call)));
+    const error = refusalOf(await run());
 
     expectRefusedUnsent(error, 'invalid-params', requests);
     expect(error.target).toBe('secondRead');
@@ -452,7 +436,7 @@ describe('runPictureTranscription', () => {
   it('prechecks the conservative route byte limits and refuses an oversized stored file instead of sending it', async () => {
     const w = world();
     // A ~6 MiB PNG (over the conservative 5 MiB per-image cap) whose header still reads 100 × 100.
-    const big = pngBytes(100, 100, new Uint8Array(6 * 1024 * 1024).fill(0x41));
+    const big = pngHeader(100, 100, 6 * 1024 * 1024 + 64);
     const id = addPage(w, { width: 100, height: 100, bytes: big });
     const plan = makePlan(w, [id]);
     const { call, requests } = fakeCall(okScript());
@@ -465,14 +449,11 @@ describe('runPictureTranscription', () => {
   });
 
   it('propagates cancellation as a rejection and returns no result', async () => {
-    const w = world();
-    const ids = [addPage(w)];
-    const plan = makePlan(w, ids);
     const controller = new AbortController();
     controller.abort();
-    const { call, requests } = fakeCall(okScript(), { signal: controller.signal });
+    const { requests, run } = setup(1, okScript(), { signal: controller.signal });
 
-    await expect(runPictureTranscription(runInput(w, plan, call))).rejects.toBeInstanceOf(TurnStopped);
+    await expect(run()).rejects.toBeInstanceOf(TurnStopped);
     expect(requests).toHaveLength(0);
   });
 
