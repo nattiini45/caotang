@@ -14,6 +14,7 @@ import {
   answerFolderDiffers, completeEncodingReview, completeRecovery, createProject, importBundle, listProjects, openFolder, openProject,
   type FolderDiffers, type Opened, type OpenOutcome, type PendingEncoding, type PendingRecovery,
 } from '../src/app/lifecycle.js';
+import { deferred } from './support/async.js';
 import { setupView } from './support/dom.js';
 
 vi.mock('../src/app/lifecycle.js', () => ({
@@ -108,17 +109,17 @@ describe('Home open ownership', () => {
     const home = host.querySelector('.home')!;
     expect(home.firstElementChild?.classList.contains('home-head')).toBe(true);
     expect(home.children[1]?.getAttribute('aria-labelledby')).toBe('home-projects');
-    let finish!: () => void;
-    vi.mocked(openProject).mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve(opened.session); }));
+    const opening = deferred<Awaited<ReturnType<typeof openProject>>>();
+    vi.mocked(openProject).mockReturnValueOnce(opening.promise);
     await act(async () => button('Open').click());
     expect(home.firstElementChild?.classList.contains('home-head')).toBe(true);
     expect(button('Open').getAttribute('aria-busy')).toBe('true');
-    await act(async () => finish());
+    await act(async () => opening.resolve(opened.session));
   });
 
   it('guards a same-tick form resubmit and competing open or demo before disabled UI renders', async () => {
-    let reject!: (error: Error) => void;
-    vi.mocked(createProject).mockReturnValueOnce(new Promise((_resolve, fail) => { reject = fail; }));
+    const creating = deferred<Awaited<ReturnType<typeof createProject>>>();
+    vi.mocked(createProject).mockReturnValueOnce(creating.promise);
     await act(async () => {
       submit();
       submit();
@@ -132,7 +133,7 @@ describe('Home open ownership', () => {
     expect(onRunDemo).not.toHaveBeenCalled();
     expect(button('Create project').getAttribute('aria-busy')).toBe('true');
     expect(host.querySelectorAll('.is-opening')).toHaveLength(1);
-    await act(async () => reject(new Error('Disk unavailable')));
+    await act(async () => creating.reject(new Error('Disk unavailable')));
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Creating the project did not finish: Disk unavailable');
     vi.mocked(createProject).mockResolvedValueOnce(opened.session);
     await act(async () => submit());
@@ -161,8 +162,8 @@ describe('Home open ownership', () => {
   });
 
   it('guards a demo request synchronously until its promise settles, without a prop-render handshake', async () => {
-    let finish!: () => void;
-    onRunDemo.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; }));
+    const demo = deferred();
+    onRunDemo.mockReturnValueOnce(demo.promise);
     await act(async () => {
       demoButton().click();
       submit();
@@ -178,7 +179,7 @@ describe('Home open ownership', () => {
     expect(host.querySelectorAll('.is-opening')).toHaveLength(1);
     expect(host.querySelector('[role="status"]')?.classList.contains('visually-hidden')).toBe(true);
     expect(host.querySelector('[role="status"]')?.getAttribute('aria-live')).toBe('polite');
-    await act(async () => finish());
+    await act(async () => demo.resolve());
     expect(host.querySelector('.home')?.getAttribute('data-demo-state')).toBe('idle');
     expect(host.querySelectorAll('[aria-busy="true"]')).toHaveLength(0);
     expect(button('Got it').disabled).toBe(false);
@@ -199,14 +200,14 @@ describe('Home open ownership', () => {
   });
 
   it('marks the pressed project control, preserves its label, and clears progress after failure', async () => {
-    let fail!: (error: Error) => void;
-    vi.mocked(openProject).mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject; }));
+    const opening = deferred<Awaited<ReturnType<typeof openProject>>>();
+    vi.mocked(openProject).mockReturnValueOnce(opening.promise);
     await act(async () => button('Open').click());
     expect(button('Open').getAttribute('aria-busy')).toBe('true');
     expect(button('Open').classList.contains('is-opening')).toBe(true);
     expect(host.querySelectorAll('.is-opening')).toHaveLength(1);
     expect(host.querySelector('[role="status"]')?.classList.contains('visually-hidden')).toBe(true);
-    await act(async () => fail(new Error('Project unavailable')));
+    await act(async () => opening.reject(new Error('Project unavailable')));
     expect(button('Open').hasAttribute('aria-busy')).toBe(false);
     expect(button('Open').classList.contains('is-opening')).toBe(false);
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Project unavailable');
@@ -216,11 +217,11 @@ describe('Home open ownership', () => {
 describe('Home pending-open dialogs', () => {
   it('retains the visible busy sentence when a recovery has no inline Home control', async () => {
     await offer({ kind: 'recover', recovery });
-    let finish!: () => void;
-    vi.mocked(completeRecovery).mockReturnValueOnce(new Promise((resolve) => { finish = () => resolve({ kind: 'opened', opened }); }));
+    const recovering = deferred<Awaited<ReturnType<typeof completeRecovery>>>();
+    vi.mocked(completeRecovery).mockReturnValueOnce(recovering.promise);
     await act(async () => button('Open this copy').click());
     expect(host.querySelector('[role="status"]')?.classList.contains('visually-hidden')).toBe(false);
-    await act(async () => finish());
+    await act(async () => recovering.resolve({ kind: 'opened', opened }));
     expect(onOpened).toHaveBeenCalledExactlyOnceWith(opened);
   });
 
