@@ -4,10 +4,11 @@
  * wire replies back. The suite runs in Node with fake gateways, so no provider key and no DOM are involved; the
  * pictures are tiny in-memory PNGs whose headers are all the checks read.
  */
-import { crc32, deflateSync } from 'node:zlib';
+import { deflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { CommandError, Result } from '@caotang/bus';
+import type { CommandError } from '@caotang/bus';
+import { okValue as valueOf, refusalOf } from '@caotang/bus/testing';
 import type { ChatChunk, ChatRequest, ImagePart } from '@caotang/gateway';
 import { sha256Hex, type PictureBytes, type ReadAssetRecord } from '@caotang/pictures';
 import { createEmptyManifest, createProjectState, type ProjectState } from '@caotang/store';
@@ -17,10 +18,10 @@ import {
   TRANSCRIPTION_TEMPERATURE,
   TurnStopped,
   type ModelCall,
-  type PictureTranscriptionGeneration,
   type PictureTranscriptionPlan,
 } from '@caotang/harness';
 
+import { png } from '../../../packages/pictures/test/fixtures.js';
 import * as runner from '../src/media/picture-transcription.js';
 import { runPictureTranscription, TRANSCRIPTION_MAX_EDGE, type PictureTranscriptionRunInput } from '../src/media/picture-transcription.js';
 
@@ -30,37 +31,9 @@ const NOW = new Date('2026-10-30T09:00:00.000Z');
  * Tiny PNG fixtures (the header and the sniff are all that is read)
  * ------------------------------------------------------------------ */
 
-function chunk(type: string, data: Uint8Array): Uint8Array {
-  const out = new Uint8Array(12 + data.length);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, data.length);
-  out.set(new TextEncoder().encode(type), 4);
-  out.set(data, 8);
-  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
-  return out;
-}
-
-/** A structurally valid PNG whose IHDR names `width` × `height`; the pixel data is never decoded. */
-function pngBytes(width: number, height: number, idat?: Uint8Array): Uint8Array {
-  const ihdr = new Uint8Array(13);
-  const view = new DataView(ihdr.buffer);
-  view.setUint32(0, width);
-  view.setUint32(4, height);
-  ihdr.set([8, 0, 0, 0, 0], 8);
-  const parts = [
-    Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', idat ?? deflateSync(new Uint8Array(2 + width).fill(0x40))),
-    chunk('IEND', new Uint8Array(0)),
-  ];
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
-}
+/** A structurally valid greyscale PNG whose IHDR names `width` × `height`; the pixel data is never decoded. */
+const pngBytes = (width: number, height: number, idat?: Uint8Array): Uint8Array =>
+  png({ width, height, colorType: 0, idat: idat ?? deflateSync(new Uint8Array(2 + width).fill(0x40)) });
 
 /* ------------------------------------------------------------------ *
  * Fake model calls: a gateway that records each request and streams a scripted reply
@@ -193,14 +166,11 @@ function runInput(w: World, plan: PictureTranscriptionPlan, call: ModelCall, ove
   };
 }
 
-const valueOf = (result: Result<PictureTranscriptionGeneration, CommandError>): PictureTranscriptionGeneration => {
-  if (!result.ok) throw new Error(`expected success, got refusal: ${result.error.code}: ${result.error.message}`);
-  return result.value;
-};
-
-const refusalOf = (result: Result<PictureTranscriptionGeneration, CommandError>): CommandError => {
-  if (result.ok) throw new Error('expected a refusal, got success');
-  return result.error;
+/** A refusal of `code` with a corrective hint, given before any request was sent. */
+const expectRefusedUnsent = (error: CommandError, code: CommandError['code'], requests: readonly ChatRequest[]): void => {
+  expect(error.code).toBe(code);
+  expect(error.correctiveHint).toBeTruthy();
+  expect(requests).toHaveLength(0);
 };
 
 const imagePartsOf = (request: ChatRequest): ImagePart[] => {
@@ -384,10 +354,8 @@ describe('runPictureTranscription', () => {
 
     const error = refusalOf(await runPictureTranscription(runInput(w, plan, call)));
 
-    expect(error.code).toBe('invalid-params');
+    expectRefusedUnsent(error, 'invalid-params', requests);
     expect(error.target).toBe('secondRead');
-    expect(error.correctiveHint).toBeTruthy();
-    expect(requests).toHaveLength(0);
   });
 
   it('refuses a missing asset file with a corrective hint before any request is sent', async () => {
@@ -399,11 +367,9 @@ describe('runPictureTranscription', () => {
 
     const error = refusalOf(await runPictureTranscription(runInput(w, plan, call)));
 
-    expect(error.code).toBe('not-found');
+    expectRefusedUnsent(error, 'not-found', requests);
     expect(error.message).toContain(missing);
     expect(error.message).toContain(`assets/${missing}.png`);
-    expect(error.correctiveHint).toBeTruthy();
-    expect(requests).toHaveLength(0);
   });
 
   it('refuses a damaged file whose sniffed type does not match the record, before any request', async () => {
@@ -420,11 +386,9 @@ describe('runPictureTranscription', () => {
 
     const error = refusalOf(await runPictureTranscription(runInput(w, plan, call)));
 
-    expect(error.code).toBe('io-error');
+    expectRefusedUnsent(error, 'io-error', requests);
     expect(error.message).toContain(id);
     expect(error.message).toContain('image/jpeg');
-    expect(error.correctiveHint).toBeTruthy();
-    expect(requests).toHaveLength(0);
   });
 
   it('refuses unreadable bytes as damaged, keeping the bytes out of the error', async () => {
@@ -438,10 +402,8 @@ describe('runPictureTranscription', () => {
 
     const error = refusalOf(await runPictureTranscription(runInput(w, plan, call)));
 
-    expect(error.code).toBe('io-error');
+    expectRefusedUnsent(error, 'io-error', requests);
     expect(error.message).toContain(id);
-    expect(error.correctiveHint).toBeTruthy();
-    expect(requests).toHaveLength(0);
     expect(JSON.stringify(error)).not.toContain(Buffer.from(garbage).toString('base64'));
   });
 
@@ -497,11 +459,9 @@ describe('runPictureTranscription', () => {
 
     const error = refusalOf(await runPictureTranscription(runInput(w, plan, call)));
 
-    expect(error.code).toBe('limit-exceeded');
+    expectRefusedUnsent(error, 'limit-exceeded', requests);
     expect(error.message).toContain(id);
     expect(error.message).toContain('bytes');
-    expect(error.correctiveHint).toBeTruthy();
-    expect(requests).toHaveLength(0);
   });
 
   it('propagates cancellation as a rejection and returns no result', async () => {
