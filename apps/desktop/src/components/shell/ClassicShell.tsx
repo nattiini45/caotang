@@ -54,12 +54,11 @@ export function railTabId(tab: RailTab): string {
 export function keyStep<T>(items: readonly T[], current: T, pressed: string): T | null {
   const at = items.indexOf(current);
   if (at === -1) return null;
-  const key = inlineKey(pressed);
-  if (key === 'ArrowRight' || key === 'ArrowDown') return items[(at + 1) % items.length] ?? null;
-  if (key === 'ArrowLeft' || key === 'ArrowUp') return items[(at - 1 + items.length) % items.length] ?? null;
-  if (key === 'Home') return items[0] ?? null;
-  if (key === 'End') return items[items.length - 1] ?? null;
-  return null;
+  const next = at + 1;
+  const previous = at - 1 + items.length;
+  const steps: Readonly<Record<string, number>> = { ArrowRight: next, ArrowDown: next, ArrowLeft: previous, ArrowUp: previous, Home: 0, End: items.length - 1 };
+  const step = steps[inlineKey(pressed)];
+  return step === undefined ? null : (items[step % items.length] ?? null);
 }
 
 /** A tab list's or radio group's keys: the item {@link keyStep} reaches is chosen and takes focus, found by its element id. */
