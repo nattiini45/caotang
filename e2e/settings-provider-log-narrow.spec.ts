@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 
 import { endpointRoute, planThenAnswer } from './endpoint.js';
 import { addCustomEndpoint } from './provider-setup-support.js';
-import { chooseInterfaceLanguage } from './support.js';
+import { chooseInterfaceLanguage, openSettings } from './support.js';
 import { test } from './test.js';
 
 /**
@@ -17,11 +17,7 @@ const PANE = /Einstellungsbereiche/;
 
 for (const shell of ['classic', 'modern'] as const) {
   test.describe(`${shell} Settings › Providers on a phone`, () => {
-    test.use({ viewport: { width: 390, height: 844 } });
-
-    test.beforeEach(async ({ page }) => {
-      await page.addInitScript((value) => localStorage.setItem('caotang.interface', value), shell);
-    });
+    test.use({ shell, viewport: { width: 390, height: 844 } });
 
     test('the request log reads as labelled records, and the pane does not scroll sideways in German', { tag: shell === 'modern' ? '@modern' : [] }, async ({ page }) => {
       await endpointRoute(page, 'https://127.0.0.1:5999', planThenAnswer({ reply: 'unused' }));
@@ -29,9 +25,7 @@ for (const shell of ['classic', 'modern'] as const) {
       await expect(page.locator('html')).toHaveAttribute('data-shell', shell);
 
       // A provider whose listing request fills the log, added in English and then read in German.
-      await page.getByTestId('open-settings').click();
-      const settings = page.getByTestId('settings');
-      await expect(settings).toBeVisible();
+      const settings = await openSettings(page, { via: 'testid' });
       await settings.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: 'Providers', exact: true }).click();
       await addCustomEndpoint(settings);
       await settings.locator('[data-section="appearance"]').click();

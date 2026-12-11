@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { openHealthCard } from './mcp-health-support.js';
+import { openSettings } from './support.js';
 
 for (const locale of ['en', 'de'] as const) {
   test(`MCP health survives reopening Settings and a failed connect can retry (${locale})`, async ({ page }) => {
@@ -11,8 +12,7 @@ for (const locale of ['en', 'de'] as const) {
       : 'Connecting to the server and checking its tool list…');
     await page.keyboard.press('Escape');
     await expect(settings).toBeHidden();
-    await page.getByRole('button', { name: locale === 'de' ? 'Einstellungen' : 'Settings', exact: true }).click();
-    await settings.locator('[data-section="mcp"]').click();
+    await openSettings(page, { lang: locale, tab: 'mcp' });
     await expect(card).toHaveAttribute('data-state', 'connecting');
     await expect(connect()).toBeDisabled();
     release();
@@ -41,8 +41,7 @@ for (const locale of ['en', 'de'] as const) {
     releaseRetry();
     await expect(card).toHaveAttribute('data-state', 'failed', { timeout: 20_000 });
     await page.reload();
-    await page.getByRole('button', { name: locale === 'de' ? 'Einstellungen' : 'Settings', exact: true }).click();
-    await settings.locator('[data-section="mcp"]').click();
+    await openSettings(page, { lang: locale, tab: 'mcp' });
     await expect(card).toHaveAttribute('data-state', 'configured');
     await expect(card).not.toHaveAttribute('data-reason');
   });

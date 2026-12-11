@@ -1,5 +1,6 @@
-import { chooseInterfaceLanguage } from './support.js';
 import { expect, type Page } from '@playwright/test';
+
+import { chooseInterfaceLanguage, openSettings } from './support.js';
 
 import { addCustomEndpoint } from './provider-setup-support.js';
 
@@ -24,9 +25,7 @@ export async function openVerification(page: Page, locale: 'en' | 'de', shell: '
       : { status: 401, json: { error: { message: 'The API key was rejected.' } } });
   });
   await page.addInitScript((chosen) => { localStorage.setItem('caotang.interface', chosen); }, shell);
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
+  const settings = await openSettings(page, { goto: true });
   const panel = settings.locator('[aria-labelledby="settings-providers"]');
   await addCustomEndpoint(settings, { url: 'https://verification.example.test/v1', model: 'writing-model', name: 'Schreibmodell' });
   await settings.locator('[data-profile="Demo (no key)"]').getByRole('button', { name: 'Use this profile' }).click();
@@ -51,8 +50,7 @@ export async function openVerification(page: Page, locale: 'en' | 'de', shell: '
     async reopen() {
       await expect(panel).toHaveAttribute('data-panel-state', 'idle');
       await page.reload();
-      await page.getByRole('button', { name: locale === 'de' ? 'Einstellungen' : 'Settings', exact: true }).click();
-      await expect(settings).toBeVisible();
+      await openSettings(page, { lang: locale });
     },
     async retry() {
       await row.getByRole('button', { name: locale === 'de' ? 'Bearbeiten' : 'Edit', exact: true }).click();

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { waitForSaved } from './support.js';
+import { closeSettings, downloadOf, openSample, openSettings, waitForSaved } from './support.js';
 
 /**
  * Writing sessions and storage (ui-modules §5.3, goals-progress §2.1, command-bus §5.1). A sitting's words count toward the
@@ -8,26 +8,17 @@ import { waitForSaved } from './support.js';
  * the banner shows, and a dismissal lasts for the visit.
  */
 
-async function openSample(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
-
 async function openFriend(page: Page): Promise<void> {
   await page.getByRole('treeitem', { name: /The Friend/ }).locator('.row-title').click();
   await expect(page.getByRole('textbox', { name: 'Document text' })).toBeVisible();
 }
 
 test('the words of a sitting count toward the daily target, and still count once the sitting has ended', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Writing' }).click();
+  const settings = await openSettings(page, { goto: true, tab: 'writing' });
   await settings.getByLabel('Daily target, in words (0 for none)').fill('300');
   await settings.getByRole('button', { name: 'Save writing settings' }).click();
   await expect(settings.getByText(/Saved\. The save delay/)).toBeVisible();
-  await settings.getByRole('button', { name: 'Close' }).click();
+  await closeSettings(settings);
 
   await openSample(page);
   await openFriend(page);
@@ -47,10 +38,8 @@ test('the words of a sitting count toward the daily target, and still count once
 test('the activity log exports as Markdown, with the agent turn that ran in the sample', async ({ page }) => {
   await openSample(page);
   await page.getByRole('tab', { name: 'Activity' }).click();
-  const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export as Markdown', exact: true }).click();
-  const file = await download;
-  expect(file.suggestedFilename()).toMatch(/-activity\.md$/);
+  const file = await downloadOf(page, () => page.getByRole('button', { name: 'Export as Markdown', exact: true }).click());
+  expect(file.name).toMatch(/-activity\.md$/);
 });
 
 test('the first-run card stays dismissed after “Got it”, across a reload', async ({ page }) => {

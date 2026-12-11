@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { createProject } from './support.js';
+import { createProject, openSettings } from './support.js';
 
 /**
  * Settings › Context (ui-modules §5.2, context-assembly §5): the section's link shows the prompt a scene draft would send, under the
@@ -9,9 +9,7 @@ import { createProject } from './support.js';
 
 test('inside a project, the Context section offers the prompt for a scene, and the link opens and closes it', async ({ page }) => {
   await createProject(page, 'Context Book');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Context', exact: true }).click();
+  const settings = await openSettings(page, { tab: 'context' });
 
   const show = settings.getByRole('button', { name: 'See the prompt for a scene', exact: true });
   await expect(show).toBeVisible();
@@ -22,18 +20,12 @@ test('inside a project, the Context section offers the prompt for a scene, and t
 });
 
 test('on the projects screen there is no project to preview, so the Context section has no prompt link', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Context', exact: true }).click();
+  const settings = await openSettings(page, { goto: true, tab: 'context' });
   await expect(settings.getByRole('button', { name: 'See the prompt for a scene', exact: true })).toHaveCount(0);
 });
 
 test('the Context section lists every layer budget with its default, and the reply the Chat role keeps room for (issue #69)', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Context', exact: true }).click();
+  const settings = await openSettings(page, { goto: true, tab: 'context' });
 
   const fields: readonly (readonly [string, string])[] = [
     ['Instructions (CAOTANG.md and memory)', '1,500 by default'],
