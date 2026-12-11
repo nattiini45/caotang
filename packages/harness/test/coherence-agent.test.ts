@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { BRANCH_CHECK_IDS, DETERMINISTIC_CHECK_IDS, type CoherenceModel, type DeterministicCheckId, type ModelReply, type ModelRequest } from '@caotang/coherence';
+import { BRANCH_CHECK_IDS, DETERMINISTIC_CHECK_IDS, type CoherenceModel, type ModelReply, type ModelRequest } from '@caotang/coherence';
 import { plannerSystem } from '../src/agent/protocol.js';
 import { portPreflights } from '../src/agent/ports.js';
 import { STORM, makeHarness, makeState, refusalOf, run, valueOf } from './fixtures.js';
@@ -43,8 +43,11 @@ function stagedPlan(harness: Harness, docIds: readonly string[]) {
 const APPROVED = { turnId: 'turn-review', sessionId: 'visit', permission: { approvedPlan: true as const } };
 
 describe('coherence.scan and the writer’s Coherence settings (coherence.md §5.1, Settings › Coherence)', () => {
-  it('runs every check and says nothing about settings when the app gives none, as a bare harness always has', () => {
-    const outcome = valueOf(run(makeHarness({}), 'coherence.scan', { scope: { mode: 'full' } }));
+  it.each<[string, Parameters<typeof makeHarness>[0]]>([
+    ['runs every check and says nothing about settings when the app gives none, as a bare harness always has', {}],
+    ['keeps every check when all are on, so the scan is the one the Findings tab runs', { coherence: { checks: () => [...DETERMINISTIC_CHECK_IDS] } }],
+  ])('%s', (_name, options) => {
+    const outcome = valueOf(run(makeHarness(options), 'coherence.scan', { scope: { mode: 'full' } }));
     expect(outcome.notes).toBeUndefined();
   });
 
@@ -64,12 +67,6 @@ describe('coherence.scan and the writer’s Coherence settings (coherence.md §5
     expect(refused.code).toBe('invalid-params');
     expect(refused.message).toContain('turned off in Settings');
     expect(harness.state.coherence?.runs ?? []).toEqual([]);
-  });
-
-  it('keeps every check when all are on, so the scan is the one the Findings tab runs', () => {
-    const all: readonly DeterministicCheckId[] = [...DETERMINISTIC_CHECK_IDS];
-    const outcome = valueOf(run(makeHarness({ coherence: { checks: () => all } }), 'coherence.scan', { scope: { mode: 'full' } }));
-    expect(outcome.notes).toBeUndefined();
   });
 
   it('reads the dialogue facts of the open project at each scan, and a full scan runs the branch checks on them (dialogue-narrative.md §5)', () => {

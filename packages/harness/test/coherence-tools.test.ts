@@ -16,18 +16,9 @@ import { describe, expect, it } from 'vitest';
 
 import { capOf, fitsCap } from '../src/index.js';
 import { CHAPTER_ONE, OPENED, STORM, TICK, makeHarness, makeState, refusalOf, run, valueOf } from './fixtures.js';
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type Command,
-  type CommandRegistry,
-} from '@caotang/bus';
+import type { CommandRegistry } from '@caotang/bus';
+import { createTestBus } from '@caotang/bus/testing';
 import { loadCoherence, saveCoherence, type CoherenceFile, type Finding } from '@caotang/coherence';
-import { newId } from '@caotang/ids';
 import { MemoryArtifactFs, addDocument, type ProjectState } from '@caotang/store';
 
 const FINDING = 'f_AAAAAAAAAA';
@@ -225,23 +216,7 @@ describe('coherence.review (coherence.md §5.3, §7 tool 16)', () => {
  * `issuedBy: 'user'`, which the gate reads as the writer's own gesture (command-bus §4).
  */
 function dismissAsWriter(state: ProjectState, registry: CommandRegistry, findingId: string, reason: string) {
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo: createUndoStore({ dispatch: (command) => execute(command, bus, registry) }),
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  const command: Command = {
-    id: newId('cmd'),
-    name: 'coherence.setFindingStatus',
-    params: { findingId, status: 'dismissed', reason },
-    issuedBy: 'user',
-    createdAt: TICK,
-  };
-  return execute(command, bus, registry);
+  return createTestBus(registry, state, { createdAt: TICK }).send('coherence.setFindingStatus', { findingId, status: 'dismissed', reason });
 }
 
 describe('the held coherence file through a save and a reload (coherence.md §3)', () => {
