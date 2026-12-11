@@ -9,6 +9,8 @@
 import type { AssetLink, ReadAssetLink } from '@caotang/pictures';
 import { t } from '@lingui/core/macro';
 
+import { canAttachToParagraph } from './picture-board-model.js';
+
 /* lingui-set comment="Lost paragraph placements. name is a picture's caption or file name, the writer's own text." */
 
 type AnyLink = AssetLink | ReadAssetLink;
@@ -87,7 +89,7 @@ export interface RepinCaret {
  * a bare caret, and the store holds the text the selection is in, because the anchor is captured against the stored body.
  */
 export function repinBlockedText(caret: RepinCaret | null, node: { readonly id: string; readonly type: string }): string | null {
-  if (caret !== null && caret.docId === node.id && node.type === 'document' && caret.from !== caret.to && !caret.dirty) return null;
+  if (canAttachToParagraph(caret, node)) return null;
   if (caret !== null && caret.docId === node.id && caret.dirty) return t`Re-pinning waits for the text to be saved.`;
   return t`Select text in the paragraph you want, in this document, to re-pin a picture to it.`;
 }

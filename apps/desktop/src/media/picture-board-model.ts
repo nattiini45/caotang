@@ -36,15 +36,13 @@ export interface PictureFocusRequest {
 
 type AnyLink = AssetLink | ReadAssetLink;
 
+/** The first of the texts that is not blank once trimmed, trimmed. */
+const firstText = (...texts: readonly (string | undefined)[]): string | undefined =>
+  texts.map((text) => text?.trim()).find((text) => text !== undefined && text !== '');
+
 /** The name a picture goes by: its caption, else its alt text, else the name of the file it came from, else its own file. */
 export function pictureLabelOf(record: Pick<ReadAssetRecord, 'caption' | 'alt' | 'file'> & { readonly source?: { readonly label?: string } }): string {
-  const caption = record.caption?.trim();
-  if (caption !== undefined && caption !== '') return caption;
-  const alt = record.alt?.trim();
-  if (alt !== undefined && alt !== '') return alt;
-  const origin = record.source?.label?.trim();
-  if (origin !== undefined && origin !== '') return origin;
-  return record.file;
+  return firstText(record.caption, record.alt, record.source?.label) ?? record.file;
 }
 
 /** The label a picker's option shows: the registry's caption when the picture has a record, else the file name the listing found. */
@@ -55,28 +53,19 @@ export function pickerLabelOf(state: Pick<ProjectState, 'manifest'>, assetId: st
 
 /** The alt text a picture is shown with: empty when the writer marked it decorative, else its alt, else its caption. */
 export function altOf(record: Pick<ReadAssetRecord, 'caption' | 'alt' | 'decorative'>): string {
-  if (record.decorative === true) return '';
-  const alt = record.alt?.trim();
-  if (alt !== undefined && alt !== '') return alt;
-  return record.caption?.trim() ?? '';
+  return record.decorative === true ? '' : (firstText(record.alt, record.caption) ?? '');
 }
 
-/** Where a picture came from, as a short phrase. */
+/** Where a picture came from, as a short phrase; a kind this version does not know is shown as it is stored. */
 export function sourceLabelOf(kind: AssetSourceKind): string {
-  switch (kind) {
-    case 'import':
-      return t`Imported`;
-    case 'paste':
-      return t`Pasted`;
-    case 'mcp':
-      return t`From a tool`;
-    case 'scan':
-      return t`Scanned`;
-    case 'agent':
-      return t`From the agent`;
-    default:
-      return kind;
-  }
+  const labels = new Map<string, string>([
+    ['import', t`Imported`],
+    ['paste', t`Pasted`],
+    ['mcp', t`From a tool`],
+    ['scan', t`Scanned`],
+    ['agent', t`From the agent`],
+  ]);
+  return labels.get(kind) ?? kind;
 }
 
 export interface PictureEntry {
