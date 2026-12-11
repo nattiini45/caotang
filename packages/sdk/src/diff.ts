@@ -9,7 +9,7 @@
 
 import { CODEX_DIR, DOCS_DIR, MANIFEST_FILE, MemoryArtifactFs, writeProject, type ArtifactFs, type ProjectState } from '@caotang/store';
 
-import { isCodexFileName, isDocumentFileName } from './folder.js';
+import { isCodexFileName, isDocumentFileName } from './folder-files.js';
 
 export interface FileChange {
   /** Project-relative, POSIX. */
