@@ -1,109 +1,55 @@
 /**
  * MODERN_HOMES: modern-interface.md §7 as data (M12, #313; §1 G2, §15.3). Every Classic surface, action and chord, and the routes
- * that reach its Modern home. e2e/modern-reachability.spec.ts walks every route in Modern, one test each, in Chromium, Firefox and
- * WebKit; e2e/unit/modern-homes.spec.ts checks that the table names every shell action (app/shell-actions.ts), every chord
- * (`KeyAction`, app/keymap.ts) and every row of §7.
- *
- * A route is a list of steps a writer takes, each ending in something they see (`see`). The steps are plain data, read by
- * e2e/modern-walk.ts, so the table reads like §7 and a test can check it without a browser.
- *
- * A route whose home is still being built carries `pending`: the issue that builds it. The walk marks it `test.fixme` with that
- * number, so the branch stays green and the gap stays listed; when the issue lands, the line loses `pending` and the walk holds it.
- * None is pending now: #313 closed the last gaps before Modern became the default, and e2e/unit/modern-homes.spec.ts keeps it so.
+ * that reach its Modern home, written in the route language of e2e/modern-routes.ts. e2e/modern-reachability.spec.ts walks every
+ * route in Modern, one test each, in Chromium, Firefox and WebKit; e2e/unit/modern-homes.spec.ts checks that the table names every
+ * shell action (app/shell-actions.ts), every chord (`KeyAction`, app/keymap.ts) and every row of §7.
  */
 
-/** The issue that builds a home still in flight. None is left: #313 closed the last gaps before Modern became the default. */
-export type Pending = 313;
+import {
+  binderTree,
+  classicByPalette,
+  classicShell,
+  dark,
+  darkByPalette,
+  deleteConfirm,
+  exportDialog,
+  fountainSource,
+  instructionsDialog,
+  palette,
+  paletteRoute,
+  projectDialog,
+  projects,
+  SCENE,
+  see,
+  settings,
+  settingsSections,
+  skillsDialog,
+  staleNotice,
+  untitledComic,
+  type Home,
+  type Route,
+  type Step,
+  type Target,
+} from './modern-routes.js';
 
-/** How the walk starts: on the projects screen, in a project with nothing in it, or in a project with one scene open. */
-/** 'findings' is 'scene' with a second scene whose declared days break their order and a scan run, so it has open findings. */
-/** 'draft' is 'scene' with an empty scene, The Friend, open (the demo agent drafts into it) and agent edits marked for review. */
-export type Setup = 'home' | 'empty' | 'scene' | 'findings' | 'draft';
+export type { Step } from './modern-routes.js';
 
-/**
- * Something on the screen. `role` with `name` (exact unless `pattern` gives a regular expression instead), or a test id, or a CSS
- * selector; `within` narrows it to inside another target.
- */
-export interface Target {
-  readonly role?: string;
-  readonly name?: string;
-  readonly pattern?: string;
-  readonly testId?: string;
-  readonly css?: string;
-  readonly within?: Target;
-}
-
-export type Step =
-  /** Opens **⋯** (the top ornament's More) and runs one of its items; `download` waits for the file it saves. */
-  | { readonly more: string; readonly download?: true }
-  /** Opens the palette with Ctrl+K (Cmd+K), types `query`, and runs the option whose label is `option` (the query when left out). */
-  | { readonly palette: string; readonly option?: string; readonly download?: true }
-  /** Opens the palette, types `offers`, and sees an option with that label (and that detail, when given); Escape closes it. */
-  | { readonly offers: string; readonly detail?: string }
-  /** Opens **⋯** and sees an item named `menuHas`; Escape closes it. */
-  | { readonly menuHas: string }
-  /** Presses a chord, after clicking `on` (or focusing `focus`) when given, so the chord lands where a writer would be. */
-  | { readonly press: string; readonly on?: Target; readonly focus?: Target }
-  /** Clicks something; `right` opens its context menu. */
-  | { readonly click: Target; readonly right?: boolean }
-  /** Types into what has focus. */
-  | { readonly type: string }
-  /** Shows the binder: Manuscript in the tab bar opens the sidebar on it (#307); nothing when it is open already. */
-  | { readonly binder: true }
-  /** Sizes the window as a writer narrows it (a phone, half a screen): below 960 px Modern takes its narrow layout (§13, #312). */
-  | { readonly viewport: { readonly width: number; readonly height: number } }
-  /** Sets something up a route needs that no control shows by itself. */
-  | { readonly provoke: 'storage-banner' | 'deleted-scene' | 'screenplay' | 'storyboard' | 'dialogue' | 'stale-tab' | 'draft' | 'marked-change' }
-  /** Opens the windowed desktop's **Start** (window-manager.md §4) and chooses the item named `start`. */
-  | { readonly start: string }
-  /** Expects a target: visible (default), focused, or gone. */
-  | { readonly see: Target; readonly focused?: boolean; readonly gone?: boolean };
-
-export interface Route {
-  /** What the route is, in a few words: the test's title after the row's. */
-  readonly via: string;
-  readonly steps: readonly Step[];
-  readonly pending?: Pending;
-  /** Why it is pending, or what is missing, for the fixme's reason. */
-  readonly why?: string;
-  /** Only in Chromium (a File System Access route). */
-  readonly chromiumOnly?: boolean;
-  /** The setup this route starts from, when it is not its home's (a route that needs open findings). */
-  readonly setup?: Setup;
-}
-
-export interface Home {
-  /** A stable id, unique in the table. */
-  readonly id: string;
-  /** The §7 table the row is in. */
-  readonly section: '7.1' | '7.2' | '7.3' | '7.4' | '7.5' | '7.6' | '7.7';
-  /** The Classic surface, as §7 names it. */
-  readonly classic: string;
-  /** Its Modern home, as §7 names it. */
-  readonly modern: string;
-  /** The shell action (app/shell-actions.ts) the row is, if it is one. */
-  readonly action?: string;
-  /** The chords (app/keymap.ts `KeyAction`) the row covers. */
-  readonly keys?: readonly string[];
-  readonly setup: Setup;
-  readonly routes: readonly Route[];
-}
-
-// ---- Targets used often. ----
+// ---- Targets of the Modern column. ----
 
 const page: Target = { css: '#modern-page' };
 const editor: Target = { role: 'textbox', name: 'Document text', within: page };
-const projects: Target = { role: 'heading', name: 'Projects in this browser' };
-const settings: Target = { testId: 'settings' };
-const binderTree: Target = { role: 'tree', name: 'Binder' };
 const sceneInfo: Target = { role: 'dialog', name: 'Scene info' };
+const synopsis: Target = { css: '#inspector-synopsis', within: sceneInfo };
 const agent: Target = { role: 'complementary', name: 'Agent' };
 const corkboard: Target = { css: '#modern-page .corkboard' };
 const codexOnPage: Target = { role: 'searchbox', name: 'Search the codex', within: page };
 const bottom: Target = { role: 'navigation', name: 'Views and tools' };
+const topOrnament: Target = { testId: 'modern-top-ornament' };
 const titleCapsule: Target = { testId: 'modern-title-capsule' };
 const ghostBar: Target = { testId: 'ghost-bar', within: page };
 const reviewBar: Target = { testId: 'review-bar', within: page };
+const notices: Target = { testId: 'modern-notices' };
+const banner: Target = { testId: 'storage-banner' };
 const binderBar: Target = { role: 'navigation', name: 'Binder' };
 const manuscript: Target = { role: 'button', name: 'Binder', within: binderBar };
 const findingsOpener: Target = { role: 'button', pattern: '^Findings', within: binderBar };
@@ -113,12 +59,10 @@ const sidebarTab = (name: string): Target => ({ role: 'tab', name, within: sideb
 /** A sidebar tab that is the chosen one. */
 const selectedTab = (name: string): Target => ({ css: '[role="tab"][aria-selected="true"]', pattern: `^${name}`, within: sidebar });
 const goals: Target = { role: 'button', name: 'Goals and sprint', within: sidebar };
-/** The tab bar of a closed sidebar: a route that must open the sidebar itself starts from it closed, not from one still closing. */
 /** The stage while focus mode has faded the ornaments, the tab bar, Scene info and the agent window (§8.8): they stay mounted. */
 const chromeFaded: Target = { css: '[data-testid="modern-stage"][data-focus="hidden"]' };
+/** The tab bar of a closed sidebar: a route that must open the sidebar itself starts from it closed, not from one still closing. */
 const sidebarClosed: Target = { css: '[data-testid="modern-binder"][data-state="closed"] [data-testid="modern-binder-bar"]' };
-/** The scene the `scene` setup opens. */
-export const SCENE = 'The Landing';
 const sceneRow: Target = { css: '.row-title', pattern: `^${SCENE}$` };
 /**
  * A row as the keyboard reaches it: focused, not clicked, since a click chooses the scene and choosing one closes an unpinned
@@ -133,21 +77,9 @@ const phone: Step = { viewport: { width: 390, height: 844 } };
 const narrowBinder: Target = { testId: 'modern-narrow-binder' };
 const drawer: Target = { testId: 'modern-drawer' };
 
-const see = (target: Target, extra: { focused?: boolean; gone?: boolean } = {}): Step => ({ see: target, ...extra });
-
-/** The palette offers each of Settings' ten sections by its name. */
-const settingsSections: Route = {
-  via: 'palette › each of the ten sections by name',
-  steps: ['Providers', 'Context', 'Agent', 'Macros', 'Hooks', 'Writing', 'Coherence', 'MCP & tools', 'Appearance', 'Data'].map((section): Step => ({ offers: section, detail: 'Settings' })),
-};
-
 /** A shell action's routes: **⋯** and the palette (§7.1), each ending at what the action opens. */
 function actionRoutes(label: string, opens: Target, extra: readonly Route[] = []): Route[] {
-  return [
-    { via: `⋯ › ${label}`, steps: [{ more: label }, see(opens)] },
-    { via: `palette › ${label}`, steps: [{ palette: label }, see(opens)] },
-    ...extra,
-  ];
+  return [{ via: `⋯ › ${label}`, steps: [{ more: label }, see(opens)] }, paletteRoute(label, opens), ...extra];
 }
 
 export const MODERN_HOMES: readonly Home[] = [
@@ -160,11 +92,8 @@ export const MODERN_HOMES: readonly Home[] = [
     classic: 'Project name → Project details (title, author, language, ISBN, cover)',
     modern: '⋯ › Project details; palette; the project line in Scene info',
     setup: 'scene',
-    routes: actionRoutes('Project details', { role: 'dialog', name: 'Project' }, [
-      {
-        via: 'Scene info › the project’s name',
-        steps: [{ palette: 'Scene info' }, { click: { role: 'button', pattern: 'Gate Book', within: sceneInfo } }, see({ role: 'dialog', name: 'Project' })],
-      },
+    routes: actionRoutes('Project details', projectDialog, [
+      { via: 'Scene info › the project’s name', steps: [{ palette: 'Scene info' }, { click: { role: 'button', pattern: 'Gate Book', within: sceneInfo } }, see(projectDialog)] },
     ]),
   },
   {
@@ -175,11 +104,8 @@ export const MODERN_HOMES: readonly Home[] = [
     modern: "+ New in the top ornament (§7.8); Ctrl+Shift+N; palette › New; the binder's menu keeps them",
     setup: 'scene',
     routes: [
-      {
-        via: '+ New › Comic',
-        steps: [{ click: { testId: 'new-menu' } }, { click: { testId: 'new-comic' } }, { binder: true }, see({ role: 'treeitem', pattern: 'Untitled comic' })],
-      },
-      { via: 'palette › New › Comic', steps: [{ palette: 'new comic', option: 'Comic' }, { binder: true }, see({ role: 'treeitem', pattern: 'Untitled comic' })] },
+      { via: '+ New › Comic', steps: [{ click: { testId: 'new-menu' } }, { click: { testId: 'new-comic' } }, { binder: true }, see(untitledComic)] },
+      { via: 'palette › New › Comic', steps: [{ palette: 'new comic', option: 'Comic' }, { binder: true }, see(untitledComic)] },
     ],
   },
   {
@@ -191,11 +117,11 @@ export const MODERN_HOMES: readonly Home[] = [
     modern: '⋯ › Undo, with the same label; Ctrl+Z; palette',
     setup: 'scene',
     routes: [
-      { via: '⋯ › Undo brings a deleted scene back', steps: [{ provoke: 'deleted-scene' }, { more: 'Undo' }, { binder: true }, see({ ...sceneRow })] },
-      { via: 'palette › Undo brings it back', steps: [{ provoke: 'deleted-scene' }, { palette: 'Undo' }, { binder: true }, see({ ...sceneRow })] },
+      { via: '⋯ › Undo brings a deleted scene back', steps: [{ provoke: 'deleted-scene' }, { more: 'Undo' }, { binder: true }, see(sceneRow)] },
+      { via: 'palette › Undo brings it back', steps: [{ provoke: 'deleted-scene' }, { palette: 'Undo' }, { binder: true }, see(sceneRow)] },
       {
         via: 'Ctrl+Z on the binder brings it back',
-        steps: [{ provoke: 'deleted-scene' }, { binder: true }, { press: 'ControlOrMeta+z', focus: chapterItem }, { binder: true }, see({ ...sceneRow })],
+        steps: [{ provoke: 'deleted-scene' }, { binder: true }, { press: 'ControlOrMeta+z', focus: chapterItem }, { binder: true }, see(sceneRow)],
       },
     ],
   },
@@ -217,7 +143,7 @@ export const MODERN_HOMES: readonly Home[] = [
       },
     ],
   },
-  { id: 'skills', section: '7.1', action: 'skills', classic: 'Skills', modern: '⋯ › Skills; palette', setup: 'scene', routes: actionRoutes('Skills', { role: 'dialog', name: 'Skills' }) },
+  { id: 'skills', section: '7.1', action: 'skills', classic: 'Skills', modern: '⋯ › Skills; palette', setup: 'scene', routes: actionRoutes('Skills', skillsDialog) },
   {
     id: 'instructions',
     section: '7.1',
@@ -225,9 +151,9 @@ export const MODERN_HOMES: readonly Home[] = [
     classic: 'Instructions',
     modern: '⋯ › Instructions; palette',
     setup: 'scene',
-    routes: actionRoutes('Instructions', { role: 'dialog', name: 'Agent instructions' }),
+    routes: actionRoutes('Instructions', instructionsDialog),
   },
-  { id: 'compile', section: '7.1', action: 'compile', classic: 'Compile…', modern: '⋯ › Compile…; palette', setup: 'scene', routes: actionRoutes('Compile…', { role: 'dialog', name: 'Export' }) },
+  { id: 'compile', section: '7.1', action: 'compile', classic: 'Compile…', modern: '⋯ › Compile…; palette', setup: 'scene', routes: actionRoutes('Compile…', exportDialog) },
   {
     id: 'bundle',
     section: '7.1',
@@ -269,20 +195,11 @@ export const MODERN_HOMES: readonly Home[] = [
     modern: '⋯ › Appearance: Light / Dark, Reduce transparency, Interface; palette',
     setup: 'scene',
     routes: [
-      { via: 'palette › Dark theme', steps: [{ palette: 'Dark theme' }, see({ css: "html[data-theme='dark']" })] },
-      {
-        via: '⋯ › Appearance › Dark',
-        steps: [{ more: 'Dark' }, see({ css: "html[data-theme='dark']" })],
-      },
-      {
-        via: '⋯ › Appearance › Reduce transparency',
-        steps: [{ more: 'Reduce transparency' }, see({ css: "html[data-transparency='reduced']" })],
-      },
-      {
-        via: '⋯ › Appearance › the Classic interface',
-        steps: [{ more: 'Use the Classic interface' }, see({ css: "html[data-shell='classic']" })],
-      },
-      { via: 'palette › Switch to the Classic interface', steps: [{ palette: 'Switch to the Classic interface' }, see({ css: "html[data-shell='classic']" })] },
+      darkByPalette,
+      { via: '⋯ › Appearance › Dark', steps: [{ more: 'Dark' }, see(dark)] },
+      { via: '⋯ › Appearance › Reduce transparency', steps: [{ more: 'Reduce transparency' }, see({ css: "html[data-transparency='reduced']" })] },
+      { via: '⋯ › Appearance › the Classic interface', steps: [{ more: 'Use the Classic interface' }, see(classicShell)] },
+      classicByPalette,
     ],
   },
   {
@@ -293,10 +210,7 @@ export const MODERN_HOMES: readonly Home[] = [
     setup: 'scene',
     routes: [
       { via: 'Scene info › Progress says it in words', steps: [{ palette: 'Scene info' }, see({ testId: 'scene-info-save-state', within: sceneInfo })] },
-      {
-        via: 'the title capsule’s ring and dot',
-        steps: [see({ testId: 'modern-title-capsule' })],
-      },
+      { via: 'the title capsule’s ring and dot', steps: [see(titleCapsule)] },
     ],
   },
   {
@@ -308,7 +222,7 @@ export const MODERN_HOMES: readonly Home[] = [
     routes: [
       {
         via: 'a deletion’s message, with Dismiss',
-        steps: [{ provoke: 'deleted-scene' }, see({ role: 'button', name: 'Dismiss', within: { testId: 'modern-notices' } }), { click: { role: 'button', name: 'Dismiss', within: { testId: 'modern-notices' } } }, see({ role: 'status', pattern: 'Deleted', within: { testId: 'modern-notices' } }, { gone: true })],
+        steps: [{ provoke: 'deleted-scene' }, see({ role: 'button', name: 'Dismiss', within: notices }), { click: { role: 'button', name: 'Dismiss', within: notices } }, see({ role: 'status', pattern: 'Deleted', within: notices }, { gone: true })],
       },
       { via: 'as a toast at the top centre', steps: [{ provoke: 'deleted-scene' }, see({ testId: 'modern-toast', pattern: 'Deleted' })] },
     ],
@@ -324,11 +238,11 @@ export const MODERN_HOMES: readonly Home[] = [
         via: 'Export a backup, Learn why and Dismiss',
         steps: [
           { provoke: 'storage-banner' },
-          see({ role: 'button', name: 'Export a backup', within: { testId: 'storage-banner' } }),
-          { click: { role: 'button', name: 'Learn why', within: { testId: 'storage-banner' } } },
+          see({ role: 'button', name: 'Export a backup', within: banner }),
+          { click: { role: 'button', name: 'Learn why', within: banner } },
           see({ testId: 'storage-banner', pattern: 'Browsers may remove stored data' }),
-          { click: { role: 'button', name: 'Dismiss', within: { testId: 'storage-banner' } } },
-          see({ testId: 'storage-banner' }, { gone: true }),
+          { click: { role: 'button', name: 'Dismiss', within: banner } },
+          see(banner, { gone: true }),
         ],
       },
     ],
@@ -340,8 +254,8 @@ export const MODERN_HOMES: readonly Home[] = [
     modern: 'Same dialogs, thick glass',
     setup: 'scene',
     routes: [
-      { via: 'the delete confirm', steps: [{ binder: true }, { click: { ...sceneRow }, right: true }, { click: { role: 'menuitem', pattern: '^Delete' } }, see({ role: 'dialog', name: `Delete “${SCENE}”?` })] },
-      { via: 'the stale-tab notice', steps: [{ provoke: 'stale-tab' }, see({ role: 'dialog', name: 'This project is open in another tab' }), see({ role: 'button', name: 'Export a backup', within: { role: 'dialog', name: 'This project is open in another tab' } })] },
+      { via: 'the delete confirm', steps: [{ binder: true }, { click: sceneRow, right: true }, { click: { role: 'menuitem', pattern: '^Delete' } }, see(deleteConfirm)] },
+      { via: 'the stale-tab notice', steps: [{ provoke: 'stale-tab' }, see(staleNotice), see({ role: 'button', name: 'Export a backup', within: staleNotice })] },
     ],
   },
   {
@@ -366,10 +280,10 @@ export const MODERN_HOMES: readonly Home[] = [
     modern: 'Sidebar › Binder (same Binder); Edit synopsis opens Scene info on the synopsis',
     setup: 'scene',
     routes: [
-      { via: 'the tree', steps: [{ binder: true }, see(binderTree), see({ ...sceneRow })] },
-      { via: 'a row’s menu › Edit synopsis opens Scene info on it', steps: [{ binder: true }, { click: { ...sceneRow }, right: true }, { click: { role: 'menuitem', name: 'Edit synopsis' } }, see({ css: '#inspector-synopsis', within: sceneInfo }, { focused: true })] },
+      { via: 'the tree', steps: [{ binder: true }, see(binderTree), see(sceneRow)] },
+      { via: 'a row’s menu › Edit synopsis opens Scene info on it', steps: [{ binder: true }, { click: sceneRow, right: true }, { click: { role: 'menuitem', name: 'Edit synopsis' } }, see(synopsis, { focused: true })] },
       { via: 'F2 renames the row', steps: [{ binder: true }, { press: 'F2', focus: sceneItem }, see({ role: 'textbox', pattern: '^Rename' }, { focused: true }), { press: 'Escape' }, see({ role: 'textbox', pattern: '^Rename' }, { gone: true })] },
-      { via: 'Delete asks first', steps: [{ binder: true }, { press: 'Delete', focus: sceneItem }, see({ role: 'dialog', name: `Delete “${SCENE}”?` })] },
+      { via: 'Delete asks first', steps: [{ binder: true }, { press: 'Delete', focus: sceneItem }, see(deleteConfirm)] },
       { via: 'Ctrl+N makes a new document', steps: [{ binder: true }, { press: 'ControlOrMeta+n', focus: sceneItem }, see({ role: 'textbox', name: 'Rename Untitled' }, { focused: true })] },
       { via: 'Manuscript in the tab bar opens it', steps: [{ click: manuscript }, see(binderTree)] },
     ],
@@ -545,9 +459,9 @@ export const MODERN_HOMES: readonly Home[] = [
         // The corkboard's own S/M/L on the same state; the page's copy is hidden in Modern.
         steps: [
           { click: { role: 'radio', name: 'Board', within: bottom } },
-          see({ role: 'radiogroup', name: 'Card size', within: { testId: 'modern-top-ornament' } }),
+          see({ role: 'radiogroup', name: 'Card size', within: topOrnament }),
           see({ role: 'radiogroup', name: 'Card size', within: page }, { gone: true }),
-          { click: { role: 'radio', pattern: '^S: Small cards', within: { testId: 'modern-top-ornament' } } },
+          { click: { role: 'radio', pattern: '^S: Small cards', within: topOrnament } },
           see({ css: '#modern-page ol.cards.zoom-S' }),
         ],
       },
@@ -641,7 +555,7 @@ export const MODERN_HOMES: readonly Home[] = [
     modern: 'Scene info, first section (same ids)',
     setup: 'scene',
     routes: [
-      { via: 'palette › Scene info', steps: [{ palette: 'Scene info' }, see({ css: '#inspector-synopsis', within: sceneInfo }), see({ role: 'heading', name: SCENE, within: sceneInfo })] },
+      { via: 'palette › Scene info', steps: [{ palette: 'Scene info' }, see(synopsis), see({ role: 'heading', name: SCENE, within: sceneInfo })] },
       { via: 'the title capsule', steps: [{ click: titleCapsule }, see(sceneInfo)] },
     ],
   },
@@ -678,8 +592,8 @@ export const MODERN_HOMES: readonly Home[] = [
     modern: 'Same components; container and menu styles from the material layer',
     setup: 'scene',
     routes: [
-      { via: 'a row’s context menu', steps: [{ binder: true }, { click: { ...sceneRow }, right: true }, see({ role: 'menu', name: `Actions for ${SCENE}` })] },
-      { via: 'Project, from ⋯', steps: [{ more: 'Project details' }, see({ role: 'dialog', name: 'Project' })] },
+      { via: 'a row’s context menu', steps: [{ binder: true }, { click: sceneRow, right: true }, see({ role: 'menu', name: `Actions for ${SCENE}` })] },
+      { via: 'Project, from ⋯', steps: [{ more: 'Project details' }, see(projectDialog)] },
       { via: 'Export, from the palette', steps: [{ palette: 'Compile…' }, see({ css: 'dialog.export-dialog' })] },
     ],
   },
@@ -722,20 +636,19 @@ export const MODERN_HOMES: readonly Home[] = [
     modern: 'Unchanged; Ctrl+K and Ctrl+J added (§8.11)',
     setup: 'scene',
     routes: [
-      { via: 'Search in the bottom ornament opens the palette', steps: [{ click: { role: 'button', name: 'Search', within: bottom } }, see({ role: 'dialog', name: 'Search and commands' })] },
-      { via: 'Ctrl+K opens the palette, Escape closes it', steps: [{ press: 'ControlOrMeta+k', on: editor }, see({ role: 'dialog', name: 'Search and commands' }), { press: 'Escape' }, see({ role: 'dialog', name: 'Search and commands' }, { gone: true })] },
+      { via: 'Search in the bottom ornament opens the palette', steps: [{ click: { role: 'button', name: 'Search', within: bottom } }, see(palette)] },
+      { via: 'Ctrl+K opens the palette, Escape closes it', steps: [{ press: 'ControlOrMeta+k', on: editor }, see(palette), { press: 'Escape' }, see(palette, { gone: true })] },
       {
         via: 'Ctrl+Shift+Y in a screenplay opens Scene info on the synopsis',
-        steps: [{ provoke: 'screenplay' }, { click: { role: 'radio', name: 'Source', within: { testId: 'modern-top-ornament' } } }, { press: 'Control+Shift+KeyY', on: { role: 'textbox', name: 'Fountain source' } }, see({ css: '#inspector-synopsis', within: sceneInfo }, { focused: true })],
+        steps: [{ provoke: 'screenplay' }, { click: { role: 'radio', name: 'Source', within: topOrnament } }, { press: 'Control+Shift+KeyY', on: fountainSource }, see(synopsis, { focused: true })],
       },
       {
         via: 'Ctrl+Shift+S in a screenplay opens the sidebar on its section, in Board',
-        steps: [{ provoke: 'screenplay' }, { click: { role: 'radio', name: 'Source', within: { testId: 'modern-top-ornament' } } }, see(sidebarClosed), { press: 'Control+Shift+KeyS', on: { role: 'textbox', name: 'Fountain source' } }, see(corkboard), see(selectedTab('Binder')), see({ css: '.binder-tree [role="treeitem"]:focus', within: sidebar })],
+        steps: [{ provoke: 'screenplay' }, { click: { role: 'radio', name: 'Source', within: topOrnament } }, see(sidebarClosed), { press: 'Control+Shift+KeyS', on: fountainSource }, see(corkboard), see(selectedTab('Binder')), see({ css: '.binder-tree [role="treeitem"]:focus', within: sidebar })],
       },
     ],
   },
 ];
-
 
 // ---- The windowed column (window-manager.md §12, W-4, #989) ----
 
@@ -750,25 +663,28 @@ const wmBoard = wm('board');
 const wmSceneRow: Target = { css: '.row-title', pattern: `^${SCENE}$`, within: wmBinder };
 const wmChapterItem: Target = { role: 'treeitem', pattern: 'Chapter 1', within: wmBinder };
 const wmSceneItem: Target = { role: 'treeitem', pattern: `^${SCENE}`, within: wmBinder };
+const wmSynopsis: Target = { css: '#inspector-synopsis', within: wmInfo };
 const taskbarButton = (name: string): Target => ({ role: 'button', name, within: { role: 'toolbar', name: 'Windows' } });
 
-/** A shell action's routes on the desktop: the palette, which the desktop keeps (there is no **⋯** without the top ornament). */
-function windowedAction(label: string, opens: Target, extra: readonly Route[] = []): Route[] {
-  return [{ via: `palette › ${label}`, steps: [{ palette: label }, see(opens)] }, ...extra];
-}
+/** A window's two ways in: Start, and the palette's option of the same name. */
+const startAndPalette = (name: string, opens: Target): Route[] => [
+  { via: `Start › ${name}`, steps: [{ start: name }, see(opens)] },
+  { via: `palette › ${name}`, steps: [{ palette: name, option: name }, see(opens)] },
+];
 
 /** The routes a home keeps unchanged with Windows on: the narrow layout (no windowing below 960 px). */
 const same = (id: string): readonly Route[] => MODERN_HOMES.find((home) => home.id === id)?.routes ?? [];
 
 /**
  * MODERN_HOMES' windowed column: for every home, the routes that reach it on the windowed desktop (Modern with Windows on, a wide
- * window), keyed by the home's id. e2e/modern-reachability.spec.ts walks them with Windows on; e2e/unit/modern-homes.spec.ts checks
+ * window), keyed by the home's id. A shell action is reached by the palette, which the desktop keeps (there is no **⋯** without the
+ * top ornament). e2e/modern-reachability.spec.ts walks them with Windows on; e2e/unit/modern-homes.spec.ts checks
  * that every home has its column.
  */
 export const WINDOWED_ROUTES: Readonly<Record<string, readonly Route[]>> = {
-  projects: windowedAction('Projects', projects, [{ via: 'Start › Projects', steps: [{ start: 'Projects' }, see(projects)] }]),
-  details: windowedAction('Project details', { role: 'dialog', name: 'Project' }),
-  'new-menu': [{ via: 'palette › New › Comic', steps: [{ palette: 'new comic', option: 'Comic' }, see({ role: 'treeitem', pattern: 'Untitled comic', within: wmBinder })] }],
+  projects: [paletteRoute('Projects', projects), { via: 'Start › Projects', steps: [{ start: 'Projects' }, see(projects)] }],
+  details: [paletteRoute('Project details', projectDialog)],
+  'new-menu': [{ via: 'palette › New › Comic', steps: [{ palette: 'new comic', option: 'Comic' }, see({ ...untitledComic, within: wmBinder })] }],
   undo: [
     { via: 'palette › Undo brings a deleted scene back', steps: [{ provoke: 'deleted-scene' }, { palette: 'Undo' }, see(wmSceneRow)] },
     { via: 'Ctrl+Z on the binder brings it back', steps: [{ provoke: 'deleted-scene' }, { press: 'ControlOrMeta+z', focus: wmChapterItem }, see(wmSceneRow)] },
@@ -777,50 +693,35 @@ export const WINDOWED_ROUTES: Readonly<Record<string, readonly Route[]>> = {
     { via: 'palette › Focus mode and its Leave capsule', steps: [{ palette: 'Focus mode' }, { click: { role: 'button', name: 'Leave focus mode' } }, see({ role: 'button', name: 'Leave focus mode' }, { gone: true })] },
     { via: 'Ctrl+Shift+F in the text', steps: [{ press: 'ControlOrMeta+Shift+F', on: wmEditor }, see({ role: 'button', name: 'Leave focus mode' })] },
   ],
-  skills: windowedAction('Skills', { role: 'dialog', name: 'Skills' }),
-  instructions: windowedAction('Instructions', { role: 'dialog', name: 'Agent instructions' }),
-  compile: windowedAction('Compile…', { role: 'dialog', name: 'Export' }),
+  skills: [paletteRoute('Skills', skillsDialog)],
+  instructions: [paletteRoute('Instructions', instructionsDialog)],
+  compile: [paletteRoute('Compile…', exportDialog)],
   bundle: [{ via: 'palette › Export bundle saves the file', steps: [{ palette: 'Export bundle', download: true }] }],
   folder: [{ via: 'the palette offers Save to folder', steps: [{ offers: 'Save to folder' }], chromiumOnly: true }],
-  settings: windowedAction('Settings', settings, [
-    { via: 'Start › Settings', steps: [{ start: 'Settings' }, see(settings)] },
-    settingsSections,
-  ]),
-  theme: [
-    { via: 'palette › Dark theme', steps: [{ palette: 'Dark theme' }, see({ css: "html[data-theme='dark']" })] },
-    { via: 'palette › Switch to the Classic interface', steps: [{ palette: 'Switch to the Classic interface' }, see({ css: "html[data-shell='classic']" })] },
-  ],
+  settings: [paletteRoute('Settings', settings), { via: 'Start › Settings', steps: [{ start: 'Settings' }, see(settings)] }, settingsSections],
+  theme: [darkByPalette, classicByPalette],
   'save-state': [{ via: 'the save state at the end of the taskbar', steps: [see({ testId: 'save-state', within: { css: '.wm-tray' } })] }],
   'status-line': same('status-line'),
   'storage-banner': same('storage-banner'),
   confirms: [
-    { via: 'the delete confirm', steps: [{ click: wmSceneRow, right: true }, { click: { role: 'menuitem', pattern: '^Delete' } }, see({ role: 'dialog', name: `Delete “${SCENE}”?` })] },
-    { via: 'the stale-tab notice', steps: [{ provoke: 'stale-tab' }, see({ role: 'dialog', name: 'This project is open in another tab' })] },
+    { via: 'the delete confirm', steps: [{ click: wmSceneRow, right: true }, { click: { role: 'menuitem', pattern: '^Delete' } }, see(deleteConfirm)] },
+    { via: 'the stale-tab notice', steps: [{ provoke: 'stale-tab' }, see(staleNotice)] },
   ],
   'narrow-toolbar': same('narrow-toolbar'),
   binder: [
     { via: 'the tree in the Binder window', steps: [see({ ...binderTree, within: wmBinder }), see(wmSceneRow)] },
-    { via: 'a row’s menu › Edit synopsis opens Scene info on it', steps: [{ click: wmSceneRow, right: true }, { click: { role: 'menuitem', name: 'Edit synopsis' } }, see({ css: '#inspector-synopsis', within: wmInfo }, { focused: true })] },
+    { via: 'a row’s menu › Edit synopsis opens Scene info on it', steps: [{ click: wmSceneRow, right: true }, { click: { role: 'menuitem', name: 'Edit synopsis' } }, see(wmSynopsis, { focused: true })] },
     { via: 'F2 renames the row', steps: [{ press: 'F2', focus: wmSceneItem }, see({ role: 'textbox', pattern: '^Rename' }, { focused: true })] },
-    { via: 'Delete asks first', steps: [{ press: 'Delete', focus: wmSceneItem }, see({ role: 'dialog', name: `Delete “${SCENE}”?` })] },
+    { via: 'Delete asks first', steps: [{ press: 'Delete', focus: wmSceneItem }, see(deleteConfirm)] },
     { via: 'Ctrl+N makes a new document', steps: [{ press: 'ControlOrMeta+n', focus: wmSceneItem }, see({ role: 'textbox', name: 'Rename Untitled' }, { focused: true })] },
     { via: 'Binder in the taskbar brings it forward', steps: [{ click: taskbarButton('Binder') }, see({ css: '[data-testid="wm-window-binder"][data-focused]' })] },
   ],
   'script-import': [{ via: 'the binder’s actions above the tree', steps: [see({ role: 'toolbar', name: 'Binder actions', within: wmBinder })] }],
   filter: [{ via: 'Ctrl+Alt+F from the text', steps: [{ press: 'Control+Alt+F', on: wmEditor }, see({ role: 'searchbox', name: 'Filter the binder by text', within: wmBinder }, { focused: true })] }],
   footer: [{ via: 'under the tree in the Binder window', steps: [see({ testId: 'binder-footer', within: wmBinder }), see({ testId: 'sprint', within: wmBinder })] }],
-  codex: [
-    { via: 'Start › Codex', steps: [{ start: 'Codex' }, see({ role: 'searchbox', name: 'Search the codex', within: wm('codex') })] },
-    { via: 'palette › Codex', steps: [{ palette: 'Codex', option: 'Codex' }, see({ role: 'searchbox', name: 'Search the codex', within: wm('codex') })] },
-  ],
-  activity: [
-    { via: 'Start › Activity', steps: [{ start: 'Activity' }, see(wm('activity'))] },
-    { via: 'palette › Activity', steps: [{ palette: 'Activity', option: 'Activity' }, see(wm('activity'))] },
-  ],
-  trace: [
-    { via: 'Start › Trace', steps: [{ start: 'Trace' }, see(wm('trace'))] },
-    { via: 'palette › Trace', steps: [{ palette: 'Trace', option: 'Trace' }, see(wm('trace'))] },
-  ],
+  codex: startAndPalette('Codex', { role: 'searchbox', name: 'Search the codex', within: wm('codex') }),
+  activity: startAndPalette('Activity', wm('activity')),
+  trace: startAndPalette('Trace', wm('trace')),
   findings: [
     { via: 'palette › Findings', steps: [{ palette: 'Findings', option: 'Findings' }, see(wm('findings'))] },
     { via: 'Start › Findings lists the open findings', setup: 'findings', steps: [{ start: 'Findings' }, see({ css: '.finding-group[data-group]', within: wm('findings') })] },
@@ -858,7 +759,7 @@ export const WINDOWED_ROUTES: Readonly<Record<string, readonly Route[]>> = {
   screenplay: [
     {
       via: 'a screenplay scene and its Source switch in the document window',
-      steps: [{ provoke: 'screenplay' }, see({ role: 'region', name: 'Screenplay: Untitled scene', within: wmDoc }), { click: { role: 'radio', name: 'Source', within: wmDoc } }, see({ role: 'textbox', name: 'Fountain source', within: wmDoc })],
+      steps: [{ provoke: 'screenplay' }, see({ role: 'region', name: 'Screenplay: Untitled scene', within: wmDoc }), { click: { role: 'radio', name: 'Source', within: wmDoc } }, see({ ...fountainSource, within: wmDoc })],
     },
   ],
   storyboard: [{ via: 'a storyboard in the document window', steps: [{ provoke: 'storyboard' }, see({ role: 'region', pattern: '^Storyboard: ', within: wmDoc })] }],
@@ -874,8 +775,8 @@ export const WINDOWED_ROUTES: Readonly<Record<string, readonly Route[]>> = {
   ],
   'agent-body': [{ via: 'the panel in the Agent window', steps: [{ start: 'Agent' }, see({ testId: 'agent-panel', within: wmAgent })] }],
   'inspector-first': [
-    { via: 'palette › Scene info', steps: [{ palette: 'Scene info' }, see({ css: '#inspector-synopsis', within: wmInfo }), see({ role: 'heading', name: SCENE, within: wmInfo })] },
-    { via: 'Scene info in the taskbar', steps: [{ click: taskbarButton('Scene info') }, see({ css: '#inspector-synopsis', within: wmInfo })] },
+    { via: 'palette › Scene info', steps: [{ palette: 'Scene info' }, see(wmSynopsis), see({ role: 'heading', name: SCENE, within: wmInfo })] },
+    { via: 'Scene info in the taskbar', steps: [{ click: taskbarButton('Scene info') }, see(wmSynopsis)] },
   ],
   'inspector-notes': [{ via: 'Scene info › Notes', steps: [{ start: 'Scene info' }, see({ role: 'textbox', name: 'Notes', within: wmInfo })] }],
   'inspector-story': [{ via: 'Scene info › the story sections', steps: [{ start: 'Scene info' }, see({ role: 'region', name: 'Codex', within: wmInfo }), see({ testId: 'scene-meta', within: wmInfo })] }],
@@ -890,11 +791,11 @@ export const WINDOWED_ROUTES: Readonly<Record<string, readonly Route[]>> = {
     { via: 'Start › Settings', steps: [{ start: 'Settings' }, see({ role: 'dialog', name: 'Settings' })] },
   ],
   'keys-modern': [
-    { via: 'Start › Search… opens the palette', steps: [{ start: 'Search…' }, see({ role: 'dialog', name: 'Search and commands' })] },
-    { via: 'Ctrl+K opens the palette, Escape closes it', steps: [{ press: 'ControlOrMeta+k', on: wmEditor }, see({ role: 'dialog', name: 'Search and commands' }), { press: 'Escape' }, see({ role: 'dialog', name: 'Search and commands' }, { gone: true })] },
+    { via: 'Start › Search… opens the palette', steps: [{ start: 'Search…' }, see(palette)] },
+    { via: 'Ctrl+K opens the palette, Escape closes it', steps: [{ press: 'ControlOrMeta+k', on: wmEditor }, see(palette), { press: 'Escape' }, see(palette, { gone: true })] },
     {
       via: 'Ctrl+Shift+Y in a screenplay opens Scene info on the synopsis',
-      steps: [{ provoke: 'screenplay' }, { click: { role: 'radio', name: 'Source', within: wmDoc } }, { press: 'Control+Shift+KeyY', on: { role: 'textbox', name: 'Fountain source' } }, see({ css: '#inspector-synopsis', within: wmInfo }, { focused: true })],
+      steps: [{ provoke: 'screenplay' }, { click: { role: 'radio', name: 'Source', within: wmDoc } }, { press: 'Control+Shift+KeyY', on: fountainSource }, see(wmSynopsis, { focused: true })],
     },
   ],
 };

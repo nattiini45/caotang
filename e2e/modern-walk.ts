@@ -5,7 +5,7 @@ import { NO_PIN, classicPin } from './classic-pin.js';
 import { storageKept } from './modern-support.js';
 import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
 
-import { SCENE, type Route, type Setup, type Step, type Target } from './modern-homes.js';
+import { SCENE, type Route, type Setup, type Step, type Target } from './modern-routes.js';
 import { binderMenu, binderTitle, createProject, idbGet, idbPut, idOf, newScene, openSettings, projectIdOf, waitForSaved, waitForShell } from './support.js';
 
 /**

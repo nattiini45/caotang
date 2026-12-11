@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 
 import { settle } from './a11y-support.js';
-import type { Pending, Setup, Step } from './modern-homes.js';
+import type { Pending, Setup, Step } from './modern-routes.js';
 import { cspViolations, PROJECT, runStep, setUp, showBinder, test, watchCsp } from './modern-walk.js';
 
 /**
