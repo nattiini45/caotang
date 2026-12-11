@@ -28,6 +28,9 @@ import { mapStorage } from './map-storage.js';
  */
 
 const PROJECT = 'p_TESTPROJ01';
+// Two stops of the project. Each test keeps its own storage, so the ids can be shared.
+const STOP_A = newStopId();
+const STOP_B = newStopId();
 
 test.describe('which words a stopped tab holds (unsent-copy.ts)', () => {
   test('a document whose body differs from what the store holds is unsent, and one the store holds unchanged is not', () => {
@@ -116,7 +119,6 @@ test.describe('where a kept document goes back (restoreParentOf, the chapterless
 
 test.describe('how the copy is kept, one entry per stop (unsent-copy.ts)', () => {
   test('an entry is written under the project key, read back with its documents, and removed when it holds none', () => {
-    const STOP_A = newStopId();
     const storage = mapStorage();
     const documents = [{ docId: IDS.sceneA, title: 'Scene A', body: 'Words typed.' }];
 
@@ -134,8 +136,6 @@ test.describe('how the copy is kept, one entry per stop (unsent-copy.ts)', () =>
   });
 
   test('two stops of one project keep both entries, and a stop that writes again replaces only its own', () => {
-    const STOP_A = newStopId();
-    const STOP_B = newStopId();
     const storage = mapStorage();
     writeUnsentEntry(storage, PROJECT, STOP_A, [{ docId: IDS.sceneA, title: 'Scene A', body: 'First stop.' }]);
     writeUnsentEntry(storage, PROJECT, STOP_B, [{ docId: IDS.sceneB, title: 'Scene B', body: 'Second stop.' }]);
@@ -156,15 +156,12 @@ test.describe('how the copy is kept, one entry per stop (unsent-copy.ts)', () =>
   });
 
   test('a copy belongs to its project: another project reads none', () => {
-    const STOP_A = newStopId();
     const storage = mapStorage();
     writeUnsentEntry(storage, PROJECT, STOP_A, [{ docId: IDS.sceneA, title: 'Scene A', body: 'Words.' }]);
     expect(readUnsentEntries(storage, 'p_OTHERPROJ2')).toEqual([]);
   });
 
   test('a value this build did not write is read as no entry, never as words, and one bad entry does not hide the rest', () => {
-    const STOP_A = newStopId();
-    const STOP_B = newStopId();
     const storage = mapStorage();
     storage.rows.set(unsentKey(PROJECT), '{"savedAt":"2026-10-09","documents":[{"docId":4}]}');
     expect(readUnsentEntries(storage, PROJECT)).toEqual([]);
@@ -177,7 +174,6 @@ test.describe('how the copy is kept, one entry per stop (unsent-copy.ts)', () =>
   });
 
   test('a browser that keeps no storage, blocks it, or refuses a write loses nothing it was asked to keep and throws nowhere', () => {
-    const STOP_A = newStopId();
     expect(readUnsentEntries(undefined, PROJECT)).toEqual([]);
     expect(writeUnsentEntry(undefined, PROJECT, STOP_A, [{ docId: IDS.sceneA, title: 'Scene A', body: 'Words.' }])).toBe(false);
     clearUnsentCopy(undefined, PROJECT);
@@ -191,8 +187,6 @@ test.describe('how the copy is kept, one entry per stop (unsent-copy.ts)', () =>
   });
 
   test('a write is refused when the stored entries cannot be read, so another stop’s words are never replaced', () => {
-    const STOP_A = newStopId();
-    const STOP_B = newStopId();
     const storage = mapStorage();
     writeUnsentEntry(storage, PROJECT, STOP_A, [{ docId: IDS.sceneA, title: 'Scene A', body: 'The first stop’s words.' }]);
     storage.readBroken = true;
@@ -202,7 +196,6 @@ test.describe('how the copy is kept, one entry per stop (unsent-copy.ts)', () =>
   });
 
   test('clearing a copy the browser refuses to remove keeps it, so it is offered again rather than lost', () => {
-    const STOP_A = newStopId();
     const storage = mapStorage();
     writeUnsentEntry(storage, PROJECT, STOP_A, [{ docId: IDS.sceneA, title: 'Scene A', body: 'Words.' }]);
     storage.broken = true;
@@ -214,7 +207,6 @@ test.describe('how the copy is kept, one entry per stop (unsent-copy.ts)', () =>
 
 test.describe('the stopped-tab notice reads its own stop (unsent-copy.ts stopKeptInBrowser)', () => {
   test('the words count as kept only when this stop’s latest write landed and its entry is there', () => {
-    const STOP_A = newStopId();
     const storage = mapStorage();
     const stop = new TabStop(PROJECT, STOP_A);
     stop.send({ type: 'stop', cause: 'newer-text' });
@@ -232,8 +224,6 @@ test.describe('the stopped-tab notice reads its own stop (unsent-copy.ts stopKep
   });
 
   test('another stop’s entry never makes this stop’s words count as kept, and a write for another stop is ignored', () => {
-    const STOP_A = newStopId();
-    const STOP_B = newStopId();
     const storage = mapStorage();
     writeUnsentEntry(storage, PROJECT, STOP_A, [{ docId: IDS.sceneA, title: 'Scene A', body: 'An earlier stop.' }]);
     const stop = new TabStop(PROJECT, STOP_B);
@@ -247,7 +237,6 @@ test.describe('the stopped-tab notice reads its own stop (unsent-copy.ts stopKep
   });
 
   test('a subscriber hears each change of the stop record, and an unsubscribed one hears none', () => {
-    const STOP_A = newStopId();
     let heard = 0;
     const stop = new TabStop(PROJECT, STOP_A);
     const unsubscribe = stop.subscribe(() => {
@@ -263,31 +252,44 @@ test.describe('the stopped-tab notice reads its own stop (unsent-copy.ts stopKep
 });
 
 test.describe('putting the kept words back (putBackDocuments, restoreStep, unsent-copy.ts)', () => {
-  /** A session's documents as the put-back sees them: created ids and their bodies. */
-  function fakeSession(): { documents: Map<string, { body: string }>; creates: string[]; writes: string[] } {
-    return { documents: new Map(), creates: [], writes: [] };
+  /**
+   * A session's documents as the put-back sees them, and the put-back step over them: a create makes an empty document (`node-<n>`),
+   * then the body is written. The body write of `refuseOnce` is refused the first time it is asked.
+   */
+  function fakeSession(refuseOnce?: string) {
+    const session = { documents: new Map<string, { body: string }>(), creates: [] as string[], writes: [] as string[], put };
+    let refused = false;
+    function put(doc: UnsentDocument, recordCreated: (docId: string) => void): string | null {
+      const step = restoreStep(doc, doc.restoredAs === undefined ? undefined : session.documents.get(doc.restoredAs));
+      if (step.kind === 'done') return null;
+      let docId: string;
+      if (step.kind === 'write') {
+        docId = step.docId;
+      } else {
+        docId = `node-${session.creates.length + 1}`;
+        session.creates.push(doc.docId);
+        recordCreated(docId);
+        session.documents.set(docId, { body: '' });
+      }
+      if (doc.docId === refuseOnce && !refused) {
+        refused = true;
+        return 'the words could not be written';
+      }
+      session.writes.push(docId);
+      session.documents.set(docId, { body: doc.body });
+      return null;
+    }
+    return session;
   }
 
   test('every kept document is made once, in order, and the entry stays until the caller removes it after a save', () => {
-    const STOP_A = newStopId();
     const storage = mapStorage();
     writeUnsentEntry(storage, PROJECT, STOP_A, [
       { docId: IDS.sceneA, title: 'Scene A', body: 'A words.' },
       { docId: IDS.sceneB, title: 'Scene B', body: 'B words.' },
     ]);
     const session = fakeSession();
-    let next = 0;
-    const failure = putBackDocuments(storage, PROJECT, STOP_A, (doc, recordCreated) => {
-      const step = restoreStep(doc, doc.restoredAs === undefined ? undefined : session.documents.get(doc.restoredAs));
-      if (step.kind === 'done') return null;
-      next += 1;
-      const docId = `node-${next}`;
-      session.creates.push(doc.docId);
-      recordCreated(docId);
-      session.documents.set(docId, { body: doc.body });
-      return null;
-    });
-    expect(failure).toBeNull();
+    expect(putBackDocuments(storage, PROJECT, STOP_A, session.put)).toBeNull();
     expect(session.creates).toEqual([IDS.sceneA, IDS.sceneB]);
     // The copy still holds the entry, now with the id of each document it made, until the store has saved them.
     expect(readUnsentEntries(storage, PROJECT)[0]?.documents.map((doc) => doc.restoredAs)).toEqual(['node-1', 'node-2']);
@@ -296,45 +298,21 @@ test.describe('putting the kept words back (putBackDocuments, restoreStep, unsen
   });
 
   test('a body write refused after its document was made is retried as a body write, never a second create', () => {
-    const STOP_A = newStopId();
     const storage = mapStorage();
     writeUnsentEntry(storage, PROJECT, STOP_A, [
       { docId: IDS.sceneA, title: 'Scene A', body: 'A words.' },
       { docId: IDS.sceneB, title: 'Scene B', body: 'B words.' },
       { docId: IDS.sceneC, title: 'Scene C', body: 'C words.' },
     ]);
-    const session = fakeSession();
-    let refuseOnce = true;
-    let next = 0;
-    const put = (doc: UnsentDocument, recordCreated: (docId: string) => void): string | null => {
-      const step = restoreStep(doc, doc.restoredAs === undefined ? undefined : session.documents.get(doc.restoredAs));
-      if (step.kind === 'done') return null;
-      let docId: string;
-      if (step.kind === 'write') {
-        docId = step.docId;
-      } else {
-        next += 1;
-        docId = `node-${next}`;
-        session.creates.push(doc.docId);
-        recordCreated(docId);
-        session.documents.set(docId, { body: '' });
-      }
-      if (doc.docId === IDS.sceneB && refuseOnce) {
-        refuseOnce = false;
-        return 'the words could not be written';
-      }
-      session.writes.push(docId);
-      session.documents.set(docId, { body: doc.body });
-      return null;
-    };
+    const session = fakeSession(IDS.sceneB);
 
     // The first try makes Scene A and Scene B, then Scene B's body write is refused.
-    expect(putBackDocuments(storage, PROJECT, STOP_A, put)).toBe('the words could not be written');
+    expect(putBackDocuments(storage, PROJECT, STOP_A, session.put)).toBe('the words could not be written');
     expect(session.creates).toEqual([IDS.sceneA, IDS.sceneB]);
     expect(readUnsentEntries(storage, PROJECT)[0]?.documents.map((doc) => doc.restoredAs)).toEqual(['node-1', 'node-2', undefined]);
 
     // The second try repeats Scene B's body write on the document it made, and makes only Scene C.
-    expect(putBackDocuments(storage, PROJECT, STOP_A, put)).toBeNull();
+    expect(putBackDocuments(storage, PROJECT, STOP_A, session.put)).toBeNull();
     expect(session.creates).toEqual([IDS.sceneA, IDS.sceneB, IDS.sceneC]);
     expect(session.documents.get('node-2')?.body).toBe('B words.');
     expect(session.documents.size).toBe(3);
@@ -349,7 +327,6 @@ test.describe('putting the kept words back (putBackDocuments, restoreStep, unsen
   });
 
   test('with no copy to put back, nothing is made and the answer is that every document is back', () => {
-    const STOP_A = newStopId();
     const made: string[] = [];
     const failure = putBackDocuments(undefined, PROJECT, STOP_A, (doc) => {
       made.push(doc.docId);
