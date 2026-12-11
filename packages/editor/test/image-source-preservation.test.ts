@@ -33,6 +33,12 @@ const after = (state: EditorState, build: (tr: Transaction) => Transaction): { s
   return { state: next, body: serialize(next.doc) };
 };
 
+/** The body after one transaction on `body`'s loaded document. */
+const edited = async (body: string, build: (tr: Transaction) => Transaction): Promise<string> =>
+  after(stateOf(await load(body)), build).body;
+
+const paragraphOf = (text: string): PmNode => caotangSchema.nodes.paragraph!.create(null, caotangSchema.text(text));
+
 /** The state after a history command, or null when it had nothing to do. */
 const afterCommand = (command: typeof undo, state: EditorState): EditorState | null => {
   let next: EditorState | null = null;
@@ -139,17 +145,13 @@ describe('a body that is only definitions', () => {
   });
 
   it('keeps its definitions when the writer types the first words', async () => {
-    const state = stateOf(await load(BODY));
-    const typed = after(state, (tr) => tr.insertText('Opening line.', 1));
-    expect(typed.body).toBe(`${'[a]: ../assets/a.png\n[b]: https://example.test/b "B"'}\n\nOpening line.\n`);
+    const typed = await edited(BODY, (tr) => tr.insertText('Opening line.', 1));
+    expect(typed).toBe(`${'[a]: ../assets/a.png\n[b]: https://example.test/b "B"'}\n\nOpening line.\n`);
   });
 
   it('keeps its definitions when an image that uses one is inserted', async () => {
-    const doc = await load(BODY);
-    const state = stateOf(doc);
     const image = caotangSchema.nodes.image!.create({ src: '../assets/a.png', alt: 'A', title: null });
-    const inserted = after(state, (tr) => tr.insert(1, image));
-    expect(inserted.body).toBe(`${BODY}\n![A](../assets/a.png)\n`);
+    expect(await edited(BODY, (tr) => tr.insert(1, image))).toBe(`${BODY}\n![A](../assets/a.png)\n`);
   });
 
   it('is the same after a trip through JSON', async () => {
@@ -188,8 +190,7 @@ describe('edits that do not touch a reference leave it alone', () => {
 
   it('typing before and after a reference link in the same paragraph', async () => {
     const body = 'Read [the docs][d] today.\n\n[d]: https://example.test/docs\n';
-    const doc = await load(body);
-    const state = stateOf(doc);
+    const state = stateOf(await load(body));
     const typed = after(state, (tr) => tr.insertText('Please. ', 1));
     expect(typed.body).toBe('Please. Read [the docs][d] today.\n\n[d]: https://example.test/docs\n');
     const tail = after(typed.state, (tr) => tr.insertText(' Thanks.', endOfFirstTextblock(typed.state.doc)));
@@ -197,19 +198,13 @@ describe('edits that do not touch a reference leave it alone', () => {
   });
 
   it('adding a paragraph above a definition moves the definition with the text around it', async () => {
-    const body = 'A.\n\n[d]: https://example.test/\n\nB [x][d].\n';
-    const state = stateOf(await load(body));
-    const paragraph = caotangSchema.nodes.paragraph!.create(null, caotangSchema.text('New.'));
-    const inserted = after(state, (tr) => tr.insert(0, paragraph));
-    expect(inserted.body).toBe('New.\n\nA.\n\n[d]: https://example.test/\n\nB [x][d].\n');
+    const inserted = await edited('A.\n\n[d]: https://example.test/\n\nB [x][d].\n', (tr) => tr.insert(0, paragraphOf('New.')));
+    expect(inserted).toBe('New.\n\nA.\n\n[d]: https://example.test/\n\nB [x][d].\n');
   });
 
   it('a definition at the end of the body stays at the end when text is added there', async () => {
-    const body = 'A.\n\n[d]: https://example.test/\n';
-    const state = stateOf(await load(body));
-    const paragraph = caotangSchema.nodes.paragraph!.create(null, caotangSchema.text('Last.'));
-    const inserted = after(state, (tr) => tr.insert(tr.doc.content.size, paragraph));
-    expect(inserted.body).toBe('A.\n\nLast.\n\n[d]: https://example.test/\n');
+    const inserted = await edited('A.\n\n[d]: https://example.test/\n', (tr) => tr.insert(tr.doc.content.size, paragraphOf('Last.')));
+    expect(inserted).toBe('A.\n\nLast.\n\n[d]: https://example.test/\n');
   });
 });
 
@@ -247,17 +242,17 @@ describe('a placement edit converts that placement and nothing else', () => {
   });
 
   it('changing only the alt text is also a placement edit', async () => {
-    const state = stateOf(await load(FULL));
-    const [image] = imagesOf(state.doc);
-    const edited = after(state, (tr) => tr.setNodeMarkup(image!.pos, undefined, { ...image!.node.attrs, alt: 'A new alt' }));
-    expect(edited.body).toBe('![A new alt](../assets/logo.png "The logo")\n\n[logo]: ../assets/logo.png "The logo"\n');
+    const body = await edited(FULL, (tr) => {
+      const [image] = imagesOf(tr.doc);
+      return tr.setNodeMarkup(image!.pos, undefined, { ...image!.node.attrs, alt: 'A new alt' });
+    });
+    expect(body).toBe('![A new alt](../assets/logo.png "The logo")\n\n[logo]: ../assets/logo.png "The logo"\n');
   });
 
   it('does not reuse a stale spelling for text typed into a reference link', async () => {
-    const state = stateOf(await load('Read [the docs][d] today.\n\n[d]: https://example.test/docs\n'));
-    const at = 1 + 'Read the'.length;
-    const typed = after(state, (tr) => tr.insertText('X', at));
-    expect(typed.body).toBe('Read [theX docs](https://example.test/docs) today.\n\n[d]: https://example.test/docs\n');
+    const body = 'Read [the docs][d] today.\n\n[d]: https://example.test/docs\n';
+    const typed = await edited(body, (tr) => tr.insertText('X', 1 + 'Read the'.length));
+    expect(typed).toBe('Read [theX docs](https://example.test/docs) today.\n\n[d]: https://example.test/docs\n');
   });
 
   it('writes repeated placements of one picture independently, in document order', async () => {
@@ -306,16 +301,15 @@ describe('a title is one opaque string to the save, whatever it holds', () => {
 
 describe('moving or deleting a reference', () => {
   it('deleting the paragraph that holds the only reference keeps the definition', async () => {
-    const state = stateOf(await load('![A][d]\n\nText.\n\n[d]: ../assets/a.png\n'));
-    const first = state.doc.child(0);
-    const deleted = after(state, (tr) => tr.delete(0, first.nodeSize));
-    expect(deleted.body).toBe('Text.\n\n[d]: ../assets/a.png\n');
+    const body = '![A][d]\n\nText.\n\n[d]: ../assets/a.png\n';
+    const deleted = await edited(body, (tr) => tr.delete(0, tr.doc.child(0).nodeSize));
+    expect(deleted).toBe('Text.\n\n[d]: ../assets/a.png\n');
   });
 
   it('deleting the block before a definition moves the definition up', async () => {
-    const state = stateOf(await load('A.\n\n[d]: https://example.test/\n\nB [x][d].\n'));
-    const deleted = after(state, (tr) => tr.delete(0, state.doc.child(0).nodeSize));
-    expect(deleted.body).toBe('[d]: https://example.test/\n\nB [x][d].\n');
+    const body = 'A.\n\n[d]: https://example.test/\n\nB [x][d].\n';
+    const deleted = await edited(body, (tr) => tr.delete(0, tr.doc.child(0).nodeSize));
+    expect(deleted).toBe('[d]: https://example.test/\n\nB [x][d].\n');
   });
 
   it('moving a reference to another paragraph keeps its spelling', async () => {
@@ -348,9 +342,7 @@ describe('undo and redo', () => {
 
   it('undo of an edit that moved a definition puts it back, and redo moves it again', async () => {
     const body = 'A.\n\n[d]: https://example.test/\n\nB.\n';
-    const state = stateOf(await load(body));
-    const paragraph = caotangSchema.nodes.paragraph!.create(null, caotangSchema.text('New.'));
-    const inserted = after(state, (tr) => tr.insert(0, paragraph));
+    const inserted = after(stateOf(await load(body)), (tr) => tr.insert(0, paragraphOf('New.')));
     const back = afterCommand(undo, inserted.state)!;
     expect(serialize(back.doc)).toBe(body);
     const forward = afterCommand(redo, back)!;
