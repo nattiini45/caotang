@@ -13,6 +13,7 @@ import { BALLOON_KINDS, proposedPanelCrop, type BalloonKind, type ComicPage, typ
 import { isImeEnter } from '../app/keymap.js';
 import { KEY_STEP, withBalloonAdded, withBalloonPatch, withPanelBorder, withPanelPicture, withPanelPictureCleared, type BalloonPatch, type PageSourceLink } from './comic-model.js';
 import { withShapeMoved, withShapeRemoved, withTailAt, type ShapeRef } from './comic-gestures.js';
+import { takeChosenFiles } from './picture-hooks.js';
 
 /* lingui-set comment="The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale." */
 
@@ -121,11 +122,7 @@ export function PanelInspector({
           accept="image/*"
           className="comic-file-input"
           aria-label={t`Choose a picture for this panel`}
-          onChange={(event) => {
-            const files = Array.from(event.target.files ?? []);
-            event.target.value = '';
-            placePicture(files);
-          }}
+          onChange={(event) => placePicture(takeChosenFiles(event.target))}
         />
         {sourceAssetId === undefined ? null : (
           <button

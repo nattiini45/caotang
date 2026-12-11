@@ -7,13 +7,14 @@
  * hundreds of object URLs.
  */
 
+import { messageOf } from '@caotang/ids';
 import { isolate } from '@caotang/i18n';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 
 import type { SweepCandidate } from '@caotang/store';
-import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type DragEvent, type ReactNode } from 'react';
 
 import type { ZoomLevel } from '../app/corkboard-model.js';
 
@@ -38,6 +39,7 @@ import {
   filterEntries,
   filtersActive,
   importSummary,
+  liveFilters,
   liveSelection,
   meterSentence,
   pixelsText,
@@ -47,7 +49,7 @@ import {
   type ImportReport,
   type PictureFocusRequest,
 } from './picture-board-model.js';
-import { ImportNotice, PASTE_SOURCE, usePictureImporter } from './picture-hooks.js';
+import { ImportNotice, PASTE_SOURCE, takeChosenFiles, usePictureImporter } from './picture-hooks.js';
 import {
   RelinkConfirm,
   RelinkNotice,
@@ -74,6 +76,9 @@ function zoomLabels(): Readonly<Record<ZoomLevel, string>> {
     L: t`Large thumbnails with the caption, tags and size`,
   };
 }
+
+/** The thumbnail button of one picture's tile, when the grid shows it. */
+const thumbOf = (id: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-picture-tile="${CSS.escape(id)}"] .pb-thumb`);
 
 /** The one modal the board has open: the lightbox, or the confirmation of a delete, a sweep, a re-link or the working copies. */
 type BoardDialog =
@@ -119,16 +124,7 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
   const present = listing.listing === 'listed' ? new Set(listing.records.keys()) : null;
   const entries = entriesOf(state, present);
   const choices = filterChoicesOf(state, entries);
-  // A filter whose choice the project no longer has (the last picture with that tag was untagged) would hide everything with no way
-  // to see why, so it reads as not set.
-  const stale =
-    (wanted.tag !== null && !choices.tags.includes(wanted.tag)) ||
-    (wanted.source !== null && !choices.sources.includes(wanted.source)) ||
-    (wanted.target === 'project' && !choices.project) ||
-    (wanted.target !== null && wanted.target !== 'project' && !choices.targets.some((target) => target.id === wanted.target)) ||
-    (wanted.transcribed && !choices.transcriptions) ||
-    (wanted.text !== '' && !choices.transcriptions);
-  const filters = stale ? NO_FILTERS : wanted;
+  const filters = liveFilters(wanted, choices);
   const shown = filterEntries(entries, filters);
   const meter = sizeMeterOf(entries);
   const chosen = liveSelection(selection, entries);
@@ -148,16 +144,11 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
   useEffect(() => {
     if (focus === null) return;
     onFocusHandled();
-    requestAnimationFrame(() => {
-      document.querySelector<HTMLElement>(`[data-picture-tile="${CSS.escape(focus.assetId)}"] .pb-thumb`)?.focus();
-    });
+    requestAnimationFrame(() => thumbOf(focus.assetId)?.focus());
   }, [focus, onFocusHandled]);
 
   const focusTile = (id: string): void => {
-    requestAnimationFrame(() => {
-      const thumb = document.querySelector<HTMLElement>(`[data-picture-tile="${CSS.escape(id)}"] .pb-thumb`);
-      (thumb ?? headingRef.current)?.focus();
-    });
+    requestAnimationFrame(() => (thumbOf(id) ?? headingRef.current)?.focus());
   };
 
   const importFiles = async (files: readonly File[], source?: typeof PASTE_SOURCE): Promise<void> => {
@@ -167,12 +158,6 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
     if (done.status === 'imported' && done.assetIds[0] !== undefined) {
       setFilters(NO_FILTERS);
     }
-  };
-
-  const onChoose = (event: ChangeEvent<HTMLInputElement>): void => {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = '';
-    void importFiles(files);
   };
 
   // A paste anywhere in the board, outside a text field, imports the pictures on the clipboard.
@@ -244,8 +229,7 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
     try {
       await step();
     } catch (failure) {
-      const reason = failure instanceof Error ? failure.message : String(failure);
-      report({ text: t`That did not finish: ${{ reason }}`, tone: 'error' });
+      report({ text: t`That did not finish: ${{ reason: messageOf(failure) }}`, tone: 'error' });
     } finally {
       setStorageBusy(false);
     }
@@ -293,7 +277,7 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
           <Trans>Pictures</Trans>
         </h2>
         <div className="pb-head-actions">
-          <input ref={fileInput} type="file" accept={PICTURE_ACCEPT} multiple hidden onChange={onChoose} data-testid="pictures-file-input" />
+          <input ref={fileInput} type="file" accept={PICTURE_ACCEPT} multiple hidden onChange={(event) => void importFiles(takeChosenFiles(event.target))} data-testid="pictures-file-input" />
           <button type="button" className="button" disabled={importer.busy} onClick={() => fileInput.current?.click()}>
             <Trans>Choose pictures…</Trans>
           </button>

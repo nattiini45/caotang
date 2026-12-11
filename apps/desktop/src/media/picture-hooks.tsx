@@ -132,8 +132,12 @@ export function useNearViewport<E extends Element>(): { readonly watch: (node: E
   return { watch: setNode, near };
 }
 
-/** Whether a drag carries files from the desktop. */
-export const carriesFiles = (event: { readonly dataTransfer: DataTransfer }): boolean => event.dataTransfer.types.includes('Files');
+/** The files a file input was given, with the input cleared so that choosing the same file again is a change. */
+export function takeChosenFiles(input: HTMLInputElement): File[] {
+  const files = Array.from(input.files ?? []);
+  input.value = '';
+  return files;
+}
 
 /**
  * The drop and paste handlers of a target that takes the files they carry. A drag of files may drop here; a drop or a paste with no
@@ -151,7 +155,7 @@ export function fileTargetHandlers(
   };
   return {
     onDragOver: (event) => {
-      if (carriesFiles(event)) event.preventDefault();
+      if (event.dataTransfer.types.includes('Files')) event.preventDefault();
     },
     onDrop: (event) => claim(event, Array.from(event.dataTransfer.files)),
     onPaste: (event) => claim(event, Array.from(event.clipboardData.files)),

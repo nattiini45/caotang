@@ -10,7 +10,7 @@ import { isolate } from '@caotang/i18n';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { PICTURE_LIMITS, type PictureUse } from '@caotang/pictures';
+import { PICTURE_LIMITS, deletionBlockers, type PictureUse } from '@caotang/pictures';
 import type { ProjectState } from '@caotang/store';
 import { useId, useState, type ReactNode } from 'react';
 
@@ -22,7 +22,6 @@ import { useDebouncedText, useReport, useSession } from '../components/shared.js
 import { makeDocumentLevel, removePlacement, setPictureMeta, setPlacementNote, placePicture } from './picture-actions.js';
 import {
   altOf,
-  blockersOf,
   bytesText,
   nodeChoicesOf,
   placeTargetOf,
@@ -129,7 +128,8 @@ export function PictureDetails({ session, entry, onClose, onAskDelete, onEnlarge
   const contentLang = state.manifest.project.language;
   const image = usePictureImage(session, record, true, session.assetsVersion());
   const id = useId();
-  const blockers = blockersOf(entry);
+  // The uses that stop the picture being deleted, in the words `asset.delete` refuses with.
+  const blockers = deletionBlockers(entry.uses);
   const typedUses = entry.uses.filter((use) => use.kind !== 'link');
   const placements = entry.uses.filter((use) => use.kind === 'link');
   const [placeTarget, setPlaceTarget] = useState('');

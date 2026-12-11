@@ -81,7 +81,7 @@ import {
   type DrawnRect,
   type ScriptFromPagesCommand,
 } from './comic-model.js';
-import { IMPORT_SOURCE, fileTargetHandlers, usePictureImporter } from './picture-hooks.js';
+import { IMPORT_SOURCE, fileTargetHandlers, takeChosenFiles, usePictureImporter } from './picture-hooks.js';
 
 /* lingui-set comment="The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale." */
 export interface ComicPageViewProps {
@@ -426,11 +426,7 @@ export function ComicPageView({ session, node }: ComicPageViewProps): ReactNode 
             multiple
             className="comic-file-input"
             aria-label={t`Choose the photographed pages`}
-            onChange={(event) => {
-              const files = Array.from(event.target.files ?? []);
-              event.target.value = '';
-              void sheetFiles(files);
-            }}
+            onChange={(event) => void sheetFiles(takeChosenFiles(event.target))}
           />
         </div>
       </header>

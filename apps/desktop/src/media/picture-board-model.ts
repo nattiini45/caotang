@@ -5,7 +5,7 @@
  * Nothing here applies anything. A change is one of the `asset.*` commands, dispatched by the view that asked for it.
  */
 
-import { collectUses, deletionBlockers, linksToAsset, nodeIdOfTarget, type AssetLink, type AssetSourceKind, type AssetTarget, type PictureUse, type ReadAssetLink, type ReadAssetRecord } from '@caotang/pictures';
+import { collectUses, linksToAsset, nodeIdOfTarget, type AssetLink, type AssetSourceKind, type AssetTarget, type PictureUse, type ReadAssetLink, type ReadAssetRecord } from '@caotang/pictures';
 import { picturesUsesSnapshot } from '@caotang/bus';
 import { foldText } from '@caotang/furniture';
 import { numberFormat } from '@caotang/i18n';
@@ -110,11 +110,6 @@ export function entriesOf(state: ProjectState, present: ReadonlySet<string> | nu
   });
 }
 
-/** The uses that stop the picture being deleted, in the words `asset.delete` refuses with. */
-export function blockersOf(entry: PictureEntry): PictureUse[] {
-  return deletionBlockers(entry.uses);
-}
-
 /* ------------------------------------------------------------------ *
  * Filters
  * ------------------------------------------------------------------ */
@@ -147,6 +142,21 @@ export function canAttachToParagraph(
   node: { readonly id: string; readonly type: string },
 ): boolean {
   return caret !== null && caret.docId === node.id && node.type === 'document' && caret.from !== caret.to && !caret.dirty;
+}
+
+/**
+ * The filters the board applies: the ones set, or none when one names a choice the project no longer has (the last picture with that
+ * tag was untagged), which would hide everything with no way to see why.
+ */
+export function liveFilters(wanted: BoardFilters, choices: FilterChoices): BoardFilters {
+  const { tag, source, target, transcribed, text } = wanted;
+  const stale =
+    (tag !== null && !choices.tags.includes(tag)) ||
+    (source !== null && !choices.sources.includes(source)) ||
+    (target === 'project' && !choices.project) ||
+    (target !== null && target !== 'project' && !choices.targets.some((choice) => choice.id === target)) ||
+    ((transcribed || text !== '') && !choices.transcriptions);
+  return stale ? NO_FILTERS : wanted;
 }
 
 export function filtersActive(filters: BoardFilters): boolean {
