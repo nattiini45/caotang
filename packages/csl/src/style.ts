@@ -5,7 +5,7 @@
  */
 
 import { attr, childElements, readXml, type XmlElement } from '@caotang/import-read/xml';
-import { readLocaleElement, type Locale } from './locale.js';
+import { ownText, readLocaleElement, type Locale } from './locale.js';
 import { refusal, type Refusal } from './refusal.js';
 import {
   CONDITIONS,
@@ -117,7 +117,12 @@ const ENUMS: Readonly<Record<string, readonly string[]>> = {
   and: ['text', 'symbol'],
 };
 
-const POSITIONS = ['first', 'subsequent', 'ibid', 'ibid-with-locator', 'near-note'];
+/** The closed vocabularies a condition's values are checked against, with what a value outside one is not. */
+const CONDITION_VOCABULARIES: Partial<Record<ConditionName, readonly [ReadonlySet<string>, string]>> = {
+  position: [new Set(['first', 'subsequent', 'ibid', 'ibid-with-locator', 'near-note']), 'a CSL position'],
+  type: [ITEM_TYPES, 'a CSL item type'],
+  locator: [LOCATOR_TYPES, 'a CSL locator type'],
+};
 const VARIABLE_FORMS = ['long', 'short'];
 const NUMBER_FORMS = ['numeric', 'ordinal', 'long-ordinal', 'roman'];
 const TERM_FORMS = ['long', 'short', 'verb', 'verb-short', 'symbol'];
@@ -147,6 +152,16 @@ class Reader {
       out[a.local] = a.value;
     }
     return out;
+  }
+
+  /** Refuses `child` as an element `parent` cannot hold. */
+  misplaced(child: XmlElement, at: string, parent: string): void {
+    this.refuse('unknown-element', `cs:${child.local}`, at, `cs:${child.local} cannot appear in ${parent}.`);
+  }
+
+  /** Refuses every CSL child of an element that holds none. */
+  noChildren(el: XmlElement, at: string): void {
+    for (const child of this.cslChildren(el, at)) this.misplaced(child, `${at}/${child.local}`, `cs:${el.local}`);
   }
 
   oneOf(el: XmlElement, name: string, allowed: readonly string[], fallback: string, at: string): string {
@@ -191,7 +206,7 @@ class Reader {
     switch (el.local) {
       case 'text': return this.text(el, at);
       case 'number': {
-        for (const child of this.cslChildren(el, at)) this.refuse('unknown-element', `cs:${child.local}`, `${at}/${child.local}`, `cs:${child.local} cannot appear in cs:number.`);
+        this.noChildren(el, at);
         const variable = this.required(el, 'variable', at);
         if (variable !== undefined) this.variable(variable, at, NUMBER_VARIABLES, 'number');
         return { kind: 'number', variable: variable ?? '', form: this.oneOf(el, 'form', NUMBER_FORMS, 'numeric', at), attrs: this.attrsOf(el, at, ['variable', 'form']) };
@@ -202,7 +217,7 @@ class Reader {
       case 'group': return { kind: 'group', children: this.nodes(el, at), attrs: this.attrsOf(el, at) };
       case 'choose': return this.choose(el, at);
       default:
-        this.refuse('unknown-element', `cs:${el.local}`, at, `cs:${el.local} cannot appear in a layout or macro.`);
+        this.misplaced(el, at, 'a layout or macro');
         return undefined;
     }
   }
@@ -214,7 +229,7 @@ class Reader {
   }
 
   text(el: XmlElement, at: string): TextNode {
-    for (const child of this.cslChildren(el, at)) this.refuse('unknown-element', `cs:${child.local}`, `${at}/${child.local}`, `cs:${child.local} cannot appear in cs:text.`);
+    this.noChildren(el, at);
     const own = ['variable', 'macro', 'term', 'value', 'form', 'plural'];
     const attrs = this.attrsOf(el, at, own);
     const variable = attr(el, 'variable');
@@ -257,7 +272,7 @@ class Reader {
     for (const child of this.cslChildren(el, at)) {
       const partAt = `${at}/${child.local}`;
       if (child.local !== 'date-part') {
-        this.refuse('unknown-element', `cs:${child.local}`, partAt, `cs:${child.local} cannot appear in cs:date.`);
+        this.misplaced(child, partAt, 'cs:date');
         continue;
       }
       const name = attr(child, 'name') ?? '';
@@ -287,7 +302,7 @@ class Reader {
       const childAt = `${at}/${child.local}`;
       switch (child.local) {
         case 'name':
-          this.cslChildren(child, childAt).forEach((c) => this.refuse('unknown-element', `cs:${c.local}`, `${childAt}/${c.local}`, `cs:${c.local} cannot appear in cs:name.`));
+          this.noChildren(child, childAt);
           name = this.attrsOf(child, childAt);
           break;
         case 'et-al': etAl = this.attrsOf(child, childAt); break;
@@ -296,7 +311,7 @@ class Reader {
           labelFirst = name === undefined;
           break;
         case 'substitute': substitute = this.nodes(child, childAt); break;
-        default: this.refuse('unknown-element', `cs:${child.local}`, childAt, `cs:${child.local} cannot appear in cs:names.`);
+        default: this.misplaced(child, childAt, 'cs:names');
       }
     }
     return {
@@ -331,9 +346,8 @@ class Reader {
           continue;
         }
         if (name === 'variable' || name === 'is-numeric' || name === 'is-uncertain-date') for (const v of values) this.variable(v, branchAt);
-        if (name === 'position') for (const v of values) if (!POSITIONS.includes(v)) this.refuse('unsupported-value', `position="${v}"`, branchAt, `"${v}" is not a CSL position.`);
-        if (name === 'type') for (const v of values) if (!ITEM_TYPES.has(v)) this.refuse('unsupported-value', `type="${v}"`, branchAt, `"${v}" is not a CSL item type.`);
-        if (name === 'locator') for (const v of values) if (!LOCATOR_TYPES.has(v)) this.refuse('unsupported-value', `locator="${v}"`, branchAt, `"${v}" is not a CSL locator type.`);
+        const vocabulary = CONDITION_VOCABULARIES[name];
+        if (vocabulary !== undefined) for (const v of values) if (!vocabulary[0].has(v)) this.refuse('unsupported-value', `${name}="${v}"`, branchAt, `"${v}" is not ${vocabulary[1]}.`);
         if (name === 'disambiguate' && value !== 'true') this.refuse('unsupported-value', `disambiguate="${value}"`, branchAt, 'disambiguate takes only "true".');
         conditions.push({ name, values });
       }
@@ -352,7 +366,7 @@ class Reader {
       const childAt = `${at}/${child.local}`;
       if (child.local === 'sort') sort = this.sort(child, childAt);
       else if (child.local === 'layout') layout = { children: this.nodes(child, childAt), attrs: this.attrsOf(child, childAt) };
-      else this.refuse('unknown-element', `cs:${child.local}`, childAt, `cs:${child.local} cannot appear in cs:${el.local}.`);
+      else this.misplaced(child, childAt, `cs:${el.local}`);
     }
     if (layout === undefined) {
       this.refuse('missing-layout', `cs:${el.local}`, at, `cs:${el.local} has no cs:layout.`);
@@ -366,7 +380,7 @@ class Reader {
     for (const child of this.cslChildren(el, at)) {
       const keyAt = `${at}/${child.local}`;
       if (child.local !== 'key') {
-        this.refuse('unknown-element', `cs:${child.local}`, keyAt, `cs:${child.local} cannot appear in cs:sort.`);
+        this.misplaced(child, keyAt, 'cs:sort');
         continue;
       }
       const variable = attr(child, 'variable');
@@ -401,8 +415,7 @@ class Reader {
 }
 
 function textOfShallow(el: XmlElement | undefined): string {
-  if (el === undefined) return '';
-  return el.children.map((c) => (c.type === 'text' ? c.text : '')).join('').trim();
+  return el === undefined ? '' : ownText(el).trim();
 }
 
 function macroCalls(nodes: readonly StyleNode[], out: Set<string>): Set<string> {
@@ -450,7 +463,7 @@ export function readStyle(input: string | Uint8Array): StyleReadResult {
       }
       case 'citation': citation = r.section(child, 'style/citation'); break;
       case 'bibliography': bibliography = r.section(child, 'style/bibliography'); break;
-      default: r.refuse('unknown-element', `cs:${child.local}`, 'style', `cs:${child.local} cannot appear in cs:style.`);
+      default: r.misplaced(child, 'style', 'cs:style');
     }
   }
   if (citation === undefined) r.refuse('missing-layout', 'cs:citation', 'style', 'The style has no cs:citation.');

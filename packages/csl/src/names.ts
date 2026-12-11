@@ -6,7 +6,7 @@
 
 import type { Attrs, NamesNode } from './style.js';
 import type { CslName } from './item.js';
-import { NO_MARKS, type Marks, type Piece } from './run.js';
+import { NO_MARKS, type Piece } from './run.js';
 import { markPieces } from './format.js';
 
 /** What a name list may read from its surroundings. */
@@ -15,7 +15,6 @@ export interface NameContext {
   readonly optionSources: readonly Attrs[];
   /** A term from the locale in force, so `and` reads "und" in a German render. */
   readonly term: (name: string, form?: string) => { readonly single: string; readonly multiple: string } | undefined;
-  readonly labelFor: (count: number, plural: boolean) => string | undefined;
 }
 
 /**
@@ -56,8 +55,6 @@ export function nameOption(attrs: Attrs | undefined, name: string, sources: read
 export interface RenderedNames {
   /** The names alone, before the node's affixes and formatting. */
   readonly pieces: Piece[];
-  /** How many names were shown, for a `cs:label` beside them. */
-  readonly shown: number;
   /** How many names the item has, which is what a contextual label's plural follows. */
   readonly total: number;
 }
@@ -105,12 +102,6 @@ function joinNameParts(parts: NameParts, asSortOrder: boolean, suffix: string, s
   return suffix === '' ? base : `${base}${asSortOrder ? ',' : ''} ${suffix}`;
 }
 
-/** The conjunction a name list ends with: the locale's `and` term in words, or its symbol. */
-function andWord(context: NameContext, symbol: boolean): string {
-  if (symbol) return context.term('and', 'symbol')?.single ?? '&';
-  return context.term('and')?.single ?? 'and';
-}
-
 /**
  * The names of one entry for a `cs:names` node: the list with `et-al` applied, the conjunction where the style asks for it,
  * and each name in the form the options choose. `subsequent` picks the `et-al-subsequent-*` options in a note style's later
@@ -118,28 +109,27 @@ function andWord(context: NameContext, symbol: boolean): string {
  */
 export function renderNames(names: readonly CslName[], node: NamesNode, context: NameContext, subsequent = false): RenderedNames | undefined {
   if (names.length === 0) return undefined;
-  const sources = context.optionSources;
-  const etAlMin = Number(nameOption(node.name, subsequent ? 'et-al-subsequent-min' : 'et-al-min', sources) ?? '0');
-  const etAlUseFirst = Number(nameOption(node.name, subsequent ? 'et-al-subsequent-use-first' : 'et-al-use-first', sources) ?? '1');
-  const useLast = nameOption(node.name, 'et-al-use-last', sources) === 'true';
-  const form = nameOption(node.name, 'form', sources) ?? 'long';
-  const initializeWith = nameOption(node.name, 'initialize-with', sources);
-  const initialize = initializeWith !== undefined && nameOption(node.name, 'initialize', sources) !== 'false';
-  const sortOrder = nameOption(node.name, 'name-as-sort-order', sources) ?? 'first';
-  const nameDelimiter = nameOption(node.name, 'delimiter', sources) ?? ', ';
-  const sortSeparator = nameOption(node.name, 'sort-separator', sources) ?? ', ';
+  const option = (name: string, attrs = node.name): string | undefined => nameOption(attrs, name, context.optionSources);
+  const etAlMin = Number(option(subsequent ? 'et-al-subsequent-min' : 'et-al-min') ?? '0');
+  const etAlUseFirst = Number(option(subsequent ? 'et-al-subsequent-use-first' : 'et-al-use-first') ?? '1');
+  const form = option('form') ?? 'long';
+  const initializeWith = option('initialize-with');
+  const initialize = initializeWith !== undefined && option('initialize') !== 'false';
+  const sortOrder = option('name-as-sort-order') ?? 'first';
+  const nameDelimiter = option('delimiter') ?? ', ';
+  const sortSeparator = option('sort-separator') ?? ', ';
   // `cs:name`'s own formatting applies to each name in the list, before the list is joined.
-  const nameMarks: Marks = (() => {
-    const marked = markPieces([{ text: '', marks: NO_MARKS }], node.name ?? {});
-    return marked[0]?.marks ?? NO_MARKS;
-  })();
+  const nameMarks = markPieces([{ text: '', marks: NO_MARKS }], node.name ?? {})[0]?.marks ?? NO_MARKS;
+  const inverted = (index: number): boolean => sortOrder === 'all' || (sortOrder === 'first' && index === 0);
 
   const limit = etAlMin > 0 && names.length >= etAlMin ? Math.max(1, etAlUseFirst) : names.length;
   const shownNames = names.slice(0, limit);
-  const truncated = shownNames.length < names.length;
+  /** CSL's `delimiter-precedes-*` rule for the separator after the name at `previous`. */
+  const delimiterPrecedes = (rule: string, previous: number, contextualAbove: number): boolean =>
+    rule === 'always' || (rule === 'after-inverted-name' && inverted(previous)) || (rule === 'contextual' && shownNames.length > contextualAbove);
 
   const renderOne = (name: CslName, index: number): Piece => {
-    const asSortOrder = sortOrder === 'all' || (sortOrder === 'first' && index === 0);
+    const asSortOrder = inverted(index);
     return {
       text: joinNameParts(nameParts(name, { form, initialize, initializeWith: initializeWith ?? '', asSortOrder }), asSortOrder, name.suffix ?? '', sortSeparator),
       marks: nameMarks,
@@ -151,46 +141,35 @@ export function renderNames(names: readonly CslName[], node: NamesNode, context:
     if (index > 0) pieces.push({ text: nameDelimiter, marks: NO_MARKS });
     pieces.push(renderOne(name, index));
   });
+  const result = { pieces, total: names.length };
 
-  if (truncated) {
-    if (useLast) {
+  if (shownNames.length < names.length) {
+    const last = names[names.length - 1];
+    if (option('et-al-use-last') === 'true') {
       // `et-al-use-last`: the et-al term is left out, and the last name still shows after the delimiter and an ellipsis,
       // which is APA's twenty-first-author rule.
-      const last = names[names.length - 1];
       if (last !== undefined) {
         pieces.push({ text: `${nameDelimiter}${context.term('ellipsis')?.single ?? '…'} `, marks: NO_MARKS });
         pieces.push(renderOne(last, names.length - 1));
       }
-    } else {
-      const term = node.etAl?.['term'] ?? 'et-al';
-      const delimiterBefore = nameOption(node.etAl, 'delimiter-precedes-et-al', sources) ?? 'contextual';
-      const previousIndex = shownNames.length - 1;
-      const previousInverted = sortOrder === 'all' || (sortOrder === 'first' && previousIndex === 0);
-      const useDelimiter = delimiterBefore === 'always'
-        || (delimiterBefore === 'after-inverted-name' && previousInverted)
-        || (delimiterBefore === 'contextual' && shownNames.length > 1);
-      pieces.push({ text: `${useDelimiter ? nameDelimiter : ' '}${term === 'et-al' ? (context.term('et-al')?.single ?? 'et al.') : term}`, marks: NO_MARKS });
+      return result;
     }
-    return { pieces, shown: shownNames.length + (useLast ? 1 : 0), total: names.length };
+    const term = node.etAl?.['term'] ?? 'et-al';
+    const useDelimiter = delimiterPrecedes(option('delimiter-precedes-et-al', node.etAl) ?? 'contextual', shownNames.length - 1, 1);
+    pieces.push({ text: `${useDelimiter ? nameDelimiter : ' '}${term === 'et-al' ? (context.term('et-al')?.single ?? 'et al.') : term}`, marks: NO_MARKS });
+    return result;
   }
 
-  const andOption = nameOption(node.name, 'and', sources);
-  if (shownNames.length > 1 && (andOption === 'text' || andOption === 'symbol')) {
-    const delimiterBefore = nameOption(node.name, 'delimiter-precedes-last', sources) ?? 'contextual';
+  const andOption = option('and');
+  // The delimiter before the last name is the piece just before it.
+  const target = pieces.length - 2;
+  if (shownNames.length > 1 && (andOption === 'text' || andOption === 'symbol') && pieces[target]?.text === nameDelimiter) {
     // `after-inverted-name` follows the name just before the last one, which is the one a separator would follow.
-    const previousIndex = shownNames.length - 2;
-    const previousInverted = sortOrder === 'all' || (sortOrder === 'first' && previousIndex === 0);
-    const useDelimiter = delimiterBefore === 'always'
-      || (delimiterBefore === 'after-inverted-name' && previousInverted)
-      || (delimiterBefore === 'contextual' && shownNames.length > 2);
-    const word = andWord(context, andOption === 'symbol');
-    // The delimiter before the last name is the piece just before it.
-    const target = pieces.length - 2;
-    if (target >= 0 && pieces[target]?.text === nameDelimiter) {
-      pieces.splice(target, 1, { text: useDelimiter ? `${nameDelimiter}${word} ` : ` ${word} `, marks: NO_MARKS });
-    }
+    const useDelimiter = delimiterPrecedes(option('delimiter-precedes-last') ?? 'contextual', shownNames.length - 2, 2);
+    const word = andOption === 'symbol' ? (context.term('and', 'symbol')?.single ?? '&') : (context.term('and')?.single ?? 'and');
+    pieces.splice(target, 1, { text: useDelimiter ? `${nameDelimiter}${word} ` : ` ${word} `, marks: NO_MARKS });
   }
-  return { pieces, shown: shownNames.length, total: names.length };
+  return result;
 }
 
 /** A name list as a stable key, for comparing two items' authors by identity rather than by their rendered text. */
@@ -206,15 +185,17 @@ export function labelIsPlural(plural: string, count: number): boolean {
   return count !== 1;
 }
 
-/** The term a name variable's label uses, with CSL's fallbacks: `author` falls back to `editor`, `container-author` to both. */
+/** The terms a name variable's label falls back to after its own: `author` falls back to `editor`, `container-author` to both. */
+const NAME_TERM_FALLBACKS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['author', ['editor']],
+  ['container-author', ['author', 'editor']],
+  ['collection-editor', ['editor']],
+  ['editorial-director', ['editor']],
+  ['original-author', ['author', 'editor']],
+  ['reviewed-author', ['author', 'editor']],
+]);
+
+/** The term a name variable's label uses, with CSL's fallbacks. */
 export function nameTermCandidates(variable: string): readonly string[] {
-  switch (variable) {
-    case 'author': return ['author', 'editor'];
-    case 'container-author': return ['container-author', 'author', 'editor'];
-    case 'collection-editor': return ['collection-editor', 'editor'];
-    case 'editorial-director': return ['editorial-director', 'editor'];
-    case 'original-author': return ['original-author', 'author', 'editor'];
-    case 'reviewed-author': return ['reviewed-author', 'author', 'editor'];
-    default: return [variable];
-  }
+  return [variable, ...(NAME_TERM_FALLBACKS.get(variable) ?? [])];
 }

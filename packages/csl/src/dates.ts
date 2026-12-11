@@ -4,9 +4,10 @@
  */
 
 import type { Term } from './locale.js';
-import type { Attrs, DateNode, DatePart } from './style.js';
+import type { DateNode, DatePart } from './style.js';
 import type { CslDate } from './item.js';
 import { decorate, type QuoteSettings } from './format.js';
+import { ordinalSuffix } from './numbers.js';
 import { NO_MARKS, type Piece } from './run.js';
 
 export interface DateLocale {
@@ -34,39 +35,25 @@ export function dateOf(date: CslDate): ReadDate {
   };
 }
 
-/** Which parts a `date-parts` attribute limits a localized date to (`year`, `year-month`, `year-month-day`). */
-function limitedBy(attrs: Attrs): readonly string[] | undefined {
-  const value = attrs['date-parts'];
-  if (value === undefined || value === '') return undefined;
-  return value === 'year' ? ['year'] : value === 'year-month' ? ['year', 'month'] : ['year', 'month', 'day'];
-}
+/** Where each part sits in `date-parts`. */
+const PART_INDEX: Readonly<Record<DatePart['name'], number>> = { year: 0, month: 1, day: 2 };
 
-function partValue(part: string, date: ReadDate, which: 'start' | 'end'): number | undefined {
-  const parts = which === 'start' ? date.start : date.end;
-  if (parts === undefined) return undefined;
-  return part === 'year' ? parts[0] : part === 'month' ? parts[1] : parts[2];
+/** The parts a `date-parts` attribute limits a localized date to; any other value keeps all three. */
+const LIMITS: ReadonlyMap<string, readonly string[]> = new Map([['year', ['year']], ['year-month', ['year', 'month']]]);
+
+function partValue(part: DatePart['name'], date: ReadDate, which: 'start' | 'end'): number | undefined {
+  return date[which]?.[PART_INDEX[part]];
 }
 
 function formatPart(part: DatePart, value: number, locale: DateLocale): string {
   const form = part.attrs['form'];
-  if (part.name === 'year') {
-    if (form === 'short') return String(value).slice(-2);
-    return String(value);
-  }
-  if (part.name === 'month') {
-    if (form === 'numeric') return String(value);
-    if (form === 'numeric-leading-zeros') return String(value).padStart(2, '0');
-    const form2 = form === 'short' ? 'short' : 'long';
-    const term = locale.term(`month-${String(value).padStart(2, '0')}`, form2);
-    return term?.single ?? String(value);
-  }
-  if (form === 'ordinal') {
-    // The day's own ordinal term first (`1st`, `2nd`, `3rd`), the 11th-to-13th exception next, then the generic term.
-    const teens = value % 100 >= 11 && value % 100 <= 13 ? locale.term(`ordinal-${String(value % 100)}`)?.single : undefined;
-    const specific = teens ?? (value % 100 >= 11 && value % 100 <= 13 ? undefined : locale.term(`ordinal-${String(value % 10).padStart(2, '0')}`)?.single);
-    return `${value}${specific ?? locale.term('ordinal')?.single ?? 'th'}`;
-  }
+  if (part.name === 'year') return form === 'short' ? String(value).slice(-2) : String(value);
   if (form === 'numeric-leading-zeros') return String(value).padStart(2, '0');
+  if (part.name === 'month' && form !== 'numeric') {
+    return locale.term(`month-${String(value).padStart(2, '0')}`, form === 'short' ? 'short' : 'long')?.single ?? String(value);
+  }
+  // The day's own ordinal term first (`1st`, `2nd`, `3rd`), the 11th-to-13th exception next, then the generic term.
+  if (part.name === 'day' && form === 'ordinal') return `${value}${ordinalSuffix(locale.term, value, true)}`;
   return String(value);
 }
 
@@ -86,10 +73,6 @@ function collapseRange(parts: readonly DatePart[], date: ReadDate): boolean {
   return parts.every((part) => partValue(part.name, date, 'start') === partValue(part.name, date, 'end'));
 }
 
-function joinPieces(a: readonly Piece[], b: readonly Piece[], delimiter: string): Piece[] {
-  return [...a, { text: delimiter, marks: NO_MARKS }, ...b];
-}
-
 /**
  * Render a date. `node` may be a `cs:date` with its own parts, or one with `form` and no parts (the locale's form is used).
  * A range is written once when every shown part agrees and as `start–end` when it does not, split at the finest part that
@@ -99,16 +82,15 @@ export function renderDate(node: DateNode, date: ReadDate, locale: DateLocale, q
   if (date.literal !== undefined) {
     return decorate([{ text: date.literal, marks: NO_MARKS }], node.attrs, quotes);
   }
-  const limit = limitedBy(node.attrs);
-  const own = node.parts.length > 0 ? node.parts : undefined;
-  const localizedParts = node.form === undefined ? undefined : node.form === 'numeric' ? locale.dates.numeric : locale.dates.text;
-  const parts = own ?? localizedParts ?? [];
+  const limitAttr = node.attrs['date-parts'];
+  const limit = limitAttr === undefined || limitAttr === '' ? undefined : (LIMITS.get(limitAttr) ?? ['year', 'month', 'day']);
+  const localizedParts = node.form === undefined ? undefined : locale.dates[node.form];
+  const parts = (node.parts.length > 0 ? node.parts : localizedParts) ?? [];
   const kept = limit === undefined ? parts : parts.filter((p) => limit.includes(p.name));
-  if (kept.length === 0) return [];
-  if (date.start.length === 0) return [];
+  if (kept.length === 0 || date.start.length === 0) return [];
   const body = collapseRange(kept, date)
     ? renderParts(kept, date, 'start', locale)
-    : joinPieces(renderParts(kept, date, 'start', locale), renderParts(kept, date, 'end', locale), '–');
+    : [...renderParts(kept, date, 'start', locale), { text: '–', marks: NO_MARKS }, ...renderParts(kept, date, 'end', locale)];
   if (body.length === 0) return [];
   return decorate(body, node.attrs, quotes);
 }

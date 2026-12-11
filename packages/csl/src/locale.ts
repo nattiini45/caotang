@@ -68,8 +68,16 @@ export function resolveLocaleTag(tag: string | undefined): { readonly tag: Shipp
   return { tag: 'en-US', fellBack: true };
 }
 
-function ownText(el: XmlElement): string {
+/** The text directly inside `el`, its child elements left out. */
+export function ownText(el: XmlElement): string {
   return el.children.map((c) => (c.type === 'text' ? c.text : '')).join('');
+}
+
+/** `el`'s attributes outside any namespace, as written, except `skip`. */
+function plainAttributes(el: XmlElement, skip?: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const a of el.attributes) if (a.ns === null && a.local !== skip && a.name !== 'xmlns') out[a.local] = a.value;
+  return out;
 }
 
 /** Read one `cs:locale` element (a style's inline locale, or a locale file's root). */
@@ -110,14 +118,11 @@ export function readLocaleElement(el: XmlElement, at: string): LocaleReadResult 
           refusals.push(refusal('unsupported-value', `name="${name}"`, `${where}/date[${form}]`, `The date part "${name}" is outside the citation subset.`));
           continue;
         }
-        const partAttrs: Record<string, string> = {};
-        for (const a of part.attributes) if (a.ns === null && a.local !== 'name' && a.name !== 'xmlns') partAttrs[a.local] = a.value;
-        parts.push({ name: name as DatePart['name'], attrs: partAttrs });
+        parts.push({ name: name as DatePart['name'], attrs: plainAttributes(part, 'name') });
       }
       dates[form] = parts;
     } else if (child.local === 'style-options') {
-      options = {};
-      for (const a of child.attributes) if (a.ns === null && a.name !== 'xmlns') options[a.local] = a.value;
+      options = plainAttributes(child);
     } else if (child.local !== 'info') {
       refusals.push(refusal('unknown-element', `cs:${child.local}`, where, `cs:${child.local} cannot appear in cs:locale.`));
     }
