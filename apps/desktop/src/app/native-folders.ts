@@ -24,15 +24,17 @@ function fsError(name: 'NotFoundError' | 'TypeMismatchError'): DOMException {
   return new DOMException(name, name);
 }
 
+const refusals: Record<Extract<FolderReply<unknown>, { ok: false }>['error'], () => Error> = {
+  missing: () => new Error(t`The project folder is missing or was moved. Choose Open a folder to find it.`),
+  'entry-missing': () => fsError('NotFoundError'),
+  'read-only': () => new Error(t`The project folder is read-only. Make it writable, then try again.`),
+  invalid: () => new Error(t`Choose an existing Caotang project folder or an empty folder for a new copy.`),
+  unavailable: () => new Error(t`Caotang could not access the project folder. Check its permissions and try again.`),
+};
+
 function unwrap<T>(reply: FolderReply<T>): T {
   if (reply.ok) return reply.value;
-  switch (reply.error) {
-    case 'missing': throw new Error(t`The project folder is missing or was moved. Choose Open a folder to find it.`);
-    case 'entry-missing': throw fsError('NotFoundError');
-    case 'read-only': throw new Error(t`The project folder is read-only. Make it writable, then try again.`);
-    case 'invalid': throw new Error(t`Choose an existing Caotang project folder or an empty folder for a new copy.`);
-    case 'unavailable': throw new Error(t`Caotang could not access the project folder. Check its permissions and try again.`);
-  }
+  throw refusals[reply.error]();
 }
 
 function folderHandle(folder: NativeFolder, api: NativeFolderBridge): DirectoryHandleLike {

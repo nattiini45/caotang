@@ -46,20 +46,13 @@ interface Sink {
 }
 
 /** What a refusal or a broken call looks like to the gateway: a fetch that did not deliver a response. */
-function unreachable(error: EgressError): Error {
-  switch (error) {
-    case 'aborted':
-      return new DOMException('The request was stopped.', 'AbortError');
-    case 'invalid':
-      return new TypeError('Caotang for desktop could not make this request: its shape was refused.');
-    case 'denied':
-      return new TypeError('Caotang for desktop does not connect to this address. Add the provider in Settings first.');
-    case 'too-large':
-      return new TypeError('The request or its answer was larger than Caotang for desktop carries.');
-    case 'unavailable':
-      return new TypeError('Failed to fetch');
-  }
-}
+const unreachable: Record<EgressError, () => Error> = {
+  aborted: () => new DOMException('The request was stopped.', 'AbortError'),
+  invalid: () => new TypeError('Caotang for desktop could not make this request: its shape was refused.'),
+  denied: () => new TypeError('Caotang for desktop does not connect to this address. Add the provider in Settings first.'),
+  'too-large': () => new TypeError('The request or its answer was larger than Caotang for desktop carries.'),
+  unavailable: () => new TypeError('Failed to fetch'),
+};
 
 /** The port as this page sees it, or undefined when the page is running in a browser. */
 export function desktopEgress(): DesktopEgress | undefined {
@@ -116,16 +109,21 @@ async function throughPort(api: NativeEgressBridge, sinks: Map<string, Sink>, ta
   // provider at all.
   const stopped = (): boolean => init.signal?.aborted === true;
   // A call whose signal is already aborted was stopped before it started, so nothing goes to the main process for it.
-  if (stopped()) throw unreachable('aborted');
+  if (stopped()) throw unreachable.aborted();
   const id = crypto.randomUUID();
   const body = typeof init.body === 'string' ? init.body : undefined;
   // The gateway sends JSON text and the MCP client sends JSON text or nothing: a stream or a buffer is not a shape the
   // port carries, and it would arrive at the provider as an empty body.
-  if (init.body !== undefined && body === undefined) throw unreachable('invalid');
+  if (init.body !== undefined && body === undefined) throw unreachable.invalid();
   const headers: Record<string, string> = {};
   new Headers(init.headers).forEach((value, name) => { headers[name] = value; });
 
   const onAbort = (): void => { void api.abort(id); };
+  /** The call is over: its chunks have nowhere to go, and the caller's signal no longer reaches it. */
+  const forget = (): void => {
+    sinks.delete(id);
+    init.signal?.removeEventListener('abort', onAbort);
+  };
   let control: ReadableStreamDefaultController<Uint8Array> | undefined;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -137,7 +135,7 @@ async function throughPort(api: NativeEgressBridge, sinks: Map<string, Sink>, ta
           ended = true;
           init.signal?.removeEventListener('abort', onAbort);
           if (error === undefined) controller.close();
-          else controller.error(unreachable(error));
+          else controller.error(unreachable[error]());
         },
       });
     },
@@ -150,32 +148,30 @@ async function throughPort(api: NativeEgressBridge, sinks: Map<string, Sink>, ta
   try {
     reply = await api.start({ id, url: target.href, method: (init.method ?? 'GET').toUpperCase(), headers, ...(body === undefined ? {} : { body }) });
   } catch (error) {
-    sinks.delete(id);
-    init.signal?.removeEventListener('abort', onAbort);
+    forget();
     control?.error(error);
-    throw unreachable('unavailable');
+    throw unreachable.unavailable();
   }
   if (!reply.ok) {
-    sinks.delete(id);
-    init.signal?.removeEventListener('abort', onAbort);
+    forget();
     // The caller's own signal decides what it hears once it has been stopped: a refusal that reached the main process before the
     // cancellation did is not the reason the call ended, and a caller that asked to stop would otherwise be told why the key it
     // had just walked away from would not open (#869).
-    const failure = unreachable(stopped() ? 'aborted' : reply.error);
+    const failure = unreachable[stopped() ? 'aborted' : reply.error]();
     control?.error(failure);
     throw failure;
   }
 
   // A head with no body — 204, 205 and 304 — refuses a stream, and handing one over would turn a complete answer into a failed
   // call. The call is closed instead, and the answer is what the status and headers say it is.
-  if (reply.value.status === 204 || reply.value.status === 205 || reply.value.status === 304) {
-    sinks.delete(id);
-    init.signal?.removeEventListener('abort', onAbort);
+  const { status, statusText, headers: replyHeaders } = reply.value;
+  if (status === 204 || status === 205 || status === 304) {
+    forget();
     void stream.cancel().catch(() => undefined);
-    return new Response(null, { status: reply.value.status, statusText: reply.value.statusText, headers: reply.value.headers });
+    return new Response(null, { status, statusText, headers: replyHeaders });
   }
 
-  return new Response(stream, { status: reply.value.status, statusText: reply.value.statusText, headers: reply.value.headers });
+  return new Response(stream, { status, statusText, headers: replyHeaders });
 }
 
 /**

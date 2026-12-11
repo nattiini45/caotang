@@ -140,18 +140,16 @@ export function nativeLabels(): NativeLabels {
   };
 }
 
+const refusalSentences: Record<NativeRefusal, () => string> = {
+  'link-route': () => t`That link is not a Caotang project link, so nothing was opened. A Caotang link names a project you have opened before.`,
+  'link-unknown': () => t`That link names a project this copy of Caotang does not have. Open the folder once, and the link will work.`,
+  'folder-not-a-project': () => t`That folder does not hold a Caotang project, so nothing was opened.`,
+  'folder-unreadable': () => t`Caotang could not read that folder, so nothing was opened. Check that the folder still exists and that you can open it.`,
+};
+
 /** A sentence for something outside the studio asked for and did not get. */
 export function nativeRefusalSentence(reason: NativeRefusal): string {
-  switch (reason) {
-    case 'link-route':
-      return t`That link is not a Caotang project link, so nothing was opened. A Caotang link names a project you have opened before.`;
-    case 'link-unknown':
-      return t`That link names a project this copy of Caotang does not have. Open the folder once, and the link will work.`;
-    case 'folder-not-a-project':
-      return t`That folder does not hold a Caotang project, so nothing was opened.`;
-    case 'folder-unreadable':
-      return t`Caotang could not read that folder, so nothing was opened. Check that the folder still exists and that you can open it.`;
-  }
+  return refusalSentences[reason]();
 }
 
 /**
