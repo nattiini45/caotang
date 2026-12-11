@@ -1,31 +1,7 @@
 /**
- * The interface's catalogue runtime ([i18n.md §3.2–§3.3, §8.1](docs/architecture/i18n.md)).
- *
- * **English is compiled into the entry and is the per-message fallback.** The `en` catalogue is a
- * static import, and {@link activateEnglish} loads and activates it before `main.tsx` renders
- * anything. Every other catalogue is laid over it by {@link withEnglishFallback} before activation, so
- * an id with no translation renders its English sentence; Lingui's `_` reads only the active locale,
- * so the merge is what makes that true.
- *
- * **Other catalogues are loaded, then activated.** {@link activateCatalogue} rejects for a tag it has
- * no catalogue for and, for a catalogue it can load, activates only after the import has resolved.
- * The live switcher (`language.ts`) uses the same order.
- *
- * **The table lives in `catalogues.ts`.** That module is pure data, so settings and the picker can
- * read the tags without importing Lingui; this module adds the one loader per row. A catalogue id is
- * not a language tag: Lingui's pseudo modes are named `pseudo-LOCALE` and `pseudo-RTL`, and
- * {@link tagForCatalogueId} maps them to `en-XA` and `ar-XB`. Nothing here hands an id to `Intl`.
- *
- * **Pseudo is dev/test only.** Both pseudo imports sit behind `import.meta.env.DEV`, which Vite
- * replaces with `false` in a production build, so the production graph contains neither the catalogue
- * nor its strings. The production branch refuses a pseudo tag before importing anything.
- *
- * **Lazy chunks bring their own catalogues** (§3.3). A chunk named in `chunk-catalogues.json` has its own
- * catalogue per locale, and its entry module calls {@link registerChunkCatalogue} with its English messages (a
- * static import, so English travels inside the chunk) and one loader per other catalogue id. Registration lays
- * the English messages into the fallback base and, when another language is active, loads that language's
- * chunk catalogue; the returned promise gates the chunk's first render. Every later activation loads every
- * registered chunk's catalogue before it activates, so a failed chunk load leaves the locale untouched too.
+ * The interface's catalogue runtime ([i18n.md §3.2–§3.3, §8.1](docs/architecture/i18n.md)). English is compiled into the entry and
+ * is the per-message fallback every other catalogue is laid over; another catalogue activates only after it and every registered
+ * lazy chunk's catalogue have loaded, so a failed load leaves the active locale untouched. The id/tag table is `catalogues.ts`.
  */
 
 import { i18n, type Messages } from '@lingui/core';
@@ -166,17 +142,18 @@ async function chunkMessagesFor(catalogue: ChunkCatalogue, id: string): Promise<
 /** The entry catalogue and every registered chunk's catalogue for an id; rejects when any of them fails. */
 async function messagesFor(id: string): Promise<Messages> {
   if (id === SOURCE_LOCALE_TAG) return englishMessages;
-  const loaded = new Set(chunkCatalogues.keys());
-  const [entry, ...chunks] = await Promise.all([
-    loadNonSourceCatalogue(id),
-    ...[...chunkCatalogues.values()].map(({ catalogue }) => chunkMessagesFor(catalogue, id)),
-  ]);
+  const loaded = new Set<string>();
+  /** Every registered chunk not yet loaded for this activation, marked as loaded. */
+  const unloaded = (): Promise<Messages>[] =>
+    [...chunkCatalogues.values()]
+      .filter(({ catalogue }) => !loaded.has(catalogue.name))
+      .map(({ catalogue }) => {
+        loaded.add(catalogue.name);
+        return chunkMessagesFor(catalogue, id);
+      });
+  const [entry, ...chunks] = await Promise.all([loadNonSourceCatalogue(id), ...unloaded()]);
   // A chunk that registered while these loaded saw the old language; it joins this activation too.
-  for (let late = [...chunkCatalogues.values()].filter(({ catalogue }) => !loaded.has(catalogue.name)); late.length > 0; ) {
-    for (const { catalogue } of late) loaded.add(catalogue.name);
-    chunks.push(...(await Promise.all(late.map(({ catalogue }) => chunkMessagesFor(catalogue, id)))));
-    late = [...chunkCatalogues.values()].filter(({ catalogue }) => !loaded.has(catalogue.name));
-  }
+  for (let late = unloaded(); late.length > 0; late = unloaded()) chunks.push(...(await Promise.all(late)));
   return withEnglishFallback(Object.assign({}, ...chunks, entry) as Messages);
 }
 

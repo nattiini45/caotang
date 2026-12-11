@@ -1,11 +1,6 @@
 /**
- * The formatters the shell binds to the live interface language ([i18n.md §3.2, §4.1](docs/architecture/i18n.md), I5).
- *
- * App re-renders the whole tree when a catalogue activates (`languageRevision`), without remounting
- * it. A component that formats calls {@link useFormat}, so the formatters and any line it derives
- * during render read the language that is active now, and a mounted footer or activity row follows
- * a switch without navigation. Pure models keep taking a `locale` argument defaulting to
- * `formatterLocale()`, so they too are right on every render.
+ * The formatters the shell binds to the live interface language ([i18n.md §3.2, §4.1](docs/architecture/i18n.md), I5). Pure models
+ * take a `locale` argument defaulting to `formatterLocale()` instead.
  */
 import { useSyncExternalStore } from 'react';
 import { collatorFor, dateTimeFormat, displayNames, listFormat, numberFormat, relativeTimeFormat } from '@caotang/i18n';
