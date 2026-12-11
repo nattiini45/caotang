@@ -78,10 +78,6 @@ describe('the layers each tool assembles (§3)', () => {
     expect(included(assemble(TASKS['scene.draft'], buildApp()))).toEqual(LAYER_IDS.filter((id) => id !== 'LI'));
   });
 
-  it('continuity.scan assembles L2 expanded, L4 expanded and the scope tails, without structure or turns', () => {
-    expect(included(assemble(TASKS['continuity.scan'], buildApp()))).toEqual(['L0', 'L1', 'L2', 'L4', 'L5', 'L7']);
-  });
-
   it('delegate assembles a fresh context: the scope tails and the layers around them, and never the recent turns', () => {
     const assembled = assemble(TASKS.delegate, buildApp());
     expect(included(assembled)).toEqual(['L0', 'L1', 'L2', 'L3', 'L4', 'L5', 'L7']);
@@ -90,12 +86,12 @@ describe('the layers each tool assembles (§3)', () => {
     expect(assembled.messages.map((message) => textOf(message.content)).join('\n')).not.toContain('Tighten the opening of chapter 3');
   });
 
-  it('synopsis.fill assembles the structure and the full document, without codex, story or turns', () => {
-    expect(included(assemble(TASKS['synopsis.fill'], buildApp()))).toEqual(['L0', 'L1', 'L3', 'L5', 'L7']);
-  });
-
-  it('the metadata tools assemble system, project and task only', () => {
-    expect(included(assemble(TASKS.meta, buildApp()))).toEqual(['L0', 'L1', 'L7']);
+  it.each([
+    ['continuity.scan assembles L2 expanded, L4 expanded and the scope tails, without structure or turns', 'continuity.scan', ['L0', 'L1', 'L2', 'L4', 'L5', 'L7']],
+    ['synopsis.fill assembles the structure and the full document, without codex, story or turns', 'synopsis.fill', ['L0', 'L1', 'L3', 'L5', 'L7']],
+    ['the metadata tools assemble system, project and task only', 'meta', ['L0', 'L1', 'L7']],
+  ] as const)('%s', (_name, tool, layers) => {
+    expect(included(assemble(TASKS[tool], buildApp()))).toEqual(layers);
   });
 
   it('gives each capped layer the base budget §2 names', () => {
