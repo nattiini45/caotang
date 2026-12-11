@@ -60,14 +60,10 @@ const EDITOR_ONLY_ATTRS: ReadonlySet<string> = new Set(['doc.provenance', 'image
 
 /** Build the product's schema again with node specs changed, for the control. */
 const rebuild = (mutate: (nodes: Record<string, NodeSpec>) => void): Schema => {
-  const nodes: Record<string, NodeSpec> = {};
-  for (const name of Object.keys(caotangSchema.nodes)) {
-    nodes[name] = { ...caotangSchema.nodes[name]!.spec };
-  }
-  const marks: Record<string, MarkSpec> = {};
-  for (const name of Object.keys(caotangSchema.marks)) {
-    marks[name] = { ...caotangSchema.marks[name]!.spec };
-  }
+  const specsOf = <S>(types: Record<string, { spec: S }>): Record<string, S> =>
+    Object.fromEntries(Object.entries(types).map(([name, type]) => [name, { ...type.spec }]));
+  const nodes = specsOf<NodeSpec>(caotangSchema.nodes);
+  const marks = specsOf<MarkSpec>(caotangSchema.marks);
   mutate(nodes);
   return new Schema({ nodes, marks, topNode: 'doc' });
 };
@@ -128,9 +124,7 @@ describe('the product schema and the audit schema', () => {
     // Applied to a rebuilt copy, and asserted to have taken: a comparator that reports nothing because
     // nothing changed cannot be told from one that cannot fail.
     const mutated = rebuild((nodes) => {
-      const { hard_break: _drop, ...rest } = nodes;
       nodes.lineBreak = { ...nodes.hard_break! };
-      for (const [name, spec] of Object.entries(rest)) nodes[name] = spec;
       delete nodes.hard_break;
     });
     expect(mutated.nodes.hard_break, 'the mutation must have applied').toBeUndefined();

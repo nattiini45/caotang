@@ -11,6 +11,12 @@ import { buildProjectionMap, parse, pmFromBodyOffset, serialize, textPositionFor
 import type { ProjectionBlock, ProjectionMap, ProjectionRun } from '../src/index.js';
 import { prefixBlockSpans } from '../src/seam.js';
 
+/** The loaded document and its projection map. */
+const mapped = async (body: string): Promise<{ doc: PmNode; map: ProjectionMap }> => {
+  const doc = await parse(body);
+  return { doc, map: buildProjectionMap(doc) };
+};
+
 /** The first run's start, and whether the position is one text can be inserted at. */
 const isTextPosition = (doc: PmNode, pos: number): boolean => {
   if (pos < 0 || pos > doc.content.size) return false;
@@ -24,8 +30,7 @@ describe('an offset in a block’s leading syntax maps to the text it precedes',
     ['blockquote-first', '> quoted line\n\nAfter.\n'],
     ['scene-separator-first', '***\n\nSome text.\n'],
   ])('%s: every offset before the first text is a text position at that text', async (_name, body) => {
-    const doc = await parse(body);
-    const map = buildProjectionMap(doc);
+    const { doc, map } = await mapped(body);
     const first = map.runs[0]!;
     expect(first.bodyStart).toBeGreaterThan(0);
     for (let offset = 0; offset <= first.bodyStart; offset++) {
@@ -36,8 +41,7 @@ describe('an offset in a block’s leading syntax maps to the text it precedes',
   });
 
   it('the positions are never negative, which the arithmetic used to produce for `# Title`', async () => {
-    const doc = await parse('# Title\n\nSome text.\n');
-    const map = buildProjectionMap(doc);
+    const { map } = await mapped('# Title\n\nSome text.\n');
     for (let offset = 0; offset < map.body.length; offset++) {
       const pos = textPositionFor(map, offset);
       expect(pos).not.toBeNull();
@@ -139,8 +143,7 @@ describe('a backslash inside a fenced code block', () => {
   // segmenting it as an escape shifts every later run by one, which the anchor ladder cannot detect.
   it('maps 1:1 across the backslash, so a round trip returns the offset it started from', async () => {
     const body = '```\na\\b c\n```\n';
-    const doc = await parse(body);
-    const map = buildProjectionMap(doc);
+    const { doc, map } = await mapped(body);
     expect(map.body).toContain('a\\b c');
     for (const run of map.runs) {
       // Read independently: the builder derives both ends from one segment length.
@@ -153,8 +156,7 @@ describe('a backslash inside a fenced code block', () => {
   it('covers an inline code mark the same way: backslashes are literal there too', async () => {
     // `spelling === text` means no escapes were consumed, for `code` marks as for fences.
     const body = 'intro `a\\bc def` outro\n';
-    const doc = await parse(body);
-    const map = buildProjectionMap(doc);
+    const { doc, map } = await mapped(body);
     const start = map.body.indexOf('a\\bc');
     expect(start).toBeGreaterThan(0);
     expectSameCharacters(doc, map, start, 'a\\bc def'.length);
@@ -162,8 +164,7 @@ describe('a backslash inside a fenced code block', () => {
 
   it('still segments an escaped leaf outside a fence, where the backslash is syntax', async () => {
     // The control: in a paragraph the backslash is an escape, so the runs must skip it.
-    const doc = await parse('a\\*b\n');
-    const map = buildProjectionMap(doc);
+    const { doc, map } = await mapped('a\\*b\n');
     const at = map.body.indexOf('a\\*b');
     expect(at, 'the body lost the escaped leaf').toBeGreaterThan(-1);
     // The leaf is cut at the escape, so it contributes more than one run.
