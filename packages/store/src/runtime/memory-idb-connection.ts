@@ -72,18 +72,18 @@ export class FakeTransaction extends EventTarget implements IDBTransaction {
   }
 
   abort(): void {
-    if (this.finished) {
-      throw domError('InvalidStateError', 'the transaction has already finished');
-    }
+    this.assertUnfinished();
     this.abortWith(null);
   }
 
   commit(): void {
-    if (this.finished) {
-      throw domError('InvalidStateError', 'the transaction has already finished');
-    }
+    this.assertUnfinished();
     this.active = false;
     this.drain();
+  }
+
+  private assertUnfinished(): void {
+    if (this.finished) throw domError('InvalidStateError', 'the transaction has already finished');
   }
 
   /** Deliver a callback inside the active window, as a request event is. */
@@ -221,9 +221,7 @@ export class FakeTransaction extends EventTarget implements IDBTransaction {
 
   abortWith(error: Error | null): void {
     if (this.finished) return;
-    this.finished = true;
-    this.db.detachUpgradeTransaction(this);
-    this.factory.unregister(this);
+    this.finish();
     if (error) this.error = error as DOMException;
     // Dropping the overlay is the whole abort: nothing this transaction wrote ever reached the shared store.
     this.overlay = new Map();
@@ -232,23 +230,28 @@ export class FakeTransaction extends EventTarget implements IDBTransaction {
       // Each request the abort cut short fails with AbortError before the abort event below, as in a browser.
       queueMicrotask(() => request.failAborted());
     }
-    queueMicrotask(() => {
-      const event = new Event('abort');
-      this.dispatchEvent(event);
-      this.onabort?.call(this as IDBTransaction, event);
-    });
+    this.fireLater('abort');
   }
 
   private finishCommitted(): void {
     if (this.committed) return;
     this.committed = true;
+    this.finish();
+    this.fireLater('complete');
+  }
+
+  private finish(): void {
     this.finished = true;
     this.db.detachUpgradeTransaction(this);
     this.factory.unregister(this);
+  }
+
+  /** Fires `type` on a microtask, to listeners and then to the matching `on…` handler as it stands then. */
+  private fireLater(type: 'abort' | 'complete'): void {
     queueMicrotask(() => {
-      const event = new Event('complete');
+      const event = new Event(type);
       this.dispatchEvent(event);
-      this.oncomplete?.call(this as IDBTransaction, event);
+      (type === 'abort' ? this.onabort : this.oncomplete)?.call(this as IDBTransaction, event);
     });
   }
 }
