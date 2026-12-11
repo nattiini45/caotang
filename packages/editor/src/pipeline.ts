@@ -79,15 +79,15 @@ const loadChain = (warnings: LossWarning[], capture?: ProvenanceCapture) =>
 const compilesEmpty = (tree: MdastRoot): boolean => tree.children.every((child) => child.type === 'definition');
 
 /**
- * §3.1's `doc` is `block+ footnote_definition*`, so a body that is only notes needs
- * one block before them: an empty paragraph, with no position, which the dialect
- * sniffer skips and `serialize` does not write.
+ * The document `tree` compiles to. §3.1's `doc` is `block+ footnote_definition*`, so a body that
+ * is only notes is first led by one empty paragraph, with no position, which the dialect sniffer
+ * skips and `serialize` does not write.
  */
-const leadNotesWithABlock = (tree: MdastRoot): void => {
-  const first = tree.children[0];
-  if (first !== undefined && first.type === 'footnoteDefinition') {
-    tree.children.unshift({ type: 'paragraph', children: [] });
-  }
+const compile = (processor: ReturnType<typeof loadChain>, tree: MdastRoot): PmNode => {
+  if (tree.children[0]?.type === 'footnoteDefinition') tree.children.unshift({ type: 'paragraph', children: [] });
+  return compilesEmpty(tree)
+    ? (caotangSchema.topNodeType.createAndFill() as PmNode)
+    : (processor.stringify(tree) as unknown as PmNode);
 };
 
 /**
@@ -104,13 +104,9 @@ const parseWithDiagnosticsSync = (body: string, withDialect = true): ParseResult
   // #270: the notes go to the end and numeric labels re-flow before the compile, so the document
   // and the parse tree the sniffer reads agree on the order of their blocks.
   const footnotes = canonicalizeFootnoteTree(tree);
-  leadNotesWithABlock(tree);
-  if (compilesEmpty(tree)) {
-    const empty = caotangSchema.topNodeType.createAndFill() as PmNode;
-    return { doc: withProvenance(empty, capture.finish(tree, empty, compiledBlockSpan)), warnings, dialect: [] };
-  }
-  const compiled = processor.stringify(tree) as unknown as PmNode;
+  const compiled = compile(processor, tree);
   const doc = withProvenance(compiled, capture.finish(tree, compiled, compiledBlockSpan));
+  if (compilesEmpty(tree)) return { doc, warnings, dialect: [] };
   // After the compile, so the handlers own the order of the list and this row appends to it.
   warnMergedInlineRuns(tree, warnings);
   return { doc, warnings, dialect: withDialect ? sniffDialect(body, tree, doc, warnings, footnotes) : [] };
@@ -208,11 +204,7 @@ export const parseFragment = (text: string, footnoteLabels: readonly string[] = 
     const kept = stripFragmentStubs(stubbed, stubs);
     if (kept !== null) tree = kept;
   }
-  leadNotesWithABlock(tree);
-  if (compilesEmpty(tree)) {
-    return caotangSchema.topNodeType.createAndFill() as PmNode;
-  }
-  return processor.stringify(tree) as unknown as PmNode;
+  return compile(processor, tree);
 };
 
 /**
