@@ -37,14 +37,12 @@ export function partFolderIds(tree: readonly TreeNode[]): Set<string> {
 
 /** Whether one node is a part (see the module comment). */
 export function isPartFolder(tree: readonly TreeNode[], nodeId: string): boolean {
-  const node = tree.find((candidate) => candidate.id === nodeId);
-  if (node === undefined || !isStructuralFolder(node)) return false;
-  return tree.some((child) => child.parentId === nodeId && isStructuralFolder(child));
+  return folderRole(tree, nodeId) === 'part';
 }
 
 /** A structural folder's role: `part` when it holds folders, `chapter` otherwise. Anything else has none. */
 export function folderRole(tree: readonly TreeNode[], nodeId: string): 'part' | 'chapter' | undefined {
   const node = tree.find((candidate) => candidate.id === nodeId);
   if (node === undefined || !isStructuralFolder(node)) return undefined;
-  return isPartFolder(tree, nodeId) ? 'part' : 'chapter';
+  return tree.some((child) => child.parentId === nodeId && isStructuralFolder(child)) ? 'part' : 'chapter';
 }
