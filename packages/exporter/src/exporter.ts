@@ -548,7 +548,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
       const files: ExportFile[] = [];
       // A render can add a note the plan could not know (the cover's size, a missing picture), and the log says so as the bus's compile does.
       const notes: string[] = [];
-      for (const file of filesOf(compiled, artifactName(base, format))) {
+      for (const file of filesOf(compiled, base)) {
         const raw = await file.render();
         // A file whose render skipped it (a picture the project does not hold, in a Markdown copy) is not part of the download.
         if (isSkippedRendered(raw)) {
@@ -594,8 +594,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
           ...factsOf(resolved.format, { ...flat, blockCount: flat.blocks.length, tocIncluded, notes }),
         };
       } catch (error) {
-        if (error instanceof ApplyRefusal) return { kind: 'refused', error: error.error };
-        throw error;
+        return { kind: 'refused', error: refusalIn(error) };
       }
     },
 
@@ -608,7 +607,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
         if (!hasTextProof(resolved.format)) return { kind: 'none', format: resolved.format };
         // The compile's own plan and renderer: the Proof is the file the compile would write.
         const compiled = plan(state, { ...resolved.plan, at: clock.now() });
-        const [first, ...rest] = filesOf(compiled, artifactName(resolved.base, resolved.format));
+        const [first, ...rest] = filesOf(compiled, resolved.base);
         if (first === undefined) throw new Error(`the ${resolved.format} compile produced no file`);
         const rendered = splitRendered(await first.render());
         // The compile refuses to write a text format that rendered as bytes (emit.ts), so the Proof does not show it as text either.
@@ -622,8 +621,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
           otherFiles: rest.map((file) => file.name),
         };
       } catch (error) {
-        if (error instanceof ApplyRefusal) return { kind: 'refused', error: error.error };
-        throw error;
+        return { kind: 'refused', error: refusalIn(error) };
       }
     },
 
@@ -646,8 +644,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
         planForBus(state, requestOfDispatch(dispatch, at));
         return undefined;
       } catch (error) {
-        if (error instanceof ApplyRefusal) return error.error;
-        throw error;
+        return refusalIn(error);
       }
     },
   };
@@ -710,17 +707,15 @@ export function createExporter(options: ExporterOptions): ExporterService {
 
   function compileForBus(state: ProjectState, request: ExportCommandRequest): ExportCommandOutcome {
     const busPlan = planForBus(state, request);
-    return publishBusPlan(emitter, busPlan, filesOf(busPlan.compiled, artifactName(busPlan.base, busPlan.format)), request.notes?.() ?? []);
+    return publishBusPlan(emitter, busPlan, filesOf(busPlan.compiled, busPlan.base), request.notes?.() ?? []);
   }
 
   /**
-   * The files a plan writes, each with the name it asks for and a way to render it. A prose compile is its artifact,
-   * named by `proseName` and rendered by the format's renderer — plus, for a Markdown copy, one file per used
-   * picture at `<base>.assets/<file>` (pictures.md §4), rendered from the same resolved pack; a media compile's
-   * files are already rendered.
+   * The files a plan writes, each with the name it asks for and a way to render it. A prose compile's files are named under the stem
+   * `base` (`prose-render.ts`); a media compile's files are already named, and its text files already rendered.
    */
-  function filesOf(compiled: CompilePlan, proseName: string): RenderedFile[] {
-    if (compiled.kind === 'prose') return proseFilesOf(compiled, proseName, citationFileReader);
+  function filesOf(compiled: CompilePlan, base: string): RenderedFile[] {
+    if (compiled.kind === 'prose') return proseFilesOf(compiled, artifactName(base, compiled.format), citationFileReader);
     // A text file is already rendered; a binary file (a spreadsheet, a PDF) renders in the queue, where its engine is loaded.
     return compiled.files.map((file) => ({
       name: file.name,
@@ -747,6 +742,12 @@ function factsOf(
     tocIncluded: row.tocIncluded,
     notes: [...row.notes],
   };
+}
+
+/** The refusal an apply would get for `error`; anything that is not a refusal is a defect, and it is thrown on. */
+function refusalIn(error: unknown): CommandError {
+  if (error instanceof ApplyRefusal) return error.error;
+  throw error;
 }
 
 /** One file of an artifact port, or `null` when the port does not hold it. */
