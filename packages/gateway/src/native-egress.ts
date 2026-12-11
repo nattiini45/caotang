@@ -151,14 +151,11 @@ export function nativeEgressTargets(entries: readonly unknown[]): ReadonlyMap<st
 export function normalizeOrigin(raw: string, local = false): string | undefined {
   const url = parseUrl(raw);
   if (url === undefined || !isBareOrigin(url)) return undefined;
-  if (local) {
-    if (url.protocol === 'https:' && !isLoopbackHost(url.hostname)) return undefined;
-    if (url.protocol === 'http:' && !isLoopbackLiteral(url.hostname)) return undefined;
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : undefined;
-  }
-  if (url.protocol !== 'https:') return undefined;
-  if (isLoopbackHost(url.hostname)) return undefined;
-  return url.origin;
+  const { protocol, hostname } = url;
+  const allowed = local
+    ? (protocol === 'https:' && isLoopbackHost(hostname)) || (protocol === 'http:' && isLoopbackLiteral(hostname))
+    : protocol === 'https:' && !isLoopbackHost(hostname);
+  return allowed ? url.origin : undefined;
 }
 
 const refused = (refusal: NativeEgressRefusal): NativeEgressCheck => Object.freeze({ ok: false, refusal });
