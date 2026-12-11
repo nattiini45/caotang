@@ -19,8 +19,10 @@ import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
-import { _electron } from '@playwright/test';
+import { _electron, expect } from '@playwright/test';
 import type { Dialog, ElectronApplication, Page } from '@playwright/test';
+
+import type {} from '../src/folder-contract.cjs';
 
 const executablePath = createRequire(import.meta.url)('electron') as string;
 const shell = fileURLToPath(new URL('..', import.meta.url));
@@ -52,6 +54,33 @@ export async function choose(electron: ElectronApplication, path: string): Promi
   await electron.evaluate(({ dialog }, selected) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selected] });
   }, path);
+}
+
+/** The studio's first window, once its projects list is on screen. */
+export async function studio(electron: ElectronApplication): Promise<Page> {
+  const page = await electron.firstWindow();
+  await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
+  return page;
+}
+
+/** Creates the project `name` in `folder` (made if missing) through the folder picker, and returns the window it opened in. */
+export async function createProject(electron: ElectronApplication, folder: string, name: string): Promise<Page> {
+  await mkdir(folder, { recursive: true });
+  await choose(electron, folder);
+  const page = await electron.firstWindow();
+  await page.getByRole('textbox', { name: 'Project name' }).fill(name);
+  await page.getByRole('button', { name: 'Create project', exact: true }).click();
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
+  return page;
+}
+
+/** The grant id of the first folder the page's recent-folder list names. */
+export async function recentFolderId(page: Page): Promise<string> {
+  return page.evaluate(async () => {
+    const folders = await window.caotangDesktop?.folders.recentFolders();
+    if (folders === undefined || !folders.ok || !folders.value[0]) throw new Error('No recent project folder');
+    return folders.value[0].id;
+  });
 }
 
 /**

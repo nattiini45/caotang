@@ -7,13 +7,11 @@
 
 import { expect, test } from '@playwright/test';
 
-import type {} from '../src/folder-contract.cjs';
-import { withShell } from './shell.js';
+import { studio, withShell } from './shell.js';
 
 test('the page reaches an address the app configured, and nothing else', async () => {
   await withShell(test.info().outputPath('profile'), async (electron) => {
-    const page = await electron.firstWindow();
-    await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
+    const page = await studio(electron);
 
     const surface = await page.evaluate(() => ({
       version: window.caotangDesktop?.version,

@@ -4,13 +4,13 @@
  * its way to a rename never arrive as changes.
  */
 
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import type {} from '../src/folder-contract.cjs';
-import { choose, withShell } from './shell.js';
+import { createProject, recentFolderId, withShell } from './shell.js';
 
 /** The detection budget the issue names: from the write in another program to the renderer hearing about it. */
 const BUDGET_MS = 500;
@@ -28,25 +28,24 @@ declare global {
   }
 }
 
+/** Watches the folder `id`, as the app does, and resolves with the subscription once the main process has handed it out. */
+async function watchFolder(page: Page, id: string): Promise<string> {
+  return page.evaluate(async (folderId) => {
+    const watched = await window.caotangDesktop!.folders.watch(folderId);
+    if (!watched.ok) throw new Error(`The folder could not be watched: ${watched.error}`);
+    return watched.value;
+  }, id);
+}
+
 test('a change another program makes reaches the renderer within the detection budget', async () => {
   const dir = test.info().outputPath('Watched folder');
-  await mkdir(dir, { recursive: true });
   await withShell(test.info().outputPath('profile'), async (electron) => {
-    await choose(electron, dir);
-    const page = await electron.firstWindow();
-    await page.getByRole('textbox', { name: 'Project name' }).fill('Fen Notebook');
-    await page.getByRole('button', { name: 'Create project', exact: true }).click();
-    await expect(page.getByText('Fen Notebook', { exact: true })).toBeVisible();
+    const page = await createProject(electron, dir, 'Fen Notebook');
 
-    await page.evaluate(async () => {
-      const api = window.caotangDesktop?.folders;
-      if (!api) throw new Error('Native folder bridge missing');
-      const folders = await api.recentFolders();
-      if (!folders.ok || !folders.value[0]) throw new Error('No recent project folder');
-      const watched = await api.watch(folders.value[0].id);
-      if (!watched.ok) throw new Error(`The folder could not be watched: ${watched.error}`);
+    await watchFolder(page, await recentFolderId(page));
+    await page.evaluate(() => {
       window.folderChange = new Promise<Received>((resolve) => {
-        api.onChanged((change) => resolve({ paths: change.paths, at: Date.now() }));
+        window.caotangDesktop!.folders.onChanged((change) => resolve({ paths: change.paths, at: Date.now() }));
       });
     });
 
@@ -61,21 +60,12 @@ test('a change another program makes reaches the renderer within the detection b
 
 test('the temp file of an artifact write never arrives as a change', async () => {
   const dir = test.info().outputPath('Quiet folder');
-  await mkdir(dir, { recursive: true });
   await withShell(test.info().outputPath('profile'), async (electron) => {
-    await choose(electron, dir);
-    const page = await electron.firstWindow();
-    await page.getByRole('textbox', { name: 'Project name' }).fill('Lark Notebook');
-    await page.getByRole('button', { name: 'Create project', exact: true }).click();
-    await expect(page.getByText('Lark Notebook', { exact: true })).toBeVisible();
-    const paths = await page.evaluate(async (settleMs) => {
-      const api = window.caotangDesktop?.folders;
-      if (!api) throw new Error('Native folder bridge missing');
-      const folders = await api.recentFolders();
-      if (!folders.ok || !folders.value[0]) throw new Error('No recent project folder');
-      const id = folders.value[0].id;
-      const watched = await api.watch(id);
-      if (!watched.ok) throw new Error(`The folder could not be watched: ${watched.error}`);
+    const page = await createProject(electron, dir, 'Lark Notebook');
+    const id = await recentFolderId(page);
+    await watchFolder(page, id);
+    const paths = await page.evaluate(async ({ id, settleMs }) => {
+      const api = window.caotangDesktop!.folders;
       const seen: string[] = [];
       // The listener stays open through the burst after the target arrives: a temp path that lands in a later batch is exactly
       // what this test is about, so stopping at the first batch would prove less than it claims.
@@ -95,7 +85,7 @@ test('the temp file of an artifact write never arrives as a change', async () =>
       await api.write(id, 'docs/written-here.md', new TextEncoder().encode('Saved by Caotang.'));
       await done;
       return seen;
-    }, SETTLE_MS);
+    }, { id, settleMs: SETTLE_MS });
     expect(paths).toContain('docs/written-here.md');
     expect(paths.filter((path) => path.endsWith('.tmp'))).toEqual([]);
   });
@@ -103,24 +93,12 @@ test('the temp file of an artifact write never arrives as a change', async () =>
 
 test('an external edit is offered, and the writer reopening loads the folder’s version', async () => {
   const dir = test.info().outputPath('Offered folder');
-  await mkdir(dir, { recursive: true });
   await withShell(test.info().outputPath('profile'), async (electron) => {
-    await choose(electron, dir);
-    const page = await electron.firstWindow();
-    await page.getByRole('textbox', { name: 'Project name' }).fill('Wren Notebook');
-    await page.getByRole('button', { name: 'Create project', exact: true }).click();
-    await expect(page.getByText('Wren Notebook', { exact: true })).toBeVisible();
+    const page = await createProject(electron, dir, 'Wren Notebook');
 
     // The app starts its watch without waiting for it, so the test waits for the subscription the main process hands out
     // before it writes: an edit made before the watcher exists is an edit nothing reports (pawcommit F5).
-    await page.evaluate(async () => {
-      const api = window.caotangDesktop?.folders;
-      if (!api) throw new Error('Native folder bridge missing');
-      const folders = await api.recentFolders();
-      if (!folders.ok || !folders.value[0]) throw new Error('No recent project folder');
-      const watched = await api.watch(folders.value[0].id);
-      if (!watched.ok) throw new Error(`The folder could not be watched: ${watched.error}`);
-    });
+    await watchFolder(page, await recentFolderId(page));
 
     const manifest = join(dir, 'caotang.json');
     const onDisk = await readFile(manifest, 'utf8');
@@ -137,34 +115,25 @@ test('an external edit is offered, and the writer reopening loads the folder’s
 
 test('a watch released after a later one arrived leaves the later watch running', async () => {
   const dir = test.info().outputPath('Shared folder');
-  await mkdir(dir, { recursive: true });
   await withShell(test.info().outputPath('profile'), async (electron) => {
-    await choose(electron, dir);
-    const page = await electron.firstWindow();
-    await page.getByRole('textbox', { name: 'Project name' }).fill('Kestrel Notebook');
-    await page.getByRole('button', { name: 'Create project', exact: true }).click();
-    await expect(page.getByText('Kestrel Notebook', { exact: true })).toBeVisible();
+    const page = await createProject(electron, dir, 'Kestrel Notebook');
 
     // A reload is two holds in a row: the first is released after the second has already asked for its own subscription. Both get
     // their own id, so the release of the first takes nothing with it (pawcommit F1).
-    const ids = await page.evaluate(async () => {
-      const api = window.caotangDesktop?.folders;
-      if (!api) throw new Error('Native folder bridge missing');
-      const folders = await api.recentFolders();
-      if (!folders.ok || !folders.value[0]) throw new Error('No recent project folder');
-      const first = await api.watch(folders.value[0].id);
-      const second = await api.watch(folders.value[0].id);
-      if (!first.ok || !second.ok) throw new Error('The folder could not be watched');
+    const id = await recentFolderId(page);
+    const first = await watchFolder(page, id);
+    const second = await watchFolder(page, id);
+    expect(first).not.toBe(second);
+    await page.evaluate(async (released) => {
+      const api = window.caotangDesktop!.folders;
       const watching = new Promise<string>((resolve) => {
         api.onChanged((change) => resolve(change.paths.join(',')));
       });
-      await api.unwatch(first.value);
+      await api.unwatch(released);
       window.folderChange = new Promise<Received>((resolve) => {
         void watching.then((paths) => resolve({ paths: paths.split(','), at: Date.now() }));
       });
-      return [first.value, second.value];
-    });
-    expect(ids[0]).not.toBe(ids[1]);
+    }, first);
 
     await writeFile(join(dir, 'docs', 'still-watched.md'), 'Written after the release.');
     const received = await page.evaluate(() => window.folderChange);

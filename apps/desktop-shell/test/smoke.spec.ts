@@ -1,12 +1,10 @@
 import { expect, test } from '@playwright/test';
 
-import type {} from '../src/folder-contract.cjs';
-import { applicationAnswers, closeShell, launch, withShell } from './shell.js';
+import { applicationAnswers, closeShell, launch, studio, withShell } from './shell.js';
 
 test('the sandboxed desktop window opens the built studio and its lazy Settings', async () => {
   await withShell(test.info().outputPath('profile'), async (electron) => {
-    const page = await electron.firstWindow();
-    await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
+    const page = await studio(electron);
     await expect(page).toHaveURL('app://caotang/');
     expect(await electron.evaluate(({ app, BrowserWindow }) => {
       const contents = BrowserWindow.getAllWindows()[0]?.webContents as { getLastWebPreferences(): object } | undefined;

@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
-import { withShell } from './shell.js';
+import { studio, withShell } from './shell.js';
 
 test('account projects opens a packaged window without the local studio bridge', async () => {
   await withShell(test.info().outputPath('profile'), async (electron) => {
-    const local = await electron.firstWindow();
-    await expect(local.getByRole('textbox', { name: 'Project name' })).toBeVisible();
+    const local = await studio(electron);
     await expect.poll(() => electron.evaluate(({ Menu }) => Boolean(Menu.getApplicationMenu()?.getMenuItemById('account-projects')))).toBe(true);
     const opening = electron.waitForEvent('window');
     await electron.evaluate(({ Menu }) => {

@@ -2,10 +2,9 @@ import { mkdir, readFile, readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { expect, test } from '@playwright/test';
-import type { ElectronApplication } from '@playwright/test';
+import type { ElectronApplication, Page } from '@playwright/test';
 
-import type {} from '../src/folder-contract.cjs';
-import { choose, withShell } from './shell.js';
+import { createProject, recentFolderId, studio, withShell } from './shell.js';
 
 /**
  * The operating system's side of the shell: the native menu, `caotang://` links and the folder a file manager hands over, the Save
@@ -16,11 +15,20 @@ import { choose, withShell } from './shell.js';
  * shell's own code, the page's own code, and a file on disk.
  */
 
+interface MenuRow {
+  readonly id: string;
+  readonly label: string;
+  readonly enabled: boolean;
+  readonly accelerator: string | null;
+  readonly registered: boolean | null;
+  readonly type: string;
+}
+
 /** The application menu as the writer sees it: one row per item, by id. */
-async function menuItems(electron: ElectronApplication) {
+async function menuItems(electron: ElectronApplication): Promise<MenuRow[]> {
   return electron.evaluate(({ Menu }) => {
     const menu = Menu.getApplicationMenu();
-    const rows: { id: string; label: string; enabled: boolean; accelerator: string | null; registered: boolean | null; type: string }[] = [];
+    const rows: MenuRow[] = [];
     const walk = (items: readonly Electron.MenuItem[]): void => {
       for (const item of items) {
         rows.push({
@@ -39,67 +47,74 @@ async function menuItems(electron: ElectronApplication) {
   });
 }
 
+const itemOf = (rows: readonly MenuRow[], id: string): MenuRow | undefined => rows.find((item) => item.id === id);
+
+/** Waits for the page to publish its words: until then the menu is the shell's empty one. */
+async function menuPublished(electron: ElectronApplication): Promise<void> {
+  await expect.poll(async () => (await menuItems(electron)).length).toBeGreaterThan(4);
+}
+
+/** Chooses the menu item `id`, as a click on it does. */
+async function clickMenu(electron: ElectronApplication, id: string): Promise<void> {
+  await electron.evaluate(({ Menu }, itemId) => Menu.getApplicationMenu()?.getMenuItemById(itemId)?.click(), id);
+}
+
+/** Asks the shell to save `text` under the suggested `name`, through the page's own bridge. */
+function saveFile(page: Page, name: string, text: string) {
+  return page.evaluate(async ({ name, text }) => {
+    const os = window.caotangDesktop?.os;
+    if (!os) throw new Error('Native OS bridge missing');
+    return os.saveFile({ name, bytes: new TextEncoder().encode(text) });
+  }, { name, text });
+}
+
 test('the native menu is the page\'s words, and its items do what the page does', async () => {
-  const profile = test.info().outputPath('profile');
-  const folder = test.info().outputPath('Harbor folder');
-  await mkdir(folder, { recursive: true });
-  await withShell(profile, async (electron) => {
-    const page = await electron.firstWindow();
-    await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
+  await withShell(test.info().outputPath('profile'), async (electron) => {
+    const page = await studio(electron);
     // The page published the words, so the menu is there and it is the page's language.
-    await expect.poll(async () => (await menuItems(electron)).length).toBeGreaterThan(4);
+    await menuPublished(electron);
     const projects = await menuItems(electron);
-    expect(projects.find((item) => item.id === 'command:new-project')).toMatchObject({ label: 'New project…', enabled: true, accelerator: null });
-    expect(projects.find((item) => item.id === 'command:open-folder')).toMatchObject({ label: 'Open folder…', enabled: true, accelerator: 'CmdOrCtrl+O' });
-    expect(projects.find((item) => item.id === 'command:compile')).toMatchObject({ label: 'Compile…', enabled: false });
-    expect(projects.find((item) => item.id === 'command:export-bundle')).toMatchObject({ enabled: false });
+    expect(itemOf(projects, 'command:new-project')).toMatchObject({ label: 'New project…', enabled: true, accelerator: null });
+    expect(itemOf(projects, 'command:open-folder')).toMatchObject({ label: 'Open folder…', enabled: true, accelerator: 'CmdOrCtrl+O' });
+    expect(itemOf(projects, 'command:compile')).toMatchObject({ label: 'Compile…', enabled: false });
+    expect(itemOf(projects, 'command:export-bundle')).toMatchObject({ enabled: false });
     // A chord the page owns is shown and never registered, so a text field keeps its own undo and the keymap stays the page's.
-    const focus = projects.find((item) => item.id === 'command:focus-mode');
+    const focus = itemOf(projects, 'command:focus-mode');
     expect(focus?.label).toBe('Focus mode');
     if (process.platform === 'darwin') expect(focus?.accelerator).toBeNull();
     else expect(focus).toMatchObject({ accelerator: 'CmdOrCtrl+Shift+F', registered: false });
 
     // Choosing New project puts the cursor where the writer would type it.
-    await electron.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('command:new-project')?.click());
+    await clickMenu(electron, 'command:new-project');
     await expect(page.getByRole('textbox', { name: 'Project name' })).toBeFocused();
 
     // With a project open, the project's own actions are the ones enabled, and choosing Compile opens the export dialog the
     // toolbar opens.
-    await choose(electron, folder);
-    await page.getByRole('textbox', { name: 'Project name' }).fill('Harbor Notebook');
-    await page.getByRole('button', { name: 'Create project', exact: true }).click();
-    await expect(page.getByText('Harbor Notebook', { exact: true })).toBeVisible();
-    await expect.poll(async () => (await menuItems(electron)).find((item) => item.id === 'command:compile')?.enabled).toBe(true);
+    await createProject(electron, test.info().outputPath('Harbor folder'), 'Harbor Notebook');
+    await expect.poll(async () => itemOf(await menuItems(electron), 'command:compile')?.enabled).toBe(true);
     const open = await menuItems(electron);
-    expect(open.find((item) => item.id === 'command:new-project')).toMatchObject({ enabled: false });
-    expect(open.find((item) => item.id === 'command:compile')).toMatchObject({ label: 'Compile…', enabled: true });
-    await electron.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('command:compile')?.click());
+    expect(itemOf(open, 'command:new-project')).toMatchObject({ enabled: false });
+    expect(itemOf(open, 'command:compile')).toMatchObject({ label: 'Compile…', enabled: true });
+    await clickMenu(electron, 'command:compile');
     await expect(page.getByRole('dialog', { name: 'Export', exact: true })).toBeVisible();
   });
 });
 
 test('the menu goes to each view and sidebar panel on CmdOrCtrl+1 to 8, and the chord reaches it from the page (#492)', async () => {
-  const profile = test.info().outputPath('profile');
-  const folder = test.info().outputPath('Lantern folder');
-  await mkdir(folder, { recursive: true });
-  await withShell(profile, async (electron) => {
-    const page = await electron.firstWindow();
-    await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
-    await expect.poll(async () => (await menuItems(electron)).length).toBeGreaterThan(4);
+  await withShell(test.info().outputPath('profile'), async (electron) => {
+    const page = await studio(electron);
+    await menuPublished(electron);
     const places = ['write', 'board', 'timeline', 'codex', 'pictures', 'binder', 'findings', 'activity'];
     const labels = ['Write', 'Board', 'Timeline', 'Codex', 'Pictures', 'Binder', 'Findings', 'Activity'];
     const closed = await menuItems(electron);
     for (const [index, place] of places.entries()) {
       // Registered, because the page claims no CmdOrCtrl+digit: a browser keeps those for its tabs.
-      expect(closed.find((item) => item.id === `command:go-${place}`))
+      expect(itemOf(closed, `command:go-${place}`))
         .toMatchObject({ label: labels[index], accelerator: `CmdOrCtrl+${index + 1}`, registered: true, enabled: false });
     }
 
-    await choose(electron, folder);
-    await page.getByRole('textbox', { name: 'Project name' }).fill('Lantern Notebook');
-    await page.getByRole('button', { name: 'Create project', exact: true }).click();
-    await expect(page.getByText('Lantern Notebook', { exact: true })).toBeVisible();
-    await expect.poll(async () => (await menuItems(electron)).find((item) => item.id === 'command:go-board')?.enabled).toBe(true);
+    await createProject(electron, test.info().outputPath('Lantern folder'), 'Lantern Notebook');
+    await expect.poll(async () => itemOf(await menuItems(electron), 'command:go-board')?.enabled).toBe(true);
 
     const views = page.getByRole('navigation', { name: 'Views and tools' });
     // A chord on the window's own input path: sendInputEvent reaches the page first, as typing does, and a chord the page does
@@ -116,7 +131,7 @@ test('the menu goes to each view and sidebar panel on CmdOrCtrl+1 to 8, and the 
         contents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
       }, key);
     };
-    await electron.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('command:go-board')?.click());
+    await clickMenu(electron, 'command:go-board');
     await expect(views.getByRole('radio', { name: 'Board', exact: true })).toBeChecked();
     await press('4');
     await expect(views.getByRole('radio', { name: 'Codex', exact: true })).toBeChecked();
@@ -125,7 +140,7 @@ test('the menu goes to each view and sidebar panel on CmdOrCtrl+1 to 8, and the 
 
     await press('7');
     await expect(page.getByRole('tab', { name: 'Findings' })).toHaveAttribute('aria-selected', 'true');
-    await electron.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('command:go-activity')?.click());
+    await clickMenu(electron, 'command:go-activity');
     await expect(page.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
     await press('6');
     await expect(page.getByRole('tab', { name: 'Binder' })).toHaveAttribute('aria-selected', 'true');
@@ -134,21 +149,9 @@ test('the menu goes to each view and sidebar panel on CmdOrCtrl+1 to 8, and the 
 
 test('a caotang:// link opens the project folder it names, and one that names nothing opens nothing', async () => {
   const profile = test.info().outputPath('profile');
-  const folder = test.info().outputPath('Wren folder');
-  await mkdir(folder, { recursive: true });
-  const id = await withShell(profile, async (first) => {
-    await choose(first, folder);
-    const page = await first.firstWindow();
-    await page.getByRole('textbox', { name: 'Project name' }).fill('Wren Ledger');
-    await page.getByRole('button', { name: 'Create project', exact: true }).click();
-    await expect(page.getByText('Wren Ledger', { exact: true })).toBeVisible();
-    return page.evaluate(async () => {
-      const api = window.caotangDesktop?.folders;
-      const folders = await api?.recentFolders();
-      if (!folders?.ok || folders.value[0] === undefined) throw new Error('No recent project folder');
-      return folders.value[0].id;
-    });
-  });
+  const id = await withShell(profile, async (first) => (
+    recentFolderId(await createProject(first, test.info().outputPath('Wren folder'), 'Wren Ledger'))
+  ));
 
   await withShell(profile, async (linked) => {
     const page = await linked.firstWindow();
@@ -170,13 +173,8 @@ test('a caotang:// link opens the project folder it names, and one that names no
 test('the folder a file manager hands over opens, and a folder that is not a project does not', async () => {
   const profile = test.info().outputPath('profile');
   const folder = test.info().outputPath('Ash folder');
-  await mkdir(folder, { recursive: true });
   await withShell(profile, async (first) => {
-    await choose(first, folder);
-    const page = await first.firstWindow();
-    await page.getByRole('textbox', { name: 'Project name' }).fill('Ash Notebook');
-    await page.getByRole('button', { name: 'Create project', exact: true }).click();
-    await expect(page.getByText('Ash Notebook', { exact: true })).toBeVisible();
+    await createProject(first, folder, 'Ash Notebook');
   });
 
   await withShell(profile, async (handed) => {
@@ -193,20 +191,13 @@ test('the folder a file manager hands over opens, and a folder that is not a pro
 });
 
 test('the Save dialog writes the bytes once, and cancelling writes nothing', async () => {
-  const profile = test.info().outputPath('profile');
   const target = test.info().outputPath('Harbor.md');
-  await withShell(profile, async (electron) => {
-    const page = await electron.firstWindow();
-    await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
+  await withShell(test.info().outputPath('profile'), async (electron) => {
+    const page = await studio(electron);
     await electron.evaluate(({ dialog }, chosen) => {
       dialog.showSaveDialog = async () => ({ canceled: false, filePath: chosen });
     }, target);
-    const written = await page.evaluate(async () => {
-      const os = window.caotangDesktop?.os;
-      if (!os) throw new Error('Native OS bridge missing');
-      return os.saveFile({ name: 'Harbor.md', bytes: new TextEncoder().encode('# Harbor\n\nThe tide turned.\n') });
-    });
-    expect(written).toEqual({ ok: true, value: { saved: true } });
+    expect(await saveFile(page, 'Harbor.md', '# Harbor\n\nThe tide turned.\n')).toEqual({ ok: true, value: { saved: true } });
     expect(await readFile(target, 'utf8')).toBe('# Harbor\n\nThe tide turned.\n');
     // One whole write: the temporary name the handler writes through is not left behind.
     const leftovers = (await readdir(test.info().outputPath())).filter((name) => name.endsWith('.tmp'));
@@ -215,29 +206,18 @@ test('the Save dialog writes the bytes once, and cancelling writes nothing', asy
     await electron.evaluate(({ dialog }) => {
       dialog.showSaveDialog = async () => ({ canceled: true, filePath: '' });
     });
-    const cancelled = await page.evaluate(async () => {
-      const os = window.caotangDesktop?.os;
-      if (!os) throw new Error('Native OS bridge missing');
-      return os.saveFile({ name: 'Cancelled.md', bytes: new TextEncoder().encode('never written') });
-    });
-    expect(cancelled).toEqual({ ok: true, value: { saved: false } });
+    expect(await saveFile(page, 'Cancelled.md', 'never written')).toEqual({ ok: true, value: { saved: false } });
     expect(await stat(test.info().outputPath('Cancelled.md')).then(() => true, () => false)).toBe(false);
 
     // A name that is a path is refused before any dialog opens.
-    const refused = await page.evaluate(async () => {
-      const os = window.caotangDesktop?.os;
-      if (!os) throw new Error('Native OS bridge missing');
-      return os.saveFile({ name: '../escape.md', bytes: new Uint8Array([1]) });
-    });
-    expect(refused).toEqual({ ok: false, error: 'invalid' });
+    expect(await saveFile(page, '../escape.md', '\u0001')).toEqual({ ok: false, error: 'invalid' });
   });
 });
 
 test('closing the window quits after the studio is ready, unless the writer opts into the system tray', async () => {
   await withShell(test.info().outputPath('profile'), async (electron) => {
-    const page = await electron.firstWindow();
-    await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
-    await expect.poll(async () => menuItems(electron).then((items) => items.length)).toBeGreaterThan(4);
+    await studio(electron);
+    await menuPublished(electron);
     const process = electron.process();
     const closed = electron.waitForEvent('close');
     void electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close()).catch(() => undefined);
@@ -249,8 +229,7 @@ test('closing the window quits after the studio is ready, unless the writer opts
 test('an opt-in tray shows a notice only on the first hide and keeps the renderer running', async () => {
   const profile = test.info().outputPath('profile');
   await withShell(profile, async (electron) => {
-    const page = await electron.firstWindow();
-    await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
+    const page = await studio(electron);
     await electron.evaluate(({ dialog }) => {
       const notices: string[] = [];
       dialog.showMessageBoxSync = (_window, options?: Electron.MessageBoxSyncOptions) => {

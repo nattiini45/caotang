@@ -8,28 +8,18 @@
  * the endpoint answers, and the two writers leave each other's work alone.
  */
 
-import { mkdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { expect, test } from '@playwright/test';
-import type { ElectronApplication } from '@playwright/test';
+import type { ElectronApplication, Page } from '@playwright/test';
 
-import type {} from '../src/folder-contract.cjs';
-import { choose, withShell } from './shell.js';
+import { createProject, recentFolderId, studio, withShell } from './shell.js';
 
 /** A project opened from a folder, and the grant id the page calls the server with. */
-async function openFolderProject(electron: ElectronApplication, dir: string, name: string): Promise<{ page: Awaited<ReturnType<ElectronApplication['firstWindow']>>; folderId: string }> {
-  await choose(electron, dir);
-  const page = await electron.firstWindow();
-  await page.getByRole('textbox', { name: 'Project name' }).fill(name);
-  await page.getByRole('button', { name: 'Create project', exact: true }).click();
-  await expect(page.getByText(name, { exact: true })).toBeVisible();
-  const folderId = await page.evaluate(async () => {
-    const folders = await window.caotangDesktop?.folders.recentFolders();
-    if (folders === undefined || !folders.ok || !folders.value[0]) throw new Error('No recent project folder');
-    return folders.value[0].id;
-  });
-  return { page, folderId };
+async function openFolderProject(electron: ElectronApplication, dir: string, name: string): Promise<{ page: Page; folderId: string }> {
+  const page = await createProject(electron, dir, name);
+  return { page, folderId: await recentFolderId(page) };
 }
 
 /** One JSON-RPC call on the server's own endpoint, as a host makes it: the token, and a write tool. */
@@ -46,8 +36,7 @@ async function callWriteTool(url: string, token: string): Promise<{ isError?: bo
 
 test('the page is given the six server calls and nothing else', async () => {
   await withShell(test.info().outputPath('profile'), async (electron) => {
-    const page = await electron.firstWindow();
-    await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
+    const page = await studio(electron);
     const surface = await page.evaluate(() => {
       const mcp = window.caotangDesktop?.mcp;
       return mcp === undefined ? null : Object.keys(mcp).sort();
@@ -59,7 +48,6 @@ test('the page is given the six server calls and nothing else', async () => {
 
 test('starting over the folder the writer opened serves it, and a save still lands while it runs', async () => {
   const dir = test.info().outputPath('Served folder');
-  await mkdir(dir, { recursive: true });
   const manifest = join(dir, 'caotang.json');
   await withShell(test.info().outputPath('profile'), async (electron) => {
     const { page, folderId } = await openFolderProject(electron, dir, 'Kestrel Notebook');
@@ -83,10 +71,8 @@ test('starting over the folder the writer opened serves it, and a save still lan
 });
 
 test('a paused server refuses a write tool and takes it again after the resume', async () => {
-  const dir = test.info().outputPath('Paused folder');
-  await mkdir(dir, { recursive: true });
   await withShell(test.info().outputPath('profile'), async (electron) => {
-    const { page, folderId } = await openFolderProject(electron, dir, 'Petrel Notebook');
+    const { page, folderId } = await openFolderProject(electron, test.info().outputPath('Paused folder'), 'Petrel Notebook');
     // Writes on, so the refusal the pause earns is the pause's and not the read-only server's.
     const started = await page.evaluate((id) => window.caotangDesktop!.mcp.start(id, true), folderId);
     expect(started.ok && started.value.state).toBe('running');
