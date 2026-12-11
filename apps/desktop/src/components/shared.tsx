@@ -25,6 +25,7 @@ import { isImeEnter, layoutLetter } from '../app/keymap.js';
 import type { ProjectSession } from '../app/session.js';
 import { accessibleText } from '../i18n/accessible-text.js';
 import { DialogShell } from './modal.js';
+import type { Report, StatusMessage } from './report.js';
 
 /** Re-renders the caller whenever the session commits, saves or undoes anything. */
 export function useSession(session: ProjectSession): number {
@@ -70,17 +71,7 @@ export function useDisclosureDismissal(): void {
  * that went wrong or was worth saying.
  * ------------------------------------------------------------------ */
 
-export interface StatusMessage {
-  readonly text: string;
-  readonly tone: 'info' | 'error';
-  /**
-   * A place the sentence names and the writer can go to, drawn as a link-looking button straight after `text`, with `after` (its closing
-   * punctuation) following it. The button's visible words are its accessible name.
-   */
-  readonly link?: { readonly label: string; readonly after: string; readonly onClick: () => void };
-}
-
-export type Report = (message: StatusMessage) => void;
+export type { Report, StatusMessage } from './report.js';
 
 export class ReportChannel {
   private held: 'error' | 'action' | null = null;

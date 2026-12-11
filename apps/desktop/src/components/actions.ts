@@ -14,7 +14,7 @@ import { dropRefusalText, nodeById, planKeyboardMove, type DropPlan, type Keyboa
 import type { ProjectSession } from '../app/session.js';
 import type { MediaCreateSpec } from '../media/create-menu.js';
 import { defaultTitleOf } from '@caotang/i18n';
-import type { Report } from './shared.js';
+import type { Report } from './report.js';
 
 export type Outcome = Result<ExecutionOutcome, CommandError>;
 
