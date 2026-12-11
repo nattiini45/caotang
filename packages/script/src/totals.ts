@@ -36,7 +36,10 @@ export function segmentTiming(lines: readonly ScriptLine[], cues: readonly Scrip
     return { speechEndSec: roundSeconds(speechEnd), timed: false };
   }
   let end = speechEnd;
-  for (const cue of cues) if (cueEnd(cue, speechEnd) > end) end = cueEnd(cue, speechEnd);
+  for (const cue of cues) {
+    const ends = cueEnd(cue, speechEnd);
+    if (ends > end) end = ends;
+  }
   return { speechEndSec: roundSeconds(speechEnd), durationSec: roundSeconds(end), timed: true };
 }
 

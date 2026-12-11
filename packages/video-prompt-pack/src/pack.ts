@@ -201,7 +201,13 @@ function jsonPack(run: PackRun): string {
           ),
         )
       : undefined;
-  const document = { vendor: template.displayName, templateId: template.id, provisional: template.provisional, shots: shots.map(shotRecord), attach };
+  const document = {
+    vendor: template.displayName,
+    templateId: template.id,
+    provisional: template.provisional,
+    shots: shots.map(shotRecord),
+    attach,
+  };
   return `${JSON.stringify(document, null, 2)}\n`;
 }
 

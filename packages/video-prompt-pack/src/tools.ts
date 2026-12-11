@@ -89,7 +89,17 @@ type EntrySpec = Pick<PromptPackToolMeta, 'name' | 'risk' | 'undoable' | 'respon
 function portEntry({ name, risk, undoable, response_token_cap, description, keywords, params }: EntrySpec): PromptPackToolEntry {
   return {
     kind: 'port',
-    meta: { name, risk, undoable, response_token_cap, descriptionVersion: 1, description, surface: 'extension', load: 'deferred', keywords },
+    meta: {
+      name,
+      risk,
+      undoable,
+      response_token_cap,
+      descriptionVersion: 1,
+      description,
+      surface: 'extension',
+      load: 'deferred',
+      keywords,
+    },
     params,
     port: name,
     refine: (values) => vendorProblem(values.vendor),
