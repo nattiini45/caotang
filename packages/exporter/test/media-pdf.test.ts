@@ -263,10 +263,10 @@ describe('pdf — through the bus', () => {
       options: { titlePage: false, sceneNumbers: 'both', continued: false },
     });
     await r.exporter.ready();
-    const digest = okValue(r.run('export.compile', { format: 'pdf', recipeName: 'Shooting script' })).result as { output: string };
+    const output = r.compileTo('export.compile', { format: 'pdf', recipeName: 'Shooting script' });
     await r.exporter.idle();
-    expect(digest.output).toBe('exports/Shooting script.pdf');
-    const pdf = ascii(r.bytes.get(digest.output) ?? new Uint8Array());
+    expect(output).toBe('exports/Shooting script.pdf');
+    const pdf = ascii(r.bytes.get(output) ?? new Uint8Array());
     // The scene number in both margins, and no title page.
     expect(pdf.match(/\(1\) Tj/g)).toHaveLength(2);
     expect(pdf).not.toContain('(Ada Lovelace) Tj');
@@ -279,10 +279,10 @@ describe('pdf — through the bus', () => {
     holdRecipe(r.state, { name: 'Plain', includeRootIds: ['manuscript'], format: 'pdf', options: { titlePage: true } });
     await r.exporter.ready();
     const compiled = async (recipeName: string): Promise<{ pdf: string; notes: readonly string[] }> => {
-      const digest = okValue(r.run('export.compile', { format: 'pdf', recipeName })).result as { output: string };
+      const output = r.compileTo('export.compile', { format: 'pdf', recipeName });
       await r.exporter.idle();
       const rows = JSON.parse(r.fs.snapshot()['exports/compile-log.json'] ?? '[]') as Array<{ output: string; notes: string[] }>;
-      return { pdf: ascii(r.bytes.get(digest.output) ?? new Uint8Array()), notes: rows.find((row) => row.output === digest.output)?.notes ?? [] };
+      return { pdf: ascii(r.bytes.get(output) ?? new Uint8Array()), notes: rows.find((row) => row.output === output)?.notes ?? [] };
     };
     const boxes = (pdf: string): Set<string | undefined> => new Set([...pdf.matchAll(/\/MediaBox \[([^\]]+)\]/g)].map((match) => match[1]));
     const a4 = await compiled('A4 Cousine');
@@ -313,9 +313,9 @@ describe('pdf — through the bus', () => {
     holdRecipe(r.state, { name: 'On', includeRootIds: ['manuscript'], format: 'pdf', options: { titlePage: false } });
     await r.exporter.ready();
     const compiled = async (recipeName: string): Promise<string> => {
-      const digest = okValue(r.run('export.compile', { format: 'pdf', recipeName })).result as { output: string };
+      const output = r.compileTo('export.compile', { format: 'pdf', recipeName });
       await r.exporter.idle();
-      return ascii(r.bytes.get(digest.output) ?? new Uint8Array());
+      return ascii(r.bytes.get(output) ?? new Uint8Array());
     };
     const on = await compiled('On');
     const off = await compiled('Off');

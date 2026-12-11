@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectState } from '@caotang/store';
 import { PROJECT_NAME } from './fixture.js';
-import { holdRecipe, logRows, mediaRig, okValue, refusalOf, type ExporterRig } from './rig.js';
+import { holdRecipe, logRows, mediaRig, okValue, outputOf, refusalOf, type ExporterRig } from './rig.js';
 import { UNKEYED_INK, BROKEN_INK, makeMediaProject } from './media-fixture.js';
 
 /** The media rig (`rig.ts`) over one project. */
@@ -76,7 +76,7 @@ describe('the other media formats through the bus', () => {
     await r.exporter.idle();
 
     const output = `exports/${PROJECT_NAME}.fountain`;
-    expect((outcome.result as { output: string }).output).toBe(output);
+    expect(outputOf(outcome)).toBe(output);
     expect(r.fs.snapshot()[output]).toContain('INT. KITCHEN - DAY');
     expect(logRows(r.fs)[0]).toMatchObject({ format: 'fountain', output });
     expect(logRows(r.fs)[0]).not.toHaveProperty('outputs');
@@ -95,7 +95,7 @@ describe('the other media formats through the bus', () => {
     const outcome = okValue(r.run('export.compile', { format: 'shot-list-csv', recipeName: 'Beta' }));
     await r.exporter.idle();
 
-    expect((outcome.result as { output: string }).output).toBe('exports/Beta (shot list).csv');
+    expect(outputOf(outcome)).toBe('exports/Beta (shot list).csv');
   });
 });
 

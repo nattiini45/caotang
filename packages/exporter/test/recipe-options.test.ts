@@ -9,7 +9,7 @@ import { DEFAULT_RECIPE_NAME } from '@caotang/bus';
 import { type ExportRecipe, type ProjectState } from '@caotang/store';
 import { COLOUR_EMOJI_FORMATS, COLOUR_EMOJI_HINT, COLOUR_EMOJI_LABEL, colourEmojiDefault, recipesOf } from '../src/index.js';
 import { IDS, makeProject, PROJECT_NAME } from './fixture.js';
-import { mediaRig, holdRecipe, okValue, type ExporterRig } from './rig.js';
+import { mediaRig, holdRecipe, okValue, outputOf, type ExporterRig } from './rig.js';
 import { makeMediaProject } from './media-fixture.js';
 
 /** The media rig (`rig.ts`) over one project. */
@@ -32,7 +32,7 @@ describe('the default recipe a project that predates recipes holds (exporter.md 
 
     const outcome = okValue(r.run('export.compile', { format: 'md', recipeName: DEFAULT_RECIPE_NAME }));
     await r.exporter.idle();
-    const output = (outcome.result as { output: string }).output;
+    const output = outputOf(outcome);
     expect((r.fs.snapshot()[output] ?? '').trim().length, 'the default recipe wrote a manuscript').toBeGreaterThan(0);
 
     const refused = r.run('export.compile', { format: 'md', recipeName: 'Ghost' });
@@ -62,7 +62,7 @@ describe('the default recipe a project that predates recipes holds (exporter.md 
       r.run('export.compileSelection', { includeRootIds: [IDS.timetable], format: 'md', recipeName: DEFAULT_RECIPE_NAME }),
     );
     await r.exporter.idle();
-    const output = (outcome.result as { output: string }).output;
+    const output = outputOf(outcome);
     expect((r.fs.snapshot()[output] ?? '').trim().length, 'the part wrote its text').toBeGreaterThan(0);
   });
 });
@@ -77,7 +77,7 @@ describe('a dialogue table under a recipe — the character limit reaches the ch
     const outcome = okValue(r.run('export.compile', { format: 'dialogue-csv', recipeName: 'Subtitles' }));
     await r.exporter.idle();
 
-    const output = (outcome.result as { output: string }).output;
+    const output = outputOf(outcome);
     const lines = (r.fs.snapshot()[output] ?? '').trim().split('\r\n');
     expect(lines[0]).toBe('lineId,speaker,text,context,charLimit,locale');
     const rows = lines.slice(1);
@@ -95,7 +95,7 @@ describe('a dialogue table under a recipe — the character limit reaches the ch
     const outcome = okValue(r.run('export.compile', { format: 'dialogue-csv', recipeName: 'Open' }));
     await r.exporter.idle();
 
-    const output = (outcome.result as { output: string }).output;
+    const output = outputOf(outcome);
     const rows = (r.fs.snapshot()[output] ?? '').trim().split('\r\n').slice(1);
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) expect(row.endsWith(',,en'), row).toBe(true);
@@ -129,7 +129,7 @@ describe('a part under a recipe — the recipe\'s options apply, and its selecti
     const outcome = okValue(r.run('export.compileSelection', { includeRootIds: [IDS.timetable], format: 'md', recipeName: 'Beta read' }));
     await r.exporter.idle();
 
-    expect((outcome.result as { output: string }).output).toBe('exports/Ferry timetable.md');
+    expect(outputOf(outcome)).toBe('exports/Ferry timetable.md');
   });
 
   it('keeps the recipe off the file when a whole-manuscript compile does not name it, as before', async () => {
@@ -142,7 +142,7 @@ describe('a part under a recipe — the recipe\'s options apply, and its selecti
     await r.exporter.idle();
 
     // The whole manuscript without a recipe is named by the book's title, which is what a compile without a recipe always was.
-    expect((outcome.result as { output: string }).output).toBe(`exports/${PROJECT_NAME}.md`);
+    expect(outputOf(outcome)).toBe(`exports/${PROJECT_NAME}.md`);
   });
 });
 
@@ -155,7 +155,7 @@ describe('paper frames — the contact sheet’s option, read by no other format
     okValue(r.run('recipe.save', { name: 'Switch', includeRootIds: ['manuscript'], format, options }));
     const outcome = okValue(r.run('export.compile', { format, recipeName: 'Switch' }));
     await r.exporter.idle();
-    return r.fs.snapshot()[(outcome.result as { output: string }).output] ?? '';
+    return r.fs.snapshot()[outputOf(outcome)] ?? '';
   }
 
   it('leaves every other format’s output the same with it on or off', async () => {
@@ -215,7 +215,7 @@ describe('colourEmoji', () => {
       const compiled = async (recipeName: string): Promise<string> => {
         const outcome = okValue(r.run('export.compile', { format, recipeName }));
         await r.exporter.idle();
-        return r.fs.snapshot()[(outcome.result as { output: string }).output] ?? '';
+        return r.fs.snapshot()[outputOf(outcome)] ?? '';
       };
       const off = await compiled('Off');
       expect(off.length, format).toBeGreaterThan(0);

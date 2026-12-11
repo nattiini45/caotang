@@ -10,12 +10,13 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { execute, type Command } from '@caotang/bus';
-import { countBody, createProjectCommandRegistry } from '@caotang/store';
-import { strFromU8, unzipSync } from 'fflate/browser';
+import { countBody } from '@caotang/store';
+import { storeHarness } from '@caotang/store/testing';
+import { unzipSync } from 'fflate/browser';
 import { NoPersistentIdentifierError, SCENE_STYLE_ROWS, type ExportMetadataInput, type SceneStyleRow } from '../src/index.js';
 import { BODIES, COMPILED_AT, IDS, PROJECT_NAME } from './fixture.js';
-import { exporterRig, holdRecipe, logRows, okValue, refusalOf, type ExporterRig, type ExporterRigOptions } from './rig.js';
+import { exporterRig, holdRecipe, logRows, okValue, outputOf, refusalOf, type ExporterRig, type ExporterRigOptions } from './rig.js';
+import { unzipText } from './xml.js';
 import { solidPng } from './figure-fixtures.js';
 import { processPictureInNode } from '../src/picture-process-node.js';
 import { imageSizeOf } from '../src/image-size.js';
@@ -29,6 +30,24 @@ type Rig = ExporterRig;
 function rig(options: Omit<ExporterRigOptions, 'state' | 'metadata'> & { readonly metadata?: ExportMetadataInput } = {}): Rig {
   const { metadata, ...rest } = options;
   return exporterRig({ ...rest, ...(metadata === undefined ? {} : { metadata: () => metadata }) });
+}
+
+/** A rig whose stored EPUB fields name a cover, read through an asset reader that holds `cover` (or nothing) at its PNG path. */
+function coverRig(cover: Uint8Array | null, read?: (path: string) => void): Rig {
+  return rig({
+    bytes: true,
+    metadata: { identifier: EPUB_IDENTIFIER, coverAssetId: 'a_ABCDEFGHJK' },
+    ...(cover === null ? {} : { processPicture: processPictureInNode }),
+    readAsset: async (path) => {
+      read?.(path);
+      return path === 'assets/a_ABCDEFGHJK.png' ? cover : null;
+    },
+  });
+}
+
+/** The text entries of the ZIP the byte store holds at `output`. */
+function zipEntriesAt(r: Rig, output: string): Record<string, string> {
+  return unzipText(r.bytes.get(output) ?? new Uint8Array());
 }
 
 /** The words of the four scenes the fixture compiles, counted by the store's own rule. */
@@ -93,7 +112,7 @@ describe('export.compile — the whole manuscript', () => {
     await r.exporter.ready();
     const outcome = okValue(r.run('export.compile', { format: 'md' }));
     await r.exporter.idle();
-    const output = (outcome.result as { output: string }).output;
+    const output = outputOf(outcome);
     expect(r.fs.snapshot()[output]).toBeDefined();
 
     expect(outcome.undoGroupId).toBeDefined();
@@ -107,8 +126,8 @@ describe('export.compile — the whole manuscript', () => {
   it('auto-versions a second compile of the same name, and keeps the first', async () => {
     const r = rig();
     await r.exporter.ready();
-    const first = (okValue(r.run('export.compile', { format: 'md' })).result as { output: string }).output;
-    const second = (okValue(r.run('export.compile', { format: 'md' })).result as { output: string }).output;
+    const first = r.compileTo('export.compile', { format: 'md' });
+    const second = r.compileTo('export.compile', { format: 'md' });
     await r.exporter.idle();
 
     expect(first).toBe(`exports/${PROJECT_NAME}.md`);
@@ -120,15 +139,14 @@ describe('export.compile — the whole manuscript', () => {
   it('compiles EPUB through the bus when a byte binding and a stored identifier are attached, and logs the language fallback', async () => {
     const r = rig({ bytes: true, metadata: { identifier: EPUB_IDENTIFIER } });
     await r.exporter.ready();
-    const outcome = okValue(r.run('export.compile', { format: 'epub' }));
+    const output = r.compileTo('export.compile', { format: 'epub' });
     await r.exporter.idle();
 
-    const output = (outcome.result as { output: string }).output;
     expect(output).toBe(`exports/${PROJECT_NAME}.epub`);
-    const files = unzipSync(r.bytes.get(output) ?? new Uint8Array());
+    const files = zipEntriesAt(r, output);
     expect(Object.keys(files)[0]).toBe('mimetype');
-    expect(strFromU8(files['mimetype'] ?? new Uint8Array())).toBe('application/epub+zip');
-    expect(strFromU8(files['OEBPS/content.opf'] ?? new Uint8Array())).toContain(
+    expect(files['mimetype']).toBe('application/epub+zip');
+    expect(files['OEBPS/content.opf']).toContain(
       `<dc:identifier id="pub-id">${EPUB_IDENTIFIER}</dc:identifier>`,
     );
 
@@ -141,41 +159,24 @@ describe('export.compile — the whole manuscript', () => {
   it('reads the cover through the asset reader, so an image the artifact port does not hold still reaches the EPUB', async () => {
     // A real picture: the cover now takes the figures' own transcode (pictures.md §4), so bytes that are not a picture are
     // refused and left out with a note rather than copied. 4 × 4 keeps the fixture and its re-encode small.
-    const cover = solidPng(4, 4);
-    const coverPath = 'assets/a_ABCDEFGHJK.png';
     const asked: string[] = [];
-    const r = rig({
-      bytes: true,
-      metadata: { identifier: EPUB_IDENTIFIER, coverAssetId: 'a_ABCDEFGHJK' },
-      processPicture: processPictureInNode,
-      readAsset: async (path) => {
-        asked.push(path);
-        return path === coverPath ? cover : null;
-      },
-    });
+    const r = coverRig(solidPng(4, 4), (path) => asked.push(path));
     await r.exporter.ready();
-    const outcome = okValue(r.run('export.compile', { format: 'epub' }));
+    const output = r.compileTo('export.compile', { format: 'epub' });
     await r.exporter.idle();
 
-    const output = (outcome.result as { output: string }).output;
-    const files = unzipSync(r.bytes.get(output) ?? new Uint8Array());
-    expect(strFromU8(files['OEBPS/content.opf'] ?? new Uint8Array())).toContain('properties="cover-image"');
-    expect(asked).toContain(coverPath);
+    expect(zipEntriesAt(r, output)['OEBPS/content.opf']).toContain('properties="cover-image"');
+    expect(asked).toContain('assets/a_ABCDEFGHJK.png');
     // The book carries the cover the reader returned, at the pixels it had: the EPUB profile flattens a PNG onto white, so
     // the bytes are re-encoded and it is the *size* that proves the right file reached the book.
-    const carried = files['OEBPS/cover.png'];
+    const carried = unzipSync(r.bytes.get(output) ?? new Uint8Array())['OEBPS/cover.png'];
     expect(carried).toBeDefined();
     expect(imageSizeOf(carried ?? new Uint8Array())).toMatchObject({ width: 4, height: 4 });
   });
 
   it('notes in the compile log a cover below the retail minimum on its short side, and no cover at or above it', async () => {
     const notesFor = async (width: number, height: number): Promise<string[]> => {
-      const r = rig({
-        bytes: true,
-        metadata: { identifier: EPUB_IDENTIFIER, coverAssetId: 'a_ABCDEFGHJK' },
-        processPicture: processPictureInNode,
-        readAsset: async (path) => (path === 'assets/a_ABCDEFGHJK.png' ? solidPng(width, height) : null),
-      });
+      const r = coverRig(solidPng(width, height));
       await r.exporter.ready();
       okValue(r.run('export.compile', { format: 'epub' }));
       await r.exporter.idle();
@@ -191,30 +192,19 @@ describe('export.compile — the whole manuscript', () => {
   });
 
   it('gives the same cover note on a download, which is the compile log the download carries', async () => {
-    const r = rig({
-      bytes: true,
-      metadata: { identifier: EPUB_IDENTIFIER, coverAssetId: 'a_ABCDEFGHJK' },
-      processPicture: processPictureInNode,
-      readAsset: async (path) => (path === 'assets/a_ABCDEFGHJK.png' ? solidPng(600, 800) : null),
-    });
+    const r = coverRig(solidPng(600, 800));
     await r.exporter.ready();
     const result = await r.exporter.compile({ includeRootIds: ['manuscript'] }, 'epub');
     expect(result.log.notes.some((note) => note.startsWith('epub: cover below common retail minimums'))).toBe(true);
   });
 
   it('compiles the EPUB without a cover when the asset reader does not hold the named file, and says so in the log', async () => {
-    const r = rig({
-      bytes: true,
-      metadata: { identifier: EPUB_IDENTIFIER, coverAssetId: 'a_ABCDEFGHJK' },
-      readAsset: async () => null,
-    });
+    const r = coverRig(null);
     await r.exporter.ready();
-    const outcome = okValue(r.run('export.compile', { format: 'epub' }));
+    const output = r.compileTo('export.compile', { format: 'epub' });
     await r.exporter.idle();
 
-    const output = (outcome.result as { output: string }).output;
-    const files = unzipSync(r.bytes.get(output) ?? new Uint8Array());
-    expect(strFromU8(files['OEBPS/content.opf'] ?? new Uint8Array())).not.toContain('cover-image');
+    expect(zipEntriesAt(r, output)['OEBPS/content.opf']).not.toContain('cover-image');
     // The writer set a cover; dropping it silently would read as if it were never considered. The book is still valid
     // without one, so this is a note and not a refusal.
     const notes = (logRows(r.fs)[0]?.['notes'] ?? []) as string[];
@@ -226,7 +216,7 @@ describe('export.compile — the whole manuscript', () => {
     await r.exporter.ready();
     const outcome = okValue(r.run('export.compile', { format: 'docx' }));
     await r.exporter.idle();
-    const output = (outcome.result as { output: string }).output;
+    const output = outputOf(outcome);
     expect(r.bytes.has(output)).toBe(true);
 
     r.undo.undo(outcome.undoGroupId ?? '');
@@ -261,8 +251,10 @@ describe('export.compileSelection — a part', () => {
   it('refuses an empty selection before the exporter is asked anything', () => {
     const r = rig();
     let asked = 0;
-    const registry = createProjectCommandRegistry({
+    const counted = storeHarness({
+      state: r.state,
       clock: { now: () => COMPILED_AT },
+      createdAt: COMPILED_AT,
       exporter: {
         compile: (state, request) => {
           asked += 1;
@@ -270,18 +262,7 @@ describe('export.compileSelection — a part', () => {
         },
       },
     });
-    const result = execute(
-      {
-        id: 'cmd_EMPTYSEL01',
-        name: 'export.compileSelection',
-        params: { includeRootIds: [], format: 'md' },
-        issuedBy: 'user',
-        createdAt: COMPILED_AT,
-      } as Command,
-      r.bus,
-      registry,
-    );
-    expect(result.ok).toBe(false);
+    expect(counted.send('export.compileSelection', { includeRootIds: [], format: 'md' }).ok).toBe(false);
     expect(asked).toBe(0);
   });
 });
@@ -297,10 +278,9 @@ describe('export.compile with a recipe', () => {
       templateId: 'default',
       options: { titlePage: false, toc: false },
     });
-    const outcome = okValue(r.run('export.compile', { format: 'txt', recipeName: 'Research notes' }));
+    const output = r.compileTo('export.compile', { format: 'txt', recipeName: 'Research notes' });
     await r.exporter.idle();
 
-    const output = (outcome.result as { output: string }).output;
     expect(output).toBe('exports/Research notes.txt');
     expect(r.fs.snapshot()[output]).toBe('Ferry at nine.\n');
   });
@@ -417,8 +397,7 @@ describe('the EPUB identifier — stored with the project, never derived from it
   /** The package document of an EPUB compiled through the §4 API, which downloads and writes nothing. */
   async function opfOf(r: Rig): Promise<string> {
     const result = await r.exporter.compile({ includeRootIds: ['manuscript'] }, 'epub');
-    const files = unzipSync(new Uint8Array(await result.blob.arrayBuffer()));
-    return strFromU8(files['OEBPS/content.opf'] ?? new Uint8Array());
+    return unzipText(new Uint8Array(await result.blob.arrayBuffer()))['OEBPS/content.opf'] ?? '';
   }
 
   it('is byte-identical across two compiles, a later compile, a rename and a reassigned project id', async () => {
@@ -540,19 +519,23 @@ describe('the compile log names a scene style a format dropped (exporter.md §2,
   });
 });
 
+/**
+ * The part of the book that holds the contents heading — the EPUB's nav document or the DOCX's body — compiled for a project in
+ * `language`, under a recipe whose `contentsLabel` is `recipeLabel` when one is given.
+ */
+async function contentsPartOf(format: 'epub' | 'docx', language: string, recipeLabel?: string): Promise<string> {
+  const r = rig({ bytes: true, metadata: format === 'epub' ? { identifier: EPUB_IDENTIFIER, language } : { language } });
+  await r.exporter.ready();
+  if (recipeLabel !== undefined) {
+    holdRecipe(r, { name: 'House style', includeRootIds: ['manuscript'], format, options: { contentsLabel: recipeLabel } });
+  }
+  const output = r.compileTo('export.compile', recipeLabel === undefined ? { format } : { format, recipeName: 'House style' });
+  await r.exporter.idle();
+  return zipEntriesAt(r, output)[format === 'epub' ? 'OEBPS/nav.xhtml' : 'word/document.xml'] ?? '';
+}
+
 describe('the contents heading follows the project language (i18n.md §7.1)', () => {
-  const navOf = async (language: string, recipeLabel?: string): Promise<string> => {
-    const r = rig({ bytes: true, metadata: { identifier: EPUB_IDENTIFIER, language } });
-    await r.exporter.ready();
-    if (recipeLabel !== undefined) {
-      holdRecipe(r, { name: 'House style', includeRootIds: ['manuscript'], format: 'epub', options: { contentsLabel: recipeLabel } });
-    }
-    const params = recipeLabel === undefined ? { format: 'epub' } : { format: 'epub', recipeName: 'House style' };
-    const output = (okValue(r.run('export.compile', params)).result as { output: string }).output;
-    await r.exporter.idle();
-    const files = unzipSync(r.bytes.get(output) ?? new Uint8Array());
-    return strFromU8(files['OEBPS/nav.xhtml'] ?? new Uint8Array());
-  };
+  const navOf = (language: string, recipeLabel?: string) => contentsPartOf('epub', language, recipeLabel);
 
   it.each([
     ['the English word for an English project, whatever the interface language is', 'en', undefined, 'Contents'],
@@ -570,18 +553,7 @@ describe('the contents heading follows the project language (i18n.md §7.1)', ()
 });
 
 describe('the DOCX contents heading follows the project language (i18n.md §7.1)', () => {
-  const documentOf = async (language: string, recipeLabel?: string): Promise<string> => {
-    const r = rig({ bytes: true, metadata: { language } });
-    await r.exporter.ready();
-    if (recipeLabel !== undefined) {
-      holdRecipe(r, { name: 'House style', includeRootIds: ['manuscript'], format: 'docx', options: { contentsLabel: recipeLabel } });
-    }
-    const params = recipeLabel === undefined ? { format: 'docx' } : { format: 'docx', recipeName: 'House style' };
-    const output = (okValue(r.run('export.compile', params)).result as { output: string }).output;
-    await r.exporter.idle();
-    const files = unzipSync(r.bytes.get(output) ?? new Uint8Array());
-    return strFromU8(files['word/document.xml'] ?? new Uint8Array());
-  };
+  const documentOf = (language: string, recipeLabel?: string) => contentsPartOf('docx', language, recipeLabel);
 
   it('writes the German and Japanese word into word/document.xml, never the English one', async () => {
     const de = await documentOf('de');

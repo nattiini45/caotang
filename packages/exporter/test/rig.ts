@@ -8,7 +8,7 @@ import { okValue, refusalOf } from '@caotang/bus/testing';
 import { MemoryArtifactFs, type ExportRecipe, type ProjectState } from '@caotang/store';
 import { storeHarness } from '@caotang/store/testing';
 
-import { createExporter, type ByteArtifacts, type ExporterOptions, type MediaRequest } from '../src/index.js';
+import { createExporter, type ByteArtifacts, type ExportCommandDigest, type ExporterOptions, type MediaRequest } from '../src/index.js';
 import { COMPILED_AT, makeProject } from './fixture.js';
 import { ASSETS, makeMediaProject } from './media-fixture.js';
 
@@ -47,7 +47,14 @@ export function exporterRig(options: ExporterRigOptions = {}) {
     run: harness.send,
     /** Dispatches a command and gives back its outcome, throwing when it is refused. */
     runOk: (...args: Parameters<typeof harness.send>) => okValue(harness.send(...args)),
+    /** Dispatches a compile and gives back the `exports/` path its digest names, throwing when it is refused. */
+    compileTo: (...args: Parameters<typeof harness.send>) => outputOf(okValue(harness.send(...args))),
   };
+}
+
+/** The `exports/` path a compile's digest names first. */
+export function outputOf(outcome: { readonly result?: unknown }): string {
+  return (outcome.result as ExportCommandDigest).output;
 }
 
 export type ExporterRig = ReturnType<typeof exporterRig>;

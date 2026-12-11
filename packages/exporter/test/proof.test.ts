@@ -10,7 +10,7 @@ import type { ProjectState } from '@caotang/store';
 
 import { BINARY_FORMATS, EXPORT_FORMATS, TEXT_PROOF_FORMATS, hasTextProof, type ExportProof, type ExportPreviewRequest } from '../src/index.js';
 import { IDS, makeProject } from './fixture.js';
-import { exporterRig, holdRecipe } from './rig.js';
+import { exporterRig, holdRecipe, outputOf } from './rig.js';
 import { ASSETS, makeMediaProject } from './media-fixture.js';
 
 /** A rig (`rig.ts`) with a byte store and the media pictures; `run` gives back the outcome and throws on a refusal. */
@@ -28,7 +28,7 @@ function textOf(proof: ExportProof) {
 async function compiled(r: ReturnType<typeof rig>, params: Record<string, unknown>): Promise<string> {
   const outcome = r.run('export.compile', params);
   await r.exporter.idle();
-  const output = (outcome.result as { output: string }).output;
+  const output = outputOf(outcome);
   const text = r.fs.snapshot()[output];
   if (text === undefined) throw new Error(`the compile wrote no ${output}`);
   return text;
@@ -65,7 +65,7 @@ describe('exporter.proof — the file a text compile writes', () => {
     const proof = textOf(await r.exporter.proof({ selection: { kind: 'nodes', includeRootIds: [IDS.chapterOne] }, format: 'txt' }));
     const outcome = r.run('export.compileSelection', { includeRootIds: [IDS.chapterOne], format: 'txt' });
     await r.exporter.idle();
-    expect(proof.text).toBe(r.fs.snapshot()[(outcome.result as { output: string }).output]);
+    expect(proof.text).toBe(r.fs.snapshot()[outputOf(outcome)]);
   });
 
   it('is the Fountain a screenplay compile writes, and names every further file of a compile that writes more than one', async () => {
