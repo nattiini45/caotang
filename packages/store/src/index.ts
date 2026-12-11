@@ -5,7 +5,6 @@ export {
   type ProjectIdentity,
   type TreeNode,
   type VocabularyTerm,
-  type Derived,
   type CodexEntry,
   type CodexIncludePolicy,
   type SavedFilter,
@@ -25,9 +24,9 @@ export {
   type MigrationRegistry,
 } from './migrations.js';
 
-export { validateManifest, type ValidationReport, type ValidateOptions } from './validate.js';
+export { validateManifest } from './validate.js';
 // codex.md §2's enum membership: a caller that needs to know what §2 considers legal reads it here.
-export { CODEX_INCLUDE_POLICIES, CODEX_ORIGINS, CODEX_TYPES, type CodexOrigin } from './codex-fields.js';
+export { CODEX_INCLUDE_POLICIES, CODEX_ORIGINS, CODEX_TYPES } from './codex-fields.js';
 export {
   parseRules,
   type PermissionRule,
@@ -62,7 +61,6 @@ export {
   bodyFileName,
   bodyNamesOf,
   bodyStemOf,
-  docFile,
   isBodyFileName,
   isBodyType,
   snapshotFile,
@@ -74,11 +72,7 @@ export { setCalendarApply } from './commands-calendar.js';
 export {
   INSTRUCTIONS_FALLBACK,
   INSTRUCTIONS_FILE,
-  INSTRUCTIONS_MAX_CHARS,
-  MEMORY_BODY_MAX_CHARS,
   MEMORY_INDEX,
-  MEMORY_TITLE_MAX_CHARS,
-  MEMORY_TYPES,
   agentFileTexts,
   cloneAgentFiles,
   emptyAgentFiles,
@@ -111,11 +105,9 @@ export {
   createSessionTracker,
   isSessionRecord,
   parseSessionsLog,
-  sameSessionLine,
   serializeSessionRecord,
   serializeSessionsLog,
   writeSessionsFile,
-  type SerializeSessionsOptions,
   type SessionRecord,
   type SessionTracker,
 } from './sessions.js';
@@ -135,7 +127,6 @@ export {
   removeNode,
   removeDocument,
   setBody,
-  siblingIndex,
   siblingOrderAt,
   cloneProjectState,
   type AddDocumentOptions,
@@ -152,21 +143,17 @@ export { folderRole, isPartFolder, isStructuralFolder, partFolderIds } from './s
 export {
   createProjectCommandRegistry,
   systemCommandClock,
-  synchronousSnapshotSink,
   type BodySnapshot,
   type ExportCommandDigest,
-  type ExportCommandOutcome,
   type ExportCommandPort,
   type McpInvokeCommandPort,
   type McpReadResourceCommandPort,
   type ShotCommandPort,
   type ShotCommandReport,
-  type ExportCommandRequest,
   type ProjectCommandOptions,
-  type SnapshotSink,
 } from './commands.js';
 
-export { reconcileAdoptedBody, type AnchorPort } from './body-write.js';
+export { reconcileAdoptedBody } from './body-write.js';
 
 export { FolderDriftError, writeProject, type WriteOptions, type WriteReport } from './write.js';
 
@@ -194,7 +181,6 @@ export {
   ProjectRefusedError,
   ProjectValidationError,
   RECOVERED_TITLE,
-  importOrphanDocuments,
   readProject,
   type LoadNotice,
   type LoadResult,
@@ -246,17 +232,14 @@ export {
   exportProjectZip,
   importProjectZip,
   isRecoverySnapshot,
-  type ExportZipOptions,
 } from './zip.js';
 
 export {
   AUTOSAVE_DEBOUNCE_MS,
   createAutosave,
   domFlushSignals,
-  systemClock,
   type Autosave,
   type AutosaveClock,
-  type AutosaveEvent,
   type AutosaveState,
   type AutosaveStatus,
   type DocumentWriteRequest,
@@ -272,14 +255,11 @@ export {
   deleteGoalRun,
   markGoalsInterrupted,
   openGoalRecovery,
-  pruneGoalRuns,
   readGoalRun,
   readGoalRuns,
-  readOpenGoalRuns,
   recordGoalIteration,
   resumeGoalRun,
   settleGoalRun,
-  type GoalRecovery,
   type GoalRunRow,
 } from './runtime/goal-run-store.js';
 export { GOAL_VERIFIER_LIMITS, GOAL_VERIFIER_UNAVAILABLE_CODES, goalVerifierDefinitionProblem } from './runtime/goal-verifier-data.js';
@@ -297,7 +277,6 @@ export {
   RUN_STORE,
   SESSION_STORE,
   SNAPSHOT_STORE,
-  SOURCE_ARTIFACT_STORE,
   DocumentExistsError,
   ProjectNotFoundError,
   RevisionConflictError,
@@ -305,7 +284,6 @@ export {
   RuntimeStoreStaleError,
   SnapshotExistsError,
   appendSession,
-  requireLiveConnection,
   commitProject,
   deleteProject,
   listProjectIds,
@@ -323,8 +301,6 @@ export {
   writeProjectSkills,
   writeProjectState,
   writeTaskFiles,
-  type ProjectCommit,
-  type ProjectRow,
   type RuntimeStore,
   type SnapshotRow,
   type WriteDocumentResult,
@@ -343,8 +319,6 @@ export {
 export { runtimeSourceArtifactFs } from './runtime-source-artifact-fs.js';
 
 export {
-  RunExistsError,
-  RunNotFoundError,
   RunStatusTransitionError,
   assertRunStatusTransition,
   appendRunEvents,
@@ -353,12 +327,9 @@ export {
   deleteRun,
   markRunsInterrupted,
   pruneRuns,
-  readOpenRuns,
   readRun,
   readRunEvents,
   readRuns,
-  runStatusMachine,
-  runStatusTable,
   updateRun,
   type RunEventInput,
   type RunPatch,
@@ -388,10 +359,9 @@ export {
   mintIdentifier,
   type BackfillOptions,
 } from './project-identity.js';
-export { DEFAULT_RECIPE_NAME } from '@caotang/bus';
 export { COVER_MAX_BYTES, createAssetStaging, sniffCoverImage, type ProjectAssetPort } from './commands-project.js';
 export { loadZipEngine } from './zip.js';
-export type { AssetRecord, ExportRecipe, ExportRecipeOptions } from './manifest.js';
+export type { ExportRecipe, ExportRecipeOptions } from './manifest.js';
 // The shared import preview's commit (import-preview.md §5): the round-trip check the preview runs before Import.
 export { keepsImportedBody, rewritePictureRefs } from './import-body.js';
 
@@ -410,7 +380,6 @@ export {
   putThumb,
   type AssetStore,
 } from './runtime/asset-store.js';
-export { applyAssetTranscribe, type TranscribeParams } from './commands-transcription.js';
 export type { RetryableAssetStaging } from './asset-staging.js';
 export { createMemorySourceStaging } from './source-staging.js';
 export type { SourceStaging, StagedSource, StagedSourceExtraction } from './source-staging.js';

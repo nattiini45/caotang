@@ -47,10 +47,6 @@ export function snapshotFile(n: number): string {
   return `${MANIFEST_FILE}.bak.${n}`;
 }
 
-export function docFile(id: string): string {
-  return `${DOCS_DIR}/${id}.md`;
-}
-
 /**
  * The body file extensions, by the kind of body a node holds (screenplay.md §2.1, dialogue-narrative.md §2.1,
  * project-format.md §3's media-track note). Written without a dot here; the media engines write the dotted form
@@ -106,8 +102,7 @@ export function bodyNamesOf(node: { readonly id: string; readonly type: string; 
  * the kind's file: the load reads the kind's file first, so the older name is a second copy that nothing reads.
  */
 export function legacyBodyNamesOf(node: { readonly id: string; readonly type: string; readonly kind?: string }): string[] {
-  const own = bodyFileName(node);
-  return bodyNamesOf(node).filter((name) => name !== own);
+  return bodyNamesOf(node).slice(1);
 }
 
 /** Whether a basename under `docs/` is a body file: one of the body extensions, and nothing else. */
