@@ -81,12 +81,16 @@ const dmpSource = (): string =>
   readFileSync(new URL('../node_modules/diff-match-patch/index.js', import.meta.url), 'utf8');
 
 const baseBody = (): string => `${PARAGRAPH_BEFORE}${SENTENCE}${PARAGRAPH_AFTER}`;
+/** `baseBody()` with the sentence drifted, so only the context can find it. */
+const driftedBody = (): string => baseBody().replace(SENTENCE, DRIFTED);
+/** The sentence, captured from `baseBody()`. */
+const sentenceAnchor = (): TextAnchor => capture(baseBody(), SENTENCE);
 
 /**
- * A locator that records every call and reaches no further than the real one, ±{@link NEAR_OFFSET_WINDOW}:
- * a whole-body search would answer step 3 where the real library answers step 4.
+ * Binds a locator that records every call and reaches no further than the real one, ±{@link NEAR_OFFSET_WINDOW}
+ * (a whole-body search would answer step 3 where the real library answers step 4), and returns its call count.
  */
-const countingLocator = (): { locator: BitapLocator; calls: () => number } => {
+const bindCountingLocator = (): (() => number) => {
   let calls = 0;
   const locator: BitapLocator = (text, pattern, loc) => {
     calls += 1;
@@ -94,7 +98,8 @@ const countingLocator = (): { locator: BitapLocator; calls: () => number } => {
     if (at === -1) return -1;
     return Math.abs(at - loc) <= NEAR_OFFSET_WINDOW ? at : -1;
   };
-  return { locator, calls: () => calls };
+  bindAnchorLibraries(locator);
+  return () => calls;
 };
 
 afterEach(() => {
@@ -105,9 +110,8 @@ afterEach(() => {
 describe('edit-anchors §3 — the ladder, one fixture per rung', () => {
   it('step 1 — exact: the offsets still address the anchored text, and only step 1 can say so', () => {
     const body = baseBody();
-    const anchor = capture(body, SENTENCE);
-    const spy = countingLocator();
-    bindAnchorLibraries(spy.locator);
+    const anchor = sentenceAnchor();
+    const calls = bindCountingLocator();
 
     const resolution = expectOk(resolveAnchor(anchor, body, TICK_REVISION));
 
@@ -116,17 +120,15 @@ describe('edit-anchors §3 — the ladder, one fixture per rung', () => {
     expect(body.slice(resolution.range.from, resolution.range.to)).toBe(anchor.exact);
     expect(resolution.revisionDrift).toBe(0);
     // §4's lazy boundary: the library was never needed for this answer.
-    expect(spy.calls()).toBe(0);
+    expect(calls()).toBe(0);
   });
 
   it('step 2 — near-offset: the text moved but is still in the window, and its context still matches', () => {
-    const original = baseBody();
-    const anchor = capture(original, SENTENCE);
+    const anchor = sentenceAnchor();
     const inserted = 'A gull settled on the rail and watched them do nothing at all. ';
-    const body = `${inserted}${original}`;
+    const body = `${inserted}${baseBody()}`;
 
-    const spy = countingLocator();
-    bindAnchorLibraries(spy.locator);
+    const calls = bindCountingLocator();
     const resolution = expectOk(resolveAnchor(anchor, body, TICK_REVISION + 2));
 
     expect(resolution.method).toBe('near-offset');
@@ -136,58 +138,50 @@ describe('edit-anchors §3 — the ladder, one fixture per rung', () => {
     expect(body.slice(resolution.range.from, resolution.range.to)).toBe(SENTENCE);
     expect(body.slice(anchor.from, anchor.to)).not.toBe(SENTENCE);
     expect(resolution.revisionDrift).toBe(2);
-    expect(spy.calls()).toBe(0);
+    expect(calls()).toBe(0);
   });
 
   it('step 3 — context-fuzzy: the anchored text is GONE, so only the context can find it', async () => {
-    const original = baseBody();
-    const anchor = capture(original, SENTENCE);
+    const anchor = sentenceAnchor();
     // Steps 2 and 4 both search for `exact` and therefore cannot answer this.
-    const drifted = DRIFTED;
-    const body = baseBody().replace(SENTENCE, drifted);
+    const body = driftedBody();
     expect(body).not.toContain(SENTENCE);
 
     await preloadAnchorLibraries();
     const resolution = expectOk(resolveAnchor(anchor, body, TICK_REVISION + 1));
 
     expect(resolution.method).toBe('context-fuzzy');
-    const between = body.slice(
-      resolution.range.from,
-      resolution.range.to,
-    );
+    const between = body.slice(resolution.range.from, resolution.range.to);
     // §3's floor, measured here rather than assumed: the rung passes because the
     // text between the located context sides is ≥ 0.85 similar to `exact`.
     expect(similarity(between, anchor.exact)).toBeGreaterThanOrEqual(FUZZY_SIMILARITY_FLOOR);
     expect(body.slice(resolution.range.from, resolution.range.to)).toContain(between);
     // And the range visibly moved: it addresses the drifted sentence, not the offsets.
-    expect(resolution.range.from).toBe(body.indexOf(drifted));
-    expect(resolution.range.to).toBe(body.indexOf(drifted) + drifted.length);
+    expect(resolution.range.from).toBe(body.indexOf(DRIFTED));
+    expect(resolution.range.to).toBe(body.indexOf(DRIFTED) + DRIFTED.length);
   });
 
   it('step 4 — unique-global: 3000 characters away, past the ±2000 window, still exactly one hit', async () => {
-    const original = baseBody();
-    const anchor = capture(original, SENTENCE);
+    const anchor = sentenceAnchor();
     const gap = filler(3000);
-    const body = `${gap}${original}`;
+    const body = `${gap}${baseBody()}`;
     expect(Math.abs(body.indexOf(SENTENCE) - anchor.from)).toBeGreaterThan(NEAR_OFFSET_WINDOW);
 
-    const spy = countingLocator();
-    bindAnchorLibraries(spy.locator);
+    const calls = bindCountingLocator();
     const resolution = expectOk(resolveAnchor(anchor, body, TICK_REVISION + 5));
 
     expect(resolution.method).toBe('unique-global');
     expect(resolution.range).toEqual({ from: anchor.from + gap.length, to: anchor.to + gap.length });
     expect(body.slice(resolution.range.from, resolution.range.to)).toBe(SENTENCE);
     // Step 3 tried first and declined, so the "never touched" assertions above are about rungs 1 and 2.
-    expect(spy.calls()).toBeGreaterThan(0);
+    expect(calls()).toBeGreaterThan(0);
   });
 
   it('step 5 — unresolvable: two hits, neither with matching context, and ≤ 3 ranked candidates', async () => {
-    const original = baseBody();
-    const anchor = capture(original, SENTENCE);
+    const anchor = sentenceAnchor();
     // Stale offsets, and the sentence occurs twice with different surroundings: no rung may guess.
     const decoy = `Nothing of the sort here. ${SENTENCE} The kettle had gone cold.`;
-    const body = `A gull settled on the rail. ${original}\n\n${decoy}`;
+    const body = `A gull settled on the rail. ${baseBody()}\n\n${decoy}`;
     await preloadAnchorLibraries();
 
     const resolution = expectUnresolvable(resolveAnchor(anchor, body, TICK_REVISION + 1));
@@ -206,8 +200,7 @@ describe('edit-anchors §3 — the ladder, one fixture per rung', () => {
   });
 
   it('step 5 — unresolvable: one hit whose context does not match, refused by the context check', async () => {
-    const original = baseBody();
-    const anchor = capture(original, SENTENCE);
+    const anchor = sentenceAnchor();
     // The same sentence, surrounded by different text: a unique hit the context
     // check must refuse, which is the refusing side of §3's 80% rule.
     const body = `Completely unrelated opening. ${SENTENCE} A different closing thought entirely.`;
@@ -224,8 +217,7 @@ describe('edit-anchors §3 — the ladder, one fixture per rung', () => {
     // steps 2 and 4 both decline. One is lower-cased: still found (case-insensitive), but scored below
     // the rest, so the ranking is observable.
     await preloadAnchorLibraries();
-    const original = baseBody();
-    const anchor = capture(original, SENTENCE);
+    const anchor = sentenceAnchor();
     const decoy = (label: string, sentence: string): string =>
       `Nothing of the sort here, ${label}. ${sentence} The kettle had gone cold.`;
     const body = [
@@ -234,7 +226,7 @@ describe('edit-anchors §3 — the ladder, one fixture per rung', () => {
       decoy('three', SENTENCE),
       decoy('four', SENTENCE),
       decoy('five', SENTENCE),
-      original,
+      baseBody(),
     ].join('\n\n');
 
     const resolution = expectUnresolvable(resolveAnchor(anchor, body, TICK_REVISION + 1));
@@ -245,9 +237,7 @@ describe('edit-anchors §3 — the ladder, one fixture per rung', () => {
     // Still §3's shape: offsets, plus the similarity that ranked them.
     for (const candidate of resolution.candidates) {
       expect(candidate.to).toBeGreaterThan(candidate.from);
-      expect(body.slice(candidate.from, candidate.to).toLowerCase()).toBe(
-        SENTENCE.toLowerCase(),
-      );
+      expect(body.slice(candidate.from, candidate.to).toLowerCase()).toBe(SENTENCE.toLowerCase());
     }
     const scores = resolution.candidates.map((candidate) => candidate.similarity);
     expect([...scores].sort((left, right) => right - left)).toEqual(scores);
@@ -258,7 +248,7 @@ describe('edit-anchors §3 — the ladder, one fixture per rung', () => {
 
   it('§6 fixtures — an empty body, out-of-range offsets and an over-long `exact` all refuse with reasons', async () => {
     await preloadAnchorLibraries();
-    const anchor = capture(baseBody(), SENTENCE);
+    const anchor = sentenceAnchor();
 
     const empty = expectUnresolvable(resolveAnchor(anchor, '', TICK_REVISION));
     expect(empty.reason).toMatch(/no longer appears anywhere/);
@@ -305,9 +295,7 @@ describe('§3’s context check — 80%, from both sides', () => {
 
   it('is case-insensitive, and skips a side that is empty or has nothing to compare', () => {
     const anchor = { ...base(), prefix: 'ABCDEFGHIJ', suffix: 'KLMNOPQRST' };
-    expect(
-      contextMatches(anchor, 'abcdefghijTEXTklmnopqrst', { from: 10, to: 14 }),
-    ).toBe(true);
+    expect(contextMatches(anchor, 'abcdefghijTEXTklmnopqrst', { from: 10, to: 14 })).toBe(true);
 
     // §3: "empty prefix/suffix skipped" — so an anchor at the document edge is
     // judged on the context it does carry.
@@ -360,9 +348,8 @@ describe('§4’s lazy boundary — measured, and with a control', () => {
   });
 
   it('step 3 refuses when the locator is wrong, so its success depends on the locator', async () => {
-    const original = baseBody();
-    const anchor = capture(original, SENTENCE);
-    const body = baseBody().replace(SENTENCE, DRIFTED);
+    const anchor = sentenceAnchor();
+    const body = driftedBody();
 
     await preloadAnchorLibraries();
     expect(expectOk(resolveAnchor(anchor, body, TICK_REVISION + 1)).method).toBe('context-fuzzy');
@@ -379,14 +366,8 @@ describe('§4’s lazy boundary — measured, and with a control', () => {
     bindAnchorLibraries();
     expect(anchorLibrariesLoaded()).toBe(false);
 
-    const anchor = capture(baseBody(), SENTENCE);
-    const body = baseBody().replace(SENTENCE, DRIFTED);
-    const resolution = resolveAnchor(anchor, body, TICK_REVISION + 1);
-
-    expect(resolution.status).toBe('unresolvable');
-    if (resolution.status === 'unresolvable') {
-      expect(resolution.reason).toMatch(/locator is not loaded/);
-    }
+    const resolution = expectUnresolvable(resolveAnchor(sentenceAnchor(), driftedBody(), TICK_REVISION + 1));
+    expect(resolution.reason).toMatch(/locator is not loaded/);
   });
 
   it('a context longer than the library’s pattern ceiling refuses instead of throwing', async () => {
@@ -405,27 +386,23 @@ describe('§4’s lazy boundary — measured, and with a control', () => {
     };
     const body = `zz ${anchor.prefix} ${DRIFTED} ${anchor.suffix} zz`;
 
-    const resolution = resolveAnchor(anchor, body, 2);
-    expect(resolution.status).toBe('unresolvable');
+    expectUnresolvable(resolveAnchor(anchor, body, 2));
   });
 
   it('§3’s ±2000 window is the bound: 1500 resolves fuzzily, 2500 does not', async () => {
-    const original = baseBody();
-    const anchor = capture(original, SENTENCE);
-    const drifted = DRIFTED;
-    const shifted = baseBody().replace(SENTENCE, drifted);
+    const anchor = sentenceAnchor();
+    const shifted = driftedBody();
 
     await preloadAnchorLibraries();
 
     const near = `${filler(1500)}${shifted}`;
     const nearResolution = expectOk(resolveAnchor(anchor, near, TICK_REVISION + 1));
     expect(nearResolution.method).toBe('context-fuzzy');
-    expect(near.slice(nearResolution.range.from, nearResolution.range.to)).toContain(drifted);
+    expect(near.slice(nearResolution.range.from, nearResolution.range.to)).toContain(DRIFTED);
 
     const far = `${filler(2500)}${shifted}`;
-    const farResolution = resolveAnchor(anchor, far, TICK_REVISION + 1);
     // With the anchored text gone there is nothing for step 4 either.
-    expect(farResolution.status).toBe('unresolvable');
+    expectUnresolvable(resolveAnchor(anchor, far, TICK_REVISION + 1));
   });
 
   it('§3’s edit budget is enforced by the ladder, in both directions', async () => {
@@ -439,7 +416,6 @@ describe('§4’s lazy boundary — measured, and with a control', () => {
       suffix: 'klmnopqrst',
       capturedRevision: 1,
     };
-    const drifted = DRIFTED;
     const anchoredOn = (body: string, prefix: string): TextAnchor => ({
       ...anchor,
       from: body.indexOf(prefix),
@@ -447,13 +423,11 @@ describe('§4’s lazy boundary — measured, and with a control', () => {
     });
 
     // Two edits: inside the budget, so the rung resolves.
-    const twoEdits = `xx abcXefghYj ${drifted} klmnopqrst yy`;
-    expect(
-      expectOk(resolveAnchor(anchoredOn(twoEdits, 'abcXefghYj'), twoEdits, 2)).method,
-    ).toBe('context-fuzzy');
+    const twoEdits = `xx abcXefghYj ${DRIFTED} klmnopqrst yy`;
+    expect(expectOk(resolveAnchor(anchoredOn(twoEdits, 'abcXefghYj'), twoEdits, 2)).method).toBe('context-fuzzy');
 
     // Three: refused even though the library proposed it, which is why the gate lives here.
-    const threeEdits = `xx abcXefghYZ ${drifted} klmnopqrst yy`;
+    const threeEdits = `xx abcXefghYZ ${DRIFTED} klmnopqrst yy`;
     const refused = expectUnresolvable(resolveAnchor(anchoredOn(threeEdits, 'abcXefghYZ'), threeEdits, 2));
     expect(refused.reason).toMatch(/no longer appears anywhere/);
 
@@ -476,8 +450,8 @@ describe('§4’s lazy boundary — measured, and with a control', () => {
     // field-assignment shape rests on.
     expect(source).toContain('var diff_match_patch = function() {');
 
-    const anchor = capture(baseBody(), SENTENCE);
-    const shifted = baseBody().replace(SENTENCE, DRIFTED);
+    const anchor = sentenceAnchor();
+    const shifted = driftedBody();
     const at = (gap: number): AnchorResolution => resolveAnchor(anchor, `${filler(gap)}${shifted}`, 1);
 
     expect(at(NEAR_OFFSET_WINDOW - 1).status).toBe('ok');
@@ -492,16 +466,12 @@ describe('§4’s lazy boundary — measured, and with a control', () => {
     bindAnchorLibraries();
     expect(anchorLibrariesLoaded()).toBe(false);
 
-    const original = baseBody();
-    const anchor = capture(original, SENTENCE);
-    const body = `${filler(3000)}${original}`;
+    const anchor = sentenceAnchor();
+    const body = `${filler(3000)}${baseBody()}`;
     expect(Math.abs(body.indexOf(SENTENCE) - anchor.from)).toBeGreaterThan(NEAR_OFFSET_WINDOW);
 
-    const resolution = resolveAnchor(anchor, body, TICK_REVISION + 5);
-    expect(resolution.status).toBe('unresolvable');
-    if (resolution.status === 'unresolvable') {
-      expect(resolution.reason).toMatch(/locator is not loaded/);
-    }
+    const resolution = expectUnresolvable(resolveAnchor(anchor, body, TICK_REVISION + 5));
+    expect(resolution.reason).toMatch(/locator is not loaded/);
   });
 
   it('when step 2 already checked the single occurrence, the refusal says the context failed', () => {
@@ -510,8 +480,7 @@ describe('§4’s lazy boundary — measured, and with a control', () => {
     bindAnchorLibraries();
     expect(anchorLibrariesLoaded()).toBe(false);
 
-    const original = baseBody();
-    const anchor = capture(original, SENTENCE);
+    const anchor = sentenceAnchor();
     // Both context sides replaced; the sentence stays unique, well inside the window.
     const body = `${filler(40, 'a')} ${SENTENCE} ${filler(40, 'b')}`;
     expect(Math.abs(body.indexOf(SENTENCE) - anchor.from)).toBeLessThan(NEAR_OFFSET_WINDOW);
@@ -554,8 +523,7 @@ describe('§3’s case-insensitive search — offsets in the body’s own coordi
 
   it('resolves to the anchored text on the global rung too, not only the near one', () => {
     // The second call site of the same search, past the ±2000 window.
-    const spy = countingLocator();
-    bindAnchorLibraries(spy.locator);
+    bindCountingLocator();
 
     const body = `${filler(3000)}${DOTTED_I.repeat(3)} The target words here`;
     const anchor = dottedAnchor();
