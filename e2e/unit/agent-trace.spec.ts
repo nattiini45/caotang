@@ -2,9 +2,9 @@ import { standInDomEvents } from './agent-rig.js';
 import { expect, sessionOver, test } from './fixtures.js';
 
 import { MemoryIndexedDb, type RuntimeStore } from '../../packages/store/src/index.js';
-import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore } from '../../packages/gateway/src/index.js';
+import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore, type ChatMessage } from '../../packages/gateway/src/index.js';
 import { DEMO_INTENTS } from '../../packages/gateway/src/mock/index.js';
-import { TRACE_REVIEWS, createTraceStore, parseTrace, type TraceRecord } from '../../packages/harness/src/index.js';
+import { TRACE_REVIEWS, createTraceStore, parseTrace, type TraceInput, type TraceRecord } from '../../packages/harness/src/index.js';
 
 import { AgentController } from '../../apps/desktop/src/app/agent.js';
 import { APP_KEYS, openAppDb } from '../../apps/desktop/src/app/app-db.js';
@@ -187,20 +187,16 @@ test('the tab names its trace with eight random hex digits, a new one per tab, a
   }
 });
 
+/** The first model request of turn t.turn-1, carrying `messages`. */
+function firstRequest(messages: readonly ChatMessage[]): TraceInput {
+  return { kind: 'model.request', at: 1, callId: 1, turnId: 't.turn-1', callIndex: 1, profileId: 'prv_1', 'gen_ai.request.model': 'model-x', messages };
+}
+
 test('a prompt or a tool parameter cut to keep its record small says so in the timeline, and the prompt still counts what was sent', () => {
   const store = createTraceStore({ sessionId: 'test' });
   const long = 'x'.repeat(100_000);
   store.write({ kind: 'turn.start', at: 0, turnId: 't.turn-1', intent: 'cut things' });
-  store.write({
-    kind: 'model.request',
-    at: 1,
-    callId: 1,
-    turnId: 't.turn-1',
-    callIndex: 1,
-    profileId: 'prv_1',
-    'gen_ai.request.model': 'model-x',
-    messages: [{ role: 'user', content: long }, { role: 'assistant', content: 'short' }],
-  });
+  store.write(firstRequest([{ role: 'user', content: long }, { role: 'assistant', content: 'short' }]));
   store.write({ kind: 'tool.call', at: 2, turnId: 't.turn-1', callId: 'c1', tool: 'doc.write', risk: 'write', params: { text: long } });
   store.write({ kind: 'tool.call', at: 3, turnId: 't.turn-1', callId: 'c2', tool: 'doc.read', risk: 'read', params: { doc: 'Landing' } });
 
@@ -225,20 +221,11 @@ test('a message cut in its tool-call arguments counts the characters of its cont
   const long = 'x'.repeat(100_000);
   const args = (text: string): string => JSON.stringify({ text });
   store.write({ kind: 'turn.start', at: 0, turnId: 't.turn-1', intent: 'cut arguments' });
-  store.write({
-    kind: 'model.request',
-    at: 1,
-    callId: 1,
-    turnId: 't.turn-1',
-    callIndex: 1,
-    profileId: 'prv_1',
-    'gen_ai.request.model': 'model-x',
-    messages: [
-      { role: 'assistant', content: 'hello', toolCalls: [{ id: 't1', name: 'doc.write', argumentsJson: args(long) }] },
-      { role: 'user', content: long, toolCalls: [{ id: 't2', name: 'doc.read', argumentsJson: args('Landing') }] },
-      { role: 'assistant', content: long, toolCalls: [{ id: 't3', name: 'doc.write', argumentsJson: args(long) }] },
-    ],
-  });
+  store.write(firstRequest([
+    { role: 'assistant', content: 'hello', toolCalls: [{ id: 't1', name: 'doc.write', argumentsJson: args(long) }] },
+    { role: 'user', content: long, toolCalls: [{ id: 't2', name: 'doc.read', argumentsJson: args('Landing') }] },
+    { role: 'assistant', content: long, toolCalls: [{ id: 't3', name: 'doc.write', argumentsJson: args(long) }] },
+  ]));
 
   expect(store.messageCut('m1')).toBeGreaterThan(0);
   expect(store.messageContentCut('m1')).toBe(0);
@@ -321,4 +308,3 @@ test('a call cancelled while it waited for a slot is a metadata row that says no
     { kind: 'queued', key: 'queued-10', startMs: 1, text: expect.stringMatching(/model-x was abandoned after waiting 0 ms/) },
   ]);
 });
-

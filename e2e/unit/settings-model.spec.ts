@@ -1,17 +1,9 @@
 import { emptyProject, expect, test } from './fixtures.js';
 
-import {
-  DEFAULT_SETTINGS,
-  applyPatch,
-  normalizeInterfaceLanguage,
-  normalizeSettings,
-} from '../../apps/desktop/src/app/settings.js';
+import { DEFAULT_SETTINGS, applyPatch, normalizeInterfaceLanguage, normalizeSettings } from '../../apps/desktop/src/app/settings.js';
 import type { InterfaceCatalogue } from '../../apps/desktop/src/i18n/catalogues.js';
 import { languageChoices, type InterfaceLanguageStats } from '../../apps/desktop/src/i18n/picker.js';
-import {
-  ZIP_ENGINE,
-  exportProjectZip,
-} from '../../packages/store/src/index.js';
+import { ZIP_ENGINE, exportProjectZip } from '../../packages/store/src/index.js';
 import { localDayKey } from '../../packages/gateway/src/index.js';
 import { localDayOfIso, targetProgress, todayLine, wordsWrittenOn } from '../../apps/desktop/src/app/session-progress.js';
 import {
@@ -265,14 +257,9 @@ const LANGUAGE_STATS: InterfaceLanguageStats = {
   },
 };
 
-function choices(options: { setting?: string; expose?: boolean } = {}) {
-  return languageChoices({
-    setting: options.setting ?? 'system',
-    navigatorLanguages: ['en-US'],
-    stats: LANGUAGE_STATS,
-    exposeDeveloperLanguages: options.expose ?? false,
-    catalogues: REAL_AND_PSEUDO,
-  });
+/** The picker's rows on an en-US machine with System chosen, the catalogues above and their stats, with `options` over those. */
+function choices(options: Partial<Parameters<typeof languageChoices>[0]> = {}) {
+  return languageChoices({ setting: 'system', navigatorLanguages: ['en-US'], stats: LANGUAGE_STATS, exposeDeveloperLanguages: false, catalogues: REAL_AND_PSEUDO, ...options });
 }
 
 function settingsOf(list: ReturnType<typeof choices>): string[] {
@@ -291,7 +278,7 @@ test.describe('the D5 picker gates', () => {
   });
 
   test('the developer exposure reveals below-gate languages and the pseudo catalogues', () => {
-    const list = choices({ expose: true });
+    const list = choices({ exposeDeveloperLanguages: true });
     expect(settingsOf(list)).toEqual(['system', 'en', 'de', 'fr', 'ja', 'en-XA']);
     expect(list.find((entry) => entry.setting === 'ja')).toMatchObject({ completion: 59, preview: true });
     expect(list.find((entry) => entry.setting === 'en-XA')).toMatchObject({ pseudo: true, preview: false });
@@ -299,17 +286,7 @@ test.describe('the D5 picker gates', () => {
 
   test('the gates at 95, 60, 59, 55 and 54 percent, with hysteresis for a language already listed', () => {
     const at = (completion: number, previouslyListed: readonly string[] = []) =>
-      languageChoices({
-        setting: 'system',
-        navigatorLanguages: ['en-US'],
-        stats: { sourceLocale: 'en', locales: { de: { completion } } },
-        exposeDeveloperLanguages: false,
-        previouslyListed,
-        catalogues: [
-          { id: 'en', tag: 'en', pseudo: false },
-          { id: 'de', tag: 'de', pseudo: false },
-        ],
-      }).find((entry) => entry.setting === 'de');
+      choices({ stats: { sourceLocale: 'en', locales: { de: { completion } } }, previouslyListed, catalogues: REAL_AND_PSEUDO.slice(0, 2) }).find((entry) => entry.setting === 'de');
     expect(at(95)).toMatchObject({ preview: false });
     expect(at(94)).toMatchObject({ preview: true });
     expect(at(60)).toMatchObject({ preview: true });
@@ -331,7 +308,7 @@ test.describe('the D5 picker gates', () => {
   });
 
   test('names each language in its own language', () => {
-    const list = choices({ expose: true });
+    const list = choices({ exposeDeveloperLanguages: true });
     const nameOf = (setting: string): string => list.find((entry) => entry.setting === setting)?.nativeName ?? '';
     expect(nameOf('en')).toBe('English');
     expect(nameOf('de')).toMatch(/Deutsch/);
