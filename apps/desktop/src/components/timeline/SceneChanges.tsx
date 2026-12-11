@@ -94,14 +94,15 @@ export function SceneChanges({ session, proposals, model, lens, language, item, 
     setPanel('place');
   }
   const actions = useMemo(() => (item === undefined ? [] : quickActions(session.state, model, item)), [session, model, item]);
-  const close = (): void => {
-    setPanel('closed');
+  /** Each form starts empty and valid. */
+  const open = (next: Panel): void => {
+    setPanel(next);
     setText('');
     setBad(false);
   };
   const proposed = (): void => {
     announce(t`Added to the proposed changes. Nothing is written until you apply.`);
-    close();
+    open('closed');
   };
   const propose = (nodeId: string, intent: MetaIntent): void => {
     proposals.meta(nodeId, intent, 'menu');
@@ -158,12 +159,8 @@ export function SceneChanges({ session, proposals, model, lens, language, item, 
       return;
     }
     const n = parseDayText(gap);
-    if (n === null || other.dayOffset === undefined) {
-      setBad(true);
-      return;
-    }
-    const day = other.dayOffset + (other.durationDays ?? 0) + n;
-    if (!isProposableDay(day)) {
+    const day = n === null || other.dayOffset === undefined ? null : other.dayOffset + (other.durationDays ?? 0) + n;
+    if (day === null || !isProposableDay(day)) {
       setBad(true);
       return;
     }
@@ -201,14 +198,26 @@ export function SceneChanges({ session, proposals, model, lens, language, item, 
     </div>
   );
 
+  const opener = (next: Panel, label: ReactNode): ReactNode => (
+    <button type="button" className="button" aria-pressed={panel === next} onClick={() => open(next)}>
+      {label}
+    </button>
+  );
+  const proposer = (nodeId: string, intent: MetaIntent, label: ReactNode): ReactNode => (
+    <button type="button" className="button" onClick={() => propose(nodeId, intent)}>
+      {label}
+    </button>
+  );
+
   const title = item?.title ?? '';
+  const targetCount = panel === 'shift' ? shiftTargets().length : 0;
   return (
     <div className="tl-changes" role="group" aria-label={t`Propose changes`}>
-      <button type="button" className="button" aria-expanded={panel !== 'closed'} aria-controls="tl-changes-panel" onClick={() => (panel !== 'closed' ? close() : setPanel('menu'))}>
+      <button type="button" className="button" aria-expanded={panel !== 'closed'} aria-controls="tl-changes-panel" onClick={() => open(panel === 'closed' ? 'menu' : 'closed')}>
         <Trans>Change a scene&hellip;</Trans>
       </button>
       {panel !== 'closed' ? (
-        <div id="tl-changes-panel" className="tl-changes-panel" onKeyDown={(event) => event.key === 'Escape' && (event.stopPropagation(), close())}>
+        <div id="tl-changes-panel" className="tl-changes-panel" onKeyDown={(event) => event.key === 'Escape' && (event.stopPropagation(), open('closed'))}>
           {item === undefined || declared === undefined ? (
             <p className="field-note">
               <Trans>Focus a scene on the timeline to change it.</Trans>
@@ -221,35 +230,13 @@ export function SceneChanges({ session, proposals, model, lens, language, item, 
                 </Trans>
               </p>
               <div className="tl-form-buttons">
-                {item.part !== 'prologue' ? (
-                  <button type="button" className="button" onClick={() => propose(item.nodeId, { part: 'prologue' })}>
-                    <Trans>Make prologue</Trans>
-                  </button>
-                ) : null}
-                {item.part !== 'epilogue' ? (
-                  <button type="button" className="button" onClick={() => propose(item.nodeId, { part: 'epilogue' })}>
-                    <Trans>Make epilogue</Trans>
-                  </button>
-                ) : null}
-                {item.part !== 'main' || declared.part !== 'main' ? (
-                  <button type="button" className="button" onClick={() => propose(item.nodeId, { part: 'main' })}>
-                    <Trans>Move to main story</Trans>
-                  </button>
-                ) : null}
-                {declared.part !== null ? (
-                  <button type="button" className="button" onClick={() => propose(item.nodeId, { part: null })}>
-                    <Trans>Inherit the part from its folder</Trans>
-                  </button>
-                ) : null}
-                <button type="button" className="button" aria-pressed={panel === 'day'} onClick={() => (setPanel('day'), setText(''), setBad(false))}>
-                  <Trans>Set day&hellip;</Trans>
-                </button>
-                <button type="button" className="button" aria-pressed={panel === 'follow'} onClick={() => (setPanel('follow'), setBad(false))}>
-                  <Trans>Must follow&hellip;</Trans>
-                </button>
-                <button type="button" className="button" aria-pressed={panel === 'place'} onClick={() => (setPanel('place'), setBad(false))}>
-                  <Trans>Place days after&hellip;</Trans>
-                </button>
+                {item.part !== 'prologue' ? proposer(item.nodeId, { part: 'prologue' }, <Trans>Make prologue</Trans>) : null}
+                {item.part !== 'epilogue' ? proposer(item.nodeId, { part: 'epilogue' }, <Trans>Make epilogue</Trans>) : null}
+                {item.part !== 'main' || declared.part !== 'main' ? proposer(item.nodeId, { part: 'main' }, <Trans>Move to main story</Trans>) : null}
+                {declared.part !== null ? proposer(item.nodeId, { part: null }, <Trans>Inherit the part from its folder</Trans>) : null}
+                {opener('day', <Trans>Set day&hellip;</Trans>)}
+                {opener('follow', <Trans>Must follow&hellip;</Trans>)}
+                {opener('place', <Trans>Place days after&hellip;</Trans>)}
               </div>
               {panel === 'day' ? field(t`Day for this scene`, submitDay) : null}
               {panel === 'follow' ? <ScenePicker items={scenes} exclude={item.nodeId} language={language} onPick={pick} label={t`Find the scene it must follow`} /> : null}
@@ -279,20 +266,13 @@ export function SceneChanges({ session, proposals, model, lens, language, item, 
               ) : null}
             </>
           )}
-          <div className="tl-form-buttons">
-            <button type="button" className="button" aria-pressed={panel === 'shift'} onClick={() => (setPanel('shift'), setText(''), setBad(false))}>
-              <Trans>Shift all days&hellip;</Trans>
-            </button>
-          </div>
+          <div className="tl-form-buttons">{opener('shift', <Trans>Shift all days&hellip;</Trans>)}</div>
           {panel === 'shift' ? (
             <>
               <p className="field-note">
-                {(() => {
-                  const targetCount = shiftTargets().length;
-                  return marked.size > 0
-                    ? t`Shifts the ${plural(targetCount, { one: '# marked scene with a day', other: '# marked scenes with a day' })} by the days you type.`
-                    : t`Shifts the ${plural(targetCount, { one: '# scene with a day', other: '# scenes with a day' })} in view by the days you type.`;
-                })()}
+                {marked.size > 0
+                  ? t`Shifts the ${plural(targetCount, { one: '# marked scene with a day', other: '# marked scenes with a day' })} by the days you type.`
+                  : t`Shifts the ${plural(targetCount, { one: '# scene with a day', other: '# scenes with a day' })} in view by the days you type.`}
               </p>
               {field(t`Days to shift by, for example 14 or -3`, submitShift)}
             </>
