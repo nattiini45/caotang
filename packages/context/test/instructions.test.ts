@@ -25,7 +25,6 @@ const CONTINUE: AgentTask = {
 
 const META: AgentTask = { tool: 'meta', instruction: 'Summarise the project.' };
 
-
 /** A file of `lines` numbered lines of about fifty characters, so its token size is easy to work out. */
 const numbered = (lines: number): string =>
   Array.from({ length: lines }, (_, i) => `Rule ${String(i + 1).padStart(3, '0')}: keep the voice dry, always.`).join('\n');
