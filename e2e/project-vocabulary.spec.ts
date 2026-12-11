@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { createProject, waitForSaved } from './support.js';
+import { createProject, newScene } from './support.js';
 
 /**
  * project-format §2 and ui-modules §2.2: a status or label is the writer's to add. A project starts with no label, so the
@@ -9,12 +9,7 @@ import { createProject, waitForSaved } from './support.js';
 
 /** A chapter with one scene in it, saved: a document the inspector shows, and a status and label can be set on. */
 async function sceneInChapter(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The boat came in with the tide.');
-  await waitForSaved(page);
+  await newScene(page, 'The Landing', { text: 'The boat came in with the tide.' });
 }
 
 test('Done and Escape return focus to the label picker the editor was opened from', async ({ page }) => {

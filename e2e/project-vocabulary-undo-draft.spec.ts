@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { createProject } from './support.js';
+import { projectWithScene } from './support.js';
 
 /**
  * The vocabulary editor's rows follow the project (project-format §2): a term the project took back
@@ -14,11 +14,7 @@ import { createProject } from './support.js';
  * would be the newest group to undo, so the rename below would not be the one the chord takes back.
  */
 async function sceneInChapter(page: Page): Promise<void> {
-  await createProject(page, 'Vocabulary Draft Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
+  await projectWithScene(page, 'Vocabulary Draft Book');
 }
 
 /** The vocabulary editor, open on the labels, with one label in it. */
