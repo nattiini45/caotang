@@ -177,9 +177,7 @@ export function Binder(props: BinderProps): ReactNode {
     commitTitle(session, report, nodeId, text);
   };
 
-  /* ------------------------------------------------------------------ *
-   * Drag and drop
-   * ------------------------------------------------------------------ */
+  // Drag and drop
 
   const dropAt = (event: DragEvent<HTMLElement>, node: TreeNode): { zone: DropZone; plan: DropPlan } | null => {
     if (dragging === null) return null;
@@ -231,9 +229,7 @@ export function Binder(props: BinderProps): ReactNode {
     dropMove(session, report, moving, plan);
   };
 
-  /* ------------------------------------------------------------------ *
-   * Keyboard inside the tree (ui-modules §2.5). Chords belong to the shell.
-   * ------------------------------------------------------------------ */
+  // Keyboard inside the tree (ui-modules §2.5). Chords belong to the shell.
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.target instanceof HTMLInputElement) return; // a rename field owns its keys
@@ -300,9 +296,7 @@ export function Binder(props: BinderProps): ReactNode {
     }, 0);
   };
 
-  /* ------------------------------------------------------------------ *
-   * Pickers and the context menu
-   * ------------------------------------------------------------------ */
+  // Pickers and the context menu
 
   const pickerItems = (open: Picker): MenuItem[] => {
     const node = nodeById(state, open.nodeId);
@@ -416,10 +410,6 @@ export function Binder(props: BinderProps): ReactNode {
     session.dispatch('view.setSelection', { nodeIds: [nodeId] });
     setPicker({ kind: 'context', nodeId, anchor: { x: event.clientX, y: event.clientY } });
   };
-
-  /* ------------------------------------------------------------------ *
-   * Rendering
-   * ------------------------------------------------------------------ */
 
   const agentRules = session.agentRules();
   const agentAccessOf = (nodeId: string): 'read-only' | 'none' | null => {
