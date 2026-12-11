@@ -428,6 +428,18 @@ Initial: `loading`. Final: `closed`.
 | `ready` | `cancel` | `closed` |
 | `ready` | `commit` | `committing` |
 
+## import.preview.read
+
+Initial: `current`. Final: none.
+
+| State | Event | Targets |
+| --- | --- | --- |
+| `current` | `failed` | `failed` |
+| `current` | `prepared` | `current` |
+| `failed` | `failed` | `failed` |
+| `failed` | `prepared` | `current` |
+| `failed` | `retry` | `current` |
+
 ## interface.load
 
 Initial: `ready`. Final: none.

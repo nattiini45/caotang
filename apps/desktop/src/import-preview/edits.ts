@@ -59,6 +59,12 @@ export function mergeWithNext(edits: PreviewEdits, tree: readonly PreviewNode[],
   return removeSplit(edits, next.startBlock);
 }
 
+/** A sanity flag's one-click fix: its manual splits added to the writer's. */
+export function withFix(edits: PreviewEdits, fix: Partial<PreviewOverrides>): PreviewEdits {
+  const o = edits.overrides;
+  return { ...edits, overrides: { noSplit: [...o.noSplit, ...(fix.noSplit ?? [])], sceneAt: [...o.sceneAt, ...(fix.sceneAt ?? [])], chapterAt: [...o.chapterAt, ...(fix.chapterAt ?? [])] } };
+}
+
 export function rename(edits: PreviewEdits, nodeId: string, title: string): PreviewEdits {
   const trimmed = title.trim();
   if (trimmed === '') return edits;

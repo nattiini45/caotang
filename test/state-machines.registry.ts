@@ -4,7 +4,7 @@ import { sessionSelectionTable } from '../apps/desktop/src/app/agent-session-sta
 import { recurringRunTable } from '../apps/desktop/src/app/recurring-state.js';
 import { turnMarkerTable } from '../packages/harness/src/agent/turn-marker.js';
 import { folderSaveTable } from '../apps/desktop/src/app/folder-save-model.js';
-import { importPreviewTable } from '../apps/desktop/src/import-preview/phase.js';
+import { importPreviewTable, previewReadTable } from '../apps/desktop/src/import-preview/phase.js';
 import { exportCompileMachine, exportReadinessMachine } from '../apps/desktop/src/app/export-dialog-model.js';
 import { encodingPanelMachine } from '../apps/desktop/src/app/encoding-dialog-model.js';
 import { sidebarTable } from '../apps/desktop/src/components/shell/modern/sidebar-model.js';
@@ -43,7 +43,7 @@ import { homeOpenTable } from '../apps/desktop/src/app/home-open-flow.js';
 import { providerVerificationTable } from '../packages/gateway/src/verification.js';
 
 export const machineTables = [
-  sprintTable, taskStatusTable, agentControllerTable, sessionSelectionTable, recurringRunTable, turnMarkerTable, folderSaveTable, importPreviewTable,
+  sprintTable, taskStatusTable, agentControllerTable, sessionSelectionTable, recurringRunTable, turnMarkerTable, folderSaveTable, importPreviewTable, previewReadTable,
   exportCompileMachine.table, exportReadinessMachine.table, encodingPanelMachine.table,
   sidebarTable, menuTable, findingStatusTable, callIdTable, runtimeConnectionTable, runStatusTable,
   assetStagingTable, assetRemovalHoldTable, autosaveTable, reviewTable, interfaceTable,

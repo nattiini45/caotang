@@ -7,8 +7,8 @@ msgstr ""
 "X-Generator: @lingui/cli\n"
 "Language: en\n"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid " — Manual: never sent by detection alone"
 msgstr " — Manual: never sent by detection alone"
 
@@ -47,8 +47,8 @@ msgstr " (started by you)"
 msgid " A rule in this project may be keeping the manuscript from the agent."
 msgstr " A rule in this project may be keeping the manuscript from the agent."
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid " already in the codex"
 msgstr " already in the codex"
 
@@ -132,8 +132,8 @@ msgstr "- Turn: `{id}`"
 msgid ", {toolsDeclared}"
 msgstr ", {toolsDeclared}"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid ", e.g. {samples}"
 msgstr ", e.g. {samples}"
 
@@ -1016,8 +1016,8 @@ msgstr "{count, plural, one {# page selected} other {# pages selected}}"
 msgid "{count, plural, one {# page to review} other {# pages to review}}"
 msgstr "{count, plural, one {# page to review} other {# pages to review}}"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "{count, plural, one {# passage reads like instructions to an AI.} other {# passages read like instructions to an AI.}}"
 msgstr "{count, plural, one {# passage reads like instructions to an AI.} other {# passages read like instructions to an AI.}}"
 
@@ -1091,8 +1091,8 @@ msgstr "{count, plural, one {# turn} other {# turns}}"
 msgid "{count, plural, one {# Ulysses comment kept as a note.} other {# Ulysses comments kept as notes.}}"
 msgstr "{count, plural, one {# Ulysses comment kept as a note.} other {# Ulysses comments kept as notes.}}"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "{count, plural, one {# value} other {# values}}"
 msgstr "{count, plural, one {# value} other {# values}}"
 
@@ -2547,8 +2547,8 @@ msgstr "{rows, plural, one {Import # entry} other {Import # entries}}"
 msgid "{runs, plural, one {# run recorded; the latest is {at} ({status}).} other {# runs recorded; the latest is {at} ({status}).}}"
 msgstr "{runs, plural, one {# run recorded; the latest is {at} ({status}).} other {# runs recorded; the latest is {at} ({status}).}}"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "{scanSentence} The text is imported as it is; read it before you ask the agent to work from it."
 msgstr "{scanSentence} The text is imported as it is; read it before you ask the agent to work from it."
 
@@ -6265,9 +6265,9 @@ msgstr "Check stopped"
 msgid "Checking the project’s pictures"
 msgstr "Checking the project’s pictures"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
 #. The prompt pack panel. Interpolated values: label names a pack file; fileName is a file name; vendor is a video model's name; number is a shot number; seconds and the counts are numbers.
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-sections.tsx
 #: apps/desktop/src/media/PromptPackPanel.tsx
 msgid "Checks"
 msgstr "Checks"
@@ -6667,12 +6667,12 @@ msgid "Closing this tab loses these changes."
 msgstr "Closing this tab loses these changes."
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
-#. Interpolated values: file is the imported file name; reason is the import failure message
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The desktop app's native menu and tray. {project} is the open project's own name.
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/native-os.ts
 #: apps/desktop/src/app/palette-model.ts
@@ -6680,7 +6680,7 @@ msgstr "Closing this tab loses these changes."
 #: apps/desktop/src/components/InspectorSections.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "Codex"
 msgstr "Codex"
 
@@ -6735,8 +6735,8 @@ msgstr "Codex pages"
 msgid "Codex places"
 msgstr "Codex places"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "Codex rows"
 msgstr "Codex rows"
 
@@ -6793,8 +6793,8 @@ msgstr "Colour of {name}"
 msgid "coloured passage tag “{tag}”"
 msgstr "coloured passage tag “{tag}”"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "Column {column} becomes"
 msgstr "Column {column} becomes"
 
@@ -8967,8 +8967,8 @@ msgstr "Failed: the review could not run"
 msgid "False positive"
 msgstr "False positive"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "Field {key} becomes"
 msgstr "Field {key} becomes"
 
@@ -8980,10 +8980,10 @@ msgstr "Field key"
 msgid "Field label"
 msgstr "Field label"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#. Interpolated values: file is the imported file name; reason is the import failure message
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-sections.tsx
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Fields"
 msgstr "Fields"
@@ -9773,17 +9773,18 @@ msgid "Images, listed by address; the import does not download them"
 msgstr "Images, listed by address; the import does not download them"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#. Interpolated values: file is the imported file name; reason is the import failure message
 #. The Fountain and Final Draft imports. Interpolated values: file (the file's name), count (a number of scenes, sections or bytes), limit (a size or character limit), name (a section or scene)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The NovelCrafter import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
 #. The novelWriter import. Interpolated values: file (the file's name), title, value and count.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/import-preview/kanka-source.ts
 #: apps/desktop/src/import-preview/novelcrafter-source.ts
 #: apps/desktop/src/import-preview/novelwriter-source.ts
+#: apps/desktop/src/import-preview/preview-sections.tsx
 #: apps/desktop/src/import-preview/screenplay-source.ts
 #: apps/desktop/src/import-preview/scrivener-source.ts
 #: apps/desktop/src/import-preview/yw7-source.ts
@@ -9899,8 +9900,8 @@ msgstr "Import a zip…"
 msgid "Import AO3…"
 msgstr "Import AO3…"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "Import as page only"
 msgstr "Import as page only"
 
@@ -12265,9 +12266,9 @@ msgid "New name"
 msgstr "New name"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#. Interpolated values: file is the imported file name; reason is the import failure message
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
 #: apps/desktop/src/components/Home.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "New name for {name}"
 msgstr "New name for {name}"
 
@@ -12652,8 +12653,8 @@ msgstr "No other pictures"
 msgid "No part folders (the part in each chapter’s keywords)"
 msgstr "No part folders (the part in each chapter’s keywords)"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "No passage reads like instructions to an AI."
 msgstr "No passage reads like instructions to an AI."
 
@@ -13732,8 +13733,8 @@ msgstr "Opens the agent with this in the Intent box. Nothing is sent until you s
 msgid "Optional, such as ally or rival."
 msgstr "Optional, such as ally or rival."
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "Options"
 msgstr "Options"
 
@@ -13998,8 +13999,8 @@ msgstr "Parts"
 msgid "passage “{knot}” becomes a knot"
 msgstr "passage “{knot}” becomes a knot"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "Passages that read like instructions to an AI"
 msgstr "Passages that read like instructions to an AI"
 
@@ -14380,7 +14381,6 @@ msgstr "POV \"{entry}\" is never named in \"{sceneTitle}\""
 msgid "coherence.pov.unresolved"
 msgstr "POV \"{pov}\" is not a codex entry, so its coverage cannot be checked; create the entry to check it"
 
-#. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
 #: apps/desktop/src/import-preview/commit.ts
 msgid "POV “{value}” is not in the codex, so it stays out of the import."
@@ -15586,12 +15586,12 @@ msgstr "Removing them cannot be undone. A file that still belongs to a picture i
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#. Interpolated values: file is the imported file name; reason is the import failure message
 #. Interpolated values: scope, title
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/Corkboard.tsx
 #: apps/desktop/src/components/Home.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "Rename"
 msgstr "Rename"
 
@@ -15683,9 +15683,9 @@ msgstr "Replaying…"
 msgid "Reply"
 msgstr "Reply"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "Report"
 msgstr "Report"
 
@@ -16058,9 +16058,9 @@ msgstr "Right"
 msgid "Row {line} — {row}"
 msgstr "Row {line} — {row}"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "Rows"
 msgstr "Rows"
 
@@ -17489,11 +17489,11 @@ msgstr "Skills"
 msgid "Skills that cannot be used"
 msgstr "Skills that cannot be used"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
 #. Task offers. Interpolated values: name is a task's name, calls is the model-call cap.
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
 #: apps/desktop/src/components/TaskOffers.tsx
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#: apps/desktop/src/import-preview/preview-sections.tsx
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "Skip"
 msgstr "Skip"
@@ -22319,8 +22319,8 @@ msgstr "Type @ to pin context. Up to three documents and three sources."
 msgid "Type and include policy"
 msgstr "Type and include policy"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "Type of {name}"
 msgstr "Type of {name}"
 
@@ -22994,8 +22994,8 @@ msgstr "What the campaign carried"
 msgid "What the file carried"
 msgstr "What the file carried"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "What the import cannot keep"
 msgstr "What the import cannot keep"
 
@@ -23087,8 +23087,8 @@ msgstr "What the writer and the model should know about it."
 msgid "What to ask"
 msgstr "What to ask"
 
-#. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
+#. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
+#: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "What to do with {name}"
 msgstr "What to do with {name}"
 
