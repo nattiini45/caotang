@@ -3,7 +3,6 @@
  * document would send under the budgets the writer typed, and the sentence that says why there is none.
  */
 
-
 import { contextPreviewOf } from '../../apps/desktop/src/app/context-preview.js';
 import { expect, IDS, project, test } from './fixtures.js';
 

@@ -4,7 +4,6 @@
  * reads, a streamed draft is not the panel's text, and a saved price can be cleared.
  */
 
-
 import {
   emptyCoherenceFile,
   runDeterministic,

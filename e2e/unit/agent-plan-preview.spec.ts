@@ -23,7 +23,7 @@ test.describe('the view model of a synopsis batch carries each row’s document,
       { doc: 'The Friend', action: 'create', synopsis: 'A keeper meets a stranger.', words: 5 },
       { doc: 'The Storm', action: 'replace', synopsis: 'The lamp fails.', words: 3 },
     ];
-    expect(stepPreviewOf('synopsis.fill', { rows }, state)).toEqual({ kind: 'synopses', rows });
+    expect(stepPreviewOf('synopsis.fill', { rows: structuredClone(rows) }, state)).toEqual({ kind: 'synopses', rows });
   });
 });
 
@@ -244,7 +244,7 @@ test.describe('the view model of a derive carries its shot list, the folder it c
       lines: ['+ folder "The Lamp Scene — Shots" (storyboard) under "Chapter 1"', '  + shot 1 "The lamp fails." · WS · 4 s', '  + shot 2 "The keeper climbs the stair."'],
       notes: ['shot 1: the quote "Nobody said this" is not in the scene verbatim, so no coverage was kept for it'],
     };
-    expect(stepPreviewOf('shots.derive', derive, state)).toEqual({ kind: 'shots', ...derive });
+    expect(stepPreviewOf('shots.derive', structuredClone(derive), state)).toEqual({ kind: 'shots', ...derive });
   });
 
   test('a derive preview with no folder is not drawn, so the card shows the step’s params as it always has', () => {
