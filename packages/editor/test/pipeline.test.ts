@@ -130,7 +130,8 @@ describe('§5 · the exact class round-trips byte-identically', () => {
 });
 
 describe('§5 · syntax normalization, which is the other half of §3.3', () => {
-  it.each(RESPELLED)('$name', async ({ body, expected }) => {
+  // `%s`, not `$name`: `$name` truncates a title past 40 characters.
+  it.each(RESPELLED.map(({ name, body, expected }) => [name, body, expected]))('%s', async (_name, body, expected) => {
     expect(await roundTrip(body)).toBe(expected);
   });
 
