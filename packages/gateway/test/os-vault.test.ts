@@ -16,6 +16,10 @@ const A = 'https://a.example';
 const B = 'https://b.example';
 const KEY = '[redacted]';
 
+/** The scripted seal: a prefix over the text's base64, and its inverse. */
+const seal = (plain: string): string => `sealed:${Buffer.from(plain, 'utf8').toString('base64')}`;
+const unseal = (sealed: string): string => Buffer.from(sealed.slice('sealed:'.length), 'base64').toString('utf8');
+
 /** A host that seals by prefixing and opens by stripping, and keeps the vault's file in memory: enough for the rules above it. */
 function host(overrides: Partial<OsVaultHost> = {}): OsVaultHost & { readonly file: { text: string | undefined }; readonly writes: number } {
   const file: { text: string | undefined } = { text: undefined };
@@ -26,10 +30,10 @@ function host(overrides: Partial<OsVaultHost> = {}): OsVaultHost & { readonly fi
     available: async () => true,
     read: async () => file.text,
     write: async (text) => { writes += 1; file.text = text; },
-    seal: async (plain) => `sealed:${Buffer.from(plain, 'utf8').toString('base64')}`,
+    seal: async (plain) => seal(plain),
     open: async (sealed) => {
       if (!sealed.startsWith('sealed:')) throw new Error('not a sealed value');
-      return Buffer.from(sealed.slice('sealed:'.length), 'base64').toString('utf8');
+      return unseal(sealed);
     },
     ...overrides,
   };
@@ -37,8 +41,12 @@ function host(overrides: Partial<OsVaultHost> = {}): OsVaultHost & { readonly fi
 }
 
 /** A payload as the scripted host seals it. */
-function sealedOf(payload: { apiKey: string }): string {
-  return `sealed:${Buffer.from(JSON.stringify(payload), 'utf8').toString('base64')}`;
+const sealedOf = (payload: { apiKey: string }): string => seal(JSON.stringify(payload));
+
+/** A vault over `held`'s file as it is now, whose seal works but whose opener answers `opened` whatever was sealed. */
+async function misreading(held: ReturnType<typeof host>, opened: { apiKey: string }): Promise<{ before: string | undefined; vault: OsKeyVault }> {
+  const before = held.file.text;
+  return { before, vault: await openOsVault({ ...held, read: async () => before, open: async () => JSON.stringify(opened) }) };
 }
 
 /** The host with a write that fails while `failing.now` holds; with `once`, each failure clears it. */
@@ -197,12 +205,9 @@ describe('a vault with entries', () => {
     const vault = await openOsVault(host({
       seal: (() => {
         let count = 0;
-        return async (plain: string) => `sealed:${Buffer.from(`${plain}:${count += 1}`, 'utf8').toString('base64')}`;
+        return async (plain: string) => seal(`${plain}:${count += 1}`);
       })(),
-      open: async (sealed) => {
-        const plain = Buffer.from(sealed.slice('sealed:'.length), 'base64').toString('utf8');
-        return plain.replace(/:\d+$/u, '');
-      },
+      open: async (sealed) => unseal(sealed).replace(/:\d+$/u, ''),
     }));
     await vault.put(ID, { apiKey: KEY }, A);
     const first = await vault.revision(ID);
@@ -255,53 +260,29 @@ describe('a save that fails leaves neither the key nor the address', () => {
     expect(vault.originOf(ID)).toBeUndefined();
   });
 
-  it('puts the earlier file back when a store does not survive its own read-back', async () => {
+  it.each<[string, { apiKey: string; customHeaders?: Record<string, string> }, { apiKey: string }]>([
+    ['its key', { apiKey: 'sk-new' }, { apiKey: 'sk-something-else' }],
+    // The key comes back and the headers beside it do not: a read-back that compared only the key would pass this.
+    ['its extra headers, because the first call needing one would fail', { apiKey: 'sk-with-headers', customHeaders: { 'x-workspace': 'w1' } }, { apiKey: 'sk-with-headers' }],
+  ])('puts the earlier file back when a store loses %s on its own read-back', async (_name, payload, opened) => {
     const held = host();
-    const vault = await openOsVault(held);
-    await vault.put(ID, { apiKey: KEY }, A);
-    const before = held.file.text;
-    const broken = await openOsVault({
-      ...held,
-      read: async () => before,
-      // The seal works, but what comes back is not what went in.
-      open: async () => JSON.stringify({ apiKey: 'sk-something-else' }),
-    });
-    await expect(broken.put(ID, { apiKey: 'sk-new' }, A)).rejects.toThrow(/did not survive/u);
+    await (await openOsVault(held)).put(ID, { apiKey: KEY }, A);
+    const { before, vault } = await misreading(held, opened);
+    await expect(vault.put(ID, payload, A)).rejects.toThrow(/did not survive/u);
     expect(held.file.text).toBe(before);
   });
 
   it('leaves a replacement at the address it was stored for when its write does not survive', async () => {
     const held = host();
-    const vault = await openOsVault(held);
-    await vault.put(ID, { apiKey: 'sk-at-a' }, A);
-    const before = held.file.text;
-    const broken = await openOsVault({
-      ...held,
-      read: async () => before,
-      open: async () => JSON.stringify({ apiKey: 'sk-not-what-was-written' }),
-    });
-    await expect(broken.putReplacement(ID, { apiKey: 'sk-at-b' }, B)).rejects.toThrow(/did not survive/u);
+    await (await openOsVault(held)).put(ID, { apiKey: 'sk-at-a' }, A);
+    const { before, vault } = await misreading(held, { apiKey: 'sk-not-what-was-written' });
+    await expect(vault.putReplacement(ID, { apiKey: 'sk-at-b' }, B)).rejects.toThrow(/did not survive/u);
     // The failed write put the earlier file back, so the key the writer had is still the key this vault holds, at its own address.
     expect(held.file.text).toBe(before);
     const reopened = await openOsVault({ ...held, read: async () => before });
     expect(reopened.originOf(ID)).toBe(A);
     expect((await reopened.readFor(A, [ID]))?.get(ID)?.apiKey).toBe('sk-at-a');
     expect(await reopened.readFor(B, [ID])).toBeUndefined();
-  });
-
-  it('does not call a store that lost its extra headers stored, because the first call needing one would fail', async () => {
-    const held = host();
-    const vault = await openOsVault(held);
-    await vault.put(ID, { apiKey: KEY }, A);
-    const before = held.file.text;
-    const lossy = await openOsVault({
-      ...held,
-      read: async () => before,
-      // The key comes back and the headers beside it do not: a read-back that compared only the key would pass this.
-      open: async () => JSON.stringify({ apiKey: 'sk-with-headers' }),
-    });
-    await expect(lossy.put(ID, { apiKey: 'sk-with-headers', customHeaders: { 'x-workspace': 'w1' } }, A)).rejects.toThrow(/did not survive/u);
-    expect(held.file.text).toBe(before);
   });
 });
 

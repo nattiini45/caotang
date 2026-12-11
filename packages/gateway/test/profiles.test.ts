@@ -42,6 +42,24 @@ function expectOneActive(profiles: ProfileStore): void {
   expect(profiles.active()?.id).toBe(all.find((p) => p.isActive)?.id);
 }
 
+/** A refusal of a save as invalid, naming `field`. */
+async function expectInvalid(attempt: Promise<unknown>, field: string): Promise<void> {
+  await expect(attempt).rejects.toBeInstanceOf(ProfileError);
+  await expect(attempt).rejects.toMatchObject({ code: 'invalid', field });
+}
+
+/** A saved profile, and a check that it, and what is sealed for it, are as they were saved. */
+async function saved(input: NewProfile = endpoint('saved')) {
+  const { profiles, keys } = store();
+  const created = await profiles.create(input);
+  const payload = await keys.revealPayload(created.id);
+  const unchanged = async (): Promise<void> => {
+    expect(profiles.list()).toEqual([created]);
+    expect(await keys.revealPayload(created.id)).toEqual(payload);
+  };
+  return { profiles, created, unchanged };
+}
+
 describe('profile CRUD and ids', () => {
   it('mints a stable, prefixed, unguessable-looking id that never changes on update', async () => {
     const { profiles } = store();
@@ -177,24 +195,6 @@ describe('the MOCK profile type (§8)', () => {
 
 describe('validation', () => {
   const malformedValues: readonly unknown[] = [42, true, [], {}, { toString: null }];
-
-  /** A refusal of a save as invalid, naming `field`. */
-  async function expectInvalid(attempt: Promise<unknown>, field: string): Promise<void> {
-    await expect(attempt).rejects.toBeInstanceOf(ProfileError);
-    await expect(attempt).rejects.toMatchObject({ code: 'invalid', field });
-  }
-
-  /** A saved profile, and a check that it, and what is sealed for it, are as they were saved. */
-  async function saved(input: NewProfile = endpoint('saved')) {
-    const { profiles, keys } = store();
-    const created = await profiles.create(input);
-    const payload = await keys.revealPayload(created.id);
-    const unchanged = async (): Promise<void> => {
-      expect(profiles.list()).toEqual([created]);
-      expect(await keys.revealPayload(created.id)).toEqual(payload);
-    };
-    return { profiles, created, unchanged };
-  }
 
   /** A create from `create` and an update with `patch` are both refused for `field`, and the saved profile is unchanged. */
   async function expectBothRefused(
@@ -473,61 +473,28 @@ describe('the key boundary', () => {
     expect(await keys.has(created.id)).toBe(false);
   });
 
-  it('refuses an origin change that brings no key, so the stored key is never sent to the new origin', async () => {
-    const { profiles, keys } = store();
-    const created = await profiles.create(endpoint('x'));
-    const attempt = profiles.update(created.id, { baseUrl: 'https://attacker.example/v1' });
-    await expect(attempt).rejects.toBeInstanceOf(ProfileError);
-    await expect(attempt).rejects.toMatchObject({ code: 'invalid', field: 'apiKey' });
-    await expect(attempt).rejects.toThrow('Enter the API key again for the new endpoint.');
+  const API_KEY_AGAIN = 'Enter the API key again for the new endpoint.';
+  const HEADERS_AGAIN = 'Enter the extra headers again for the new endpoint.';
+  const ATTACKER = 'https://attacker.example/v1';
+  const PROXIED = endpoint('x', { customHeaders: { 'x-proxy-secret': 'hunter2' } });
 
-    expect(profiles.get(created.id)?.baseUrl).toBe('https://a.example/v1');
-    expect(profiles.get(created.id)?.hasKey).toBe(true);
-    expect(await keys.reveal(created.id)).toBe(KEY);
-  });
-
-  it('moves to a new origin with the key entered for it, and the old key is replaced', async () => {
-    const { profiles, keys } = store();
-    const created = await profiles.create(endpoint('x'));
-    const moved = await profiles.update(created.id, { baseUrl: 'https://b.example/v1', apiKey: 'sk-moved-key-123456' });
-    expect(moved.baseUrl).toBe('https://b.example/v1');
-    expect(moved.hasKey).toBe(true);
-    expect(await keys.reveal(created.id)).toBe('sk-moved-key-123456');
-  });
-
-  it('refuses an origin change that re-enters the key but lets stored headers ride', async () => {
-    const { profiles, keys } = store();
-    const created = await profiles.create(endpoint('x', { customHeaders: { 'x-proxy-secret': 'hunter2' } }));
-    const attempt = profiles.update(created.id, { baseUrl: 'https://attacker.example/v1', apiKey: 'sk-moved-key-123456' });
-    await expect(attempt).rejects.toBeInstanceOf(ProfileError);
-    await expect(attempt).rejects.toMatchObject({ code: 'invalid', field: 'customHeaders' });
-    await expect(attempt).rejects.toThrow('Enter the extra headers again for the new endpoint.');
-
-    expect(profiles.get(created.id)?.baseUrl).toBe('https://a.example/v1');
-    expect((await keys.revealPayload(created.id))?.customHeaders).toEqual({ 'x-proxy-secret': 'hunter2' });
-    expect((await keys.revealPayload(created.id))?.apiKey).toBe(KEY);
-  });
-
-  it('refuses an origin change that re-enters headers but lets the stored key ride', async () => {
-    const { profiles, keys } = store();
-    const created = await profiles.create(endpoint('x', { customHeaders: { 'x-proxy-secret': 'hunter2' } }));
-    const attempt = profiles.update(created.id, {
-      baseUrl: 'https://attacker.example/v1',
-      customHeaders: { 'x-proxy-secret': 'hunter2' },
-    });
-    await expect(attempt).rejects.toMatchObject({ code: 'invalid', field: 'apiKey' });
-    await expect(attempt).rejects.toThrow('Enter the API key again for the new endpoint.');
-
-    expect(profiles.get(created.id)?.baseUrl).toBe('https://a.example/v1');
-    expect(await keys.reveal(created.id)).toBe(KEY);
-  });
-
-  it('refuses an origin change for a keyless profile whose stored headers would ride', async () => {
-    const { profiles } = store();
-    const created = await profiles.create(endpoint('local', { apiKey: '', customHeaders: { 'x-team': 'blue-42' } }));
-    const attempt = profiles.update(created.id, { baseUrl: 'https://remote.example/v1' });
-    await expect(attempt).rejects.toMatchObject({ code: 'invalid', field: 'customHeaders' });
-    expect(profiles.get(created.id)?.baseUrl).toBe('https://a.example/v1');
+  it.each<[string, NewProfile, ProfilePatch, string, string]>([
+    ['brings no key, so the stored key is never sent to the new origin', endpoint('x'), { baseUrl: ATTACKER }, 'apiKey', API_KEY_AGAIN],
+    ['re-enters the key but lets stored headers ride', PROXIED, { baseUrl: ATTACKER, apiKey: 'sk-moved-key-123456' }, 'customHeaders', HEADERS_AGAIN],
+    ['re-enters headers but lets the stored key ride', PROXIED, { baseUrl: ATTACKER, customHeaders: { 'x-proxy-secret': 'hunter2' } }, 'apiKey', API_KEY_AGAIN],
+    [
+      'leaves a keyless profile\'s stored headers to ride',
+      endpoint('local', { apiKey: '', customHeaders: { 'x-team': 'blue-42' } }),
+      { baseUrl: 'https://remote.example/v1' },
+      'customHeaders',
+      HEADERS_AGAIN,
+    ],
+  ])('refuses an origin change that %s, and keeps the profile and its secrets as they were', async (_name, input, patch, field, message) => {
+    const { profiles, created, unchanged } = await saved(input);
+    const attempt = profiles.update(created.id, patch);
+    await expectInvalid(attempt, field);
+    await expect(attempt).rejects.toThrow(message);
+    await unchanged();
   });
 
   it('moves origin when the patch re-enters both secrets', async () => {

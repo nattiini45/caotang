@@ -25,6 +25,19 @@ const run = (...scripts: MockScript[]) => collect(createMockProvider({ scripts }
 /** The chunks a provider running `scripts` streams for the request `go`. */
 const chunksOf = async (...scripts: MockScript[]): Promise<ChatChunk[]> => (await run(...scripts)).chunks;
 
+/** A stream of `script` the caller aborts once two deltas have arrived: the deltas it got, and its terminal chunk. */
+async function abortedAfterTwo(script: MockScript): Promise<{ deltas: string[]; terminal?: ChatChunk }> {
+  const controller = new AbortController();
+  const deltas: string[] = [];
+  let terminal: ChatChunk | undefined;
+  for await (const chunk of createMockProvider({ scripts: [script] }).complete(req('go'), controller.signal)) {
+    if (chunk.delta) deltas.push(chunk.delta);
+    if (deltas.length === 2) controller.abort();
+    if (chunk.finishReason !== undefined) terminal = chunk;
+  }
+  return { deltas, terminal };
+}
+
 describe('mock provider', () => {
   it('answers a Background compaction request with four deterministic demo sections instead of refusing history', async () => {
     const provider = appMockProvider();
@@ -143,17 +156,9 @@ describe('mock provider', () => {
   });
 
   it('aborts mid-stream without a zombie request (§3)', async () => {
-    const controller = new AbortController();
-    const p = createMockProvider({ scripts: [stream('a b c d e f')] });
-    const deltas: string[] = [];
-    let finish: string | undefined;
-    for await (const chunk of p.complete(req('go'), controller.signal)) {
-      if (chunk.delta) deltas.push(chunk.delta);
-      if (deltas.length === 2) controller.abort();
-      if (chunk.finishReason) finish = chunk.finishReason;
-    }
+    const { deltas, terminal } = await abortedAfterTwo(stream('a b c d e f'));
     expect(deltas.length).toBeLessThan(6);
-    expect(finish).toBe('error');
+    expect(terminal?.finishReason).toBe('error');
   });
 
   it('records call history for eval assertions', async () => {
@@ -225,16 +230,7 @@ describe('mock provider — terminal chunk (§8 fix)', () => {
 
 describe('mock provider — abort usage (§3 fix)', () => {
   it('reports completion tokens for the deltas actually delivered, not for the whole script', async () => {
-    const controller = new AbortController();
-    const p = createMockProvider({ scripts: [stream('alpha beta gamma delta epsilon zeta')] });
-    const deltas: string[] = [];
-    let terminal: ChatChunk | undefined;
-    for await (const chunk of p.complete(req('go'), controller.signal)) {
-      if (chunk.delta) deltas.push(chunk.delta);
-      if (deltas.length === 2) controller.abort();
-      if (chunk.finishReason !== undefined) terminal = chunk;
-    }
-
+    const { deltas, terminal } = await abortedAfterTwo(stream('alpha beta gamma delta epsilon zeta'));
     const delivered = deltas.join('');
     expect(terminal).toEqual({
       finishReason: 'error',
