@@ -28,7 +28,8 @@ import { mapStorage } from './map-storage.js';
  */
 
 const PROJECT = 'p_TESTPROJ01';
-// Two stops of the project. Each test keeps its own storage, so the ids can be shared.
+// Two stops of the project. Each test keeps its own storage, so the ids can be shared, except by a put-back: the tab's record of what
+// it put back (restoredHere in unsent-copy.ts) outlives a test and is kept by stop, so each put-back test takes a stop of its own.
 const STOP_A = newStopId();
 const STOP_B = newStopId();
 
@@ -283,23 +284,25 @@ test.describe('putting the kept words back (putBackDocuments, restoreStep, unsen
   }
 
   test('every kept document is made once, in order, and the entry stays until the caller removes it after a save', () => {
+    const stop = newStopId();
     const storage = mapStorage();
-    writeUnsentEntry(storage, PROJECT, STOP_A, [
+    writeUnsentEntry(storage, PROJECT, stop, [
       { docId: IDS.sceneA, title: 'Scene A', body: 'A words.' },
       { docId: IDS.sceneB, title: 'Scene B', body: 'B words.' },
     ]);
     const session = fakeSession();
-    expect(putBackDocuments(storage, PROJECT, STOP_A, session.put)).toBeNull();
+    expect(putBackDocuments(storage, PROJECT, stop, session.put)).toBeNull();
     expect(session.creates).toEqual([IDS.sceneA, IDS.sceneB]);
     // The copy still holds the entry, now with the id of each document it made, until the store has saved them.
     expect(readUnsentEntries(storage, PROJECT)[0]?.documents.map((doc) => doc.restoredAs)).toEqual(['node-1', 'node-2']);
-    expect(removeUnsentEntry(storage, PROJECT, STOP_A)).toBe(true);
+    expect(removeUnsentEntry(storage, PROJECT, stop)).toBe(true);
     expect(readUnsentEntries(storage, PROJECT)).toEqual([]);
   });
 
   test('a body write refused after its document was made is retried as a body write, never a second create', () => {
+    const stop = newStopId();
     const storage = mapStorage();
-    writeUnsentEntry(storage, PROJECT, STOP_A, [
+    writeUnsentEntry(storage, PROJECT, stop, [
       { docId: IDS.sceneA, title: 'Scene A', body: 'A words.' },
       { docId: IDS.sceneB, title: 'Scene B', body: 'B words.' },
       { docId: IDS.sceneC, title: 'Scene C', body: 'C words.' },
@@ -307,12 +310,12 @@ test.describe('putting the kept words back (putBackDocuments, restoreStep, unsen
     const session = fakeSession(IDS.sceneB);
 
     // The first try makes Scene A and Scene B, then Scene B's body write is refused.
-    expect(putBackDocuments(storage, PROJECT, STOP_A, session.put)).toBe('the words could not be written');
+    expect(putBackDocuments(storage, PROJECT, stop, session.put)).toBe('the words could not be written');
     expect(session.creates).toEqual([IDS.sceneA, IDS.sceneB]);
     expect(readUnsentEntries(storage, PROJECT)[0]?.documents.map((doc) => doc.restoredAs)).toEqual(['node-1', 'node-2', undefined]);
 
     // The second try repeats Scene B's body write on the document it made, and makes only Scene C.
-    expect(putBackDocuments(storage, PROJECT, STOP_A, session.put)).toBeNull();
+    expect(putBackDocuments(storage, PROJECT, stop, session.put)).toBeNull();
     expect(session.creates).toEqual([IDS.sceneA, IDS.sceneB, IDS.sceneC]);
     expect(session.documents.get('node-2')?.body).toBe('B words.');
     expect(session.documents.size).toBe(3);
