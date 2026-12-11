@@ -8,7 +8,6 @@ import { msg, plural, t } from '@lingui/core/macro';
 import {
   DISMISSAL_REASONS,
   STORY_PARTS,
-  TIMELINE_MODES,
   effectiveStoryPart,
   findingTypeLabel,
   locateQuote,
@@ -148,7 +147,7 @@ function labelIn(labels: Readonly<Record<string, MessageDescriptor>>, key: strin
 }
 
 /** The status filter the tab offers. `open` is the default: a dismissed or fixed finding is history until someone asks for it. */
-export type FindingFilter = 'open' | 'dismissed' | 'fixed' | 'all';
+export type FindingFilter = FindingStatus | 'all';
 
 export const FILTER_LABELS: Readonly<Record<FindingFilter, string>> = {
   get open() { return t`Open`; },
@@ -294,7 +293,7 @@ export function openFindingsOfScene(state: ProjectState, file: CoherenceFile | u
 
 /** The findings the filter keeps, grouped by severity in the order the sections give. Empty sections are dropped. */
 export function severitySections(state: ProjectState, file: CoherenceFile | undefined, filter: FindingFilter): SeveritySection[] {
-  const findings = file === undefined ? [] : file.findings.filter((finding) => filter === 'all' || finding.status === statusOf(filter));
+  const findings = file === undefined ? [] : file.findings.filter((finding) => filter === 'all' || finding.status === filter);
   const order = binderOrderOf(state);
   const views = findings.map((finding) => viewOf(state, order, finding));
   return SEVERITY_SECTIONS.map((section) => {
@@ -321,10 +320,6 @@ export function groupsByFact(findings: readonly FindingView[], severity: Finding
     headingRef: members[0]?.messageRef,
     findings: members,
   }));
-}
-
-function statusOf(filter: Exclude<FindingFilter, 'all'>): FindingStatus {
-  return filter === 'fixed' ? 'fixed' : filter;
 }
 
 function viewOf(state: ProjectState, order: ReadonlyMap<string, number>, finding: Finding): FindingView {
@@ -551,9 +546,6 @@ export function povCandidates(entries: readonly CodexEntry[], projectLanguage?: 
     return rank(a) - rank(b) || names.compare(a.name, b.name);
   });
 }
-
-/** The timeline modes the Inspector offers, by name. */
-export const MODE_OPTIONS: readonly string[] = TIMELINE_MODES;
 
 /** A readable name for a timeline mode, for the picker. */
 export function modeLabel(mode: string | undefined): string {
