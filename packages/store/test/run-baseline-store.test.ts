@@ -1,13 +1,15 @@
 import { afterEach, expect, it } from 'vitest';
-import { createRun, deleteRun, pruneRuns, readRunBaseline, readRunBaselines, updateRun, writeRunBaseline, type RunBaseline } from '../src/index.js';
+import { createRun, deleteRun, pruneRuns, readRunBaseline, readRunBaselines, updateRun, writeRunBaseline, type RunBaseline, type RuntimeStore } from '../src/index.js';
 import { closeOpenedStores, openTestStore } from '../src/testing.js';
 
 afterEach(closeOpenedStores);
 const point = (text: string): RunBaseline => ({ version: 1, capturedAt: 100, textFiles: { 'caotang.json': text }, binaryFiles: {}, revisions: {} });
+const running = (store: RuntimeStore, runId: string) =>
+  createRun(store, { schema: 3, runId, projectId: 'p_1', kind: 'turn', intent: 'Write', createdAt: 1, updatedAt: 1, status: 'running' });
 
 async function fixture() {
   const store = await openTestStore();
-  await createRun(store, { schema: 3, runId: 'run_1', projectId: 'p_1', kind: 'turn', intent: 'Write', createdAt: 1, updatedAt: 1, status: 'running' });
+  await running(store, 'run_1');
   return store;
 }
 
@@ -40,7 +42,7 @@ it('releases points with their run on discard or retention pruning', async () =>
   await updateRun(store, 'run_1', { status: 'finished' });
   expect(await pruneRuns(store, 'p_1', 100_000, { days: 0, count: 0 })).toBe(1);
   expect(await readRunBaselines(store, 'p_1')).toEqual([]);
-  await createRun(store, { schema: 3, runId: 'run_2', projectId: 'p_1', kind: 'turn', intent: 'Write', createdAt: 1, updatedAt: 1, status: 'running' });
+  await running(store, 'run_2');
   await writeRunBaseline(store, 'p_1', 'run_2', point('before again'));
   await deleteRun(store, 'run_2');
   expect(await readRunBaselines(store, 'p_1')).toEqual([]);
