@@ -14,16 +14,12 @@ import type { CoherenceReportWords } from '../coherence-report.js';
 import type { ComicRasterizer } from '../comic-raster.js';
 import type { RenderedContents } from '../emit.js';
 import type { FlattenResult } from '../flatten.js';
+import { EXPORT_MIME } from '../format-registry.js';
 import type { IndicFontLoaders } from '../indic-font.js';
 import type { PictureTranscoder } from '../render-contact-sheet.js';
 import { XLSX_MIME, renderXlsx, type XlsxSheet } from '../render-xlsx.js';
 import { suffixName } from '../template.js';
 import type { MediaFormat } from '../types.js';
-
-export const FOUNTAIN_MIME = 'text/plain;charset=utf-8';
-export const FDX_MIME = 'application/xml';
-export const JSON_MIME = 'application/json';
-export const CSV_MIME = 'text/csv;charset=utf-8';
 
 /** What one media compile is asked for. The exporter builds it from the request and the project. */
 export interface MediaRequest {
@@ -213,6 +209,16 @@ export function withDistinctNames(files: readonly MediaFile[]): MediaFile[] {
     taken.add(name);
     return { ...file, name };
   });
+}
+
+/** A text file of the request's format, typed by the format's registry row. */
+export function textFile(request: MediaRequest, name: string, text: string): MediaFile {
+  return { name, mimeType: EXPORT_MIME[request.format], text };
+}
+
+/** A binary file of the request's format, typed by its registry row and rendered when the emitter's queue reaches it. */
+export function bytesFile(request: MediaRequest, name: string, bytes: () => Promise<RenderedContents>): MediaFile {
+  return { name, mimeType: EXPORT_MIME[request.format], bytes };
 }
 
 /** A spreadsheet file, rendered when the emitter's queue reaches it. */

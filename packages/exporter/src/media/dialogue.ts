@@ -9,7 +9,7 @@ import { guardFormula } from '@caotang/storyboard';
 import { MediaRefusedError } from '../errors.js';
 import { prepareSheet, type XlsxCell } from '../render-xlsx.js';
 import { fileStem } from '../template.js';
-import { CSV_MIME, JSON_MIME, mediaOutput, selectedNodes, withDistinctNames, xlsxFile, type MediaFile, type MediaOutput, type MediaRequest } from './shared.js';
+import { mediaOutput, selectedNodes, textFile, withDistinctNames, xlsxFile, type MediaFile, type MediaOutput, type MediaRequest } from './shared.js';
 
 /** The dialogue containers a selection covers, in binder order. */
 function dialogueContainers(request: MediaRequest): TreeNode[] {
@@ -57,7 +57,7 @@ export function inkJsonOutput(request: MediaRequest): MediaOutput {
       reasons.push(`"${node.title}" does not compile: ${compiled.errors.map((error) => error.text).join(' ')}`);
       continue;
     }
-    files.push({ name: inkJsonFileName(node.title, read.meta.locBaseline), mimeType: JSON_MIME, text: compiled.json });
+    files.push(textFile(request, inkJsonFileName(node.title, read.meta.locBaseline), compiled.json));
     notes.push(...read.notes.map((note) => `"${node.title}": ${note}`));
     const target = read.meta.engineTarget;
     if (target !== undefined && target !== 'ink-json') {
@@ -187,14 +187,10 @@ export function dialogueCsvOutput(request: MediaRequest): MediaOutput {
   const tableRows = table.rows.filter((row) => !yarnIds.has(row.container));
   const files: MediaFile[] = [];
   if (yarnIds.size < table.containerCount) {
-    files.push({ name: `${request.base} (dialogue).csv`, mimeType: CSV_MIME, text: dialogueCsv(tableRows) });
+    files.push(textFile(request, `${request.base} (dialogue).csv`, dialogueCsv(tableRows)));
   }
   if (yarnIds.size > 0) {
-    files.push({
-      name: `${request.base} (dialogue, Yarn).csv`,
-      mimeType: CSV_MIME,
-      text: dialogueYarnCsv(yarnRows, (id) => titles.get(id) ?? id),
-    });
+    files.push(textFile(request, `${request.base} (dialogue, Yarn).csv`, dialogueYarnCsv(yarnRows, (id) => titles.get(id) ?? id)));
   }
   const notes = [...table.notes, ...table.inkTargetNotes];
   if (yarnIds.size > 0 && limit !== undefined && limit !== null) {

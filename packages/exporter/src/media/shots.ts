@@ -2,16 +2,16 @@
  * The production formats: the shot list, the contact sheet and the prompt pack (storyboard.md §6, video-prompt-pack.md §5).
  */
 
-import { PDF_MIME } from '@caotang/screenplay';
 import type { ProjectState } from '@caotang/store';
 import { exportNumbers, planContactSheet, isPlainObject, isShotNode, readShotMeta, SHOT_LIST_COLUMNS, renderShotListCsv, shotFieldOf, shotListRows, shotsInBinderOrder, type DialogueCoverage, type SheetImageStatus } from '@caotang/storyboard';
 import { VIDEO_TEMPLATE_IDS, fileNameFor, preparePack, renderPromptPack, templateById, type AssetRecord, type CoveredScript, type ShotNode, type StoryboardSnapshot, type VideoShotRef } from '@caotang/video-prompt-pack';
 
 import { colourEmojiDefault } from '../colour-emoji-option.js';
 import { MediaRefusedError } from '../errors.js';
+import { MIME } from '../format-registry.js';
 import { drawContactSheet } from '../render-contact-sheet.js';
 import { prepareSheet, type XlsxCell } from '../render-xlsx.js';
-import { CSV_MIME, JSON_MIME, definedOf, mediaOutput, pictureReader, selectedNodes, titleOf, xlsxFile, type MediaOutput, type MediaRequest } from './shared.js';
+import { bytesFile, definedOf, mediaOutput, pictureReader, selectedNodes, textFile, titleOf, xlsxFile, type MediaOutput, type MediaRequest } from './shared.js';
 
 /** The stored images' file names by asset id, which the shot list's image column reads. */
 function assetFileNames(request: MediaRequest): Map<string, string> {
@@ -28,8 +28,7 @@ export function shotListOutput(request: MediaRequest): MediaOutput {
   if (listed.rowCount === 0) {
     throw new MediaRefusedError('shot-list-csv', ['the selection holds no shot, so there is no shot list to write']);
   }
-  const file = { name: `${request.base} (shot list).csv`, mimeType: CSV_MIME, text: listed.csv };
-  return mediaOutput([file], [...listed.notes, ...bareShotNotes(request)], { blocks: listed.rowCount });
+  return mediaOutput([textFile(request, `${request.base} (shot list).csv`, listed.csv)], [...listed.notes, ...bareShotNotes(request)], { blocks: listed.rowCount });
 }
 
 /**
@@ -112,22 +111,19 @@ export function contactSheetOutput(request: MediaRequest): MediaOutput {
   if (paper) notes.push('contact sheet: paper frames, so each card is an empty frame to draw in and no picture is drawn');
   const at = new Date(request.at ?? Date.now());
   const title = planned.plan.pages[0]?.title.text ?? request.title;
-  const file = {
-    name: `${request.base} (${paper ? 'paper frames' : 'contact sheet'}).pdf`,
-    mimeType: PDF_MIME,
-    bytes: () =>
-      drawContactSheet({
-        plan: planned.plan,
-        pictures: readAsset === undefined ? new Map() : planned.pictures,
-        readPicture: pictureReader(request),
-        title,
-        ...(request.author.trim() === '' ? {} : { author: request.author }),
-        ...definedOf(request, ['loadFallbackFont', 'loadBoldFallbackFont', 'loadEmojiFont', 'loadArabicFont', 'loadHebrewFont', 'loadIndicFonts', 'transcodePicture', 'language']),
-        ...(colour ? { colourEmoji: true } : {}),
-        ...(colour && request.loadColourEmoji !== undefined ? { loadColourEmoji: request.loadColourEmoji } : {}),
-        at,
-      }),
-  };
+  const file = bytesFile(request, `${request.base} (${paper ? 'paper frames' : 'contact sheet'}).pdf`, () =>
+    drawContactSheet({
+      plan: planned.plan,
+      pictures: readAsset === undefined ? new Map() : planned.pictures,
+      readPicture: pictureReader(request),
+      title,
+      ...(request.author.trim() === '' ? {} : { author: request.author }),
+      ...definedOf(request, ['loadFallbackFont', 'loadBoldFallbackFont', 'loadEmojiFont', 'loadArabicFont', 'loadHebrewFont', 'loadIndicFonts', 'transcodePicture', 'language']),
+      ...(colour ? { colourEmoji: true } : {}),
+      ...(colour && request.loadColourEmoji !== undefined ? { loadColourEmoji: request.loadColourEmoji } : {}),
+      at,
+    }),
+  );
   if (!paper) notes.push(...bareShotNotes(request, 'its card shows its number and "No image", with no camera details or action'));
   return mediaOutput([file], notes, { blocks: shots.length });
 }
@@ -221,9 +217,9 @@ export function promptPackOutput(request: MediaRequest): MediaOutput {
     );
   }
   const files = [
-    { name: fileNameFor(vendor, 'json'), mimeType: JSON_MIME, text: json.text },
-    { name: fileNameFor(vendor, 'markdown'), mimeType: 'text/markdown;charset=utf-8', text: markdown.text },
-    { name: fileNameFor(vendor, 'csv'), mimeType: CSV_MIME, text: csv.text },
+    { name: fileNameFor(vendor, 'json'), mimeType: MIME.json, text: json.text },
+    { name: fileNameFor(vendor, 'markdown'), mimeType: MIME.markdown, text: markdown.text },
+    { name: fileNameFor(vendor, 'csv'), mimeType: MIME.csv, text: csv.text },
   ];
   return mediaOutput(files, [...notes, ...json.issues.map((issue) => `${issue.severity}: ${issue.message}`)], { blocks: run.shots.length });
 }

@@ -9,7 +9,7 @@ import { CBZ_MIME } from './comic-raster.js';
 import { DOCX_MIME } from './render-docx.js';
 import { EPUB_MIME } from './render-epub.js';
 import { XLSX_MIME } from './render-xlsx.js';
-import { EXPORT_FORMATS, type ExportFormat } from './types.js';
+import { EXPORT_FORMATS, isExportFormat, type ExportFormat } from './types.js';
 
 export interface FormatInfo {
   /** The extension a single-file artifact takes. A prompt pack's canonical artifact is its JSON. */
@@ -21,50 +21,55 @@ export interface FormatInfo {
   readonly images?: true;
   /** The format renders the bodies' `[@key]` citations (csl.md §14). */
   readonly citations?: true;
+  /** What a refusal calls the format: the Compile dialog's label, lowercased for a sentence. Absent is the format's id. */
+  readonly named?: string;
 }
 
-const MARKDOWN = 'text/markdown;charset=utf-8';
-const PLAIN = 'text/plain;charset=utf-8';
-const CSV = 'text/csv;charset=utf-8';
-const JSON_MIME = 'application/json';
-const RSS = 'application/rss+xml';
+/** The MIME types more than one format, or one file of a compile, carries. */
+export const MIME = {
+  markdown: 'text/markdown;charset=utf-8',
+  plain: 'text/plain;charset=utf-8',
+  csv: 'text/csv;charset=utf-8',
+  json: 'application/json',
+  rss: 'application/rss+xml',
+} as const;
 
 export const FORMAT_INFO: Readonly<Record<ExportFormat, FormatInfo>> = {
-  md: { ext: 'md', mime: MARKDOWN, citations: true },
-  txt: { ext: 'txt', mime: PLAIN, citations: true },
+  md: { ext: 'md', mime: MIME.markdown, citations: true },
+  txt: { ext: 'txt', mime: MIME.plain, citations: true },
   docx: { ext: 'docx', mime: DOCX_MIME, binary: true, citations: true },
   epub: { ext: 'epub', mime: EPUB_MIME, binary: true, citations: true },
-  fountain: { ext: 'fountain', mime: PLAIN },
-  fdx: { ext: 'fdx', mime: 'application/xml' },
-  'ink-json': { ext: 'json', mime: JSON_MIME },
-  'dialogue-csv': { ext: 'csv', mime: CSV },
-  'shot-list-csv': { ext: 'csv', mime: CSV, images: true },
-  promptpack: { ext: 'json', mime: JSON_MIME, images: true },
-  'coherence-md': { ext: 'md', mime: MARKDOWN },
-  'coherence-json': { ext: 'json', mime: JSON_MIME },
-  'dialogue-xlsx': { ext: 'xlsx', mime: XLSX_MIME, binary: true },
-  'shot-list-xlsx': { ext: 'xlsx', mime: XLSX_MIME, binary: true, images: true },
+  fountain: { ext: 'fountain', mime: MIME.plain, named: 'the Fountain script' },
+  fdx: { ext: 'fdx', mime: 'application/xml', named: 'the Final Draft file' },
+  'ink-json': { ext: 'json', mime: MIME.json, named: 'the Ink story' },
+  'dialogue-csv': { ext: 'csv', mime: MIME.csv, named: 'the dialogue table' },
+  'shot-list-csv': { ext: 'csv', mime: MIME.csv, images: true, named: 'the shot list' },
+  promptpack: { ext: 'json', mime: MIME.json, images: true, named: 'the prompt pack' },
+  'coherence-md': { ext: 'md', mime: MIME.markdown },
+  'coherence-json': { ext: 'json', mime: MIME.json },
+  'dialogue-xlsx': { ext: 'xlsx', mime: XLSX_MIME, binary: true, named: 'the dialogue table' },
+  'shot-list-xlsx': { ext: 'xlsx', mime: XLSX_MIME, binary: true, images: true, named: 'the shot list' },
   pdf: { ext: 'pdf', mime: PDF_MIME, binary: true },
-  'contact-sheet-pdf': { ext: 'pdf', mime: PDF_MIME, binary: true, images: true },
-  'comic-pdf': { ext: 'pdf', mime: PDF_MIME, binary: true, images: true },
-  'timeline-csv': { ext: 'csv', mime: CSV },
-  'timeline-xlsx': { ext: 'xlsx', mime: XLSX_MIME, binary: true },
-  'timeline-svg': { ext: 'svg', mime: 'image/svg+xml' },
-  'timeline-pdf': { ext: 'pdf', mime: PDF_MIME, binary: true },
-  cbz: { ext: 'cbz', mime: CBZ_MIME, binary: true, images: true },
-  'comic-epub': { ext: 'epub', mime: EPUB_MIME, binary: true, images: true },
-  'vo-script-csv': { ext: 'csv', mime: CSV },
-  'vo-script-xlsx': { ext: 'xlsx', mime: XLSX_MIME, binary: true },
-  'show-notes': { ext: 'md', mime: MARKDOWN },
-  'transcript-md': { ext: 'md', mime: MARKDOWN },
-  teleprompter: { ext: 'txt', mime: PLAIN },
-  vtt: { ext: 'vtt', mime: 'text/vtt;charset=utf-8' },
-  'chapters-json': { ext: 'json', mime: 'application/json+chapters' },
-  html: { ext: 'html', mime: 'text/html;charset=utf-8' },
-  rss: { ext: 'rss.xml', mime: RSS },
-  atom: { ext: 'atom.xml', mime: 'application/atom+xml' },
-  'podcast-rss': { ext: 'rss.xml', mime: RSS },
-  'prose-pdf': { ext: 'pdf', mime: PDF_MIME, binary: true, citations: true },
+  'contact-sheet-pdf': { ext: 'pdf', mime: PDF_MIME, binary: true, images: true, named: 'the contact sheet' },
+  'comic-pdf': { ext: 'pdf', mime: PDF_MIME, binary: true, images: true, named: 'the comic PDF' },
+  'timeline-csv': { ext: 'csv', mime: MIME.csv, named: 'the timeline table' },
+  'timeline-xlsx': { ext: 'xlsx', mime: XLSX_MIME, binary: true, named: 'the timeline table' },
+  'timeline-svg': { ext: 'svg', mime: 'image/svg+xml', named: 'the timeline SVG' },
+  'timeline-pdf': { ext: 'pdf', mime: PDF_MIME, binary: true, named: 'the timeline PDF' },
+  cbz: { ext: 'cbz', mime: CBZ_MIME, binary: true, images: true, named: 'the comic CBZ' },
+  'comic-epub': { ext: 'epub', mime: EPUB_MIME, binary: true, images: true, named: 'the comic EPUB' },
+  'vo-script-csv': { ext: 'csv', mime: MIME.csv, named: 'the VO script' },
+  'vo-script-xlsx': { ext: 'xlsx', mime: XLSX_MIME, binary: true, named: 'the VO script' },
+  'show-notes': { ext: 'md', mime: MIME.markdown, named: 'the show notes' },
+  'transcript-md': { ext: 'md', mime: MIME.markdown, named: 'the transcript' },
+  teleprompter: { ext: 'txt', mime: MIME.plain, named: 'the teleprompter' },
+  vtt: { ext: 'vtt', mime: 'text/vtt;charset=utf-8', named: 'the captions' },
+  'chapters-json': { ext: 'json', mime: 'application/json+chapters', named: 'the chapters document' },
+  html: { ext: 'html', mime: 'text/html;charset=utf-8', named: 'the HTML article' },
+  rss: { ext: 'rss.xml', mime: MIME.rss, named: 'the RSS feed' },
+  atom: { ext: 'atom.xml', mime: 'application/atom+xml', named: 'the Atom feed' },
+  'podcast-rss': { ext: 'rss.xml', mime: MIME.rss, named: 'the podcast feed' },
+  'prose-pdf': { ext: 'pdf', mime: PDF_MIME, binary: true, citations: true, named: 'the prose PDF' },
 };
 
 /** The formats whose row has `flag`, in `EXPORT_FORMATS` order. */
@@ -100,6 +105,11 @@ export function hasTextProof(format: ExportFormat): boolean {
 /** Whether a format names the project's stored images: the shot list, the prompt pack, the contact sheet and the comic formats. */
 export function readsImages(format: ExportFormat): boolean {
   return FORMAT_INFO[format].images === true;
+}
+
+/** What a refusal calls `format`: its row's name, else its id. */
+export function formatName(format: string): string {
+  return (isExportFormat(format) ? FORMAT_INFO[format].named : undefined) ?? format;
 }
 
 /** The file name a single-file artifact of `format` takes under the stem `base`. */

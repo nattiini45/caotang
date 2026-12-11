@@ -2,7 +2,7 @@
  * The screenplay formats: Fountain, Final Draft and the screenplay PDF (screenplay.md §5.1–5.3).
  */
 
-import { drawPdf, layoutPdf, preparePdf, renderFdx, renderFountain, isScreenplayKind, PDF_MIME, type PdfLayout, type PdfRenderOptions } from '@caotang/screenplay';
+import { drawPdf, layoutPdf, preparePdf, renderFdx, renderFountain, isScreenplayKind, type PdfLayout, type PdfRenderOptions } from '@caotang/screenplay';
 import { nodeById, type ProjectState } from '@caotang/store';
 import { kindOf } from '@caotang/storyboard';
 import type { IndicScript } from '@caotang/pdf-fonts';
@@ -13,7 +13,7 @@ import { INDIC_FONT_INFO } from '../indic-font.js';
 import { flatten, type FlattenResult } from '../flatten.js';
 import type { FlatBlock, MediaFormat } from '../types.js';
 import { stripXmlIllegal } from '../xml-text.js';
-import { FDX_MIME, FOUNTAIN_MIME, flatCounts, mediaOutput, pdfFontLoaders, type MediaOutput, type MediaRequest } from './shared.js';
+import { bytesFile, flatCounts, mediaOutput, pdfFontLoaders, textFile, type MediaOutput, type MediaRequest } from './shared.js';
 
 /** The screenplay synopses, by document id: the manifest's field, which is the one truth (screenplay.md §2.2). */
 function synopsesOf(state: ProjectState): Record<string, string> {
@@ -71,8 +71,7 @@ export function fountainOutput(request: MediaRequest): MediaOutput {
     date: request.date,
     synopses: synopsesOf(request.state),
   });
-  const file = { name: `${request.base}.fountain`, mimeType: FOUNTAIN_MIME, text: rendered.text };
-  return mediaOutput([file], [...flat.notes, ...left, ...rendered.notes], flatCounts(flat));
+  return mediaOutput([textFile(request, `${request.base}.fountain`, rendered.text)], [...flat.notes, ...left, ...rendered.notes], flatCounts(flat));
 }
 
 /**
@@ -111,20 +110,16 @@ export function pdfOutput(request: MediaRequest): MediaOutput {
   const pages = layout.scriptPageCount;
   const titled = layout.pages.length > pages ? ', and a title page' : '';
   const setting = `${layout.pageSize === 'A4' ? ', on A4' : ''}${request.scriptFont === 'cousine' ? ', in Cousine' : request.scriptFont === 'courier' ? ', in the base-14 Courier' : ''}`;
-  const file = {
-    name: `${request.base}.pdf`,
-    mimeType: PDF_MIME,
-    bytes: async () => {
-      const prepared = await preparePdf(flat.blocks, options, pdfFontLoaders(request));
-      const bytes = drawPdf(prepared.layout, prepared.font, prepared.cjk, prepared.emoji, prepared.rtl, prepared.colour);
-      const counted = prepared.layout.scriptPageCount;
-      const notes = [
-        ...prepared.colourNotes,
-        ...(counted === pages ? [] : [`pdf: with the words of Arabic, Hebrew and the Indic scripts measured in their fonts the script is ${counted} ${counted === 1 ? 'page' : 'pages'}, not ${pages}`]),
-      ];
-      return notes.length === 0 ? bytes : { contents: bytes, notes };
-    },
-  };
+  const file = bytesFile(request, `${request.base}.pdf`, async () => {
+    const prepared = await preparePdf(flat.blocks, options, pdfFontLoaders(request));
+    const bytes = drawPdf(prepared.layout, prepared.font, prepared.cjk, prepared.emoji, prepared.rtl, prepared.colour);
+    const counted = prepared.layout.scriptPageCount;
+    const notes = [
+      ...prepared.colourNotes,
+      ...(counted === pages ? [] : [`pdf: with the words of Arabic, Hebrew and the Indic scripts measured in their fonts the script is ${counted} ${counted === 1 ? 'page' : 'pages'}, not ${pages}`]),
+    ];
+    return notes.length === 0 ? bytes : { contents: bytes, notes };
+  });
   const notes = [
     ...flat.notes,
     ...left,
@@ -184,6 +179,5 @@ export function fdxOutput(request: MediaRequest): MediaOutput {
     synopses: xmlSafeSynopses(synopsesOf(request.state)),
     ...(request.pageSize === undefined ? {} : { pageSize: request.pageSize }),
   });
-  const file = { name: `${request.base}.fdx`, mimeType: FDX_MIME, text: rendered.xml };
-  return mediaOutput([file], [...flat.notes, ...left, ...rendered.notes], flatCounts(flat));
+  return mediaOutput([textFile(request, `${request.base}.fdx`, rendered.xml)], [...flat.notes, ...left, ...rendered.notes], flatCounts(flat));
 }
