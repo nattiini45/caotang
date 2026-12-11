@@ -69,8 +69,7 @@
   stroke-linejoin: round;
 }
 
-/* Both controls are one pair: the same trigger, the same height and surface, so the header reads as one choice of model and one of
-   how hard it thinks. Only the width differs — a level name is short. */
+/* The level control is the model trigger's twin, so the header reads as one pair of choices; only its width differs. */
 .agent-model [data-slot='select-trigger'].agent-model-level {
   max-inline-size: 11rem;
 }
@@ -125,9 +124,8 @@
 }
 
 @media (max-width: 959px) {
-  /* A narrow header holds the picker in the provider line's place: the trigger already names the connection under the model, so the
-     line would repeat it, and every row the header would otherwise add is a row of the conversation pushed out of view. Scoped to the
-     header itself, not to a shell's frame, so Classic's drawer and Modern's companion both follow it. */
+  /* A narrow header drops the provider line, which the trigger already names under the model. Scoped to the header itself, not to a
+     shell's frame, so Classic's drawer and Modern's companion both follow it. */
   .agent-head:has(.agent-model) .agent-provider {
     display: none;
   }
@@ -138,8 +136,7 @@
     min-inline-size: 0;
   }
 
-  /* Both triggers shrink by their content's worth of space (a 0 basis), so the pair stays on the toggle's row and the model id
-     ellipsizes rather than pushing the level control, and the header, onto a row of its own. */
+  /* The model trigger shrinks from a 0 basis too, so its id ellipsizes rather than pushing the level control onto a row of its own. */
   .agent-model [data-slot='select-trigger'].agent-model-trigger {
     flex: 1 1 0;
     max-inline-size: none;

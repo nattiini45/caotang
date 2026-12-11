@@ -1,8 +1,6 @@
-/* ------------------------------------------------------------------ *
- * The theme (app/theme.ts) and the hidden state. A hidden panel is hidden, whatever
- * its own display rule says.
- * ------------------------------------------------------------------ */
+/* The corkboard, its filters and cards, the empty state, then the inspector. */
 
+/* A hidden panel is hidden, whatever its own display rule says. */
 [hidden] {
   display: none !important;
 }

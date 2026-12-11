@@ -1,8 +1,6 @@
 /*
- * The rules for the surfaces this file adds: MCP & tools, the findings tab, the scene declarations and the codex section
- * of the inspector, the binder's filter bar and footer. They use the shell's tokens (tokens/classic.css), so a theme change reaches them
- * with the rest of the app. Its two state colours, a healthy or verified green
- * and the warm amber the review uses, are tokens in tokens/classic.css, redefined for dark mode there.
+ * The findings tab, the inspector's codex section and scene declarations, and the binder's filter bar and footer. Every colour,
+ * the verified green and the review's amber included, is a token in tokens/classic.css, so a theme change reaches them too.
  */
 
 /* ------------------------------------------------------------------ *
@@ -511,9 +509,8 @@
   font-size: 0.85em;
 }
 
-/* Recurring tasks (agent-harness.md §12): the offers for tasks that are due, and the list of definitions in the agent drawer. */
-/* The section always holds the live region, so it is never :empty; it takes room only while an offer is shown. With none it
-   adds nothing to the drawer, whose height the board shares the column with. */
+/* Recurring tasks (agent-harness.md §12): the offers for tasks that are due, and the list of definitions in the agent drawer.
+   The section always holds the live region, so it is never :empty; it takes room only while an offer is shown. */
 .recurring-offers {
   display: grid;
   gap: 0.4rem;

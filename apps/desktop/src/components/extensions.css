@@ -1,6 +1,4 @@
-/* Settings › Extensions (extensions.md §3). The list matches every other Settings list — no bullets, no indent — and the card's
-   plain-text pane wraps and scrolls inside itself, the way the skills card's text does, so a long line never pushes the card's
-   buttons out of the dialog. */
+/* Settings › Extensions (extensions.md §3). The list matches every other Settings list: no bullets, no indent. */
 
 .extensions-list {
   list-style: none;
