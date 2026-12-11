@@ -6,6 +6,7 @@
  */
 
 import { MACRO_STEPS_MAX, type MacroStep, type ProjectMacro } from '@caotang/bus';
+import { okValue } from '@caotang/bus/testing';
 import { describe, expect, it } from 'vitest';
 
 import { checkMacro, expandMacro, macroCommandName, macroIntent, macroRisk, registryMacroTools, type MacroRegistry, type RuleSet, type SourcedRule } from '../src/index.js';
@@ -297,26 +298,22 @@ describe('a macro run is a plan run', () => {
   const direct = { steps: [step('meta.set', { targets: ['The Landing'], status: 'final' }), step('notes.append', { doc: 'The Landing', text: 'Revised.' })].map((entry, index) => ({ ...entry, expect: index === 0 ? 'The chapter is marked.' : 'A note is added.' })) };
 
   it('gets the same preflight as the expanded plan submitted directly', () => {
-    const plan = expandMacro(macro(), given);
-    if (!plan.ok) throw new Error(plan.error.message);
-    expect(plan.value).toEqual(direct);
-    const viaMacro = makeHarness().previewPlan(plan.value);
+    const plan = okValue(expandMacro(macro(), given));
+    expect(plan).toEqual(direct);
+    const viaMacro = makeHarness().previewPlan(plan);
     const viaPlan = makeHarness().previewPlan(direct);
     expect(viaMacro).toEqual(viaPlan);
     expect(viaMacro.ok && viaMacro.value.ok).toBe(true);
   });
 
   it('runs in one undo group with the same effect and the same entries as the expanded plan run directly', () => {
-    const plan = expandMacro(macro(), given);
-    if (!plan.ok) throw new Error(plan.error.message);
-    const outcomes = [plan.value, direct].map((subject) => {
+    const plan = okValue(expandMacro(macro(), given));
+    const outcomes = [plan, direct].map((subject) => {
       const state = makeState();
       const harness = makeHarness({}, state);
       const turn = { turnId: 'turn-m', callId: callId('plan') };
-      const result = harness.executePlan(subject, turn);
-      if (!result.ok) throw new Error(result.error.message);
+      const outcome = okValue(harness.executePlan(subject, turn));
       harness.endTurn(turn.turnId);
-      const outcome = result.value;
       expect(outcome.status).toBe('applied');
       const groupId = outcome.status === 'applied' ? outcome.undoGroupId : undefined;
       const group = groupId === undefined ? undefined : harness.undo.group(groupId);
@@ -332,16 +329,13 @@ describe('a macro run is a plan run', () => {
     const rules: SourcedRule[] = [{ effect: 'deny', tool: '*', scope: { subtree: CHAPTER_ONE }, access: 'write', source: 'project', note: 'Locked' }];
     const set: RuleSet = { rules };
     const harness = makeHarness({ rules: () => set });
-    const plan = expandMacro(macro(), given);
-    if (!plan.ok) throw new Error(plan.error.message);
-    const preflight = harness.previewPlan(plan.value);
-    if (!preflight.ok) throw new Error(preflight.error.message);
-    expect(preflight.value.ok).toBe(false);
-    expect(preflight.value.steps.map((entry) => entry.status)).toEqual(['refused', 'refused']);
-    expect(preflight.value.steps[0]?.error?.code).toBe('permission-denied');
-    const open = expandMacro(macro(), { chapter: 'The Friend' });
-    if (!open.ok) throw new Error(open.error.message);
-    const allowed = harness.previewPlan(open.value);
+    const plan = okValue(expandMacro(macro(), given));
+    const preflight = okValue(harness.previewPlan(plan));
+    expect(preflight.ok).toBe(false);
+    expect(preflight.steps.map((entry) => entry.status)).toEqual(['refused', 'refused']);
+    expect(preflight.steps[0]?.error?.code).toBe('permission-denied');
+    const open = okValue(expandMacro(macro(), { chapter: 'The Friend' }));
+    const allowed = harness.previewPlan(open);
     expect(allowed.ok && allowed.value.ok).toBe(true);
   });
 
@@ -352,15 +346,12 @@ describe('a macro run is a plan run', () => {
         step('meta.set', { targets: [{ $param: 'chapter' }], status: 'draft' }),
       ],
     });
-    const plan = expandMacro(creates, { chapter: 'Lantern' });
-    if (!plan.ok) throw new Error(plan.error.message);
-    const preflight = makeHarness().previewPlan(plan.value);
-    if (!preflight.ok) throw new Error(preflight.error.message);
-    expect(preflight.value.steps.map((entry) => entry.status)).toEqual(['ready', 'deferred']);
-    expect(preflight.value.ok).toBe(true);
-    const alone = expandMacro(macro({ steps: [step('meta.set', { targets: [{ $param: 'chapter' }], status: 'draft' })] }), { chapter: 'Lantern' });
-    if (!alone.ok) throw new Error(alone.error.message);
-    const refused = makeHarness().previewPlan(alone.value);
+    const plan = okValue(expandMacro(creates, { chapter: 'Lantern' }));
+    const preflight = okValue(makeHarness().previewPlan(plan));
+    expect(preflight.steps.map((entry) => entry.status)).toEqual(['ready', 'deferred']);
+    expect(preflight.ok).toBe(true);
+    const alone = okValue(expandMacro(macro({ steps: [step('meta.set', { targets: [{ $param: 'chapter' }], status: 'draft' })] }), { chapter: 'Lantern' }));
+    const refused = makeHarness().previewPlan(alone);
     expect(refused.ok && refused.value.steps[0]?.status).toBe('refused');
   });
 
@@ -368,9 +359,8 @@ describe('a macro run is a plan run', () => {
     const state = makeState();
     const before = snapshotOf(state);
     const harness = makeHarness({}, state);
-    const plan = expandMacro(macro(), { chapter: 'A chapter nobody wrote' });
-    if (!plan.ok) throw new Error(plan.error.message);
-    const preflight = harness.previewPlan(plan.value);
+    const plan = okValue(expandMacro(macro(), { chapter: 'A chapter nobody wrote' }));
+    const preflight = harness.previewPlan(plan);
     expect(preflight.ok && preflight.value.ok).toBe(false);
     expect(snapshotOf(state)).toBe(before);
   });

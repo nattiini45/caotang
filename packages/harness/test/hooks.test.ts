@@ -12,6 +12,7 @@ import { createMcpClient, createMockWireFactory, qualifiedNameOf, type McpServer
 import { addDocument, getBody, type ProjectState } from '@caotang/store';
 import { addShotNode, addStoryboardFolder, setNodeKind } from '@caotang/storyboard';
 import { VIDEO_TEMPLATE_IDS, type PromptDraftProposal } from '@caotang/video-prompt-pack';
+import { okValue } from '@caotang/bus/testing';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -681,18 +682,16 @@ describe('through the harness', () => {
 
     it('keeps a warning on the step, and the step stays ready', () => {
       const harness = makeHarness({ hooks: [sudden({ onBlock: 'warn' })] });
-      const checked = harness.previewPlan(plan('Suddenly.'));
-      if (!checked.ok) throw new Error('refused');
-      expect(checked.value.ok).toBe(true);
-      expect(checked.value.steps[0]?.status).toBe('ready');
-      expect(checked.value.steps[0]?.hooks?.map((r) => r.decision.action)).toEqual(['warn']);
+      const checked = okValue(harness.previewPlan(plan('Suddenly.')));
+      expect(checked.ok).toBe(true);
+      expect(checked.steps[0]?.status).toBe('ready');
+      expect(checked.steps[0]?.hooks?.map((r) => r.decision.action)).toEqual(['warn']);
     });
 
     it('says nothing of a step the hooks pass', () => {
       const harness = makeHarness({ hooks: [sudden()] });
-      const checked = harness.previewPlan(plan('The lamp failed.'));
-      if (!checked.ok) throw new Error('refused');
-      expect(checked.value.steps[0]).not.toHaveProperty('hooks');
+      const checked = okValue(harness.previewPlan(plan('The lamp failed.')));
+      expect(checked.steps[0]).not.toHaveProperty('hooks');
     });
 
     it('records one report row for the same hook saying the same thing about the same step, however often the card is checked', () => {
@@ -704,9 +703,8 @@ describe('through the harness', () => {
     it('checks the project as it stands when the plan runs: a change between the card and the run is the run-time block', () => {
       const state = makeState();
       const harness = makeHarness({ hooks: [check({ kind: 'status', allowed: ['draft'] }, { name: 'Drafts only', onBlock: 'block', matcher: { tools: ['notes.append'] } })] }, state);
-      const card = harness.previewPlan(plan('A note.'), { turnId: 't7' });
-      if (!card.ok) throw new Error('refused');
-      expect(card.value.ok).toBe(true);
+      const card = okValue(harness.previewPlan(plan('A note.'), { turnId: 't7' }));
+      expect(card.ok).toBe(true);
       // The writer marks the scene final while the card is open.
       const node = state.manifest.tree.find((n) => n.id === LANDING);
       if (node === undefined) throw new Error('fixture');
@@ -809,9 +807,8 @@ describe('through the harness', () => {
         const error = refusalOf(run(harness, name, { hookId: 'h_0000000001' }));
         expect(error.code).toBe('not-found');
         expect(error.message).toContain('hooks are set in Settings › Hooks');
-        const planned = harness.previewPlan({ steps: [{ tool: name, params: {}, expect: 'a hook' }] });
-        if (!planned.ok) throw new Error('malformed');
-        expect(planned.value.steps[0]).toMatchObject({ status: 'refused', error: { message: expect.stringContaining('hooks are set in Settings › Hooks') } });
+        const planned = okValue(harness.previewPlan({ steps: [{ tool: name, params: {}, expect: 'a hook' }] }));
+        expect(planned.steps[0]).toMatchObject({ status: 'refused', error: { message: expect.stringContaining('hooks are set in Settings › Hooks') } });
       }
     });
 
@@ -1098,10 +1095,9 @@ describe('the draft a model stages for a shot tool', () => {
     const project = sceneState();
     const harness = harnessFor(project, [closed('shots.derive')]);
     const before = snapshotOf(project);
-    const card = harness.previewPlan({ steps: [{ tool: 'shots.derive', params: { doc: SCENE }, expect: 'the scene has shots' }] }, { from: 0, proposals: [derived] });
-    if (!card.ok) throw new Error('refused');
-    expect(card.value.steps[0]).toMatchObject({ status: 'refused' });
-    expect(codeOf(card.value.steps[0]?.error as CommandError)).toBe('hook_blocked');
+    const card = okValue(harness.previewPlan({ steps: [{ tool: 'shots.derive', params: { doc: SCENE }, expect: 'the scene has shots' }] }, { from: 0, proposals: [derived] }));
+    expect(card.steps[0]).toMatchObject({ status: 'refused' });
+    expect(codeOf(card.steps[0]?.error as CommandError)).toBe('hook_blocked');
     const outcome = harness.call({ name: 'shots.derive', callId: 'derive-hook-1', params: { doc: SCENE }, proposal: derived }, { turnId: 'derive-hook', permission: { confirmed: true } });
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) expect(codeOf(outcome.error)).toBe('hook_blocked');
@@ -1113,10 +1109,9 @@ describe('the draft a model stages for a shot tool', () => {
     const harness = harnessFor(project, [closed('prompt.draft')]);
     const before = snapshotOf(project);
     const params = { shots: [SHOT], vendor: VENDOR };
-    const card = harness.previewPlan({ steps: [{ tool: 'prompt.draft', params, expect: 'the shot has its prompt' }] }, { from: 0, proposals: [prompt] });
-    if (!card.ok) throw new Error('refused');
-    expect(card.value.steps[0]).toMatchObject({ status: 'refused' });
-    expect(codeOf(card.value.steps[0]?.error as CommandError)).toBe('hook_blocked');
+    const card = okValue(harness.previewPlan({ steps: [{ tool: 'prompt.draft', params, expect: 'the shot has its prompt' }] }, { from: 0, proposals: [prompt] }));
+    expect(card.steps[0]).toMatchObject({ status: 'refused' });
+    expect(codeOf(card.steps[0]?.error as CommandError)).toBe('hook_blocked');
     const outcome = harness.call({ name: 'prompt.draft', callId: 'draft-hook-1', params, proposal: prompt }, { turnId: 'draft-hook', permission: { confirmed: true } });
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) expect(codeOf(outcome.error)).toBe('hook_blocked');
