@@ -242,7 +242,6 @@ async function removeStale(path: string, staleToken: string): Promise<Takeover> 
   }
 }
 
-/** Whether the file is there. */
 async function exists(path: string): Promise<boolean> {
   return await stat(path).then(
     () => true,

@@ -4,19 +4,13 @@
  * this one starts from fresh modules.
  */
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { FRIEND, seedProject, removeDir, tempDir } from './fixture.js';
+import { FRIEND, setupFolder } from './fixture.js';
 
-let root = '';
-beforeEach(async () => {
-  root = tempDir('ink');
-  await seedProject(root);
-});
-afterEach(() => {
-  vi.resetModules();
-  removeDir(root);
-});
+const folder = setupFolder('ink');
+// After-hooks run last-registered first, so the modules are reset before the folder is removed.
+afterEach(() => vi.resetModules());
 
 describe('openProject and the Ink compiler', () => {
   it('loads the compiler before it opens the folder', async () => {
@@ -24,7 +18,7 @@ describe('openProject and the Ink compiler', () => {
     const dialogue = await import('../../dialogue/src/ink-loader.js');
     const { openProject } = await import('../src/index.js');
     expect(dialogue.inkCompilerLoaded()).toBe(false);
-    await using project = await openProject({ root, provider: 'mock' });
+    await using project = await openProject({ root: folder.root, provider: 'mock' });
     expect(dialogue.inkCompilerLoaded()).toBe(true);
     expect(project.state.documents.has(FRIEND)).toBe(true);
   });
