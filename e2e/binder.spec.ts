@@ -1,12 +1,12 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { chapterWithScenes as chapterOf, deleteByKeyboard } from './binder-flow.js';
 import {
   binderRow,
   binderTitle,
   countOf,
   createProject,
   dragVisibleElement,
-  newScene,
   projectTrace,
   rejected,
   reopenProject,
@@ -26,15 +26,7 @@ function binderToolbar(page: Page) {
 }
 
 /** A chapter with two scenes in it, built from the binder the way a writer would. */
-async function chapterWithScenes(page: Page): Promise<void> {
-  await createProject(page, 'Binder Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await expect(binderRow(page, 'Chapter 1')).toBeVisible();
-  for (const scene of ['Scene A', 'Scene B']) {
-    await newScene(page, scene);
-    await expect(binderRow(page, scene)).toBeVisible();
-  }
-}
+const chapterWithScenes = (page: Page): Promise<void> => chapterOf(page, 'Binder Book', ['Scene A', 'Scene B']);
 
 /** The toolbar's New folder, named `title` in the rename field it opens. */
 async function newFolder(page: Page, title: string): Promise<void> {
@@ -220,11 +212,7 @@ test('after a keyboard delete is confirmed, focus goes to the row that takes the
   await chapterWithScenes(page);
   await binderTitle(page, 'Scene A').click();
 
-  await page.keyboard.press('Delete');
-  await expect(page.getByRole('dialog', { name: 'Delete “Scene A”?' })).toBeVisible();
-  // The keyboard path: Tab from Cancel to Delete, and Enter confirms.
-  await page.keyboard.press('Tab');
-  await page.keyboard.press('Enter');
+  await deleteByKeyboard(page, 'Scene A');
 
   await expect(binderRow(page, 'Scene A')).toHaveCount(0);
   await expect(binderRow(page, 'Scene B')).toBeFocused();
@@ -304,30 +292,28 @@ test.describe('a drop the browser delivers to the tree instead of the row (#655)
     });
   }
 
-  /** A `dragover` over one row at an edge, reporting whether the row took it. */
-  async function dragOverRow(page: Page, title: string, edge: 'before' | 'into' | 'after'): Promise<boolean> {
-    return binderRow(page, title).evaluate((element, edge) => {
+  /**
+   * Delivers one event of the drag to `target`, at the upper edge of its box (or its middle), and reports whether
+   * the target took it. A `drop` on the tree is a release the browser delivered above the row.
+   */
+  async function dispatch(target: Locator, type: 'dragover' | 'drop' | 'dragend', edge: 'before' | 'into' = 'before'): Promise<boolean> {
+    return target.evaluate((element, { type, edge }) => {
       const rect = element.getBoundingClientRect();
-      const clientY = edge === 'before' ? rect.top + 2 : edge === 'after' ? rect.bottom - 2 : rect.top + rect.height / 2;
-      const event = new DragEvent('dragover', {
+      const clientY = edge === 'before' ? rect.top + 2 : rect.top + rect.height / 2;
+      const event = new DragEvent(type, {
         bubbles: true, cancelable: true, clientX: rect.left + 20, clientY,
         dataTransfer: (globalThis as unknown as { __drag?: DataTransfer }).__drag,
       });
       element.dispatchEvent(event);
       return event.defaultPrevented;
-    }, edge);
+    }, { type, edge });
   }
 
-  /** The release, delivered where the browser's own target was: the tree above the row, or the row itself. */
-  async function release(page: Page, on: 'tree' | 'row', title?: string): Promise<void> {
-    const target = on === 'tree' ? page.locator('.binder-tree') : binderRow(page, title ?? '');
-    await target.evaluate((element) => {
-      const rect = element.getBoundingClientRect();
-      element.dispatchEvent(new DragEvent('drop', {
-        bubbles: true, cancelable: true, clientX: rect.left + 20, clientY: rect.top + 2,
-        dataTransfer: (globalThis as unknown as { __drag?: DataTransfer }).__drag,
-      }));
-    });
+  /** Scene B dragged over the upper edge of Scene A, which takes it and shows where it would land. */
+  async function dragBOverA(page: Page): Promise<void> {
+    await startDrag(page, 'Scene B');
+    expect(await dispatch(binderRow(page, 'Scene A'), 'dragover')).toBe(true);
+    await expect(binderRow(page, 'Scene A')).toHaveClass(/is-drop-before/);
   }
 
   test('resolves the move from the row whose dragover it accepted', async ({ page }) => {
@@ -335,10 +321,8 @@ test.describe('a drop the browser delivers to the tree instead of the row (#655)
     expect(await binderTitles(page)).toEqual(['Chapter 1', 'Scene A', 'Scene B']);
     const before = await countOf(page, 'binder.move');
 
-    await startDrag(page, 'Scene B');
-    expect(await dragOverRow(page, 'Scene A', 'before')).toBe(true);
-    await expect(binderRow(page, 'Scene A')).toHaveClass(/is-drop-before/);
-    await release(page, 'tree');
+    await dragBOverA(page);
+    await dispatch(page.locator('.binder-tree'), 'drop');
 
     await expect.poll(() => binderTitles(page)).toEqual(['Chapter 1', 'Scene B', 'Scene A']);
     const moves = (await trace(page)).filter((row) => row.command === 'binder.move');
@@ -350,10 +334,8 @@ test.describe('a drop the browser delivers to the tree instead of the row (#655)
     await chapterWithScenes(page);
     const before = await countOf(page, 'binder.move');
 
-    await startDrag(page, 'Scene B');
-    expect(await dragOverRow(page, 'Scene A', 'before')).toBe(true);
-    await expect(binderRow(page, 'Scene A')).toHaveClass(/is-drop-before/);
-    await release(page, 'row', 'Scene A');
+    await dragBOverA(page);
+    await dispatch(binderRow(page, 'Scene A'), 'drop');
 
     await expect.poll(() => binderTitles(page)).toEqual(['Chapter 1', 'Scene B', 'Scene A']);
     expect(await countOf(page, 'binder.move')).toBe(before + 1);
@@ -363,14 +345,10 @@ test.describe('a drop the browser delivers to the tree instead of the row (#655)
     await chapterWithScenes(page);
     const names = await traceNames(page);
 
-    await startDrag(page, 'Scene B');
-    expect(await dragOverRow(page, 'Scene A', 'before')).toBe(true);
-    await expect(binderRow(page, 'Scene A')).toHaveClass(/is-drop-before/);
+    await dragBOverA(page);
     // The browser ends the drag where the writer let go of a refused release: nothing is accepted any more.
-    await binderRow(page, 'Scene B').evaluate((element) => {
-      element.dispatchEvent(new DragEvent('dragend', { bubbles: true, cancelable: true, dataTransfer: (globalThis as unknown as { __drag?: DataTransfer }).__drag }));
-    });
-    await release(page, 'tree');
+    await dispatch(binderRow(page, 'Scene B'), 'dragend');
+    await dispatch(page.locator('.binder-tree'), 'drop');
 
     await expect(binderRow(page, 'Scene A')).not.toHaveClass(/is-drop-before/);
     expect(await binderTitles(page)).toEqual(['Chapter 1', 'Scene A', 'Scene B']);
@@ -383,8 +361,8 @@ test.describe('a drop the browser delivers to the tree instead of the row (#655)
 
     // A folder over its own child is refused, and the refusal is the whole answer.
     await startDrag(page, 'Chapter 1');
-    expect(await dragOverRow(page, 'Scene A', 'into')).toBe(false);
-    await release(page, 'tree');
+    expect(await dispatch(binderRow(page, 'Scene A'), 'dragover', 'into')).toBe(false);
+    await dispatch(page.locator('.binder-tree'), 'drop');
 
     expect(await binderTitles(page)).toEqual(['Chapter 1', 'Scene A', 'Scene B']);
     expect(await traceNames(page)).toEqual(names);
