@@ -22,6 +22,7 @@ import {
   type CoherenceFile,
   type LoadResult,
 } from '@caotang/coherence';
+import { messageOf } from '@caotang/ids';
 import type { ArtifactFs, LoadNotice, ProjectState } from '@caotang/store';
 
 import type { FolderVoice } from './voice.js';
@@ -46,7 +47,7 @@ export async function openCoherence(fs: ArtifactFs, state: ProjectState, voice: 
   try {
     load = await loadCoherence(fs, { readOnly: true });
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = messageOf(error);
     load = {
       status: 'read-only',
       file: emptyCoherenceFile(),
@@ -177,7 +178,7 @@ export function holdCoherence(options: HoldOptions): CoherenceHold {
         savedText = serializeCoherenceFile(target);
         heldDigest = await options.digest();
       } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
+        const reason = messageOf(error);
         if (error instanceof CoherenceError && error.code === 'read-only') return refuse(reason);
         say(`${COHERENCE_FILE} could not be saved: ${reason}. It is tried again at the next scan or finding change.`);
       }

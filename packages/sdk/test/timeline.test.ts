@@ -11,10 +11,10 @@ import { timelineCsv, timelineTable, TIMELINE_COLUMNS } from '@caotang/exporter'
 import { emptyCoherenceFile, serializeCoherenceFile, type CoherenceFile, type Finding, type SceneMeta } from '@caotang/coherence';
 import { buildTimeline, dayLens, type TimelineModel } from '@caotang/timeline';
 import { addDocument, addFolder, createEmptyManifest, createProjectState, writeProject, type ProjectState } from '@caotang/store';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { coherenceFileOf, MCP_VOICE, NodeArtifactFs, openFolder, scopeNodeOf, timelineCsvOf, timelineModelOf } from '../src/folder-api.js';
-import { folderBytes, OPENED, removeDir, tempDir } from './fixture.js';
+import { folderBytes, OPENED, setupFolder } from './fixture.js';
 
 const PROLOGUE_FOLDER = 'n_BEFR000001';
 const CHAPTER = 'n_CHAPTR0001';
@@ -170,14 +170,10 @@ describe('the timeline CSV (timeline.md §8)', () => {
   });
 });
 describe('the folder session’s timeline accessors', () => {
-  const made: string[] = [];
-  afterEach(() => {
-    for (const root of made.splice(0)) removeDir(root);
-  });
+  const made = setupFolder('sdk-timeline', { seed: false });
 
   it('read the coherence.json on disk, match the pure accessor, and write nothing', async () => {
-    const root = tempDir('sdk-timeline');
-    made.push(root);
+    const { root } = made;
     const { state, file } = storyState();
     const fs = new NodeArtifactFs(root);
     await writeProject(fs, state, { now: OPENED });
