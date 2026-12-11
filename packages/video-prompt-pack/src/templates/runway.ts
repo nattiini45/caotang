@@ -9,18 +9,18 @@
  */
 
 import type { VideoShotRef } from '../model.js';
-import { compact, joinSentences, promptParts, sentence } from '../compose.js';
+import { compact, joinSentences, joinWords, promptParts, sentence } from '../compose.js';
 import { defineTemplate } from '../template.js';
 import { imageRefNames, refName } from './shared.js';
 
 /** `[camera movement]: [establishing scene]. [additional details].` — the Gen-4 guide's shape. */
 function runwayText(shot: VideoShotRef): string {
   const parts = promptParts(shot.prompt);
-  const scene = [parts.subject, parts.action].filter((part) => part !== '').join(' ');
+  const scene = joinWords([parts.subject, parts.action]);
   let lead = sentence(scene);
   if (parts.camera !== '') lead = scene !== '' ? `${parts.camera}: ${lead}` : sentence(parts.camera);
   const details = joinSentences([parts.context, parts.style]);
-  return [lead, details].filter((part) => part !== '').join(' ');
+  return joinWords([lead, details]);
 }
 
 export const RUNWAY_GEN4 = defineTemplate({

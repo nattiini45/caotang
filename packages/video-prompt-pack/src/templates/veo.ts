@@ -12,7 +12,7 @@
  */
 
 import type { ValidationIssue, VideoShotRef } from '../model.js';
-import { audioParts, compact, joinSentences, promptParts, speakersOf } from '../compose.js';
+import { audioParts, compact, joinSentences, joinWords, promptParts, speakersOf } from '../compose.js';
 import { defineTemplate, type AcceptContext } from '../template.js';
 import { imageRefNames, negativeOf, refName } from './shared.js';
 
@@ -25,7 +25,7 @@ function veoText(shot: VideoShotRef): string {
     cues.sfx !== '' ? `Sound effects: ${cues.sfx}` : undefined,
     cues.music !== '' ? `Music: ${cues.music}` : undefined,
     parts.camera,
-    [parts.subject, parts.action].filter((part) => part !== '').join(' '),
+    joinWords([parts.subject, parts.action]),
     cues.dialogue !== '' ? `Dialogue: ${cues.dialogue}` : undefined,
     parts.context,
     parts.style,

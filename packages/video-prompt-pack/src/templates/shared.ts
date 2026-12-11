@@ -4,7 +4,7 @@
  */
 
 import type { ReferenceType, ResolvedReference, VideoPrompt, VideoShotRef } from '../model.js';
-import { clean, joinSentences, promptParts } from '../compose.js';
+import { clean, joinSentences, joinWords, promptParts } from '../compose.js';
 
 /**
  * The file names of the image and character references, in resolution order, or undefined when there are none, so
@@ -35,5 +35,5 @@ export function refName(references: readonly ResolvedReference[], type: Referenc
  */
 export function visualSentences(prompt: VideoPrompt): string {
   const parts = promptParts(prompt);
-  return joinSentences([parts.camera, [parts.subject, parts.action].filter((part) => part !== '').join(' '), parts.context, parts.style]);
+  return joinSentences([parts.camera, joinWords([parts.subject, parts.action]), parts.context, parts.style]);
 }
