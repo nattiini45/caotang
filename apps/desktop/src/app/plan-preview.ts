@@ -549,8 +549,7 @@ export function refusalReasonOf(
 ): string | undefined {
   const refused = steps.find((step) => step.status === 'refused' && step.error !== undefined)?.error;
   if (refused === undefined) return undefined;
-  // I7: a bus refusal carries the same sentence as a ref; the English is the fallback for an old or
-  // untranslated id, never a raw ICU template.
+  // A bus refusal carries its sentence as a ref too; the English is the fallback for an old or untranslated id.
   const message = refused.messageRef === undefined ? refused.message : renderRef(refused.messageRef);
   const hint = refused.correctiveHintRef === undefined ? refused.correctiveHint : renderRef(refused.correctiveHintRef);
   return refusalSentence(message, hint);
@@ -570,8 +569,6 @@ export function formatUsd(value: number, locale = formatterLocale()): string {
 export function costLineOf(
   cost: { readonly promptUsd: number; readonly completionUsd: number; readonly totalUsd: number; readonly includesThinking?: true } | undefined,
 ): string | undefined {
-  // I7: the line is the harness ref, rendered through the active catalogue or compiled English. Its
-  // English is byte-identical to the sentence this function wrote before the ref existed.
   const ref = costLineRef(cost);
   return ref === undefined ? undefined : renderRef(ref);
 }
