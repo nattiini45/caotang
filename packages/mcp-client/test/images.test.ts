@@ -77,14 +77,23 @@ function manualTime(): Pick<ImageStagerOptions, 'now' | 'timers'> & { advance(ms
   };
 }
 
-function stagerOver(staging: RetryableAssetStaging, time = manualTime()): { stager: ImageStager; time: ReturnType<typeof manualTime> } {
-  return { stager: createImageStager({ staging, now: time.now, timers: time.timers }), time };
+/** A stager on a clock the test runs by hand, over `staging` or else a fresh counting staging area. */
+function stagerOver(staging?: RetryableAssetStaging): { stager: ImageStager; time: ReturnType<typeof manualTime>; staging: RetryableAssetStaging; staged: () => number } {
+  const counting = countingStaging();
+  const area = staging ?? counting.staging;
+  const time = manualTime();
+  return { stager: createImageStager({ staging: area, now: time.now, timers: time.timers }), time, staging: area, staged: counting.staged };
+}
+
+/** The refusal of a routing, failing the test when the answer was routed. */
+function refusedRoute(routed: ReturnType<typeof routeImages>): Extract<ReturnType<typeof routeImages>, { ok: false }> {
+  if (routed.ok) throw new Error('expected a refusal');
+  return routed;
 }
 
 describe('the stub the model reads', () => {
   it('replaces an image block with one line that names its type, its size in KB and its staging id', () => {
-    const { staging } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager } = stagerOver();
     const bytes = paddedTo(png(), 812 * 1024);
     const routed = routeImages([{ type: 'text', text: 'Here it is.' }, imageBlock(bytes)], ORIGIN, stager);
     if (!routed.ok) throw new Error(routed.message);
@@ -98,16 +107,14 @@ describe('the stub the model reads', () => {
   });
 
   it('numbers the images of one answer from one, in order, and types them by their bytes', () => {
-    const { staging } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager } = stagerOver();
     const routed = routeImages([imageBlock(png()), { type: 'text', text: 'between' }, imageBlock(JPEG_BYTES, 'image/jpeg')], ORIGIN, stager);
     if (!routed.ok) throw new Error(routed.message);
     expect(routed.content.map((block) => (block as { text: string }).text.slice(0, 26))).toEqual(['[image 1: image/png, 1 KB,', 'between', '[image 2: image/jpeg, 1 KB']);
   });
 
   it('never carries the base64, in the content, the metadata or the stub', () => {
-    const { staging } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager } = stagerOver();
     const bytes = paddedTo(png(), 300 * 1024);
     const data = base64(bytes);
     const routed = routeImages([imageBlock(bytes)], ORIGIN, stager);
@@ -155,22 +162,18 @@ describe('an image is not text tokens', () => {
 
 describe('the caps refuse before anything is staged', () => {
   it('refuses more than four images, naming the cap', () => {
-    const { staging, staged } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager, staged } = stagerOver();
     const blocks = Array.from({ length: EXTERNAL_IMAGE_COUNT_CAP + 1 }, () => imageBlock(png()));
-    const routed = routeImages(blocks, ORIGIN, stager);
-    if (routed.ok) throw new Error('expected a refusal');
+    const routed = refusedRoute(routeImages(blocks, ORIGIN, stager));
     expect(routed).toMatchObject({ code: 'limit-exceeded' });
     expect(routed.message).toContain(`5 images, over the ${EXTERNAL_IMAGE_COUNT_CAP}-image cap`);
     expect(staged()).toBe(0);
   });
 
   it('refuses more decoded bytes than a picture may be, across the answer, naming the cap, and stages none of it', () => {
-    const { staging, staged } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager, staged } = stagerOver();
     const blocks = [imageBlock(paddedTo(png(), 9 * MIB)), imageBlock(paddedTo(png(), 9 * MIB))];
-    const routed = routeImages(blocks, ORIGIN, stager);
-    if (routed.ok) throw new Error('expected a refusal');
+    const routed = refusedRoute(routeImages(blocks, ORIGIN, stager));
     expect(routed.code).toBe('limit-exceeded');
     expect(routed.message).toContain(`over the ${(EXTERNAL_IMAGE_BYTES_CAP / MIB).toFixed(1)} MB cap`);
     expect(routed.message).toContain('no picture was staged');
@@ -178,19 +181,15 @@ describe('the caps refuse before anything is staged', () => {
   });
 
   it('measures the base64 before it decodes it, so an image far over the cap is not allocated', () => {
-    const { staging, staged } = countingStaging();
-    const { stager } = stagerOver(staging);
-    const routed = routeImages([{ type: 'image', data: 'A'.repeat(40 * MIB), mimeType: 'image/png' }], ORIGIN, stager);
-    if (routed.ok) throw new Error('expected a refusal');
+    const { stager, staged } = stagerOver();
+    const routed = refusedRoute(routeImages([{ type: 'image', data: 'A'.repeat(40 * MIB), mimeType: 'image/png' }], ORIGIN, stager));
     expect(routed.code).toBe('limit-exceeded');
     expect(staged()).toBe(0);
   });
 
   it('stages none of the answer when a later image is the one that fails', () => {
-    const { staging, staged } = countingStaging();
-    const { stager } = stagerOver(staging);
-    const routed = routeImages([imageBlock(png()), imageBlock(SVG_BYTES, 'image/svg+xml')], ORIGIN, stager);
-    if (routed.ok) throw new Error('expected a refusal');
+    const { stager, staged } = stagerOver();
+    refusedRoute(routeImages([imageBlock(png()), imageBlock(SVG_BYTES, 'image/svg+xml')], ORIGIN, stager));
     expect(staged()).toBe(0);
     expect(stager.heldIds()).toEqual([]);
   });
@@ -198,11 +197,9 @@ describe('the caps refuse before anything is staged', () => {
 
 describe('the bytes decide the type', () => {
   it('refuses a block whose declared type is not what its bytes are, naming both and never the data', () => {
-    const { staging, staged } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager, staged } = stagerOver();
     const block = imageBlock(png(), 'image/jpeg');
-    const routed = routeImages([block], ORIGIN, stager);
-    if (routed.ok) throw new Error('expected a refusal');
+    const routed = refusedRoute(routeImages([block], ORIGIN, stager));
     expect(routed.code).toBe('postcondition');
     expect(routed.message).toContain('"image/jpeg" whose bytes are image/png');
     expect(routed.message).not.toContain(block.data);
@@ -210,8 +207,7 @@ describe('the bytes decide the type', () => {
   });
 
   it('accepts a declared type with parameters or different case when the bytes agree', () => {
-    const { staging } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager } = stagerOver();
     expect(routeImages([imageBlock(png(), 'Image/PNG; charset=binary')], ORIGIN, stager).ok).toBe(true);
   });
 
@@ -220,24 +216,20 @@ describe('the bytes decide the type', () => {
     ['a GIF', GIF_BYTES, 'image/gif'],
     ['bytes that are not a picture', new TextEncoder().encode('plain text'), 'image/png'],
   ])('refuses %s', (_label, bytes, declared) => {
-    const { staging, staged } = countingStaging();
-    const { stager } = stagerOver(staging);
-    const routed = routeImages([imageBlock(bytes, declared)], ORIGIN, stager);
-    if (routed.ok) throw new Error('expected a refusal');
+    const { stager, staged } = stagerOver();
+    const routed = refusedRoute(routeImages([imageBlock(bytes, declared)], ORIGIN, stager));
     expect(routed.code).toBe('postcondition');
     expect(staged()).toBe(0);
   });
 
   it('refuses a block that is not base64, or has no data or no type, without echoing it', () => {
-    const { staging } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager } = stagerOver();
     for (const block of [
       { type: 'image', data: 'not base64 !!', mimeType: 'image/png' },
       { type: 'image', mimeType: 'image/png' },
       { type: 'image', data: base64(png()) },
     ]) {
-      const routed = routeImages([block], ORIGIN, stager);
-      if (routed.ok) throw new Error('expected a refusal');
+      const routed = refusedRoute(routeImages([block], ORIGIN, stager));
       expect(routed.code).toBe('postcondition');
       expect(routed.message).not.toContain('not base64 !!');
     }
@@ -255,8 +247,7 @@ describe('the bytes decide the type', () => {
       },
     };
     const { stager } = stagerOver(staging);
-    const routed = routeImages([imageBlock(png(1)), imageBlock(png(2))], ORIGIN, stager);
-    if (routed.ok) throw new Error('expected a refusal');
+    const routed = refusedRoute(routeImages([imageBlock(png(1)), imageBlock(png(2))], ORIGIN, stager));
     expect(routed.message).not.toContain('disk gone');
     expect(stager.heldIds()).toEqual([]);
   });
@@ -265,8 +256,7 @@ describe('the bytes decide the type', () => {
 describe('the staged bytes have a bounded life', () => {
   it('holds them for ten minutes, then drops them from the staging area and forgets where they came from', () => {
     expect(STAGED_IMAGE_LIFETIME_MS).toBe(10 * 60 * 1000);
-    const { staging } = countingStaging();
-    const { stager, time } = stagerOver(staging);
+    const { stager, time, staging } = stagerOver();
     const [first] = stager.stage([{ bytes: png(), mime: 'image/png' }], ORIGIN);
     const id = first?.stagingId ?? '';
     expect(first?.expiresAt).toBe(1_000_000 + STAGED_IMAGE_LIFETIME_MS);
@@ -292,8 +282,7 @@ describe('the staged bytes have a bounded life', () => {
   });
 
   it('lets go of named ids when the writer declines, and of everything when the project closes', () => {
-    const { staging } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager, staging } = stagerOver();
     const staged = stager.stage([{ bytes: png(1), mime: 'image/png' }, { bytes: png(2), mime: 'image/png' }], ORIGIN);
     const [a, b] = staged.map((image) => image.stagingId) as [string, string];
     stager.discard([a]);
@@ -306,8 +295,7 @@ describe('the staged bytes have a bounded life', () => {
   });
 
   it('does not touch what another part of the app staged', () => {
-    const { staging } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager, staging } = stagerOver();
     const dropped = staging.stage(png());
     stager.stage([{ bytes: png(), mime: 'image/png' }], ORIGIN);
     stager.releaseAll();
@@ -315,8 +303,7 @@ describe('the staged bytes have a bounded life', () => {
   });
 
   it('leaves a read that is mid-import alone, reading it as not held', () => {
-    const { staging } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager, staging } = stagerOver();
     const [first] = stager.stage([{ bytes: png(), mime: 'image/png' }], ORIGIN);
     const reservation = staging.reserve([first?.stagingId ?? '']);
     expect(stager.read(first?.stagingId ?? '')).toBeUndefined();
@@ -327,8 +314,7 @@ describe('the staged bytes have a bounded life', () => {
 
 describe('outbound: a tool argument gets staged bytes, never a path or a fetched URL', () => {
   function held() {
-    const { staging } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager } = stagerOver();
     const bytes = png(0x77);
     const [first] = stager.stage([{ bytes, mime: 'image/png' }], ORIGIN);
     return { stager, bytes, id: first?.stagingId ?? '' };
@@ -364,8 +350,7 @@ describe('outbound: a tool argument gets staged bytes, never a path or a fetched
   });
 
   it('refuses references that together are over the byte cap', () => {
-    const { staging } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager } = stagerOver();
     const staged = stager.stage([{ bytes: paddedTo(png(1), 9 * MIB), mime: 'image/png' }, { bytes: paddedTo(png(2), 9 * MIB), mime: 'image/png' }], ORIGIN);
     const [a, b] = staged.map((image) => `staged:${image.stagingId}`);
     const filled = resolveStagedArguments({ one: a, two: b }, stager);
@@ -398,8 +383,7 @@ describe('mcp.invoke with pictures', () => {
 
   it('returns the stub, the staged ids and no bytes, and the token cap sees a stub and not a picture', async () => {
     const { client, loaded, params } = await prepared(scriptReturning([{ type: 'text', text: 'found' }, imageBlock(paddedTo(png(), 2 * MIB))]));
-    const { staging } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager } = stagerOver();
     const { outcome, reports } = run(client, loaded, params, stager, 200);
     const result = okValue(await outcome);
 
@@ -414,8 +398,7 @@ describe('mcp.invoke with pictures', () => {
 
   it('refuses a picture answer with the cap named and the picture not staged, and says so in the activity row', async () => {
     const { client, loaded, params } = await prepared(scriptReturning(Array.from({ length: 5 }, () => imageBlock(png()))));
-    const { staging, staged } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager, staged } = stagerOver();
     const { outcome, reports } = run(client, loaded, params, stager);
     const result = refusalOf(await outcome);
     expect(result).toMatchObject({ code: 'limit-exceeded', target: 'lore_lookup' });
@@ -426,8 +409,7 @@ describe('mcp.invoke with pictures', () => {
 
   it('drops the pictures it staged when the rest of the answer is then refused over the token cap', async () => {
     const { client, loaded, params } = await prepared(scriptReturning([{ type: 'text', text: 'x'.repeat(4_000) }, imageBlock(png())]));
-    const { staging } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager } = stagerOver();
     const result = refusalOf(await run(client, loaded, params, stager, 100).outcome);
     expect(result.code).toBe('limit-exceeded');
     expect(stager.heldIds()).toEqual([]);
@@ -449,8 +431,7 @@ describe('mcp.invoke with pictures', () => {
         return { content: [{ type: 'text', text: 'ok' }] };
       },
     };
-    const { staging } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager } = stagerOver();
     const [first] = stager.stage([{ bytes: png(0x33), mime: 'image/png' }], ORIGIN);
     const { client, loaded, params } = await prepared(script, { name: `staged:${first?.stagingId}` });
     expect(params.args).toEqual({ name: `staged:${first?.stagingId}` });
@@ -464,8 +445,7 @@ describe('mcp.invoke with pictures', () => {
     const calls: string[] = [];
     const script: MockMcpScript = { listTools: storyTools(), respond: (tool) => (calls.push(tool), { content: [] }) };
     const { client, loaded, params } = await prepared(script, { name: 'staged:stg_ZZZZZZZZZZ' });
-    const { staging } = countingStaging();
-    const { stager } = stagerOver(staging);
+    const { stager } = stagerOver();
     const { outcome, reports } = run(client, loaded, params, stager);
     const result = refusalOf(await outcome);
     expect(result.code).toBe('not-found');
