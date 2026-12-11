@@ -253,16 +253,7 @@ test.describe('what is due is offered', () => {
   test('a task missed for several days is offered once', async ({ track }) => {
     const task = seedTask(1);
     const runs = TaskRuns.none('p_x');
-    await runs.record({
-      taskId: task.id,
-      at: '2026-06-01T08:00:00.000Z',
-      status: 'done',
-      trigger: 'due',
-      summary: 'Old.',
-      requests: 0,
-      promptTokens: 0,
-      completionTokens: 0,
-    });
+    await runs.record({ taskId: task.id, at: '2026-06-01T08:00:00.000Z', status: 'done', trigger: 'due', summary: 'Old.', requests: 0, promptTokens: 0, completionTokens: 0 });
     const r = track(await rig([task], { runs }));
     await r.recurring.attach();
     await r.recurring.evaluate();

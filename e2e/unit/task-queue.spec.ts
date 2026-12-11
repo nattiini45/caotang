@@ -45,6 +45,9 @@ function staged(step: PlanStep, calls = 1): StageOnlyResult {
   };
 }
 
+/** What staging one step returns when it was stopped before it drafted anything. */
+const stopped = (step: PlanStep): StageOnlyResult => ({ ...staged(step, 0), proposals: [undefined], stopped: true, modelCalls: 0 });
+
 interface Harness {
   readonly db: ReturnType<typeof memoryDb>;
   readonly queue: TaskQueue;
@@ -96,6 +99,17 @@ async function openQueue(
 
 const statusOf = (queue: TaskQueue, id: string): string | undefined => queue.snapshot().find((task) => task.id === id)?.status;
 
+/** Reopens the queue over `db`, resumes `id`, and expects the task to fail before any agent or staging, with an error naming `error`. */
+async function expectResumeRefused(db: ReturnType<typeof memoryDb>, id: string, error: string): Promise<void> {
+  const next = await openQueue(db);
+  await next.queue.resume(id);
+  await next.queue.idle();
+  expect(next.sessions).toEqual([]);
+  expect(next.staged).toEqual([]);
+  expect(next.queue.snapshot()[0]?.status).toBe('failed');
+  expect(next.queue.snapshot()[0]?.items[0]?.error).toContain(error);
+}
+
 test('a stored skill-dependent task refuses resume before constructing its agent or staging an isolated item', async () => {
   const db = memoryDb();
   const h = await openQueue(db);
@@ -105,13 +119,7 @@ test('a stored skill-dependent task refuses resume before constructing its agent
   const saved = h.queue.snapshot()[0] as TaskRecord;
   const steps = [{ tool: 'skill.load', params: { name: 'style' }, expect: 'Load the style.' }, ...saved.steps];
   await db.put(taskKey(PROJECT, saved.id), { ...saved, steps, items: itemsOf(steps), used: 0, status: 'interrupted' });
-  const next = await openQueue(db);
-  await next.queue.resume(saved.id);
-  await next.queue.idle();
-  expect(next.sessions).toEqual([]);
-  expect(next.staged).toEqual([]);
-  expect(next.queue.snapshot()[0]?.status).toBe('failed');
-  expect(next.queue.snapshot()[0]?.items[0]?.error).toContain('Skills belong to this turn');
+  await expectResumeRefused(db, saved.id, 'Skills belong to this turn');
 });
 
 test('a queued plan is saved under its project and id, with an item for each drafting step and each synopsis document', async () => {
@@ -260,7 +268,7 @@ test('closing the queue stops the runner at once: the task is interrupted, saved
     answer: (step, signal) =>
       new Promise<StageOnlyResult>((resolve) => {
         if (h.staged.length > 1) return resolve(staged(step));
-        signal?.addEventListener('abort', () => resolve({ ...staged(step, 0), proposals: [undefined], stopped: true, modelCalls: 0 }), { once: true });
+        signal?.addEventListener('abort', () => resolve(stopped(step)), { once: true });
       }),
   });
   const queued = await h.queue.enqueue('x', [synopses(['A', 'B', 'C'])]);
@@ -285,20 +293,14 @@ test('a new task records that it does not depend on the turn’s skills, and a s
   // A record written before the proof existed cannot say whether its turn had loaded a skill, so it is never taken as independent.
   const { skills: _, ...legacy } = saved;
   await db.put(taskKey(PROJECT, saved.id), { ...legacy, items: itemsOf(saved.steps), used: 0, status: 'interrupted' });
-  const next = await openQueue(db);
-  await next.queue.resume(saved.id);
-  await next.queue.idle();
-  expect(next.sessions).toEqual([]);
-  expect(next.staged).toEqual([]);
-  expect(next.queue.snapshot()[0]?.status).toBe('failed');
-  expect(next.queue.snapshot()[0]?.items[0]?.error).toContain('could not show that it does not depend on a skill');
+  await expectResumeRefused(db, saved.id, 'could not show that it does not depend on a skill');
 });
 
 test('after a reload a task that was running is interrupted, and a resume stages only the items still pending', async () => {
   const db = memoryDb();
   const first = await openQueue(db, {
     answer: (step) => {
-      if (first.staged.length === 2) return { ...staged(step, 0), proposals: [undefined], stopped: true, modelCalls: 0 };
+      if (first.staged.length === 2) return stopped(step);
       return staged(step);
     },
   });
@@ -386,7 +388,7 @@ test('cancel stops a running task and a waiting one; a cancelled task cannot be 
   const h = await openQueue(memoryDb(), {
     answer: (step, signal) =>
       new Promise<StageOnlyResult>((resolve) => {
-        signal?.addEventListener('abort', () => resolve({ ...staged(step, 0), proposals: [undefined], stopped: true, modelCalls: 0 }), { once: true });
+        signal?.addEventListener('abort', () => resolve(stopped(step)), { once: true });
       }),
   });
   const running = await h.queue.enqueue('first', [synopses(['A'])]);
