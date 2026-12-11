@@ -1,6 +1,5 @@
 import { addDocument, getBody, type ProjectState, type RuntimeStore } from '../../packages/store/src/index.js';
-import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore } from '../../packages/gateway/src/index.js';
-import { createMockProvider, isDraftCall, isPlannerCall, userTextOf, type MockScript } from '../../packages/gateway/src/mock/index.js';
+import { isDraftCall, isPlannerCall, userTextOf, type MockScript } from '../../packages/gateway/src/mock/index.js';
 import { createMcpClient, createMockWire, type McpClient, type WireFactory, type WirePromptResult } from '../../packages/mcp-client/src/index.js';
 
 import { ProjectSession } from '../../apps/desktop/src/app/session.js';
@@ -10,7 +9,7 @@ import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
 import { restoreTarget, type RestorableTurn } from '../../apps/desktop/src/app/slash-model.js';
 
 import { idOfTitle, planOf, plannerReply, standInDomEvents } from './agent-rig.js';
-import { expect, sleep, test } from './fixtures.js';
+import { expect, scriptedProviders, sleep, test } from './fixtures.js';
 
 /**
  * Slash commands in the agent controller (agent-harness §2, "Slash commands"): a line is resolved before any model call, a command
@@ -37,13 +36,11 @@ function withScene(state: ProjectState, title: string): void {
 async function rig(store: RuntimeStore, scripts: readonly MockScript[], prepare: (state: ProjectState) => void = () => undefined, mcp?: McpClient): Promise<Rig> {
   const state = sampleProjectState();
   prepare(state);
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  const profile = await profiles.create({ name: 'Scripted', kind: 'mock', isActive: true });
-  const base = createGateway({ profiles, keys, clock: createManualClock(0), mock: createMockProvider({ scripts: [...scripts] }) });
+  const scripted = await scriptedProviders(scripts);
+  const base = scripted.gateway;
   let requests = 0;
   const gateway = { ...base, complete: (...args: Parameters<typeof base.complete>) => (requests += 1, base.complete(...args)) };
-  const providers = { gateway, active: () => profile, demoProfile: async () => profile, persist: async () => undefined } as unknown as ProviderService;
+  const providers = { ...scripted, gateway } as unknown as ProviderService;
   const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null, ...(mcp === undefined ? {} : { mcp: { client: mcp } }) });
   return { controller: new AgentController(session, providers), session, state, requests: () => requests, close: () => session.close() };
 }
@@ -294,7 +291,19 @@ for (const change of ['definition', 'replacement', 'reconnect'] as const) {
   }
 }
 
-for (const unavailable of ['disconnected', 'disabled', 'master-off', 'removed', 'unlisted'] as const) {
+/** The ways an MCP prompt's source stops being available, each done to the connected `client`. */
+const MAKE_UNAVAILABLE = {
+  disconnected: (client: McpClient, key: string) => client.disconnect(key),
+  disabled: (client: McpClient, key: string) => client.updateServer(key, { enabled: false }),
+  'master-off': (client: McpClient) => client.setMasterEnabled(false),
+  removed: (client: McpClient, key: string) => client.removeServer(key),
+  unlisted: (client: McpClient, key: string, script: { prompts: unknown[] }) => {
+    script.prompts = [];
+    return client.refreshCatalog(key);
+  },
+} as const;
+
+for (const unavailable of Object.keys(MAKE_UNAVAILABLE) as (keyof typeof MAKE_UNAVAILABLE)[]) {
   test(`an MCP command whose source is ${unavailable} never falls through to the provider`, async ({ store, track }) => {
     const script = { listTools: [], prompts: [{ name: 'recap', arguments: [{ name: 'chapter', required: true }] }], respond: () => ({ content: [] }) };
     const wire = createMockWire(script);
@@ -304,11 +313,7 @@ for (const unavailable of ['disconnected', 'disabled', 'master-off', 'removed', 
     track(client);
     const { controller, requests } = track(await rig(store, [], undefined, client));
     const line = `/${controller.commands()[0]!.name} chapter="Private intended only for the server"`;
-    if (unavailable === 'disconnected') await client.disconnect(key);
-    else if (unavailable === 'disabled') await client.updateServer(key, { enabled: false });
-    else if (unavailable === 'master-off') await client.setMasterEnabled(false);
-    else if (unavailable === 'removed') await client.removeServer(key);
-    else { script.prompts = []; await client.refreshCatalog(key); }
+    await MAKE_UNAVAILABLE[unavailable](client, key, script);
     expect(controller.sendLine(line)).toEqual({ kind: 'kept' });
     await settled(controller);
     expect(controller.snapshot().command?.title).toContain('The prompt was not run.');
