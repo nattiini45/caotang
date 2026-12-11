@@ -44,6 +44,31 @@ export interface DayLensOptions {
   name?: string;
 }
 
+/**
+ * A span in whole days, else months, else years; a count that was rounded says "about". Each unit comes as the fraction
+ * `[n, d]` of the span it makes (`n / d` months, `n / d` years), so a lens with exact fractions never lets a float decide.
+ */
+export function spanWords(
+  messages: DayLensMessages,
+  numbers: Intl.NumberFormat,
+  days: number,
+  [monthsN, monthsD]: readonly [number, number],
+  [yearsN, yearsD]: readonly [number, number],
+  monthsPerYear: number,
+): string {
+  if (monthsN < monthsD) return messages.days(numbers.format(days), days);
+  if (yearsN < yearsD) {
+    const count = Math.max(1, Math.round(monthsN / monthsD));
+    if (count < monthsPerYear) {
+      const text = messages.months(numbers.format(count), count);
+      return monthsN % monthsD === 0 ? text : messages.about(text);
+    }
+  }
+  const count = Math.max(1, Math.round(yearsN / yearsD));
+  const text = messages.years(numbers.format(count), count);
+  return yearsN % yearsD === 0 ? text : messages.about(text);
+}
+
 const LEVEL_STEPS = [1, WEEK_DAYS, MONTH_DAYS, YEAR_DAYS] as const;
 
 export function createDayLens(options: DayLensOptions = {}): CalendarLens {
@@ -56,17 +81,7 @@ export function createDayLens(options: DayLensOptions = {}): CalendarLens {
 
   const span = (fromDay: number, toDay: number): string => {
     const days = Math.abs(toDay - fromDay);
-    if (days < MONTH_DAYS) return messages.days(numbers.format(days), days);
-    if (days < YEAR_DAYS) {
-      const months = Math.round(days / MONTH_DAYS);
-      if (months < 12) {
-        const text = messages.months(numbers.format(months), months);
-        return days % MONTH_DAYS === 0 ? text : messages.about(text);
-      }
-    }
-    const years = Math.max(1, Math.round(days / YEAR_DAYS));
-    const text = messages.years(numbers.format(years), years);
-    return days % YEAR_DAYS === 0 ? text : messages.about(text);
+    return spanWords(messages, numbers, days, [days, MONTH_DAYS], [days, YEAR_DAYS], 12);
   };
 
   const tickLabel = (day: number, level: 0 | 1 | 2 | 3): string => {

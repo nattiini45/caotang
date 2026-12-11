@@ -20,3 +20,8 @@ export function uniq(values: readonly string[] | undefined): string[] {
 export function floorMod(value: number, step: number): number {
   return ((value % step) + step) % step;
 }
+
+/** Orders two strings by code point, the same in every locale. */
+export function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}

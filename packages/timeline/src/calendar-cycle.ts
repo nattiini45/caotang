@@ -22,6 +22,18 @@ import { floorMod } from './util.js';
 
 const floorDiv = (a: number, b: number): number => Math.floor(a / b);
 
+/** The last index in `0..count-1` whose value is at most `target`, by binary search over values that never fall; 0 when none is. */
+function lastAtMost(count: number, valueAt: (index: number) => number, target: number): number {
+  let low = 0;
+  let high = count - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (valueAt(mid) <= target) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}
+
 /** One stretch of a year: a month or a run of intercalary days, with where it starts. */
 export interface YearSlot {
   readonly kind: 'month' | 'intercalary';
@@ -172,16 +184,8 @@ export function createCalendarCycle(definition: CalendarDefinition): CalendarCyc
 
   const safe = (value: number): number | null => (Number.isSafeInteger(value) ? value : null);
 
-  const slotAt = (layout: YearLayout, dayOfYear: number): YearSlot => {
-    let low = 0;
-    let high = layout.slots.length - 1;
-    while (low < high) {
-      const mid = (low + high + 1) >> 1;
-      if ((layout.slots[mid] as YearSlot).start <= dayOfYear) low = mid;
-      else high = mid - 1;
-    }
-    return layout.slots[low] as YearSlot;
-  };
+  const slotAt = (layout: YearLayout, dayOfYear: number): YearSlot =>
+    layout.slots[lastAtMost(layout.slots.length, (index) => (layout.slots[index] as YearSlot).start, dayOfYear)] as YearSlot;
 
   const cycle: CalendarCycle = {
     definition,
@@ -230,13 +234,7 @@ export function createCalendarCycle(definition: CalendarDefinition): CalendarCyc
       if (!Number.isSafeInteger(t)) return null;
       const q = floorDiv(t, cycleDays);
       const r = floorMod(t, cycleDays);
-      let low = 0;
-      let high = cycleYears - 1;
-      while (low < high) {
-        const mid = (low + high + 1) >> 1;
-        if ((before[mid] as number) <= r) low = mid;
-        else high = mid - 1;
-      }
+      const low = lastAtMost(cycleYears, (k) => before[k] as number, r);
       const n = q * cycleYears + low;
       if (!Number.isSafeInteger(n)) return null;
       const dayOfYear = r - (before[low] as number);

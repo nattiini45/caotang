@@ -25,14 +25,19 @@ export function findCycles(edges: ReadonlyMap<string, readonly string[]>): Map<s
   let counter = 0;
   let cycles = 0;
 
+  const work: { node: string; next: number }[] = [];
+  const open = (node: string): void => {
+    index.set(node, counter);
+    low.set(node, counter);
+    counter += 1;
+    stack.push(node);
+    onStack.add(node);
+    work.push({ node, next: 0 });
+  };
+
   for (const root of edges.keys()) {
     if (index.has(root)) continue;
-    const work: { node: string; next: number }[] = [{ node: root, next: 0 }];
-    index.set(root, counter);
-    low.set(root, counter);
-    counter += 1;
-    stack.push(root);
-    onStack.add(root);
+    open(root);
     while (work.length > 0) {
       const frame = work[work.length - 1] as { node: string; next: number };
       const targets = edges.get(frame.node) ?? [];
@@ -41,14 +46,8 @@ export function findCycles(edges: ReadonlyMap<string, readonly string[]>): Map<s
         frame.next += 1;
         if (target === frame.node && !cyclic.has(target)) cyclic.set(target, cycles++);
         if (!edges.has(target)) continue;
-        if (!index.has(target)) {
-          index.set(target, counter);
-          low.set(target, counter);
-          counter += 1;
-          stack.push(target);
-          onStack.add(target);
-          work.push({ node: target, next: 0 });
-        } else if (onStack.has(target)) {
+        if (!index.has(target)) open(target);
+        else if (onStack.has(target)) {
           low.set(frame.node, Math.min(low.get(frame.node) as number, index.get(target) as number));
         }
         continue;

@@ -6,13 +6,7 @@
  * text. A scene with no `dayOffset` stays undated and goes to the shelf. Each phase is its own `build-*` module.
  */
 
-import {
-  effectiveStoryParts,
-  entriesOf,
-  isArchived,
-  resolveMentions,
-  type CoherenceFile,
-} from '@caotang/coherence';
+import { effectiveStoryParts, entriesOf, resolveMentions, type CoherenceFile } from '@caotang/coherence';
 import { directionOf } from '@caotang/i18n';
 import type { ProjectState, TreeNode } from '@caotang/store';
 
@@ -21,15 +15,13 @@ import { bandsOf, blocksOf, partRunsOf, zonesOf } from './build-bands.js';
 import { appearancesOf, connectorsOf } from './build-connectors.js';
 import { indexFindings } from './build-findings.js';
 import { packSameDay, placeItems } from './build-lanes.js';
-import { MANUSCRIPT_ROOT, declaredSpan, extentOf, type Scene } from './build-scene.js';
+import { byPartThenDay, collectScenes, extentOf } from './build-scene.js';
 import { buildStrips } from './build-strips.js';
 import { dayLens } from './day-lens.js';
 import { ENGLISH_LABELS } from './labels.js';
-import { adapterFor, attachmentsOf, createMediaContext, unitOf } from './media.js';
-import { knownMode } from './mode-render.js';
+import { createMediaContext } from './media.js';
 import {
   MEDIUM_ORDER,
-  PART_RANK,
   PRESENCE_DEFAULT_LIMIT,
   WORDS_PER_UNIT,
   type AxisModel,
@@ -39,12 +31,12 @@ import {
   type TimelineOptions,
 } from './model.js';
 import { buildShelf, findCycles } from './shelf.js';
-import { pushTo, uniq } from './util.js';
+import { compareText, pushTo, uniq } from './util.js';
 
 function sortedChildren(tree: readonly TreeNode[]): Map<string, TreeNode[]> {
   const children = new Map<string, TreeNode[]>();
   for (const node of tree) if (node.parentId !== null) pushTo(children, node.parentId, node);
-  for (const list of children.values()) list.sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  for (const list of children.values()) list.sort((a, b) => a.order - b.order || compareText(a.id, b.id));
   return children;
 }
 
@@ -67,53 +59,8 @@ export function buildTimeline(state: ProjectState, file: CoherenceFile, opts: Ti
   const media = createMediaContext({ tree, sceneMeta: file.sceneMeta, nodes, children });
   const findings = indexFindings(file, (opts.findings ?? 'open') === 'open');
 
-  // The scenes: manuscript documents in binder order, narrowed to the scope, as the snapshot reads them.
-  const scenes: Scene[] = [];
-  const folderNodes: TreeNode[] = [];
-  /** Folders in scope that may carry strips of their own, as a comic book written from its pages does. */
-  const hostFolders: TreeNode[] = [];
   const scope = opts.scope;
-  const inScope = (node: TreeNode, ancestors: readonly string[]): boolean =>
-    scope === undefined || scope === MANUSCRIPT_ROOT || node.id === scope || ancestors.includes(scope);
-
-  const visit = (node: TreeNode, ancestors: readonly string[], inManuscript: boolean): void => {
-    if (node.type === 'document') {
-      if (!inManuscript || isArchived(node) || !inScope(node, ancestors)) return;
-      const meta = file.sceneMeta[node.id] ?? {};
-      const adapter = adapterFor(node);
-      const attached = attachmentsOf(node, state, media);
-      scenes.push({
-        node,
-        id: node.id,
-        parentId: node.parentId,
-        ancestors,
-        part: parts.get(node.id) ?? 'main',
-        meta,
-        readingIndex: scenes.length,
-        mode: knownMode(meta.timelineMode),
-        medium: adapter.medium,
-        label: adapter.label(node, state),
-        measure: adapter.measure(node, state),
-        unit: unitOf(adapter, node, state),
-        glyph: attached.glyph,
-        links: attached.links,
-        strips: attached.strips,
-        findings: findings.byDoc.get(node.id) ?? [],
-        ...declaredSpan(meta),
-      });
-      return;
-    }
-    const member = inManuscript || node.id === MANUSCRIPT_ROOT;
-    // The manuscript root is where the book starts, not a folder in it: no band, and not an act or a chapter.
-    const isRoot = node.id === MANUSCRIPT_ROOT;
-    if (node.type === 'folder' && member && !isRoot) {
-      folderNodes.push(node);
-      if (inScope(node, ancestors)) hostFolders.push(node);
-    }
-    const inner = node.type === 'folder' && !isRoot ? [...ancestors, node.id] : ancestors;
-    for (const child of children.get(node.id) ?? []) visit(child, inner, member);
-  };
-  for (const top of tree) if (top.parentId === null) visit(top, [], false);
+  const { scenes, folderNodes, hostFolders } = collectScenes({ state, file, children, parts, media, findings: findings.byDoc, scope });
 
   const byId = new Map(scenes.map((scene) => [scene.id, scene]));
   const scheduled = scenes.filter((scene) => scene.day !== undefined);
@@ -158,14 +105,7 @@ export function buildTimeline(state: ProjectState, file: CoherenceFile, opts: Ti
 
   // The canonical order: part, dated before undated, day, reading index, lane.
   const laneIndex = new Map(lanes.map((lane, at) => [lane.id, at]));
-  items.sort(
-    (a, b) =>
-      PART_RANK[a.part] - PART_RANK[b.part] ||
-      (a.start === undefined ? 1 : 0) - (b.start === undefined ? 1 : 0) ||
-      (a.start ?? 0) - (b.start ?? 0) ||
-      a.readingIndex - b.readingIndex ||
-      (laneIndex.get(a.lane) as number) - (laneIndex.get(b.lane) as number),
-  );
+  items.sort((a, b) => byPartThenDay(a, b) || a.readingIndex - b.readingIndex || (laneIndex.get(a.lane) as number) - (laneIndex.get(b.lane) as number));
 
   // Axis. One scale for the slots: a scope that counts words and pages together is read in words-equivalent, and a scope
   // that counts one unit is left as it is.

@@ -7,10 +7,11 @@
 import type { CoherenceFile } from '@caotang/coherence';
 import type { ProjectState, TreeNode } from '@caotang/store';
 
-import { declaredSpan, type Scene } from './build-scene.js';
+import { byPartThenDay, declaredSpan, type Scene } from './build-scene.js';
 import { folderStripsOf, type MediaContext, type StripDraft } from './media.js';
 import { glyphOf } from './mode-render.js';
-import { PART_RANK, type StoryPart, type TimelineItem } from './model.js';
+import type { StoryPart, TimelineItem } from './model.js';
+import { compareText } from './util.js';
 
 /** What a strip inherits from its host: the day, part, mode, lane and slot (§9.3). */
 type StripBase = Pick<TimelineItem, 'key' | 'hostId' | 'nodeId' | 'part' | 'lane' | 'row' | 'readingIndex' | 'mode' | 'glyph' | 'folderId'> &
@@ -102,12 +103,5 @@ export function buildStrips(input: StripInput): TimelineItem[] {
   }
   // A strip with no scene has no reading slot (-1) and follows the strips that do.
   const slot = (strip: TimelineItem): number => (strip.readingIndex < 0 ? Number.MAX_SAFE_INTEGER : strip.readingIndex);
-  return strips.sort(
-    (a, b) =>
-      PART_RANK[a.part] - PART_RANK[b.part] ||
-      (a.start === undefined ? 1 : 0) - (b.start === undefined ? 1 : 0) ||
-      (a.start ?? 0) - (b.start ?? 0) ||
-      slot(a) - slot(b) ||
-      (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
-  );
+  return strips.sort((a, b) => byPartThenDay(a, b) || slot(a) - slot(b) || compareText(a.key, b.key));
 }
