@@ -1,9 +1,21 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { expect, type Page } from '@playwright/test';
 
 /**
  * What the Modern specs share about the stage around the page: #307's binder sidebar, closed and inert until **Binder** in its tab bar
- * opens it, and the storage notice that floats at the top centre until it is dismissed.
+ * opens it, the storage notice that floats at the top centre until it is dismissed, and the wallpapers behind the glass.
  */
+
+/** Every colour a scheme's built-in wallpapers draw (their gradient stops, fills and strokes): the backdrop glass is composited over. */
+export function wallpaperColours(scheme: 'light' | 'dark'): string[] {
+  const colours = ['harbour', 'mountains', 'dunes', 'lake', 'meadow', 'tide'].flatMap((id) => {
+    const svg = readFileSync(fileURLToPath(new URL(`../apps/desktop/src/components/shell/modern/wallpapers/${id}-${scheme}.svg`, import.meta.url)), 'utf8');
+    return [...svg.matchAll(/#[0-9a-f]{6}\b/gi)].map((match) => match[0].toLowerCase());
+  });
+  return [...new Set(colours)];
+}
 
 /** Opens #307's sidebar with **Binder** in its tab bar, before the empty manuscript's **Create Chapter 1**. */
 export async function openBinder(page: Page): Promise<void> {

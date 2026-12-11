@@ -1,13 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './test.js';
 
 import { settle } from './a11y-support.js';
 import { NO_PIN } from './classic-pin.js';
-import { storageKept } from './modern-support.js';
-import { switchToModern as switchFromClassic } from './modern-walk.js';
+import { storageKept, wallpaperColours } from './modern-support.js';
+import { runStep, switchToModern as switchFromClassic } from './modern-walk.js';
 import { projectWithScene } from './support.js';
 
 /**
@@ -30,21 +27,8 @@ test.use({ storageState: NO_PIN, viewport: { width: 1440, height: 900 } });
 const SCHEMES = ['light', 'dark'] as const;
 type Scheme = (typeof SCHEMES)[number];
 
-/** Every colour each scheme's built-in wallpapers draw: the backdrop the glass is composited over (each taken as opaque, the worst case). */
-const WALLPAPER: Readonly<Record<Scheme, readonly string[]>> = Object.fromEntries(
-  SCHEMES.map((scheme) => [
-    scheme,
-    [
-      ...new Set(
-        ['harbour', 'mountains', 'dunes', 'lake', 'meadow', 'tide'].flatMap((id) =>
-          [...readFileSync(fileURLToPath(new URL(`../apps/desktop/src/components/shell/modern/wallpapers/${id}-${scheme}.svg`, import.meta.url)), 'utf8').matchAll(/#[0-9a-f]{6}\b/gi)].map((match) =>
-            match[0].toLowerCase(),
-          ),
-        ),
-      ),
-    ],
-  ]),
-) as Record<Scheme, string[]>;
+/** The wallpapers' colours, each taken as opaque (the worst case of any blend). */
+const WALLPAPER: Readonly<Record<Scheme, readonly string[]>> = { light: wallpaperColours('light'), dark: wallpaperColours('dark') };
 
 /** A project with one scene and its text, made in Classic, in the scheme asked for. */
 async function sceneInClassic(page: Page, scheme: Scheme = 'light'): Promise<void> {
@@ -65,14 +49,7 @@ async function switchToModern(page: Page): Promise<void> {
 /** Scene info, from the palette (Ctrl+K). */
 async function openSceneInfo(page: Page): Promise<Locator> {
   await page.getByRole('textbox', { name: 'Document text' }).click();
-  await page.keyboard.press('ControlOrMeta+k');
-  const palette = page.getByRole('dialog', { name: 'Search and commands' });
-  await palette.getByRole('combobox', { name: 'Search scenes, codex and commands' }).fill('Scene info');
-  await palette
-    .getByRole('option')
-    .filter({ has: page.locator('.modern-palette-label', { hasText: /^Scene info$/ }) })
-    .first()
-    .click();
+  await runStep(page, { palette: 'Scene info' });
   const dialog = page.getByRole('dialog', { name: 'Scene info' });
   await expect(dialog).toBeVisible();
   await settle(page);

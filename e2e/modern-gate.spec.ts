@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 
 import { expect, type Page } from '@playwright/test';
 
 import { settle } from './a11y-support.js';
 import type { Pending, Setup, Step } from './modern-routes.js';
+import { wallpaperColours } from './modern-support.js';
 import { cspViolations, PROJECT, runStep, setUp, showBinder, test, watchCsp } from './modern-walk.js';
 
 /**
@@ -102,14 +101,7 @@ export const SURFACES: readonly Surface[] = [
 const SCHEMES = ['light', 'dark'] as const;
 const MATERIALS = ['glass', 'solid'] as const;
 
-const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
-/** Every colour each scheme's built-in wallpapers draw (their gradient stops, fills and strokes). */
-const WALLPAPER: Readonly<Record<'light' | 'dark', readonly string[]>> = Object.fromEntries(
-  SCHEMES.map((scheme) => [
-    scheme,
-    [...new Set(['harbour', 'mountains', 'dunes', 'lake', 'meadow', 'tide'].flatMap((id) => [...read(`../apps/desktop/src/components/shell/modern/wallpapers/${id}-${scheme}.svg`).matchAll(/#[0-9a-f]{6}\b/gi)].map((match) => match[0].toLowerCase())))],
-  ]),
-) as Record<'light' | 'dark', string[]>;
+const WALLPAPER: Readonly<Record<'light' | 'dark', readonly string[]>> = { light: wallpaperColours('light'), dark: wallpaperColours('dark') };
 
 const AXE = createRequire(import.meta.url).resolve('axe-core');
 
