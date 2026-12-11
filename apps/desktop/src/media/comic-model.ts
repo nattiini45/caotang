@@ -40,7 +40,7 @@ import {
   type SnapOptions,
   type TemplateId,
 } from '@caotang/comic';
-import { isRecord } from '@caotang/ids';
+import { clamp, isRecord } from '@caotang/ids';
 import type { ProjectState, TreeNode } from '@caotang/store';
 
 export interface DrawnRect {
@@ -208,8 +208,7 @@ export function rectOfLive(page: Pick<DrawnPage, 'live'>, rect: Rect): DrawnRect
 
 /** The live-area 0..1 point under a millimetre position of the trim, clamped into the live area. */
 export function liveOfMm(page: DrawnPage, xMm: number, yMm: number): Point {
-  const clamp01 = (value: number): number => Math.min(1, Math.max(0, value));
-  return [clamp01((xMm - page.live.x) / page.live.width), clamp01((yMm - page.live.y) / page.live.height)];
+  return [clamp((xMm - page.live.x) / page.live.width, 0, 1), clamp((yMm - page.live.y) / page.live.height, 0, 1)];
 }
 
 /* ------------------------------------------------------------------ *

@@ -25,6 +25,7 @@
  */
 
 import { err, ok, refusal, type CommandError, type CommandErrorCode, type Result } from '@caotang/bus';
+import { messageOf } from '@caotang/ids';
 import { IMAGE_MIMES, imageLimitsFor, type ChatMessage, type ContentPart, type ImagePart, type RouteImageLimits } from '@caotang/gateway';
 import {
   ASSETS_DIR,
@@ -82,8 +83,6 @@ export interface PictureTranscriptionRunInput {
 const kib = (bytes: number): string => `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
 const DAMAGED_HINT = 'the file is damaged or was replaced outside the app: ask the writer to import the page again in the Pictures board, then stage the plan again';
-
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** A refusal naming what it is about and what to do next. */
 const refuse = (code: CommandErrorCode, message: string, target: string, correctiveHint: string): Result<never, CommandError> =>

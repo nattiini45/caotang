@@ -40,6 +40,7 @@ import {
   type LetteringFace,
   type PathOp,
 } from '@caotang/comic';
+import { messageOf } from '@caotang/ids';
 import { COMIC_RASTER_MIME, COMIC_RASTER_QUALITY, ComicRasterCancelledError, type ComicRasterPage, type ComicRasterPageRequest, type ComicRasterizer } from '@caotang/exporter';
 
 import { drawnPageOf, imagePlacementOf, type DrawnBalloon, type DrawnPanel, type DrawnRect, type PointMm } from './comic-model.js';
@@ -190,13 +191,16 @@ export function setBalloonText(
   return last;
 }
 
-/** Sets the pen a balloon's outline and tail are drawn with. */
-function balloonPen(ctx: RasterContext, ink: string, widthPx: number): void {
+/** Sets the pen a panel's frame and a balloon's outline and tail are drawn with. */
+function pen(ctx: RasterContext, ink: string, widthPx: number): void {
   ctx.strokeStyle = ink;
   ctx.lineWidth = widthPx;
   ctx.lineJoin = 'miter';
   ctx.lineCap = 'round';
 }
+
+/** The tail leaves the outline where the ellipse is; a star's body is smaller, so its tail is drawn from further in. */
+const TAIL_PULL: Readonly<Record<string, number>> = { burst: 0.9, spiky: 0.97 };
 
 function drawBalloonShape(ctx: RasterContext, balloon: DrawnBalloon, pxPerMm: number, overflow: boolean): void {
   const px = (mm: number): number => mm * pxPerMm;
@@ -218,22 +222,24 @@ function drawBalloonShape(ctx: RasterContext, balloon: DrawnBalloon, pxPerMm: nu
       ctx.fill();
     }
     if (stroked) {
-      balloonPen(ctx, ink, widthPx);
+      pen(ctx, ink, widthPx);
       if (dashed && balloon.dash !== undefined) ctx.setLineDash([balloon.dash[0] * widthPx, balloon.dash[1] * widthPx]);
       ctx.stroke();
     }
     ctx.restore();
   };
 
-  const shape = balloon.shape;
-  if (shape === 'ellipse') paint(() => ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2), true, true);
-  else if (shape === 'rect') paint(() => ctx.rect(px(balloon.x), px(balloon.y), px(balloon.width), px(balloon.height)), true, true);
-  else if (shape === 'cloud') paint(() => applyOps(ctx, cloudPathOps(cx, cy, rx, ry, balloon.lobes ?? 12)), true, true);
-  else if (shape === 'burst' || shape === 'spiky') paint(() => applyOps(ctx, polygonOps((balloon.points ?? []).map(point))), true, true);
+  const outlines: Readonly<Record<string, () => void>> = {
+    ellipse: () => ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2),
+    rect: () => ctx.rect(px(balloon.x), px(balloon.y), px(balloon.width), px(balloon.height)),
+    cloud: () => applyOps(ctx, cloudPathOps(cx, cy, rx, ry, balloon.lobes ?? 12)),
+    burst: () => applyOps(ctx, polygonOps((balloon.points ?? []).map(point))),
+  };
+  const outline = outlines[balloon.shape === 'spiky' ? 'burst' : balloon.shape];
+  if (outline !== undefined) paint(outline, true, true);
 
   if (balloon.tail !== undefined && stroked) {
-    // The tail leaves the outline where the ellipse is; a star's body is smaller, so its tail is drawn from further in.
-    const pull = shape === 'burst' ? 0.9 : shape === 'spiky' ? 0.97 : 1;
+    const pull = TAIL_PULL[balloon.shape] ?? 1;
     const toBase = (p: PointMm): [number, number] => {
       const [x, y] = point(p);
       return [cx + (x - cx) * pull, cy + (y - cy) * pull];
@@ -252,7 +258,7 @@ function drawBalloonShape(ctx: RasterContext, balloon: DrawnBalloon, pxPerMm: nu
     ctx.moveTo(b0[0], b0[1]);
     ctx.lineTo(tip[0], tip[1]);
     ctx.lineTo(b1[0], b1[1]);
-    balloonPen(ctx, ink, widthPx);
+    pen(ctx, ink, widthPx);
     ctx.stroke();
     ctx.restore();
   }
@@ -291,8 +297,6 @@ function drawBalloonText(ctx: RasterContext, setting: TextSetting, box: DrawnRec
 function throwIfCancelled(signal: AbortSignal): void {
   if (signal.aborted) throw new ComicRasterCancelledError();
 }
-
-const nameOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /** The rasterizer over a host. The page is drawn in pixels at `heightPx` tall, the trim size with no bleed and no marks. */
 export function createComicRasterizer(host: ComicRasterHost): ComicRasterizer {
@@ -374,9 +378,7 @@ export function createComicRasterizer(host: ComicRasterHost): ComicRasterizer {
         const border = borderPt(source?.border ?? panel.border);
         if (border > 0) {
           ctx.save();
-          ctx.strokeStyle = INK;
-          ctx.lineWidth = px(border * MM_PER_PT);
-          ctx.lineJoin = 'miter';
+          pen(ctx, INK, px(border * MM_PER_PT));
           ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
           ctx.restore();
         }
@@ -391,7 +393,7 @@ export function createComicRasterizer(host: ComicRasterHost): ComicRasterizer {
         try {
           bytes = await request.readPicture(assetId);
         } catch (error) {
-          readError = ` (${nameOf(error)})`;
+          readError = ` (${messageOf(error)})`;
         }
         if (bytes === null) {
           notes.push(t`comic page ${{ page: number }}: image ${{ assetId }} could not be read${{ error: readError }}, so its panels are drawn as grey frames`);
@@ -399,7 +401,7 @@ export function createComicRasterizer(host: ComicRasterHost): ComicRasterizer {
           try {
             image = await host.decodePicture(bytes);
           } catch (error) {
-            readError = ` (${nameOf(error)})`;
+            readError = ` (${messageOf(error)})`;
           }
           if (image === null) notes.push(t`comic page ${{ page: number }}: image ${{ assetId }} is not a picture this browser can read${{ error: readError }}, so its panels are drawn as grey frames`);
           else images.push(image);

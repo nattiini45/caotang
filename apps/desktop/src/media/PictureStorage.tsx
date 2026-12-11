@@ -10,6 +10,7 @@
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useEffect, useState, type ReactNode } from 'react';
+import { messageOf } from '@caotang/ids';
 import type { RelinkPair, SweepCandidate } from '@caotang/store';
 
 import type { ProjectSession } from '../app/session.js';
@@ -45,8 +46,7 @@ export async function beginSweep(session: Pick<ProjectSession, 'previewPictureSw
   try {
     offer = sweepOfferOf(await session.previewPictureSweep());
   } catch (failure) {
-    const reason = failure instanceof Error ? failure.message : String(failure);
-    report({ text: t`The unused files could not be listed, so none was removed: ${{ reason }}`, tone: 'error' });
+    report({ text: t`The unused files could not be listed, so none was removed: ${{ reason: messageOf(failure) }}`, tone: 'error' });
     return null;
   }
   if (offer.kind === 'ready') return offer.candidates;
