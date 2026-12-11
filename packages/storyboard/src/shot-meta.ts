@@ -25,15 +25,13 @@ import {
   SHOT_ENUMS,
   SHOT_ENUM_FIELDS,
   SHOT_META_KEYS,
-  COVERAGE_KINDS,
+  isKnownCoverageKind,
   type DialogueCoverage,
   type ShotEnumField,
   type ShotMeta,
   type TextAnchor,
 } from './model.js';
 import { codePointCount, type StoryboardRefusal } from './result.js';
-
-const KNOWN_COVERAGE_KINDS = new Set<string>(COVERAGE_KINDS);
 
 /** What a load made of one shot's metadata. `meta` is the well-formed part; the rest is kept beside it. */
 export interface ShotMetaRead {
@@ -70,12 +68,7 @@ function isEnumValue(field: ShotEnumField, value: unknown): value is string {
 
 function readAnchor(raw: unknown): TextAnchor | undefined {
   if (!isRecord(raw)) return undefined;
-  const from = raw.from;
-  const to = raw.to;
-  const exact = raw.exact;
-  const prefix = raw.prefix;
-  const suffix = raw.suffix;
-  const capturedRevision = raw.capturedRevision;
+  const { from, to, exact, prefix, suffix, capturedRevision } = raw;
   if (!isOffset(from) || !isOffset(to) || to <= from) return undefined;
   if (typeof exact !== 'string' || exact.length === 0 || exact.length > ANCHOR_MAX_EXACT_CHARS) return undefined;
   if (typeof prefix !== 'string' || prefix.length > ANCHOR_CONTEXT_CHARS) return undefined;
@@ -84,15 +77,12 @@ function readAnchor(raw: unknown): TextAnchor | undefined {
   return { from, to, exact, prefix, suffix, capturedRevision };
 }
 
-function readCoverage(entry: unknown): { readonly coverage?: DialogueCoverage; readonly kind?: string } {
-  if (!isRecord(entry)) return {};
-  const docId = entry.docId;
-  if (typeof docId !== 'string' || docId === '') return {};
+function readCoverage(entry: unknown): DialogueCoverage | undefined {
+  if (!isRecord(entry)) return undefined;
+  const { docId, kind } = entry;
+  if (typeof docId !== 'string' || docId === '' || typeof kind !== 'string' || kind === '') return undefined;
   const anchor = readAnchor(entry.anchor);
-  if (anchor === undefined) return {};
-  if (typeof entry.kind !== 'string' || entry.kind === '') return {};
-  const kind = entry.kind;
-  return { coverage: { kind: kind as DialogueCoverage['kind'], docId, anchor }, kind };
+  return anchor === undefined ? undefined : { kind, docId, anchor };
 }
 
 /** What the reader of one field writes into: the well-formed part, the kept unknown values and the notices. */
@@ -141,11 +131,11 @@ function readDialogue(value: unknown, { meta, notices }: ReadInto): void {
   }
   const kept: DialogueCoverage[] = [];
   value.forEach((entry: unknown, index) => {
-    const read = readCoverage(entry);
-    if (read.coverage === undefined) notices.push(`dialogue entry ${index + 1} is malformed; dropped`);
+    const coverage = readCoverage(entry);
+    if (coverage === undefined) notices.push(`dialogue entry ${index + 1} is malformed; dropped`);
     else {
-      kept.push(read.coverage);
-      if (!KNOWN_COVERAGE_KINDS.has(read.kind ?? '')) notices.push(`dialogue entry ${index + 1} has unrecognised kind "${read.kind}"; kept`);
+      kept.push(coverage);
+      if (!isKnownCoverageKind(coverage.kind)) notices.push(`dialogue entry ${index + 1} has unrecognised kind "${coverage.kind}"; kept`);
     }
   });
   meta.dialogue = kept;
