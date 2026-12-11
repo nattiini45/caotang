@@ -19,8 +19,8 @@ import { param, type ObjectSpec } from '../schema.js';
 import { batchRefusal } from './common.js';
 import { heldFile } from './coherence.js';
 import { BRIEF_REPLY_MAX_CHARS, CONTINUITY_MAX_DOCS, continuityScanParams } from './ports.js';
-import { briefIdParam, changedSinceBrief, contextChanged, defineHostPair, FRAMING, hostCall, needsReply, NO_NAMES, offLimits, otherBrief, staleRefusal, type BriefLedger, type BriefPortOptions } from './briefs.js';
-import type { CallParams, PortContext, ToolPort } from '../types.js';
+import { briefIdParam, changedSinceBrief, contextChanged, defineHostPair, FRAMING, hostCall, needsReply, NO_NAMES, offLimits, otherBrief, type BriefLedger, type BriefPortOptions } from './briefs.js';
+import type { CallParams, PortContext, ToolPort, ToolValue } from '../types.js';
 
 type DocNode = ProjectState['manifest']['tree'][number];
 
@@ -293,17 +293,13 @@ function persistContinuityFindings(state: ProjectState, input: ContinuityApply, 
 }
 
 /** `continuity.apply`: the host's findings reply, checked by the same parser as continuity.scan and returned by the in-app port. */
-function continuityApplyPort({ ledger, now }: BriefPortOptions): ToolPort {
-  return (params, context: PortContext) => {
-    const input = continuityApplyInput(ledger, params, context.state, context.withheld);
-    if (!input.ok) return failure(input.error);
-    const outcome = continuityScanPort({ ...params, scope: input.value.scope.map((node) => node.id) }, { ...context, proposal: input.value.proposal });
-    if (!outcome.ok) return outcome;
-    const persisted = persistContinuityFindings(context.state, input.value, now ?? Date.now);
-    context.recordEffect();
-    context.logRow(`continuity.apply recorded ${persisted.upserted} continuity ${persisted.upserted === 1 ? 'finding' : 'findings'}`);
-    return { ...outcome, value: { ...outcome.value, summary: `${outcome.value.summary}; recorded in the findings inbox` } };
-  };
+function continuityCommit(input: ContinuityApply, params: CallParams, context: PortContext, { now }: BriefPortOptions): Result<ToolValue, CommandError> {
+  const outcome = continuityScanPort({ ...params, scope: input.scope.map((node) => node.id) }, { ...context, proposal: input.proposal });
+  if (!outcome.ok) return outcome;
+  const persisted = persistContinuityFindings(context.state, input, now ?? Date.now);
+  context.recordEffect();
+  context.logRow(`continuity.apply recorded ${persisted.upserted} continuity ${persisted.upserted === 1 ? 'finding' : 'findings'}`);
+  return { ...outcome, value: { ...outcome.value, summary: `${outcome.value.summary}; recorded in the findings inbox` } };
 }
 
 function continuityScopeTarget(access: 'reads' | 'both'): ToolTargets {
@@ -351,9 +347,10 @@ export const CONTINUITY_PAIR = defineHostPair({
     targets: continuityScopeTarget('both'),
     params: continuityApplyParams,
     result: continuityScanResult,
-    port: continuityApplyPort,
+    checkable: (params) => typeof params['briefId'] === 'string',
+    input: continuityApplyInput,
+    commit: continuityCommit,
   },
-  refusal: (ledger, params, state, withheld) => (typeof params['briefId'] !== 'string' ? undefined : staleRefusal(continuityApplyInput(ledger, params, state, withheld))),
 });
 
 /** The pair under the names the MCP server imports (`HostPair` says what each one is). */

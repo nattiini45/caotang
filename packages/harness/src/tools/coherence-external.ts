@@ -49,8 +49,8 @@ import { isRecord } from '../util.js';
 import { excludedBy, fitGroups, heldFile } from './coherence.js';
 import { BRIEF_REPLY_MAX_CHARS } from './ports.js';
 import { canonicalJson } from '../util.js';
-import { briefIdParam, changedSinceBrief, contextChanged, defineHostPair, FRAMING, NO_NAMES, otherBrief, staleRefusal, type BriefLedger, type BriefPortOptions, type BriefRecord } from './briefs.js';
-import type { CallParams, PortContext, ToolPort } from '../types.js';
+import { briefIdParam, changedSinceBrief, contextChanged, defineHostPair, FRAMING, NO_NAMES, otherBrief, type BriefLedger, type BriefPortOptions, type BriefRecord } from './briefs.js';
+import type { CallParams, PortContext, ToolPort, ToolValue } from '../types.js';
 
 const COHERENCE_APPLY_RESPONSE_CAP = 32_000;
 const REVIEW_NOTES_CHAR_BUDGET = 4_000;
@@ -554,55 +554,51 @@ function verificationPhase(ledger: BriefLedger, params: CallParams, input: Apply
   });
 }
 
-function coherenceApplyPort({ ledger, now }: BriefPortOptions): ToolPort {
-  return (params, context: PortContext) => {
-    const input = coherenceApplyInput(ledger, params, context.state, context.withheld);
-    if (!input.ok) return failure(input.error);
-    if (params['verification'] === undefined) return verificationPhase(ledger, params, input.value);
-    const verification = parseVerificationReplies(input.value, params['verification']);
-    if (!verification.ok) return failure(verification.error);
-    const { built, extraction, pairs } = input.value;
-    const snapshot = snapshotManuscript(context.state, heldFile(context.state), { includeDocIds: new Set(built.plan.scopeDocIds) });
-    const assembled = assembleFindings(verification.value.verdicts, {
-      pairs,
-      entries: entriesOf(context.withheld === undefined ? context.state : withheldState(context.state, context.withheld)),
-      model: 'external-model',
-      docOrder: new Map(snapshot.scanned.map((scene) => [scene.docId, scene.binderIndex] as const)),
-      maxFindings: built.plan.maxFindings,
-      usageByPair: new Map(),
-    });
-    const notes = boundedReviewNotes([...extraction.notes, ...verification.value.notes, ...assembled.notes]);
-    const published = publishReview(heldFile(context.state), {
-      drafts: assembled.drafts,
-      evaluated: built.prompts.map((prompt) => prompt.docId),
-      scenes: built.prompts.map((prompt) => ({ docId: prompt.docId, revision: prompt.revision })),
-      status: 'complete',
-      notes,
-      promptTokens: 0,
-      completionTokens: 0,
-      model: 'external-model',
-      categories: built.plan.categories,
-    }, { now: new Date((now ?? Date.now)()) });
-    const upsertedIds = published.run.findingsUpserted;
-    const upserted = new Set(upsertedIds);
-    const groups = groupFindings(published.file.findings.filter((finding) => upserted.has(finding.id)));
-    const fitted = fitGroups({ phase: 'complete', runId: published.run.id, status: published.status, findingsUpserted: upsertedIds.length, groups, notes }, COHERENCE_APPLY_RESPONSE_CAP);
-    const responseNotes = [
-      ...notes,
-      ...(fitted.omitted === 0
-        ? []
-        : [`${fitted.omitted} of the ${groups.length} finding groups are left out of this answer to keep it within its cap. The findings inbox shows them all.`]),
-    ];
-    context.state.coherence = published.file;
-    context.recordEffect();
-    context.logRow(`coherence.apply recorded ${upsertedIds.length} review ${upsertedIds.length === 1 ? 'finding' : 'findings'}`);
-    return ok({
-      data: { ...fitted.data, notes: responseNotes },
-      summary: `Review ${published.status}: ${upsertedIds.length} finding(s) recorded by the host model.`,
-      affected: [],
-      ...(responseNotes.length === 0 ? {} : { notes: responseNotes }),
-    });
-  };
+/** The complete phase: every verdict validated, and the assembled findings and one llm run recorded as derived state. */
+function completePhase(input: ApplyInput, params: CallParams, context: PortContext, now: (() => number) | undefined): Result<ToolValue, CommandError> {
+  const verification = parseVerificationReplies(input, params['verification']);
+  if (!verification.ok) return failure(verification.error);
+  const { built, extraction, pairs } = input;
+  const snapshot = snapshotManuscript(context.state, heldFile(context.state), { includeDocIds: new Set(built.plan.scopeDocIds) });
+  const assembled = assembleFindings(verification.value.verdicts, {
+    pairs,
+    entries: entriesOf(context.withheld === undefined ? context.state : withheldState(context.state, context.withheld)),
+    model: 'external-model',
+    docOrder: new Map(snapshot.scanned.map((scene) => [scene.docId, scene.binderIndex] as const)),
+    maxFindings: built.plan.maxFindings,
+    usageByPair: new Map(),
+  });
+  const notes = boundedReviewNotes([...extraction.notes, ...verification.value.notes, ...assembled.notes]);
+  const published = publishReview(heldFile(context.state), {
+    drafts: assembled.drafts,
+    evaluated: built.prompts.map((prompt) => prompt.docId),
+    scenes: built.prompts.map((prompt) => ({ docId: prompt.docId, revision: prompt.revision })),
+    status: 'complete',
+    notes,
+    promptTokens: 0,
+    completionTokens: 0,
+    model: 'external-model',
+    categories: built.plan.categories,
+  }, { now: new Date((now ?? Date.now)()) });
+  const upsertedIds = published.run.findingsUpserted;
+  const upserted = new Set(upsertedIds);
+  const groups = groupFindings(published.file.findings.filter((finding) => upserted.has(finding.id)));
+  const fitted = fitGroups({ phase: 'complete', runId: published.run.id, status: published.status, findingsUpserted: upsertedIds.length, groups, notes }, COHERENCE_APPLY_RESPONSE_CAP);
+  const responseNotes = [
+    ...notes,
+    ...(fitted.omitted === 0
+      ? []
+      : [`${fitted.omitted} of the ${groups.length} finding groups are left out of this answer to keep it within its cap. The findings inbox shows them all.`]),
+  ];
+  context.state.coherence = published.file;
+  context.recordEffect();
+  context.logRow(`coherence.apply recorded ${upsertedIds.length} review ${upsertedIds.length === 1 ? 'finding' : 'findings'}`);
+  return ok({
+    data: { ...fitted.data, notes: responseNotes },
+    summary: `Review ${published.status}: ${upsertedIds.length} finding(s) recorded by the host model.`,
+    affected: [],
+    ...(responseNotes.length === 0 ? {} : { notes: responseNotes }),
+  });
 }
 
 function coherenceScopeTarget(access: 'reads' | 'both'): ToolTargets {
@@ -658,16 +654,16 @@ export const COHERENCE_PAIR = defineHostPair({
     targets: coherenceScopeTarget('both'),
     params: coherenceApplyParams,
     result: coherenceApplyResult,
-    port: coherenceApplyPort,
+    checkable: (params) => typeof params['briefId'] === 'string',
+    input: coherenceApplyInput,
+    recheck: (input, params) => {
+      if (params['verification'] === undefined) return undefined;
+      const verified = parseVerificationReplies(input, params['verification']);
+      return verified.ok ? undefined : verified.error;
+    },
+    commit: (input, params, context, { ledger, now }) => (params['verification'] === undefined ? verificationPhase(ledger, params, input) : completePhase(input, params, context, now)),
   },
   refine: coherenceScopeRefine,
-  refusal: (ledger, params, state, withheld) => {
-    if (typeof params['briefId'] !== 'string') return undefined;
-    const input = coherenceApplyInput(ledger, params, state, withheld);
-    if (!input.ok || params['verification'] === undefined) return staleRefusal(input);
-    const verified = parseVerificationReplies(input.value, params['verification']);
-    return verified.ok ? undefined : verified.error;
-  },
 });
 
 /** The pair under the names the MCP server imports (`HostPair` says what each one is). */

@@ -514,19 +514,28 @@ interface HostRowSpec<M> {
   readonly targets: ToolTargets;
   readonly params: ObjectSpec;
   readonly result: ObjectSpec;
-  readonly port: (options: BriefPortOptions) => ToolPort;
 }
 
 /** The refusal an apply would get from its brief, for the server's check before it asks the host to confirm. */
 export type HostPairRefusal = (ledger: BriefLedger, params: CallParams, state: ProjectState, withheld?: ReadonlySet<string>) => CommandError | undefined;
 
-export interface HostPairSpec {
+/**
+ * One extension pair. An apply runs in two steps: `input` checks the call against its brief and prepares what the write takes, and
+ * `commit` writes it. The port runs both at the accept; the server's check runs `input` (and `recheck`) before it asks the host.
+ */
+export interface HostPairSpec<I> {
   /** The brief row, which only reads: its risk and undo are filled in. */
-  readonly brief: HostRowSpec<Omit<HostRowMeta, 'risk' | 'undoable'>>;
-  readonly apply: HostRowSpec<HostRowMeta>;
+  readonly brief: HostRowSpec<Omit<HostRowMeta, 'risk' | 'undoable'>> & { readonly port: (options: BriefPortOptions) => ToolPort };
+  readonly apply: HostRowSpec<HostRowMeta> & {
+    /** Whether the call names enough to be checked against a brief; a call that does not is the schema check's to refuse. */
+    readonly checkable: (params: CallParams) => boolean;
+    readonly input: (ledger: BriefLedger, params: CallParams, state: ProjectState, withheld?: ReadonlySet<string>) => Result<I, CommandError>;
+    /** What the server's check also refuses once the brief stands. */
+    readonly recheck?: (input: I, params: CallParams) => CommandError | undefined;
+    readonly commit: (input: I, params: CallParams, context: PortContext, options: BriefPortOptions) => Result<ToolValue, CommandError>;
+  };
   /** Cross-field rules both rows' params share. */
   readonly refine?: (params: CallParams) => CommandError | undefined;
-  readonly refusal: HostPairRefusal;
 }
 
 /** One extension pair, as the MCP server joins it: its rows, their registry entries, their ports and the apply's pre-confirmation check. */
@@ -542,10 +551,15 @@ export interface HostPair {
 const HOST_ONLY = { surface: 'extension', load: 'deferred', externalOnly: true } as const;
 
 /** Declares a brief/apply pair whose rows only an outside host joins (they are not in the first-load table). */
-export function defineHostPair(spec: HostPairSpec): HostPair {
+export function defineHostPair<I>(spec: HostPairSpec<I>): HostPair {
+  const { apply } = spec;
+  const applyPort = (options: BriefPortOptions): ToolPort => (params, context) => {
+    const input = apply.input(options.ledger, params, context.state, context.withheld);
+    return input.ok ? apply.commit(input.value, params, context, options) : failure(input.error);
+  };
   const rows = [
     { ...spec.brief, meta: { ...spec.brief.meta, risk: 'read', undoable: false, ...HOST_ONLY, targets: spec.brief.targets } satisfies ToolMetadata },
-    { ...spec.apply, meta: { ...spec.apply.meta, ...HOST_ONLY, targets: spec.apply.targets } satisfies ToolMetadata },
+    { ...apply, port: applyPort, meta: { ...apply.meta, ...HOST_ONLY, targets: apply.targets } satisfies ToolMetadata },
   ];
   const metadata: readonly ToolMetadata[] = rows.map((row) => row.meta);
   const entryOf = (row: (typeof rows)[number]): PortEntry => {
@@ -564,10 +578,14 @@ export function defineHostPair(spec: HostPairSpec): HostPair {
   };
   return {
     metadata,
-    applyTool: spec.apply.meta.name,
+    applyTool: apply.meta.name,
     metadataFor: (name) => metadata.find((meta) => meta.name === name),
     toolEntries: () => new Map<ToolName, ToolEntry>(rows.map((row) => [row.meta.name, entryOf(row)])),
     createPorts: (options) => Object.fromEntries(rows.map((row) => [row.meta.name, row.port(options)])),
-    briefRefusal: spec.refusal,
+    briefRefusal: (ledger, params, state, withheld) => {
+      if (!apply.checkable(params)) return undefined;
+      const input = apply.input(ledger, params, state, withheld);
+      return input.ok ? apply.recheck?.(input.value, params) : staleRefusal(input);
+    },
   };
 }

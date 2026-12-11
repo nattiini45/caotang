@@ -34,8 +34,8 @@ import { promptDraftResult, briefBaseParts, briefMessage } from '../results.js';
 import { param, type ObjectSpec } from '../schema.js';
 import type { ToolTargets } from '../targets.js';
 import { BRIEF_REPLY_MAX_CHARS } from './ports.js';
-import { briefIdParam, contextChanged, defineHostPair, FRAMING, needsReply, NO_NAMES, offLimits, otherBrief, staleRefusal, type BriefLedger, type BriefPortOptions } from './briefs.js';
-import type { CallParams, PortContext, ToolPort } from '../types.js';
+import { briefIdParam, contextChanged, defineHostPair, FRAMING, needsReply, NO_NAMES, offLimits, otherBrief, type BriefLedger, type BriefPortOptions } from './briefs.js';
+import type { CallParams, ToolPort } from '../types.js';
 
 const promptBriefParams: ObjectSpec = param.object(
   'The shot to draft or vary a video prompt for, the vendor and the creative direction or variation.',
@@ -316,15 +316,6 @@ function promptApplyInput(ledger: BriefLedger, params: CallParams, state: Projec
   return ok({ prepared: prepared.value, proposal: proposal.value });
 }
 
-/** `prompt.apply`: the host's JSON as the proposal the matching in-app prompt tool stages, committed by the in-app draft port. */
-function promptApplyPort({ ledger }: BriefPortOptions): ToolPort {
-  return (params, context: PortContext) => {
-    const input = promptApplyInput(ledger, params, context.state, context.withheld);
-    if (!input.ok) return failure(input.error);
-    return promptDraftPort({ shots: [input.value.prepared.shot.id], vendor: input.value.proposal.vendor }, { ...context, proposal: input.value.proposal });
-  };
-}
-
 function stringsOf(value: unknown, out: string[]): void {
   if (typeof value === 'string') out.push(value);
   else if (Array.isArray(value)) for (const item of value) stringsOf(item, out);
@@ -395,13 +386,12 @@ export const PROMPT_PAIR = defineHostPair({
     targets: shotTarget('both'),
     params: promptApplyParams,
     result: promptDraftResult,
-    port: promptApplyPort,
+    checkable: (params) => typeof params['briefId'] === 'string' && typeof params['shot'] === 'string',
+    input: promptApplyInput,
+    /** The host's JSON as the proposal the matching in-app prompt tool stages, committed by the in-app draft port. */
+    commit: ({ prepared, proposal }, _params, context) => promptDraftPort({ shots: [prepared.shot.id], vendor: proposal.vendor }, { ...context, proposal }),
   },
   refine: vendorRefusal,
-  refusal: (ledger, params, state, withheld) => {
-    if (typeof params['briefId'] !== 'string' || typeof params['shot'] !== 'string') return undefined;
-    return staleRefusal(promptApplyInput(ledger, params, state, withheld));
-  },
 });
 
 /** The pair under the names the MCP server imports (`HostPair` says what each one is). */

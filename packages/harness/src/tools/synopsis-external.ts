@@ -19,8 +19,8 @@ import { param, type ObjectSpec } from '../schema.js';
 import { checkParams } from '../validate.js';
 import { batchRefusal } from './common.js';
 import { BRIEF_REPLY_MAX_CHARS, synopsisFillParams } from './ports.js';
-import { briefIdParam, changedSinceBrief, contextChanged, defineHostPair, FRAMING, hostCall, needsReply, NO_NAMES, offLimits, otherBrief, staleRefusal, type BriefLedger, type BriefPortOptions } from './briefs.js';
-import type { CallParams, PortContext, ToolPort } from '../types.js';
+import { briefIdParam, changedSinceBrief, contextChanged, defineHostPair, FRAMING, hostCall, needsReply, NO_NAMES, offLimits, otherBrief, type BriefLedger, type BriefPortOptions } from './briefs.js';
+import type { CallParams, ToolPort } from '../types.js';
 
 const synopsisInputDigest = (node: { readonly title: string; readonly synopsis: string; readonly notes: string }): string => textDigest(JSON.stringify([node.title, node.synopsis, node.notes]));
 
@@ -245,15 +245,6 @@ function synopsisApplyInput(ledger: BriefLedger, params: CallParams, state: Proj
   return ok({ ids, proposal: parsed.value });
 }
 
-/** `synopsis.apply`: the host's batch JSON as the proposal `synopsis.fill` stages, checked and written by the in-app port. */
-function synopsisApplyPort({ ledger }: BriefPortOptions): ToolPort {
-  return (params, context: PortContext) => {
-    const input = synopsisApplyInput(ledger, params, context.state, context.withheld);
-    if (!input.ok) return failure(input.error);
-    return synopsisFillPort({ ...params, docs: input.value.ids }, { ...context, proposal: input.value.proposal });
-  };
-}
-
 /** One full synopsis assembly is about 31,200 tokens under the default budgets, before the notes the task text carries. The cap admits one such document with its notes, or a smaller batch; a larger batch is refused by the read cap; the host retries with fewer documents. */
 const SYNOPSIS_BRIEF_RESPONSE_CAP = 64_000;
 
@@ -289,11 +280,10 @@ export const SYNOPSIS_PAIR = defineHostPair({
     targets: docList('docs', 'both'),
     params: synopsisApplyParams,
     result: synopsisFillResult,
-    port: synopsisApplyPort,
-  },
-  refusal: (ledger, params, state, withheld) => {
-    if (typeof params['briefId'] !== 'string' || !Array.isArray(params['docs']) || !params['docs'].every((reference) => typeof reference === 'string')) return undefined;
-    return staleRefusal(synopsisApplyInput(ledger, params, state, withheld));
+    checkable: (params) => typeof params['briefId'] === 'string' && Array.isArray(params['docs']) && params['docs'].every((reference) => typeof reference === 'string'),
+    input: synopsisApplyInput,
+    /** The host's batch JSON as the proposal `synopsis.fill` stages, checked and written by the in-app port. */
+    commit: (input, params, context) => synopsisFillPort({ ...params, docs: input.ids }, { ...context, proposal: input.proposal }),
   },
 });
 
