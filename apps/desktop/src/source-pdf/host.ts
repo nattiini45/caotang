@@ -5,8 +5,9 @@
 
 import { t } from '@lingui/core/macro';
 
-import { PdfExtractionError, type SourcePdfExtraction } from './extract.js';
-import type { SourcePdfExtractReply } from './protocol.js';
+import { WorkerRpc } from '../workers/worker-rpc.js';
+import { PdfExtractionError, type PdfExtractionErrorCode, type SourcePdfExtraction } from './extract.js';
+import type { SourcePdfExtractReply, SourcePdfExtractRequest } from './protocol.js';
 import { sourcePdfWorkerUrl } from './worker-url.js';
 
 export type SourcePdfHostErrorCode = 'timeout' | 'cancelled' | 'worker-error' | 'extraction-failed';
@@ -21,93 +22,51 @@ export class SourcePdfHostError extends Error {
   }
 }
 
-interface Pending {
-  readonly resolve: (extraction: SourcePdfExtraction) => void;
-  readonly reject: (error: unknown) => void;
-  readonly timer: ReturnType<typeof setTimeout>;
-}
-
 const DEFAULT_TIMEOUT_MS = 120_000;
 
+/** The extraction refusals the shelf words itself; any other failure is `extraction-failed` with the Worker's own message. */
+const EXTRACTION_FAILURES: Readonly<Record<PdfExtractionErrorCode, () => string>> = {
+  'too-many-pages': () => t`This PDF has too many pages to read.`,
+  'projection-too-large': () => t`The text of this source is too large to keep.`,
+};
+
+const cancelled = (): SourcePdfHostError => new SourcePdfHostError('cancelled', t`Reading the PDF was cancelled.`);
+
+function extractionOf(reply: SourcePdfExtractReply): SourcePdfExtraction {
+  if (reply.ok && reply.extraction !== undefined) return reply.extraction;
+  const code = reply.failure?.code;
+  if (code !== undefined && Object.hasOwn(EXTRACTION_FAILURES, code)) {
+    const refusal = code as PdfExtractionErrorCode;
+    throw new PdfExtractionError(refusal, EXTRACTION_FAILURES[refusal]());
+  }
+  throw new SourcePdfHostError('extraction-failed', reply.failure?.message ?? t`The PDF text could not be read.`);
+}
+
 export class SourcePdfHost {
-  private worker: Worker | null = null;
-  private nextId = 1;
-  private readonly pending = new Map<number, Pending>();
+  private readonly rpc: WorkerRpc<SourcePdfExtractRequest, SourcePdfExtractReply>;
   private tail: Promise<void> = Promise.resolve();
 
-  constructor(private readonly timeoutMs: number = DEFAULT_TIMEOUT_MS) {}
-
-  private ensure(): Worker {
-    if (this.worker !== null) return this.worker;
-    const worker = new Worker(sourcePdfWorkerUrl, { type: 'module' });
-    worker.onmessage = (event: MessageEvent<SourcePdfExtractReply>) => {
-      const reply = event.data;
-      const entry = this.pending.get(reply.id);
-      if (entry === undefined) return;
-      this.pending.delete(reply.id);
-      clearTimeout(entry.timer);
-      if (reply.ok && reply.extraction !== undefined) {
-        entry.resolve(reply.extraction);
-      } else if (reply.failure?.code === 'too-many-pages') {
-        entry.reject(new PdfExtractionError(reply.failure.code, t`This PDF has too many pages to read.`));
-      } else if (reply.failure?.code === 'projection-too-large') {
-        entry.reject(new PdfExtractionError(reply.failure.code, t`The text of this source is too large to keep.`));
-      } else {
-        entry.reject(new SourcePdfHostError('extraction-failed', reply.failure?.message ?? t`The PDF text could not be read.`));
-      }
-    };
-    worker.onerror = (event: ErrorEvent) => {
-      this.failAll(new SourcePdfHostError('worker-error', event.message || t`The PDF reader failed to start.`));
-    };
-    this.worker = worker;
-    return worker;
-  }
-
-  private failAll(error: SourcePdfHostError): void {
-    for (const entry of this.pending.values()) {
-      clearTimeout(entry.timer);
-      entry.reject(error);
-    }
-    this.pending.clear();
-    this.worker?.terminate();
-    this.worker = null;
-  }
-
-  private request(bytes: Uint8Array, signal?: AbortSignal): Promise<SourcePdfExtraction> {
-    const worker = this.ensure();
-    const id = this.nextId++;
-    return new Promise<SourcePdfExtraction>((resolve, reject) => {
-      const timer = setTimeout(() => settle(new SourcePdfHostError('timeout', t`Reading the PDF took too long.`)), this.timeoutMs);
-      const settle = (error: SourcePdfHostError): void => {
-        if (!this.pending.has(id)) return;
-        this.pending.delete(id);
-        clearTimeout(timer);
-        reject(error);
-        this.failAll(error);
-      };
-      this.pending.set(id, { resolve, reject, timer });
-      if (signal !== undefined) {
-        if (signal.aborted) {
-          settle(new SourcePdfHostError('cancelled', t`Reading the PDF was cancelled.`));
-          return;
-        }
-        signal.addEventListener('abort', () => settle(new SourcePdfHostError('cancelled', t`Reading the PDF was cancelled.`)), { once: true });
-      }
-      // Transfer a copy: the caller keeps its immutable original bytes while the worker's copy can be detached.
-      const copy = new Uint8Array(bytes.byteLength);
-      copy.set(bytes);
-      worker.postMessage({ id, bytes: copy }, [copy.buffer]);
+  constructor(timeoutMs: number = DEFAULT_TIMEOUT_MS) {
+    this.rpc = new WorkerRpc({
+      start: () => new Worker(sourcePdfWorkerUrl, { type: 'module' }),
+      broken: (event) => new SourcePdfHostError('worker-error', event?.message || t`The PDF reader failed to start.`),
+      cancelled,
+      timeout: { ms: timeoutMs, error: () => new SourcePdfHostError('timeout', t`Reading the PDF took too long.`) },
     });
   }
 
   /** Extracts one PDF after any extraction already running; huge PDFs are processed one at a time to bound memory. */
   extract(bytes: Uint8Array, signal?: AbortSignal): Promise<SourcePdfExtraction> {
-    const run = this.tail.then(() => this.request(bytes, signal));
+    const run = this.tail.then(() => {
+      // Transfer a copy: the caller keeps its immutable original bytes while the worker's copy can be detached.
+      const copy = bytes.slice();
+      return this.rpc.call((id) => ({ id, bytes: copy }), [copy.buffer], signal).then(extractionOf);
+    });
     this.tail = run.then(() => undefined, () => undefined);
     return run;
   }
 
   dispose(): void {
-    this.failAll(new SourcePdfHostError('cancelled', t`Reading the PDF was cancelled.`));
+    this.rpc.failAll(cancelled());
   }
 }
