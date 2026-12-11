@@ -25,8 +25,6 @@ import { applyEffort } from './effort.js';
 import { parseModels } from './models.js';
 import type { BodyInput, ProviderAdapter, StreamParser, StreamPiece } from './types.js';
 
-export { withBreakdown } from './common.js';
-
 type WireMessage = Record<string, unknown>;
 
 /** §3's mapping, extended: `tool_calls` now reports itself rather than folding into 'stop'. */

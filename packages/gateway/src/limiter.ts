@@ -21,7 +21,7 @@ export function defaultConcurrency(kind: ProfileKind, preset: PresetDef | undefi
 }
 
 /** Consecutive successful calls that earn one more slot. Raising slowly keeps a provider that is near its limit from being pushed over it again. */
-export const SUCCESSES_PER_STEP = 10;
+const SUCCESSES_PER_STEP = 10;
 
 interface Adaptive {
   limit: number;

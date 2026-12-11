@@ -31,8 +31,6 @@ import { abandon, clean, describe, discard, localFailure, networkError, protocol
 import type { StreamParser } from './adapters/types.js';
 import type { ChatChunk, FinishReason, ReasoningBlock, ToolCall, Usage } from './types.js';
 
-export { contextOverflow } from './transport-errors.js';
-
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 export interface TransportDeps {

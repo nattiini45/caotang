@@ -28,7 +28,7 @@ import { assertEgress, probeJsonObject, requestJson, streamChat, type CallSpec, 
 import { defaultConcurrency, ProfileLimiter } from './limiter.js';
 import { CallerCancelled } from './timing.js';
 import { checkRequestImages, imageBase64Of } from './parts.js';
-import { usageFor } from './tokens.js';
+import { promptTokensOf } from './tokens.js';
 import { cacheSettingsFor, policyOf } from './adapters/cache.js';
 import { adapterFor } from './adapters/index.js';
 import { effectiveOutput, type EffectiveOutput } from './adapters/effort.js';
@@ -269,7 +269,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       secrets: [...revealed.redact, ...imageBase64Of(req.messages)],
       ...(req.privatePayload === true ? { privatePayload: true as const } : {}),
       createParser: () => decodingParser(adapter.createStreamParser(ctx), names),
-      promptTokens: usageFor(req.messages, '', adapter.id).promptTokens,
+      promptTokens: promptTokensOf(req.messages, adapter.id),
       ...(onAttempt === undefined ? {} : { onAttempt }),
     };
   };
@@ -611,7 +611,7 @@ export function createGateway(options: GatewayOptions): Gateway {
       body,
       maxTokens: PROBE_MAX_TOKENS,
       headers: route.adapter.headers(route.ctx, revealed.secrets, 'models'),
-      promptTokens: usageFor([{ role: 'user', content: PROBE_PROMPT }], '').promptTokens,
+      promptTokens: promptTokensOf([{ role: 'user', content: PROBE_PROMPT }]),
     });
     record(supported);
     ledger.record({ profileId: profile.id, model: profile.defaultModel, at: clock.now() }, ZERO, 1);

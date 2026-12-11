@@ -7,7 +7,7 @@
 
 import { EgressDeniedError } from './errors.js';
 import { fallbackReasonOf } from './retry.js';
-import { usageFor } from './tokens.js';
+import { promptTokensOf } from './tokens.js';
 import type {
   AttemptTarget,
   ChatChunk,
@@ -40,10 +40,6 @@ export interface RouteDeps {
   modelLimits(profileId: string, model: string | undefined, thinking: ThinkingLevel | undefined, request: ModelLimitsRequest): ModelLimits;
   /** One target's call. The first target is sent as the role resolved it (`target`); a fallback goes pinned to its profile. */
   complete(req: ChatRequest, signal: AbortSignal, beforeSend: (() => void) | undefined, moved: MovedFrom | undefined, target: RoleTarget | undefined): AsyncIterable<ChatChunk>;
-}
-
-export function egressRefusal(role: TaskRole | undefined): EgressDeniedError {
-  return new EgressDeniedError(`Refused a request under the "${role}" role: its fallback names a profile that role may not use.`);
 }
 
 /**
@@ -83,7 +79,7 @@ export async function* runRoute(deps: RouteDeps, req: ChatRequest, signal: Abort
   // A window refusal is the one move that needs a destination that can hold the request: its prompt estimate plus the output cap
   // the attempt will actually be sent with, the target's own settlement at the target's level. A target whose known window is
   // smaller is skipped, and one whose window nobody knows is not tried on a guess.
-  const promptTokens = usageFor(req.messages, '').promptTokens;
+  const promptTokens = promptTokensOf(req.messages);
   const holdsRequest = (target: RoleTarget): boolean => {
     const limits = deps.modelLimits(target.profileId, target.model ?? req.model, target.thinking ?? req.thinking, req);
     if (limits.contextWindow === undefined) return false;
@@ -129,7 +125,9 @@ export async function* runRoute(deps: RouteDeps, req: ChatRequest, signal: Abort
       const reason = fallbackReasonOf(fault);
       if (reason === undefined) throw fault;
       const next = reached || signal.aborted ? -1 : targets.findIndex((candidate, at) => at > index && usable(candidate, reason));
-      if (next === -1 || target === undefined) throw refusesAfter(index) ? egressRefusal(req.role) : fault;
+      if (next === -1 || target === undefined) {
+        throw refusesAfter(index) ? new EgressDeniedError(`Refused a request under the "${req.role}" role: its fallback names a profile that role may not use.`) : fault;
+      }
       // What the next call's trace reports it took over from: the target as it was sent, and the fault that ended it. The first
       // target is named by the profile it holds now; a fallback was only started on a profile that existed.
       const from = first || profile === undefined ? deps.targetOf(target.profileId) : profile;
