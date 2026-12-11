@@ -497,6 +497,15 @@ describe('the key boundary', () => {
     await unchanged();
   });
 
+  it('moves to a new origin with the key entered for it, and the old key is replaced', async () => {
+    const { profiles, keys } = store();
+    const created = await profiles.create(endpoint('x'));
+    const moved = await profiles.update(created.id, { baseUrl: 'https://b.example/v1', apiKey: 'sk-moved-key-123456' });
+    expect(moved.baseUrl).toBe('https://b.example/v1');
+    expect(moved.hasKey).toBe(true);
+    expect(await keys.reveal(created.id)).toBe('sk-moved-key-123456');
+  });
+
   it('moves origin when the patch re-enters both secrets', async () => {
     const { profiles, keys } = store();
     const created = await profiles.create(endpoint('x', { customHeaders: { 'x-proxy-secret': 'hunter2' } }));
