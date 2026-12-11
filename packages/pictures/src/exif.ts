@@ -92,21 +92,39 @@ function xmpHasLocation(bytes: Uint8Array): boolean {
   return /GPS(Latitude|Longitude|Altitude|Position|DestLatitude|DestLongitude|Coordinates)/i.test(latin1(bytes));
 }
 
-/** Scrubs a TIFF block that may carry the `Exif\0\0` header in front, in place; `undefined` means drop the block. */
-function scrubExifPayload(payload: Uint8Array): StrippedPart[] | undefined {
-  const start = startsWith(payload, EXIF_HEADER) ? EXIF_HEADER.length : 0;
-  try {
-    return scrubTiff(payload.subarray(start));
-  } catch (error) {
-    if (error instanceof Malformed) return undefined;
-    throw error;
+/** A container being rebuilt from the parts it keeps, and what the strip took out of the rest. */
+class Rebuild {
+  readonly parts: Uint8Array[];
+  readonly removed = new Set<StrippedPart>();
+
+  constructor(head: Uint8Array) {
+    this.parts = [head];
+  }
+
+  /** Scrubs an EXIF payload (with or without its `Exif\0\0` header) in place; `undefined` when it cannot be walked and is dropped. */
+  scrub(payload: Uint8Array): StrippedPart[] | undefined {
+    const start = startsWith(payload, EXIF_HEADER) ? EXIF_HEADER.length : 0;
+    try {
+      const stripped = scrubTiff(payload.subarray(start));
+      for (const part of stripped) this.removed.add(part);
+      return stripped;
+    } catch (error) {
+      if (!(error instanceof Malformed)) throw error;
+      this.removed.add('unreadable metadata');
+      return undefined;
+    }
+  }
+
+  /** The input itself when nothing was removed, so the caller can tell nothing changed. */
+  result(input: Uint8Array, tail: Uint8Array): StripResult {
+    if (this.removed.size === 0) return { bytes: input, removed: [] };
+    return { bytes: concatBytes([...this.parts, tail]), removed: [...this.removed] };
   }
 }
 
 function stripJpeg(input: Uint8Array): StripResult {
   const bytes = input.slice();
-  const parts: Uint8Array[] = [bytes.subarray(0, 2)];
-  const removed = new Set<StrippedPart>();
+  const out = new Rebuild(bytes.subarray(0, 2));
   let at = 2;
   while (at + 4 <= bytes.length) {
     if (bytes[at] !== 0xff) break;
@@ -114,7 +132,7 @@ function stripJpeg(input: Uint8Array): StripResult {
     // Start of scan or end of image: everything after is image data, copied as is.
     if (marker === 0xda || marker === 0xd9) break;
     if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01 || marker === 0xff) {
-      parts.push(bytes.subarray(at, at + 2));
+      out.parts.push(bytes.subarray(at, at + 2));
       at += 2;
       continue;
     }
@@ -124,27 +142,20 @@ function stripJpeg(input: Uint8Array): StripResult {
     const segment = bytes.subarray(at, end);
     const payload = bytes.subarray(at + 4, end);
     if (marker === 0xe1 && startsWith(payload, EXIF_HEADER)) {
-      const stripped = scrubExifPayload(payload);
-      if (stripped === undefined) removed.add('unreadable metadata');
-      else {
-        for (const part of stripped) removed.add(part);
-        parts.push(segment);
-      }
+      if (out.scrub(payload) !== undefined) out.parts.push(segment);
     } else if (marker === 0xe1 && latin1(payload.subarray(0, XMP_JPEG_HEADER.length)) === XMP_JPEG_HEADER && xmpHasLocation(payload)) {
-      removed.add('location');
+      out.removed.add('location');
     } else {
-      parts.push(segment);
+      out.parts.push(segment);
     }
     at = end;
   }
-  parts.push(bytes.subarray(at));
-  return removed.size === 0 ? { bytes: input, removed: [] } : { bytes: concatBytes(parts), removed: [...removed] };
+  return out.result(input, bytes.subarray(at));
 }
 
 function stripPng(input: Uint8Array): StripResult {
   const bytes = input.slice();
-  const parts: Uint8Array[] = [bytes.subarray(0, 8)];
-  const removed = new Set<StrippedPart>();
+  const out = new Rebuild(bytes.subarray(0, 8));
   let at = 8;
   while (at + 12 <= bytes.length) {
     const length = u32(bytes, at, false);
@@ -154,31 +165,29 @@ function stripPng(input: Uint8Array): StripResult {
     const chunk = bytes.subarray(at, end);
     const data = bytes.subarray(at + 8, at + 8 + length);
     if (type === 'eXIf') {
-      const stripped = scrubExifPayload(data);
-      if (stripped === undefined) removed.add('unreadable metadata');
-      else {
-        for (const part of stripped) removed.add(part);
-        if (stripped.length > 0) writeU32(bytes, at + 8 + length, crc32(bytes.subarray(at + 4, at + 8 + length)), false);
-        parts.push(chunk);
-      }
+      const stripped = out.scrub(data);
+      if (stripped !== undefined && stripped.length > 0) writeU32(bytes, at + 8 + length, crc32(bytes.subarray(at + 4, at + 8 + length)), false);
+      if (stripped !== undefined) out.parts.push(chunk);
     } else if (type === 'iTXt' && latin1(data.subarray(0, 17)) === 'XML:com.adobe.xmp' && xmpHasLocation(data)) {
-      removed.add('location');
+      out.removed.add('location');
     } else {
-      parts.push(chunk);
+      out.parts.push(chunk);
     }
     at = end;
     if (type === 'IEND') break;
   }
-  parts.push(bytes.subarray(at));
-  return removed.size === 0 ? { bytes: input, removed: [] } : { bytes: concatBytes(parts), removed: [...removed] };
+  return out.result(input, bytes.subarray(at));
 }
 
 function stripWebp(input: Uint8Array): StripResult {
   const bytes = input.slice();
-  const parts: Uint8Array[] = [bytes.subarray(0, 12)];
-  const removed = new Set<StrippedPart>();
-  let dropped = false;
+  const out = new Rebuild(bytes.subarray(0, 12));
   let vp8xFlagsAt: number | undefined;
+  // A dropped chunk clears its VP8X flag (EXIF 0x08, XMP 0x04), and the RIFF size is written again.
+  const drop = (flag: number): void => {
+    if (vp8xFlagsAt !== undefined) bytes[vp8xFlagsAt] = (bytes[vp8xFlagsAt] ?? 0) & ~flag;
+  };
+  let dropped = false;
   let at = 12;
   while (at + 8 <= bytes.length) {
     const type = latin1(bytes.subarray(at, at + 4));
@@ -188,30 +197,23 @@ function stripWebp(input: Uint8Array): StripResult {
     const data = bytes.subarray(at + 8, Math.min(bytes.length, at + 8 + length));
     if (type === 'VP8X') vp8xFlagsAt = at + 8;
     if (type === 'EXIF') {
-      const stripped = scrubExifPayload(data);
-      if (stripped === undefined) {
-        removed.add('unreadable metadata');
+      if (out.scrub(data) !== undefined) out.parts.push(chunk);
+      else {
+        drop(0x08);
         dropped = true;
-        if (vp8xFlagsAt !== undefined) bytes[vp8xFlagsAt] = (bytes[vp8xFlagsAt] ?? 0) & ~0x08;
-      } else {
-        for (const part of stripped) removed.add(part);
-        parts.push(chunk);
       }
     } else if (type === 'XMP ' && xmpHasLocation(data)) {
-      removed.add('location');
+      out.removed.add('location');
+      drop(0x04);
       dropped = true;
-      if (vp8xFlagsAt !== undefined) bytes[vp8xFlagsAt] = (bytes[vp8xFlagsAt] ?? 0) & ~0x04;
     } else {
-      parts.push(chunk);
+      out.parts.push(chunk);
     }
     at = end;
   }
-  if (removed.size === 0) return { bytes: input, removed: [] };
-  const out = concatBytes(parts);
-  if (dropped) {
-    writeU32(out, 4, out.length - 8, true);
-  }
-  return { bytes: out, removed: [...removed] };
+  const result = out.result(input, new Uint8Array(0));
+  if (dropped) writeU32(result.bytes, 4, result.bytes.length - 8, true);
+  return result;
 }
 
 /**
