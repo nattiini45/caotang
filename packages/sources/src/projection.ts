@@ -34,8 +34,6 @@ export interface ReadingProjection {
   readonly [key: string]: unknown;
 }
 
-export type ProjectionForm = 'joined' | 'dehyphenated';
-
 function collapse(text: string): string {
   return text.replace(/\s+/gu, ' ').normalize('NFC');
 }
@@ -72,7 +70,7 @@ export function dehyphenated(lines: readonly string[]): string {
  * removed, so the map is aligned after whitespace collapsing and NFC rather
  * than derived from raw line offsets (which both normalisations can move).
  */
-export function dehyphenatedWithMap(lines: readonly string[]): { text: string; map: number[]; joinedText: string } {
+export function dehyphenatedWithMap(lines: readonly string[]): { text: string; map: number[] } {
   const joinedText = joined(lines);
   const text = dehyphenated(lines);
   const map: number[] = [];
@@ -82,22 +80,16 @@ export function dehyphenatedWithMap(lines: readonly string[]): { text: string; m
       if (joinedText[at] === '-' && joinedText[at + 1] === ' ') at += 2;
       else at += 1;
     }
-    if (at >= joinedText.length) return { text, map: [], joinedText };
+    if (at >= joinedText.length) return { text, map: [] };
     map.push(at);
     at += 1;
   }
-  return { text, map, joinedText };
+  return { text, map };
 }
 
 export function projectionLines(projection: ReadingProjection, address: { page: number } | { block: string }): readonly string[] | undefined {
   if ('page' in address) return projection.pages?.[address.page]?.lines;
   return projection.blocks?.find((block) => block.id === address.block)?.lines;
-}
-
-export function projectionText(projection: ReadingProjection, address: { page: number } | { block: string }, form: ProjectionForm = 'joined'): string | undefined {
-  const lines = projectionLines(projection, address);
-  if (lines === undefined) return undefined;
-  return form === 'joined' ? joined(lines) : dehyphenated(lines);
 }
 
 /** Every address in projection order: pages first, then blocks. */
