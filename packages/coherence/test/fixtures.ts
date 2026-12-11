@@ -12,16 +12,20 @@ import {
   type CodexEntry,
   type ProjectState,
 } from '@caotang/store';
+import { expect } from 'vitest';
 
 import {
   assembleInput,
   emptyCoherenceFile,
+  parseCoherenceFile,
   runChecks,
+  serializeCoherenceFile,
   type AssembleOptions,
   type CoherenceFile,
   type DeterministicCheckId,
   type KnowledgeFact,
   type MentionDetector,
+  type ParseOutcome,
   type SceneMeta,
 } from '../src/index.js';
 
@@ -162,4 +166,22 @@ export function checkDrafts(
   options: AssembleOptions = { detector: detect },
 ): ReturnType<typeof runChecks> {
   return runChecks(assembleInput(state, file, options).input, ids);
+}
+
+/** coherence.json text holding only the given lists and maps beside empty required ones. */
+export function rawFile(parts: Record<string, unknown> = {}): string {
+  return JSON.stringify({ formatVersion: 1, findings: [], runs: [], sceneMeta: {}, worldRules: [], reviewState: {}, ...parts });
+}
+
+/** A parse that must read the file. */
+export function parsedOk(text: string): Extract<ParseOutcome, { kind: 'ok' }> {
+  const outcome = parseCoherenceFile(text);
+  expect(outcome.kind).toBe('ok');
+  if (outcome.kind !== 'ok') throw new Error(`expected the file to read, got ${outcome.kind}`);
+  return outcome;
+}
+
+/** A file serialized and read back, which must read. */
+export function roundTrip(file: CoherenceFile): Extract<ParseOutcome, { kind: 'ok' }> {
+  return parsedOk(serializeCoherenceFile(file));
 }
