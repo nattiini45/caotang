@@ -18732,7 +18732,6 @@ msgid "That link names a project this copy of Caotang does not have. Open the fo
 msgstr "Dieser Link nennt ein Projekt, das diese Caotang-Kopie nicht kennt. Öffnen Sie den Ordner einmal, dann funktioniert der Link."
 
 #. Lost paragraph placements. name is a picture's caption or file name, the writer's own text.
-#. Lost paragraph placements. name is a picture's caption or file name, the writer's own text.
 #: apps/desktop/src/media/lost-paragraph-model.ts
 msgid "That picture has not lost its paragraph, so nothing was changed."
 msgstr "Dieses Bild hat seinen Absatz nicht verloren, daher wurde nichts geändert."
@@ -18742,7 +18741,6 @@ msgstr "Dieses Bild hat seinen Absatz nicht verloren, daher wurde nichts geände
 msgid "That placement belongs to another document, so nothing was changed."
 msgstr "Diese Platzierung gehört zu einem anderen Dokument, daher wurde nichts geändert."
 
-#. Lost paragraph placements. name is a picture's caption or file name, the writer's own text.
 #. Lost paragraph placements. name is a picture's caption or file name, the writer's own text.
 #: apps/desktop/src/media/lost-paragraph-model.ts
 msgid "That placement is no longer in the project, so nothing was changed."
