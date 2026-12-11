@@ -50,10 +50,10 @@ export interface ParagraphLinkRef {
   readonly anchor: ParagraphAnchor;
 }
 
-export type AnchorOutcome =
-  | { readonly status: 'mapped'; readonly anchor: ParagraphAnchor }
-  | { readonly status: 'moved'; readonly anchor: ParagraphAnchor }
-  | { readonly status: 'orphaned'; readonly anchor: ParagraphAnchor };
+export interface AnchorOutcome {
+  readonly status: 'mapped' | 'moved' | 'orphaned';
+  readonly anchor: ParagraphAnchor;
+}
 
 export interface AnchorResult {
   readonly linkId: string;

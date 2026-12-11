@@ -1,9 +1,9 @@
 /**
  * The `assets/` folder's file names and what a file's leading bytes say it is (pictures.md §0, §6.1; storyboard.md §2.2).
  *
- * Moved here from `@caotang/storyboard`, which re-exports them, so the store's import pipeline and the storyboard read one
- * definition. A name is `a_XXXXXXXXXX.<png|jpg|webp>`; the format is decided by the bytes, never by the name, because a file
- * renamed to `.png` is still whatever it is. Unknown files in `assets/` are ignored, not errors (project-format §1).
+ * `@caotang/storyboard` re-exports these. A name is `a_XXXXXXXXXX.<png|jpg|webp>`; the format is decided by the bytes, never by
+ * the name, because a file renamed to `.png` is still whatever it is. Unknown files in `assets/` are ignored, not errors
+ * (project-format §1).
  */
 
 import { EXR_SIGNATURE, FTYP, PNG_SIGNATURE, PSD_SIGNATURE, RIFF_SIGNATURE, WEBP_SIGNATURE, ascii, startsWith } from './bytes.js';
@@ -17,8 +17,11 @@ export type ImageFormat = 'png' | 'jpeg' | 'webp';
 /** The MIME types a stored picture can be (pictures.md §2.1, `AssetRecord.mime`). */
 export type PictureMime = 'image/png' | 'image/jpeg' | 'image/webp';
 
+/** The stored extension of each format; JPEG is `jpg`, as the storyboard's image store has always written it. */
+export type PictureExtension = 'png' | 'jpg' | 'webp';
+
 /** The stored formats, with the extension each is stored under and the MIME type it serves as. */
-export const IMAGE_FORMATS: Readonly<Record<ImageFormat, { readonly extension: 'png' | 'jpg' | 'webp'; readonly mime: PictureMime }>> = {
+export const IMAGE_FORMATS: Readonly<Record<ImageFormat, { readonly extension: PictureExtension; readonly mime: PictureMime }>> = {
   png: { extension: 'png', mime: 'image/png' },
   jpeg: { extension: 'jpg', mime: 'image/jpeg' },
   webp: { extension: 'webp', mime: 'image/webp' },
@@ -78,7 +81,7 @@ export interface AssetName {
   readonly assetId: string;
   readonly format: ImageFormat;
   readonly mime: PictureMime;
-  readonly extension: 'png' | 'jpg' | 'webp';
+  readonly extension: PictureExtension;
 }
 
 /** The asset a file name names, or `undefined` for a name that is not `a_XXXXXXXXXX.<png|jpg|webp>`. */
