@@ -156,21 +156,20 @@ export function wireOf(level: ThinkingLevel, caps: ModelCaps): string {
   return effortWireValue(level, caps, caps.effortStyle ?? 'reasoning_effort');
 }
 
-type SentAs = (level: ThinkingLevel, value: string) => string;
-
-const thinkingWhenOff: SentAs = (level, value) => (level === 'off' ? `thinking ${value}` : value);
-
-/** How each effort style names its wire value; a style not listed sends the value alone. */
-const SENT_AS: Partial<Record<NonNullable<ModelCaps['effortStyle']>, SentAs>> = {
-  'thinking.type': (_level, value) => `thinking ${value}`,
-  'thinking.type+effort': thinkingWhenOff,
-  anthropic: thinkingWhenOff,
-  'enable_thinking+budget': (level, value) => (level === 'off' ? 'enable_thinking false' : `thinking_budget ${value}`),
-  'reasoning.enabled': (_level, value) => `reasoning.enabled ${value}`,
-};
-
 /** The form's "Sent as" text for a level: the wire value, named by its field where the value alone would not say what it is. */
 export function sentAs(level: ThinkingLevel, caps: ModelCaps): string {
   const value = wireOf(level, caps);
-  return (caps.effortStyle === undefined ? undefined : SENT_AS[caps.effortStyle]?.(level, value)) ?? value;
+  switch (caps.effortStyle) {
+    case 'thinking.type':
+      return `thinking ${value}`;
+    case 'thinking.type+effort':
+    case 'anthropic':
+      return level === 'off' ? `thinking ${value}` : value;
+    case 'enable_thinking+budget':
+      return level === 'off' ? 'enable_thinking false' : `thinking_budget ${value}`;
+    case 'reasoning.enabled':
+      return `reasoning.enabled ${value}`;
+    default:
+      return value;
+  }
 }
