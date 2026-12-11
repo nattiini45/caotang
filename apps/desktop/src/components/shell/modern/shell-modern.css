@@ -167,8 +167,7 @@
    (#644). Below 960 px the ornaments are full-width bars with integer insets instead. */
 @media (min-width: 960px) {
   :root[data-shell='modern'] .modern-ornament {
-    inset-inline-start: round(nearest, calc(var(--area-start) + (100% - var(--area-start) - var(--area-end)) / 2), 1px);
-    inset-inline-end: auto;
+    inset-inline: round(nearest, calc(var(--area-start) + (100% - var(--area-start) - var(--area-end)) / 2), 1px) auto;
     margin-inline: 0;
     translate: round(nearest, calc(var(--dir, 1) * -50%), 1px);
     /* They follow the page when it slides over for an open sidebar (binder-sidebar.css). */
