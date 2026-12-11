@@ -72,6 +72,11 @@ export function fixtureScripts(): Record<string, MockMcpScript> {
   };
 }
 
+/** The story server playing `script`, beside a shelf with no tools. */
+export function storyOnly(script: MockMcpScript): Record<string, MockMcpScript> {
+  return { [STORY_KEY]: script, [SHELF_KEY]: echoScript([]) };
+}
+
 export function fixtureServers(): McpServerConfig[] {
   return [serverFor(STORY_KEY, 'Story Bible', { url: 'https://story.fixture.test/mcp' }), serverFor(SHELF_KEY, 'Research Shelf', { url: 'https://shelf.fixture.test/mcp' })];
 }
