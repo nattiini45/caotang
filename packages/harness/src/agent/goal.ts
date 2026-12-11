@@ -11,17 +11,15 @@
 
 import type { CommandError, Result, UndoOutcome } from '@caotang/bus';
 import { nonceFor, spotlight } from '@caotang/context';
-import { DETERMINISTIC_CHECK_IDS, runDeterministic, type CoherenceFile, type DeterministicCheckId, type ScopeSpec } from '@caotang/coherence';
+import { DETERMINISTIC_CHECK_IDS, type CoherenceFile, type runDeterministic, type DeterministicCheckId, type ScopeSpec } from '@caotang/coherence';
 import { GOAL_VERIFIER_LIMITS, checkpointReadable, type ProjectState, type TreeNode } from '@caotang/store';
 
 import { metadataFor } from '../metadata.js';
-import { projectScanInput } from '../scan-worker.js';
 import type { AskBack } from '../plan.js';
 import { NO_RULES, type RulesProvider, type SourcedRule } from '../rules.js';
-import { countIn, heldFile } from '../tools/coherence.js';
 import { canonicalJson, firstCodePoints } from '../util.js';
 import type { BudgetMeter, BudgetSpend, BudgetStop, RunLimits } from './budget.js';
-import { checkLabel, checkSpecProblem, documentsInScope, evaluateChecks, excludedBy, largeScopes, type CheckOptions, type CheckResult, type CheckSpec } from './checks.js';
+import { agentScan, checkLabel, checkSpecProblem, documentsInScope, evaluateChecks, largeScopes, type CheckOptions, type CheckResult, type CheckSpec } from './checks.js';
 import type { TurnReport } from './events.js';
 import type { AgentSession, SubmitOptions } from './loop.js';
 import { goalVerifierSources, goalVerifierSpecProblem, snapshotGoalVerifierState, type GoalVerificationResult, type GoalVerifierCheck, type GoalVerifierPort, type GoalVerifierUnavailableCode, type PendingGoalVerification } from './goal-verification.js';
@@ -474,22 +472,8 @@ export function createGoalRunner(): GoalRunner {
         if (plan !== undefined) {
           let scanned: ReturnType<typeof runDeterministic> | undefined;
           try {
-            // As the scan port runs it: the dialogue facts from the project as the agent may read it, the withheld documents excluded.
             const hidden = options.withheld();
-            const held = heldFile(state);
-            const projected = hidden.size === 0 ? undefined : projectScanInput(state, held, hidden, plan.scope);
-            const view = projected?.state ?? state;
-            const dialogue = options.checks?.dialogue?.(view);
-            const excluded = excludedBy(hidden);
-            scanned = runDeterministic(view, held, {
-              scope: plan.scope,
-              excludedDocIds: projected?.excludedDocIds,
-              checks: plan.checks,
-              now: now(),
-              detector: countIn,
-              ...(dialogue === undefined ? {} : { dialogue }),
-              ...(excluded === undefined ? {} : { isExcluded: excluded }),
-            });
+            scanned = agentScan(state, hidden.size === 0 ? undefined : hidden, plan.scope, options.checks?.dialogue).run(plan.checks, now());
           } catch (error) {
             note(`the closing coherence scan did not run: ${error instanceof Error ? error.message : 'the scope could not be read'}`);
           }

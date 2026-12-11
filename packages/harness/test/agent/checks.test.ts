@@ -289,26 +289,23 @@ describe('scopes', () => {
 });
 
 describe('a spec that cannot be evaluated', () => {
-  it('is named before a goal starts, and evaluates as not met instead of throwing', () => {
-    const bad: CheckSpec[] = [
-      { kind: 'words.between', scope: FULL },
-      { kind: 'words.between', scope: FULL, min: 9, max: 3 },
-      { kind: 'words.between', scope: FULL, min: 1.5 },
-      { kind: 'status.all', scope: FULL, status: ' ' },
-      { kind: 'synopsis.filled', scope: FULL, maxWords: 0 },
-      { kind: 'coherence.clean', scope: { mode: 'doc', docIds: ['a', 'b'] } },
-      { kind: 'coherence.clean', scope: FULL, checks: ['not.a.check' as never] },
-      { kind: 'words.between', min: 1 } as never,
-      { kind: 'words.between', scope: { mode: 'bogus' } as never, min: 1 },
-      { kind: 'words.between', scope: { mode: 'doc' } as never, min: 1 },
-      { kind: 'nope', scope: FULL } as never,
-      null as never,
-      { kind: 'coherence.clean', scope: FULL, checks: [] },
-    ];
-    for (const spec of bad) {
-      expect(checkSpecProblem(spec), JSON.stringify(spec)).toEqual(expect.any(String));
-      expect(evaluateCheck(spec, makeState(), options).pass).toBe(false);
-    }
+  it.each<CheckSpec>([
+    { kind: 'words.between', scope: FULL },
+    { kind: 'words.between', scope: FULL, min: 9, max: 3 },
+    { kind: 'words.between', scope: FULL, min: 1.5 },
+    { kind: 'status.all', scope: FULL, status: ' ' },
+    { kind: 'synopsis.filled', scope: FULL, maxWords: 0 },
+    { kind: 'coherence.clean', scope: { mode: 'doc', docIds: ['a', 'b'] } },
+    { kind: 'coherence.clean', scope: FULL, checks: ['not.a.check' as never] },
+    { kind: 'words.between', min: 1 } as never,
+    { kind: 'words.between', scope: { mode: 'bogus' } as never, min: 1 },
+    { kind: 'words.between', scope: { mode: 'doc' } as never, min: 1 },
+    { kind: 'nope', scope: FULL } as never,
+    null as never,
+    { kind: 'coherence.clean', scope: FULL, checks: [] },
+  ])('is named before a goal starts, and evaluates as not met instead of throwing: %j', (spec) => {
+    expect(checkSpecProblem(spec)).toEqual(expect.any(String));
+    expect(evaluateCheck(spec, makeState(), options).pass).toBe(false);
   });
 
   it('is identified by its canonical JSON, so key order does not matter', () => {

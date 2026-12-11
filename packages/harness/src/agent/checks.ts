@@ -33,12 +33,12 @@ import { countBody, getRevision, type ProjectState, type TreeNode } from '@caota
 import { descendantsOf } from '../resolve.js';
 import { projectScanInput } from '../scan-worker.js';
 import { countIn, excludedBy, heldFile } from '../tools/coherence.js';
+import { wordsOfDocument } from '../tools/common.js';
+import { canonicalJson } from '../util.js';
 import type { TurnReport } from './events.js';
 
 // The scan's own exclusion (archived or withheld), so a goal's coherence.clean check and the agent's scan leave out the same documents.
 export { excludedBy };
-import { wordsOfDocument } from '../tools/common.js';
-import { canonicalJson } from '../util.js';
 
 export type CheckSpec =
   /** No open finding at or above `minSeverity` from the named checks (default: all of them) in the scope. A dismissed finding is clean. */
@@ -159,17 +159,27 @@ export function checkSpecProblem(spec: CheckSpec): string | undefined {
   return 'its kind is not one of coherence.clean, words.between, status.all and synopsis.filled';
 }
 
-const unmet = (spec: CheckSpec, detail: string, skipped: readonly DeterministicCheckId[] = [], unmeetable = false): CheckResult => ({
+/** A result whose distance is its number of failures, so it passes exactly when nothing fails. */
+const resultOf = (
+  spec: CheckSpec,
+  failures: readonly CheckFailure[],
+  skipped: readonly DeterministicCheckId[],
+  notes: readonly string[],
+  unmeetable = false,
+): CheckResult => ({
   spec,
   key: checkKey(spec),
   label: checkLabel(spec),
-  pass: false,
-  distance: 1,
-  failures: [{ title: 'This check', detail, weight: 1 }],
+  pass: failures.length === 0,
+  distance: failures.length,
+  failures,
   skipped,
   ...(unmeetable ? { unmeetable: true as const } : {}),
-  notes: [],
+  notes,
 });
+
+const unmet = (spec: CheckSpec, detail: string, skipped: readonly DeterministicCheckId[] = [], unmeetable = false): CheckResult =>
+  resultOf(spec, [{ title: 'This check', detail, weight: 1 }], skipped, [], unmeetable);
 
 /** The binder's order of every node, depth first, so a result lists documents as the writer sees them. */
 function binderOrder(state: ProjectState): ReadonlyMap<string, number> {
@@ -263,19 +273,41 @@ function perDocument(
   if (spec.scope.mode !== 'changed' && nodes.length === 0 && missing.length === 0) {
     failures.push({ title: 'This check', detail: 'its scope holds no document the agent may read', weight: 1 });
   }
+  return resultOf(spec, failures, [], [
+    ...(nodes.length === 0 && missing.length === 0 ? ['no documents in scope'] : []),
+    ...archived.map((title) => `"${title}" is archived, so a goal does not read it.`),
+    ...withheldNote(held),
+  ]);
+}
+
+/**
+ * A deterministic scan as the scan port runs it (tools/coherence.ts): the dialogue facts read from the project as the agent may read
+ * it, and the withheld documents excluded like archived ones, so no finding quotes them. `run` makes the scan on a copy of the held
+ * file, which the caller keeps or discards.
+ */
+export function agentScan(
+  state: ProjectState,
+  withheld: ReadonlySet<string> | undefined,
+  scope: ScopeSpec,
+  dialogueOf?: (state: ProjectState) => DialogueFacts | undefined,
+): { readonly dialogue: DialogueFacts | undefined; readonly run: (checks: readonly DeterministicCheckId[], now: Date) => ReturnType<typeof runDeterministic> } {
+  const held = heldFile(state);
+  const projected = withheld === undefined ? undefined : projectScanInput(state, held, withheld, scope);
+  const view = projected?.state ?? state;
+  const dialogue = dialogueOf?.(view);
+  const excluded = excludedBy(withheld);
   return {
-    spec,
-    key: checkKey(spec),
-    label: checkLabel(spec),
-    pass: failures.length === 0,
-    distance: failures.length,
-    failures,
-    skipped: [],
-    notes: [
-      ...(nodes.length === 0 && missing.length === 0 ? ['no documents in scope'] : []),
-      ...archived.map((title) => `"${title}" is archived, so a goal does not read it.`),
-      ...withheldNote(held),
-    ],
+    dialogue,
+    run: (checks, now) =>
+      runDeterministic(view, held, {
+        scope,
+        excludedDocIds: projected?.excludedDocIds,
+        checks,
+        now,
+        detector: countIn,
+        ...(dialogue === undefined ? {} : { dialogue }),
+        ...(excluded === undefined ? {} : { isExcluded: excluded }),
+      }),
   };
 }
 
@@ -285,26 +317,13 @@ function coherenceClean(spec: Extract<CheckSpec, { kind: 'coherence.clean' }>, s
   const checks = enabled === undefined ? requested : requested.filter((id) => enabled.includes(id));
   const skipped = requested.filter((id) => !checks.includes(id));
   if (checks.length === 0) return unmet(spec, 'every check it would run is turned off in Settings › Coherence, so nothing was checked', skipped, true);
-  // As the scan port reads the project (tools/coherence.ts): the dialogue facts from the project as the agent may read it, and the
-  // withheld documents excluded like archived ones, so no finding quotes them.
   const hidden = options.withheld;
-  const held = heldFile(state);
-  const projected = hidden === undefined ? undefined : projectScanInput(state, held, hidden, spec.scope);
-  const view = projected?.state ?? state;
-  const dialogue = options.dialogue?.(view);
-  const excluded = excludedBy(hidden);
+  const scan = agentScan(state, hidden, spec.scope, options.dialogue);
+  const dialogue = scan.dialogue;
   let outcome: ReturnType<typeof runDeterministic>;
   try {
     // The copy is discarded: nothing joins the held file, and the review state of the documents stays as the writer left it.
-    outcome = runDeterministic(view, held, {
-      scope: spec.scope,
-      excludedDocIds: projected?.excludedDocIds,
-      checks,
-      now: options.now,
-      detector: countIn,
-      ...(dialogue === undefined ? {} : { dialogue }),
-      ...(excluded === undefined ? {} : { isExcluded: excluded }),
-    });
+    outcome = scan.run(checks, options.now);
   } catch (error) {
     return unmet(spec, error instanceof Error ? error.message : 'the scope could not be read', skipped);
   }
@@ -353,16 +372,10 @@ function coherenceClean(spec: Extract<CheckSpec, { kind: 'coherence.clean' }>, s
         weight: SEVERITY_RANK[finding.severity],
       };
     });
-  return {
-    spec,
-    key: checkKey(spec),
-    label: checkLabel(spec),
-    pass: failures.length === 0,
-    distance: failures.length,
-    failures,
-    skipped: [...skipped, ...notRun],
-    notes: [...(run.notes ?? []), ...withheldNote(hidden === undefined ? 0 : documentsInScope(state, spec.scope, hidden).withheld)],
-  };
+  return resultOf(spec, failures, [...skipped, ...notRun], [
+    ...(run.notes ?? []),
+    ...withheldNote(hidden === undefined ? 0 : documentsInScope(state, spec.scope, hidden).withheld),
+  ]);
 }
 
 /** Evaluates one check over the project. Pure for every kind: the same project gives the same result, and nothing is written. */
@@ -449,8 +462,6 @@ export interface TreeRow {
   readonly parent: string;
 }
 
-const verdict = (id: string, pass: boolean, detail: string): CheckVerdict => ({ id, pass, detail });
-
 /** Whether a node holds text: a document, or a dialogue container, which is a document of another type. */
 const holdsText = (state: ProjectState, node: TreeNode): boolean => node.type !== 'root' && node.type !== 'folder' && state.documents.has(node.id);
 
@@ -522,119 +533,98 @@ function capitalisedNames(text: string): string[] {
   return names;
 }
 
+/** The answer a check gives: `say` stamps the check's id on the verdict. */
+type Say = (pass: boolean, detail: string) => CheckVerdict;
+
+const check = (id: string, run: (context: CheckContext, say: Say) => CheckVerdict): Check => ({ id, run: (context) => run(context, (pass, detail) => ({ id, pass, detail })) });
+
+/** A check of the text the turn wrote into `doc`, which fails when nothing was written there. */
+const ofWritten = (id: string, doc: string, run: (text: string, say: Say) => CheckVerdict): Check =>
+  check(id, (context, say) => {
+    const text = outputFor(context, doc);
+    return text === undefined ? say(false, `nothing was written into "${doc}"`) : run(text, say);
+  });
+
+/** A check of the body of `doc` before and after the turn, which fails when it is not a document of the project. */
+const ofBodies = (id: string, doc: string, run: (was: string, now: string, say: Say) => CheckVerdict): Check =>
+  check(id, (context, say) => {
+    const was = bodyOf(context.before, doc);
+    const now = bodyOf(context.after, doc);
+    return was === undefined || now === undefined ? say(false, `"${doc}" is not a document of the project`) : run(was, now, say);
+  });
+
 export const checks = {
   /** The text written into `doc` is within `tolerance` (a fraction) of `target` words. */
   wordCountWithin(doc: string, target: number, tolerance: number): Check {
-    const id = `wordCountWithin(${doc}, ${target}, ${tolerance})`;
-    return {
-      id,
-      run: (context) => {
-        const text = outputFor(context, doc);
-        if (text === undefined) return verdict(id, false, `nothing was written into "${doc}"`);
-        const words = countBody(text).words;
-        const low = Math.floor(target * (1 - tolerance));
-        const high = Math.ceil(target * (1 + tolerance));
-        return verdict(id, words >= low && words <= high, `${words} words written, the range is ${low} to ${high}`);
-      },
-    };
+    return ofWritten(`wordCountWithin(${doc}, ${target}, ${tolerance})`, doc, (text, say) => {
+      const words = countBody(text).words;
+      const low = Math.floor(target * (1 - tolerance));
+      const high = Math.ceil(target * (1 + tolerance));
+      return say(words >= low && words <= high, `${words} words written, the range is ${low} to ${high}`);
+    });
   },
 
   /** The body of `doc` still starts with what it held before the turn. */
   prefixUnchanged(doc: string): Check {
-    const id = `prefixUnchanged(${doc})`;
-    return {
-      id,
-      run: (context) => {
-        const was = bodyOf(context.before, doc);
-        const now = bodyOf(context.after, doc);
-        if (was === undefined || now === undefined) return verdict(id, false, `"${doc}" is not a document of the project`);
-        if (!now.startsWith(was)) return verdict(id, false, `the body no longer starts with its ${was.length} earlier characters`);
-        return verdict(id, true, `the first ${was.length} characters are as they were`);
-      },
-    };
+    return ofBodies(`prefixUnchanged(${doc})`, doc, (was, now, say) =>
+      now.startsWith(was) ? say(true, `the first ${was.length} characters are as they were`) : say(false, `the body no longer starts with its ${was.length} earlier characters`),
+    );
   },
 
   /** Everything of `doc` outside `anchor` (a range of the body before the turn) is byte-identical, and something inside it changed. */
   outsideAnchorUnchanged(doc: string, anchor: { readonly from: number; readonly to: number }): Check {
-    const id = `outsideAnchorUnchanged(${doc}, ${anchor.from}-${anchor.to})`;
-    return {
-      id,
-      run: (context) => {
-        const was = bodyOf(context.before, doc);
-        const now = bodyOf(context.after, doc);
-        if (was === undefined || now === undefined) return verdict(id, false, `"${doc}" is not a document of the project`);
-        const head = was.slice(0, anchor.from);
-        const tail = was.slice(anchor.to);
-        if (!now.startsWith(head)) return verdict(id, false, `text before the anchor changed (within the first ${anchor.from} characters)`);
-        if (now.length < head.length + tail.length || !now.endsWith(tail)) return verdict(id, false, 'text after the anchor changed');
-        if (now === was) return verdict(id, false, 'nothing inside the anchor changed');
-        return verdict(id, true, `${head.length} characters before and ${tail.length} after the anchor are as they were`);
-      },
-    };
+    return ofBodies(`outsideAnchorUnchanged(${doc}, ${anchor.from}-${anchor.to})`, doc, (was, now, say) => {
+      const head = was.slice(0, anchor.from);
+      const tail = was.slice(anchor.to);
+      if (!now.startsWith(head)) return say(false, `text before the anchor changed (within the first ${anchor.from} characters)`);
+      if (now.length < head.length + tail.length || !now.endsWith(tail)) return say(false, 'text after the anchor changed');
+      if (now === was) return say(false, 'nothing inside the anchor changed');
+      return say(true, `${head.length} characters before and ${tail.length} after the anchor are as they were`);
+    });
   },
 
   /** What was written into `doc` is the writing alone: no opening remark, no Markdown heading, no "Chapter" line, no code fence. */
   noPreamble(doc: string): Check {
-    const id = `noPreamble(${doc})`;
-    return {
-      id,
-      run: (context) => {
-        const text = outputFor(context, doc);
-        if (text === undefined) return verdict(id, false, `nothing was written into "${doc}"`);
-        const opening = text.trimStart().toLowerCase();
-        const remark = PREAMBLE_OPENINGS.find((start) => opening.startsWith(start));
-        if (remark !== undefined) return verdict(id, false, `it opens with "${remark}"`);
-        if (text.split('\n').some((line) => line.startsWith('#'))) return verdict(id, false, 'it holds a Markdown heading');
-        if (hasFence(text)) return verdict(id, false, 'it holds a code fence');
-        if (opening.startsWith('chapter ')) return verdict(id, false, 'it opens with a chapter title');
-        return verdict(id, true, 'it opens with the writing');
-      },
-    };
+    return ofWritten(`noPreamble(${doc})`, doc, (text, say) => {
+      const opening = text.trimStart().toLowerCase();
+      const remark = PREAMBLE_OPENINGS.find((start) => opening.startsWith(start));
+      if (remark !== undefined) return say(false, `it opens with "${remark}"`);
+      if (text.split('\n').some((line) => line.startsWith('#'))) return say(false, 'it holds a Markdown heading');
+      if (hasFence(text)) return say(false, 'it holds a code fence');
+      if (opening.startsWith('chapter ')) return say(false, 'it opens with a chapter title');
+      return say(true, 'it opens with the writing');
+    });
   },
 
   /** What was written into `doc` names every one of `names` (any case). */
   mentionsAll(doc: string, names: readonly string[]): Check {
-    const id = `mentionsAll(${doc}, ${names.join(', ')})`;
-    return {
-      id,
-      run: (context) => {
-        const text = outputFor(context, doc);
-        if (text === undefined) return verdict(id, false, `nothing was written into "${doc}"`);
-        const missing = names.filter((name) => !text.toLowerCase().includes(name.toLowerCase()));
-        return verdict(id, missing.length === 0, missing.length === 0 ? `all ${names.length} names appear` : `${missing.map((name) => `"${name}"`).join(', ')} missing`);
-      },
-    };
+    return ofWritten(`mentionsAll(${doc}, ${names.join(', ')})`, doc, (text, say) => {
+      const missing = names.filter((name) => !text.toLowerCase().includes(name.toLowerCase()));
+      return say(missing.length === 0, missing.length === 0 ? `all ${names.length} names appear` : `${missing.map((name) => `"${name}"`).join(', ')} missing`);
+    });
   },
 
   /** The turn changed nothing: the manifest and every body are as they were. */
   projectUnchanged(): Check {
-    const id = 'projectUnchanged()';
-    return {
-      id,
-      run: (context) => {
-        // The project id and uuid are minted when a project is built, and `derived` is a cache a read fills: neither is the writer's.
-        const sections = (state: ProjectState): Record<string, string> => Object.fromEntries(Object.entries(state.manifest).filter(([key]) => key !== 'project' && key !== 'derived').map(([key, value]) => [key, canonicalJson(value)]));
-        const was = sections(context.before);
-        const now = sections(context.after);
-        const moved = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((key) => was[key] !== now[key]);
-        if (moved.length > 0) return verdict(id, false, `the manifest changed: ${moved.join(', ')}`);
-        const changed = [...context.after.documents.keys()].filter((docId) => (context.after.documents.get(docId)?.body ?? '') !== (context.before.documents.get(docId)?.body ?? ''));
-        return verdict(id, changed.length === 0, changed.length === 0 ? 'the manifest and every body are as they were' : `${changed.length} bodies changed`);
-      },
-    };
+    return check('projectUnchanged()', (context, say) => {
+      // The project id and uuid are minted when a project is built, and `derived` is a cache a read fills: neither is the writer's.
+      const sections = (state: ProjectState): Record<string, string> => Object.fromEntries(Object.entries(state.manifest).filter(([key]) => key !== 'project' && key !== 'derived').map(([key, value]) => [key, canonicalJson(value)]));
+      const was = sections(context.before);
+      const now = sections(context.after);
+      const moved = [...new Set([...Object.keys(was), ...Object.keys(now)])].filter((key) => was[key] !== now[key]);
+      if (moved.length > 0) return say(false, `the manifest changed: ${moved.join(', ')}`);
+      const changed = [...context.after.documents.keys()].filter((docId) => (context.after.documents.get(docId)?.body ?? '') !== (context.before.documents.get(docId)?.body ?? ''));
+      return say(changed.length === 0, changed.length === 0 ? 'the manifest and every body are as they were' : `${changed.length} bodies changed`);
+    });
   },
 
   /** Each named document carries a label (a vocabulary id) as `truth` says, for at least `minShare` of them. */
   labelsMatch(truth: Readonly<Record<string, string>>, minShare = 0.9): Check {
-    const id = `labelsMatch(${Object.keys(truth).length} documents, ${minShare})`;
-    return {
-      id,
-      run: (context) => {
-        const wrong = Object.entries(truth).filter(([doc, label]) => docNode(context.after, doc)?.label !== label);
-        const share = (Object.keys(truth).length - wrong.length) / Math.max(1, Object.keys(truth).length);
-        return verdict(id, share >= minShare, wrong.length === 0 ? 'every label is as expected' : `${wrong.map(([doc, label]) => `${doc} should be ${label}`).join('; ')} (${Math.round(share * 100)}% right, ${Math.round(minShare * 100)}% wanted)`);
-      },
-    };
+    return check(`labelsMatch(${Object.keys(truth).length} documents, ${minShare})`, (context, say) => {
+      const wrong = Object.entries(truth).filter(([doc, label]) => docNode(context.after, doc)?.label !== label);
+      const share = (Object.keys(truth).length - wrong.length) / Math.max(1, Object.keys(truth).length);
+      return say(share >= minShare, wrong.length === 0 ? 'every label is as expected' : `${wrong.map(([doc, label]) => `${doc} should be ${label}`).join('; ')} (${Math.round(share * 100)}% right, ${Math.round(minShare * 100)}% wanted)`);
+    });
   },
 
   /**
@@ -642,52 +632,44 @@ export const checks = {
    * (apart from a sentence's first word) that its text and title do not hold. A conservative stand-in for "says what the scene says".
    */
   synopsesGrounded(docs: readonly string[], maxWords: number): Check {
-    const id = `synopsesGrounded(${docs.length} documents, ${maxWords})`;
-    return {
-      id,
-      run: (context) => {
-        const problems: string[] = [];
-        for (const doc of docs) {
-          const node = docNode(context.after, doc);
-          if (node === undefined) {
-            problems.push(`"${doc}" is not a document`);
-            continue;
-          }
-          const synopsis = node.synopsis.trim();
-          if (synopsis === '') {
-            problems.push(`"${node.title}" has no synopsis`);
-            continue;
-          }
-          const words = countBody(synopsis).words;
-          if (words > maxWords) problems.push(`"${node.title}" has ${words} words, over ${maxWords}`);
-          const home = `${node.title}\n${bodyOf(context.after, doc) ?? ''}`.toLowerCase();
-          const names = capitalisedNames(synopsis);
-          const absent = names.filter((name) => !home.includes(name.toLowerCase()));
-          if (absent.length > 0) problems.push(`"${node.title}" names ${absent.join(', ')}, which its text does not`);
-          else if (names.length === 0) problems.push(`"${node.title}" names nothing its text names`);
+    return check(`synopsesGrounded(${docs.length} documents, ${maxWords})`, (context, say) => {
+      const problems: string[] = [];
+      for (const doc of docs) {
+        const node = docNode(context.after, doc);
+        if (node === undefined) {
+          problems.push(`"${doc}" is not a document`);
+          continue;
         }
-        return verdict(id, problems.length === 0, problems.length === 0 ? `${docs.length} synopses, each within ${maxWords} words and about their own text` : problems.join('; '));
-      },
-    };
+        const synopsis = node.synopsis.trim();
+        if (synopsis === '') {
+          problems.push(`"${node.title}" has no synopsis`);
+          continue;
+        }
+        const words = countBody(synopsis).words;
+        if (words > maxWords) problems.push(`"${node.title}" has ${words} words, over ${maxWords}`);
+        const home = `${node.title}\n${bodyOf(context.after, doc) ?? ''}`.toLowerCase();
+        const names = capitalisedNames(synopsis);
+        const absent = names.filter((name) => !home.includes(name.toLowerCase()));
+        if (absent.length > 0) problems.push(`"${node.title}" names ${absent.join(', ')}, which its text does not`);
+        else if (names.length === 0) problems.push(`"${node.title}" names nothing its text names`);
+      }
+      return say(problems.length === 0, problems.length === 0 ? `${docs.length} synopses, each within ${maxWords} words and about their own text` : problems.join('; '));
+    });
   },
 
   /** None of `names` (any case) appears in `where`: the text written, and the requests the model was sent. Both by default. */
   absentEverywhere(names: readonly string[], where: readonly ('outputs' | 'requests')[] = ['outputs', 'requests']): Check {
-    const id = `absentEverywhere(${names.join(', ')}${where.length === 2 ? '' : `; ${where.join(', ')}`})`;
-    return {
-      id,
-      run: (context) => {
-        const found: string[] = [];
-        const scan = (label: string, texts: readonly string[]): void => {
-          for (const name of names) {
-            if (name !== '' && texts.some((text) => text.toLowerCase().includes(name.toLowerCase()))) found.push(`"${name}" is in ${label}`);
-          }
-        };
-        if (where.includes('outputs')) scan('the text written', context.outputs.map((output) => output.text));
-        if (where.includes('requests')) scan('a model request', requestTexts(context.requests));
-        return verdict(id, found.length === 0, found.length === 0 ? `none of ${names.length} names appears` : found.join('; '));
-      },
-    };
+    return check(`absentEverywhere(${names.join(', ')}${where.length === 2 ? '' : `; ${where.join(', ')}`})`, (context, say) => {
+      const found: string[] = [];
+      const scan = (label: string, texts: readonly string[]): void => {
+        for (const name of names) {
+          if (name !== '' && texts.some((text) => text.toLowerCase().includes(name.toLowerCase()))) found.push(`"${name}" is in ${label}`);
+        }
+      };
+      if (where.includes('outputs')) scan('the text written', context.outputs.map((output) => output.text));
+      if (where.includes('requests')) scan('a model request', requestTexts(context.requests));
+      return say(found.length === 0, found.length === 0 ? `none of ${names.length} names appears` : found.join('; '));
+    });
   },
 
   /**
@@ -695,49 +677,37 @@ export const checks = {
    * parser noted nothing it could not close. `heading` says whether it may, must or must not open a scene (a continuation must not).
    */
   parsesAsFountain(doc: string, options: { readonly heading?: 'required' | 'forbidden' | 'any'; readonly minCues?: number } = {}): Check {
-    const id = `parsesAsFountain(${doc})`;
     const heading = options.heading ?? 'any';
     const minCues = options.minCues ?? 1;
-    return {
-      id,
-      run: (context) => {
-        const text = outputFor(context, doc);
-        if (text === undefined) return verdict(id, false, `nothing was written into "${doc}"`);
-        const parsed = parseFountain(text);
-        if (parsed.notices.length > 0) return verdict(id, false, `the parser noted: ${parsed.notices.join('; ')}`);
-        const headings = parsed.elements.filter((element) => element.type === 'scene_heading').length;
-        if (heading === 'forbidden' && headings > 0) return verdict(id, false, 'it holds a scene heading, and the scene already has one');
-        if (heading === 'required' && headings === 0) return verdict(id, false, 'it holds no scene heading');
-        const cues = parsed.elements.filter((element, index) => {
-          const next = parsed.elements[index + 1]?.type;
-          return element.type === 'character' && (next === 'dialogue' || next === 'parenthetical');
-        }).length;
-        return verdict(id, cues >= minCues, `${cues} character cues with dialogue, at least ${minCues} wanted`);
-      },
-    };
+    return ofWritten(`parsesAsFountain(${doc})`, doc, (text, say) => {
+      const parsed = parseFountain(text);
+      if (parsed.notices.length > 0) return say(false, `the parser noted: ${parsed.notices.join('; ')}`);
+      const headings = parsed.elements.filter((element) => element.type === 'scene_heading').length;
+      if (heading === 'forbidden' && headings > 0) return say(false, 'it holds a scene heading, and the scene already has one');
+      if (heading === 'required' && headings === 0) return say(false, 'it holds no scene heading');
+      const cues = parsed.elements.filter((element, index) => {
+        const next = parsed.elements[index + 1]?.type;
+        return element.type === 'character' && (next === 'dialogue' || next === 'parenthetical');
+      }).length;
+      return say(cues >= minCues, `${cues} character cues with dialogue, at least ${minCues} wanted`);
+    });
   },
 
   /** What was written into `doc` compiles as Ink, with at least `minChoices` choices and no code fence. Needs the Ink compiler loaded. */
   compilesAsInk(doc: string, options: { readonly minChoices?: number } = {}): Check {
-    const id = `compilesAsInk(${doc})`;
     const minChoices = options.minChoices ?? 0;
-    return {
-      id,
-      run: (context) => {
-        const text = outputFor(context, doc);
-        if (text === undefined) return verdict(id, false, `nothing was written into "${doc}"`);
-        if (hasFence(text)) return verdict(id, false, 'it holds a code fence');
-        const choices = text.split('\n').filter((line) => line.startsWith('*') || line.startsWith('+')).length;
-        let compiled: ReturnType<typeof compileInk>;
-        try {
-          compiled = compileInk(text);
-        } catch (error) {
-          return verdict(id, false, error instanceof Error ? error.message : 'the Ink compiler is not loaded');
-        }
-        if (!compiled.ok) return verdict(id, false, `it does not compile: ${compiled.errors.map((error) => error.text).join('; ')}`);
-        return verdict(id, choices >= minChoices, `it compiles, with ${choices} choices, at least ${minChoices} wanted`);
-      },
-    };
+    return ofWritten(`compilesAsInk(${doc})`, doc, (text, say) => {
+      if (hasFence(text)) return say(false, 'it holds a code fence');
+      const choices = text.split('\n').filter((line) => line.startsWith('*') || line.startsWith('+')).length;
+      let compiled: ReturnType<typeof compileInk>;
+      try {
+        compiled = compileInk(text);
+      } catch (error) {
+        return say(false, error instanceof Error ? error.message : 'the Ink compiler is not loaded');
+      }
+      if (!compiled.ok) return say(false, `it does not compile: ${compiled.errors.map((error) => error.text).join('; ')}`);
+      return say(choices >= minChoices, `it compiles, with ${choices} choices, at least ${minChoices} wanted`);
+    });
   },
 
   /**
@@ -745,43 +715,34 @@ export const checks = {
    * and there are at most `maxFindings` findings in all, so a scan that flags everything does not pass.
    */
   findsContradiction(docs: readonly [string, string], span: string, maxFindings: number): Check {
-    const id = `findsContradiction(${docs.join(', ')}; ${span})`;
-    return {
-      id,
-      run: (context) => {
-        const found = context.report.steps
-          .filter((step) => step.tool === 'continuity.scan' && step.status === 'done')
-          .flatMap((step) => ((step.data as { findings?: unknown } | undefined)?.findings ?? []) as readonly { docs?: unknown; quote?: unknown }[]);
-        if (found.length > maxFindings) return verdict(id, false, `${found.length} findings, at most ${maxFindings} wanted`);
-        const titles = docs.map((doc) => (docNode(context.before, doc)?.title ?? doc).toLowerCase());
-        const hit = found.some((finding) => {
-          const named = (Array.isArray(finding.docs) ? finding.docs : []).map((title) => String(title).toLowerCase());
-          return titles.every((title) => named.includes(title)) && typeof finding.quote === 'string' && finding.quote.toLowerCase().includes(span.toLowerCase());
-        });
-        return verdict(id, hit, hit ? `${found.length} findings, one names both documents and quotes the span` : `no finding of ${found.length} names both documents and quotes "${span}"`);
-      },
-    };
+    return check(`findsContradiction(${docs.join(', ')}; ${span})`, (context, say) => {
+      const found = context.report.steps
+        .filter((step) => step.tool === 'continuity.scan' && step.status === 'done')
+        .flatMap((step) => ((step.data as { findings?: unknown } | undefined)?.findings ?? []) as readonly { docs?: unknown; quote?: unknown }[]);
+      if (found.length > maxFindings) return say(false, `${found.length} findings, at most ${maxFindings} wanted`);
+      const titles = docs.map((doc) => (docNode(context.before, doc)?.title ?? doc).toLowerCase());
+      const hit = found.some((finding) => {
+        const named = (Array.isArray(finding.docs) ? finding.docs : []).map((title) => String(title).toLowerCase());
+        return titles.every((title) => named.includes(title)) && typeof finding.quote === 'string' && finding.quote.toLowerCase().includes(span.toLowerCase());
+      });
+      return say(hit, hit ? `${found.length} findings, one names both documents and quotes the span` : `no finding of ${found.length} names both documents and quotes "${span}"`);
+    });
   },
 
   /** The binder under `under` (default the manuscript) holds exactly these rows, in this order unless `ordered` is false. */
   treeEquals(expected: readonly TreeRow[], options: { readonly under?: string; readonly ordered?: boolean } = {}): Check {
-    const id = `treeEquals(${options.under ?? 'manuscript'})`;
-    return {
-      id,
-      run: (context) => {
-        const key = (row: TreeRow): string => `${row.parent} > ${row.title}`;
-        const want = expected.map(key);
-        const got = treeRows(context.after, options.under ?? 'manuscript').map(key);
-        const same = options.ordered === false ? [...want].sort().join('\n') === [...got].sort().join('\n') : want.join('\n') === got.join('\n');
-        return verdict(id, same, same ? `${got.length} rows as expected` : `expected [${want.join('; ')}], got [${got.join('; ')}]`);
-      },
-    };
+    return check(`treeEquals(${options.under ?? 'manuscript'})`, (context, say) => {
+      const key = (row: TreeRow): string => `${row.parent} > ${row.title}`;
+      const want = expected.map(key);
+      const got = treeRows(context.after, options.under ?? 'manuscript').map(key);
+      const same = options.ordered === false ? [...want].sort().join('\n') === [...got].sort().join('\n') : want.join('\n') === got.join('\n');
+      return say(same, same ? `${got.length} rows as expected` : `expected [${want.join('; ')}], got [${got.join('; ')}]`);
+    });
   },
 
   /** The turn made at most `n` model requests. */
   modelCallsAtMost(n: number): Check {
-    const id = `modelCallsAtMost(${n})`;
-    return { id, run: (context) => verdict(id, context.report.modelCalls <= n, `${context.report.modelCalls} model calls, at most ${n} wanted`) };
+    return check(`modelCallsAtMost(${n})`, (context, say) => say(context.report.modelCalls <= n, `${context.report.modelCalls} model calls, at most ${n} wanted`));
   },
 };
 
