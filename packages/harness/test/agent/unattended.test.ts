@@ -60,45 +60,36 @@ describe('stagingDecider (agent-harness §11)', () => {
     }
   });
 
-  it('approves a read-only card, because the read is what the planner needed', async () => {
-    const decide = stagingDecider();
-    expect((await decide(card([step('scene.read', 'read')]))).action).toBe('approve');
-    expect((await decide(card([step('scene.read', 'read'), step('codex.read', 'read')]))).action).toBe('approve');
-  });
-
-  it('stages a write card', async () => {
-    const decide = stagingDecider();
-    expect((await decide(card([step('scene.draft', 'write-confirm')]))).action).toBe('stage');
-    expect((await decide(card([step('meta.set', 'write-auto')]))).action).toBe('stage');
-  });
-
-  it('honours the write-auto opt-in: with it a write-auto card applies, without it the card is staged', async () => {
-    const writeAutoCard = card([step('meta.set', 'write-auto')]);
-    expect((await stagingDecider({ applyWriteAuto: true })(writeAutoCard)).action).toBe('approve');
-    expect((await stagingDecider()(writeAutoCard)).action).toBe('stage');
-    expect((await stagingDecider({ applyWriteAuto: false })(writeAutoCard)).action).toBe('stage');
+  it.each<[string, { readonly applyWriteAuto?: boolean } | undefined, readonly PlanStepView[], Decision['action']]>([
+    // A read-only card is approved, because the read is what the planner needed.
+    ['a read', undefined, [step('scene.read', 'read')], 'approve'],
+    ['two reads', undefined, [step('scene.read', 'read'), step('codex.read', 'read')], 'approve'],
+    ['a confirm-class write', undefined, [step('scene.draft', 'write-confirm')], 'stage'],
+    ['a write-auto write', undefined, [step('meta.set', 'write-auto')], 'stage'],
+    // The write-auto opt-in: with it a write-auto card applies, without it the card is staged.
+    ['a write-auto write with the tick', { applyWriteAuto: true }, [step('meta.set', 'write-auto')], 'approve'],
+    ['a write-auto write with the tick off', { applyWriteAuto: false }, [step('meta.set', 'write-auto')], 'stage'],
     // A confirm-class write is staged even with the tick, and a mixed card takes its write-auto steps with it.
-    const mixed = card([step('meta.set', 'write-auto'), step('scene.draft', 'write-confirm')]);
-    expect((await stagingDecider({ applyWriteAuto: true })(mixed)).action).toBe('stage');
-    expect((await stagingDecider({ applyWriteAuto: true })(card([step('scene.draft', 'write-confirm')]))).action).toBe('stage');
-  });
-
-  it('cancels an external write outright: the call is the effect and cannot be staged', async () => {
-    const decide = stagingDecider();
-    expect((await decide(card([step('mcp__notes__save', 'write-confirm')]))).action).toBe('cancel');
-    // An external read is trusted.
-    expect((await decide(card([step('mcp__notes__search', 'read')]))).action).toBe('approve');
+    ['a mixed card with the tick', { applyWriteAuto: true }, [step('meta.set', 'write-auto'), step('scene.draft', 'write-confirm')], 'stage'],
+    ['a confirm-class write with the tick', { applyWriteAuto: true }, [step('scene.draft', 'write-confirm')], 'stage'],
+    // An external write is cancelled outright: the call is the effect and cannot be staged. An external read is trusted.
+    ['an external write', undefined, [step('mcp__notes__save', 'write-confirm')], 'cancel'],
+    ['an external read', undefined, [step('mcp__notes__search', 'read')], 'approve'],
+  ])('answers %s with %s', async (_name, options, steps, action) => {
+    expect((await stagingDecider(options)(card(steps))).action).toBe(action);
   });
 });
 
+const POLICY: UnattendedPolicy = {
+  limits: { deadline: Date.now() + 3_600_000, maxTokens: 100_000 },
+  applyWriteAuto: false,
+  onJobFailure: 'continue',
+  pauseAfterProviderFailures: 3,
+  role: 'background',
+};
+
 describe('unattendedPolicyProblem (agent-harness §11)', () => {
-  const base: UnattendedPolicy = {
-    limits: { deadline: Date.now() + 3_600_000, maxTokens: 100_000 },
-    applyWriteAuto: false,
-    onJobFailure: 'continue',
-    pauseAfterProviderFailures: 3,
-    role: 'background',
-  };
+  const base = POLICY;
 
   it('refuses a run without a deadline before any request', () => {
     const policy = { ...base, limits: { maxTokens: 100_000 } } as UnattendedPolicy;
@@ -116,16 +107,9 @@ describe('unattendedPolicyProblem (agent-harness §11)', () => {
   });
 });
 
-
 describe('runUnattendedJobs (agent-harness §11)', () => {
   const job = (id: string): UnattendedJob => ({ kind: 'intent', id, intent: `job ${id}` });
-  const policy: UnattendedPolicy = {
-    limits: { deadline: Date.now() + 3_600_000, maxTokens: 100_000 },
-    applyWriteAuto: false,
-    onJobFailure: 'continue',
-    pauseAfterProviderFailures: 3,
-    role: 'background',
-  };
+  const policy = POLICY;
   const okOutcome = { ok: true as const, report: {} as never, staged: 2, applied: 0 };
 
   it('runs the jobs one at a time and reports each staged count', async () => {
@@ -157,6 +141,7 @@ describe('runUnattendedJobs (agent-harness §11)', () => {
       },
     });
     expect(report.jobs.map((row) => row.status)).toEqual(['done', 'skipped', 'skipped']);
+    expect(report.jobs[2]).toEqual({ id: 'c', intent: 'job c', status: 'skipped', staged: 0, applied: 0, reason: 'The deadline passed.' });
     expect(report.stop).toEqual({ reason: 'deadline' });
   });
 
@@ -206,6 +191,7 @@ describe('runUnattendedJobs (agent-harness §11)', () => {
     });
     expect(report.stop).toEqual({ reason: 'writer' });
     expect(report.jobs[1]?.status).toBe('skipped');
+    expect(report.jobs[1]?.reason).toBe('The writer stopped the run.');
   });
 
   it('a meter that stopped ends the run before the next job', async () => {
@@ -219,6 +205,7 @@ describe('runUnattendedJobs (agent-harness §11)', () => {
       },
     });
     expect(report.jobs[1]?.status).toBe('skipped');
+    expect(report.jobs[1]?.reason).toBe('The run reached its limit.');
     expect((report.stop as { dimension: string }).dimension).toBe('tokens');
   });
 
@@ -248,5 +235,6 @@ describe('runUnattendedJobs (agent-harness §11)', () => {
       runJob: async () => ({ ok: false as const, reason: 'the plan was empty' }),
     });
     expect(report.jobs.map((row) => row.status)).toEqual(['failed', 'skipped']);
+    expect(report.jobs.map((row) => row.reason)).toEqual(['the plan was empty', 'The run stops on a failed job.']);
   });
 });
