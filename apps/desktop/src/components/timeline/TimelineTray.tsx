@@ -55,7 +55,6 @@ function quoted(title: string): string {
 
 export function describeRow(row: Row, session: ProjectSession, model: TimelineModel, lens: CalendarLens, labels: TimelineLabels, povName: (id: string) => string): Words {
   const titleOf = (id: string): string => session.state.manifest.tree.find((node) => node.id === id)?.title || id;
-  const item = (id: string) => model.items.find((candidate) => candidate.nodeId === id);
   const dayText = (day: number | null): string => (day === null ? t`no day` : lens.label(day, 'long'));
   if (row.kind === 'shift') return describeShift(row);
   if (row.kind === 'pin') {
@@ -65,7 +64,7 @@ export function describeRow(row: Row, session: ProjectSession, model: TimelineMo
     return { text: t`${{ name }} picture pin: ${{ from }} \u2192 ${{ to }}`, part: 'main', notable: false, inside: false };
   }
   const title = quoted(titleOf(row.nodeId));
-  const here = item(row.nodeId);
+  const here = model.items.find((candidate) => candidate.nodeId === row.nodeId);
   const partNow: StoryPart = here?.part ?? 'main';
   if (row.kind === 'move') return describeMove(row, title, partNow, titleOf);
   const bits: string[] = [];
@@ -88,14 +87,8 @@ export function describeRow(row: Row, session: ProjectSession, model: TimelineMo
     bits.push(t`point of view ${{ from }} \u2192 ${{ to }}`);
   }
   if (row.after !== undefined) {
-    for (const id of row.after.add) {
-      const name = quoted(titleOf(id));
-      bits.push(t`must follow ${{ name }}`);
-    }
-    for (const id of row.after.remove) {
-      const name = quoted(titleOf(id));
-      bits.push(t`no longer has to follow ${{ name }}`);
-    }
+    for (const id of row.after.add) bits.push(t`must follow ${{ name: quoted(titleOf(id)) }}`);
+    for (const id of row.after.remove) bits.push(t`no longer has to follow ${{ name: quoted(titleOf(id)) }}`);
   }
   const main = model.zones.find((zone) => zone.part === 'main');
   const dayAfter = row.day === undefined ? (here?.dayOffset ?? null) : row.day.to;
@@ -108,13 +101,8 @@ export function describeRow(row: Row, session: ProjectSession, model: TimelineMo
 
 function describeMove(row: MoveRow, title: string, part: StoryPart, titleOf: (id: string) => string): Words {
   const parent = quoted(titleOf(row.to.parentId));
-  const text =
-    row.to.anchorId === null
-      ? t`${{ title }} moved to the start of ${{ parent }}`
-      : (() => {
-          const other = quoted(titleOf(row.to.anchorId));
-          return t`${{ title }} moved after ${{ other }} in ${{ parent }}`;
-        })();
+  const other = row.to.anchorId === null ? undefined : quoted(titleOf(row.to.anchorId));
+  const text = other === undefined ? t`${{ title }} moved to the start of ${{ parent }}` : t`${{ title }} moved after ${{ other }} in ${{ parent }}`;
   return { text, part, notable: false, inside: false };
 }
 

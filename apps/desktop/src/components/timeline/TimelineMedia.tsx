@@ -29,19 +29,19 @@ const KIND_LABEL: Readonly<Record<MediaEntry['kind'], () => string>> = {
   pages: () => t`Pages`,
 };
 
+const GLYPH_WORD: readonly (readonly [glyph: string, word: () => string])[] = [
+  [DIALOGUE_GLYPH, () => t`dialogue`],
+  [COMIC_GLYPH, () => t`comic`],
+  [STORYBOARD_GLYPH, () => t`shots`],
+];
+
 /**
  * The words for the media glyphs on a chip. The glyph is `aria-hidden` and shape alone never carries a fact, so the chip's
  * accessible name says the same thing in words.
  */
 export function mediaNoteOf(glyphs: string | undefined): string {
-  if (glyphs === undefined || glyphs === '') return '';
-  const names: string[] = [];
-  if (glyphs.includes(DIALOGUE_GLYPH)) names.push(t`dialogue`);
-  if (glyphs.includes(COMIC_GLYPH)) names.push(t`comic`);
-  if (glyphs.includes(STORYBOARD_GLYPH)) names.push(t`shots`);
-  if (names.length === 0) return '';
-  const list = names.join(', ');
-  return t`has ${list}`;
+  const list = GLYPH_WORD.filter(([glyph]) => glyphs?.includes(glyph) === true).map(([, word]) => word()).join(', ');
+  return list === '' ? '' : t`has ${list}`;
 }
 
 function countOf(entry: MediaEntry): string {
