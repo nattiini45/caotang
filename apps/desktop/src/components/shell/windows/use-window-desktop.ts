@@ -33,6 +33,8 @@ import { ARRANGEMENTS, arrangedLabel, direction, frameId, minimiseMotion, placeF
 
 /** The keyboard move and size's step, in px; Shift moves by one (§6.2). */
 const MOVE_STEP = 16;
+/** Each arrow key's direction on screen, inline (before the reading direction) and block. */
+const ARROWS: Readonly<Record<string, readonly [number, number]>> = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
 
 /** Builds an announcement from a window's title. */
 type Say = (name: string) => string;
@@ -366,8 +368,9 @@ export function useWindowDesktop(options: WindowDesktopOptions) {
     const frame = document.getElementById(frameId(k.id));
     const step = event.shiftKey ? 1 : MOVE_STEP;
     const sign = direction() === 'rtl' ? -1 : 1;
-    const dx = event.key === 'ArrowRight' ? step * sign : event.key === 'ArrowLeft' ? -step * sign : 0;
-    const dy = event.key === 'ArrowDown' ? step : event.key === 'ArrowUp' ? -step : 0;
+    const [inline, block] = ARROWS[event.key] ?? [0, 0];
+    const dx = inline * step * sign;
+    const dy = block * step;
     const keep = event.key === 'Enter' && !isImeEnter(event);
     if (!keep && event.key !== 'Escape' && dx === 0 && dy === 0) return;
     event.preventDefault();
