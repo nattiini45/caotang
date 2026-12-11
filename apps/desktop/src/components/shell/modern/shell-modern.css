@@ -99,10 +99,9 @@
   outline-offset: var(--focus-offset);
 }
 
-/* ---- Glass, thick glass, frost, scrim (§5.3). ---- */
+/* ---- Glass, thick glass, scrim (§5.3). ---- */
 :root[data-shell='modern'] .mat-glass,
-:root[data-shell='modern'] .mat-thick,
-:root[data-shell='modern'] .mat-frost {
+:root[data-shell='modern'] .mat-thick {
   position: relative;
   isolation: isolate;
   color: var(--on-glass);
@@ -120,12 +119,6 @@
 :root[data-shell='modern'] .mat-thick {
   background: var(--mat-thick-bg);
   backdrop-filter: blur(var(--mat-thick-blur)) saturate(var(--mat-glass-saturate));
-}
-
-:root[data-shell='modern'] .mat-frost {
-  background: var(--mat-frost-bg);
-  color: var(--ink);
-  backdrop-filter: blur(var(--mat-frost-blur));
 }
 
 /* The light-catching rim: a gradient border drawn by a mask, so it follows any radius. Gone when the rim token is none. */
@@ -598,7 +591,6 @@
   :root[data-shell='modern'] .mat-paper,
   :root[data-shell='modern'] .mat-glass,
   :root[data-shell='modern'] .mat-thick,
-  :root[data-shell='modern'] .mat-frost,
   :root[data-shell='modern'] .modern-capsule {
     border: 1px solid CanvasText;
     background: Canvas;
