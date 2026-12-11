@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { newEntry, sceneWithText } from './codex-support.js';
 import { createProject, projectTrace, waitForSaved } from './support.js';
 
 /**
@@ -13,17 +14,6 @@ async function openCodex(page: Page): Promise<void> {
   await page.getByRole('tab', { name: 'Codex' }).click();
 }
 
-/** A chapter and one scene in it, named and holding `text`, saved. */
-async function sceneWithText(page: Page, title: string, text: string): Promise<void> {
-  await page.getByRole('tab', { name: 'Binder' }).click();
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(title);
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill(text);
-  await waitForSaved(page);
-}
-
 test('a codex entry created in the panel is detected in a document and shows in the appearance view', async ({
   page,
 }) => {
@@ -31,10 +21,7 @@ test('a codex entry created in the panel is detected in a document and shows in 
 
   // The entry, made and named in the panel, with an alias. The entry's editor opens on creation.
   await openCodex(page);
-  await page.getByRole('button', { name: 'New entry' }).click();
-  const name = page.getByRole('textbox', { name: 'Name' });
-  await name.fill('Elena');
-  await name.press('Enter');
+  await newEntry(page, 'Elena');
   const alias = page.getByRole('textbox', { name: 'Add to aliases' });
   await alias.fill('Ellie');
   await alias.press('Enter');
@@ -65,10 +52,7 @@ test('an entry attached to a scene is listed as attached, and detaching takes it
   await sceneWithText(page, 'Quay', 'The harbourmaster was late.');
 
   await openCodex(page);
-  await page.getByRole('button', { name: 'New entry' }).click();
-  const name = page.getByRole('textbox', { name: 'Name' });
-  await name.fill('Harbourmaster');
-  await name.press('Enter');
+  await newEntry(page, 'Harbourmaster');
 
   await page.getByRole('combobox', { name: 'Attach to' }).selectOption({ label: 'Quay' });
   await expect(page.getByRole('list', { name: 'Attachments' })).toContainText('Quay');
@@ -82,10 +66,7 @@ test('an entry attached to a scene is listed as attached, and detaching takes it
 test('the appearance view follows the text: a scene that stops naming the entry drops out of it', async ({ page }) => {
   await createProject(page, 'Follow Book');
   await openCodex(page);
-  await page.getByRole('button', { name: 'New entry' }).click();
-  const name = page.getByRole('textbox', { name: 'Name' });
-  await name.fill('Marta');
-  await name.press('Enter');
+  await newEntry(page, 'Marta');
   await page.getByRole('button', { name: '← All entries' }).click();
 
   await sceneWithText(page, 'Dock', 'Marta counted the crates.');

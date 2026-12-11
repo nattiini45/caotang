@@ -1,23 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { createProject, waitForSaved } from './support.js';
+import { newEntry, sceneWithText } from './codex-support.js';
+import { createProject } from './support.js';
 
 /**
  * The codex panel's two guided moves (codex-panels §1, codex.md §8). An empty codex offers a seed card that starts an agent intent
  * to draft entries from the manuscript. An entry's appearance in a document opens that document at the entry's first mention, so
  * the writer lands on the word the list named.
  */
-
-/** A chapter with one scene in it, named and holding `text`, saved. */
-async function sceneWithText(page: Page, title: string, text: string): Promise<void> {
-  await page.getByRole('tab', { name: 'Binder' }).click();
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(title);
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill(text);
-  await waitForSaved(page);
-}
 
 test('an empty codex offers the agent a seed: the card starts the intent, and the agent panel opens on it', async ({ page }) => {
   await createProject(page, 'Codex Seed');
@@ -35,10 +25,7 @@ test('an appearance opens its document, and the document shows the mention it na
   await sceneWithText(page, 'Harbour', text);
 
   await page.getByRole('tab', { name: 'Codex' }).click();
-  await page.getByRole('button', { name: 'New entry' }).click();
-  const name = page.getByRole('textbox', { name: 'Name' });
-  await name.fill('Mara');
-  await name.press('Enter');
+  await newEntry(page, 'Mara');
   await page.getByRole('button', { name: '← All entries' }).click();
   await page.getByRole('button', { name: /^Mara/ }).click();
 

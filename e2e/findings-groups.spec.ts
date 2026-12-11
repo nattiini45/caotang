@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { expect, test, type Page } from '@playwright/test';
 
+import { newEntry } from './codex-support.js';
 import { declaredAndScanned } from './scene-declarations.js';
 import { binderRow, binderTitle, createProject, traceNames, waitForSaved } from './support.js';
 
@@ -28,9 +29,7 @@ async function openCoherenceSettings(page: Page): Promise<ReturnType<Page['getBy
 async function scanWithUnnamedEntry(page: Page, name: string): Promise<void> {
   await createProject(page, name);
   await page.getByRole('tab', { name: 'Codex' }).click();
-  await page.getByRole('button', { name: 'New entry' }).click();
-  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Mirela');
-  await page.getByRole('textbox', { name: 'Name', exact: true }).press('Enter');
+  await newEntry(page, 'Mirela');
   await page.getByRole('button', { name: '← All entries' }).click();
 
   await page.getByRole('tab', { name: 'Binder' }).click();

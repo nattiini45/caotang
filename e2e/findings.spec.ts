@@ -1,5 +1,6 @@
 import { expect, test, type Locator } from '@playwright/test';
 
+import { newEntry } from './codex-support.js';
 import { chapterWithScenes, declareDay, declaredAndScanned, openDeclarations } from './scene-declarations.js';
 import { binderTitle, bodyOf, countOf, idOf, reopenProject, selectionOf, traceNames, waitForSaved } from './support.js';
 
@@ -136,9 +137,7 @@ test('the scene declarations: point of view, duration, timeline mode and an expe
 
   // An entry in the codex, to be the scene's point of view and an entry expected in it.
   await page.getByRole('tab', { name: 'Codex' }).click();
-  await page.getByRole('button', { name: 'New entry' }).click();
-  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Elena');
-  await page.getByRole('textbox', { name: 'Name', exact: true }).press('Enter');
+  await newEntry(page, 'Elena');
   await page.getByRole('button', { name: '← All entries' }).click();
 
   await page.getByRole('tab', { name: 'Binder' }).click();
