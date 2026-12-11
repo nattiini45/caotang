@@ -43,25 +43,37 @@ export function boundedResponse(response: Response, max: number, onRefusal: (err
     void response.body?.cancel().catch(() => undefined);
     throw error;
   }
+  let seen = 0;
+  return measuredResponse(response, max, onRefusal, {
+    add: (chunk) => ((seen += chunk.byteLength) > max ? seen : undefined),
+    end: () => undefined,
+  });
+}
+
+/**
+ * How one answer's body is measured as it is read: `add` takes each chunk and `end` the close of the body, and either gives the size
+ * that went over the budget, which refuses the answer whole.
+ */
+interface BodyMeasure {
+  add(chunk: Uint8Array): number | undefined;
+  end(): number | undefined;
+}
+
+/** The body read through `measure`: a size over the budget cancels the read, is told to `onRefusal`, and errors the stream. */
+function measuredResponse(response: Response, max: number, onRefusal: (error: WireError) => void, measure: BodyMeasure): Response {
   if (response.body === null) return response;
   const reader = response.body.getReader();
-  let seen = 0;
   const counted = new ReadableStream<Uint8Array>({
     async pull(controller) {
       const { done, value } = await reader.read();
-      if (done) {
-        controller.close();
-        return;
-      }
-      seen += value?.byteLength ?? 0;
-      if (seen > max) {
-        await reader.cancel().catch(() => undefined);
-        const error = tooLarge(seen, max);
+      const over = done ? measure.end() : value === undefined ? undefined : measure.add(value);
+      if (over !== undefined) {
+        if (!done) await reader.cancel().catch(() => undefined);
+        const error = tooLarge(over, max);
         onRefusal(error);
         controller.error(error);
-        return;
-      }
-      controller.enqueue(value);
+      } else if (done) controller.close();
+      else controller.enqueue(value);
     },
     cancel(reason) {
       return reader.cancel(reason);
@@ -170,57 +182,29 @@ class EventSize {
  * it. One event over the budget is refused, whole.
  */
 function eventStreamResponse(response: Response, max: number, onRefusal: (error: WireError) => void): Response {
-  if (response.body === null) return response;
-  const reader = response.body.getReader();
   const size = new EventSize(max);
-  const counted = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const { done, value } = await reader.read();
-      if (done) {
-        size.end();
-        if (size.over) {
-          const error = tooLarge(size.size, max);
-          onRefusal(error);
-          controller.error(error);
-          return;
+  return measuredResponse(response, max, onRefusal, {
+    add(chunk) {
+      let start = 0;
+      while (start < chunk.length && !size.over) {
+        const cr = chunk.indexOf(CR, start);
+        const lf = chunk.indexOf(LF, start);
+        const next = cr === -1 ? lf : lf === -1 ? cr : Math.min(cr, lf);
+        if (next === -1) {
+          size.addContent(chunk.length - start);
+          break;
         }
-        controller.close();
-        return;
+        if (next > start) size.addContent(next - start);
+        size.addTerminator(chunk[next] ?? LF);
+        start = next + 1;
       }
-      if (value !== undefined) {
-        let start = 0;
-        while (start < value.length) {
-          const cr = value.indexOf(CR, start);
-          const lf = value.indexOf(LF, start);
-          const next = cr === -1 ? lf : lf === -1 ? cr : Math.min(cr, lf);
-          if (next === -1) {
-            size.addContent(value.length - start);
-            break;
-          }
-          if (next > start) size.addContent(next - start);
-          const terminator = value[next];
-          if (terminator === undefined) break;
-          size.addTerminator(terminator);
-          start = next + 1;
-          if (size.over) break;
-        }
-        if (size.over) {
-          await reader.cancel().catch(() => undefined);
-          const error = tooLarge(size.size, max);
-          onRefusal(error);
-          controller.error(error);
-          return;
-        }
-        controller.enqueue(value);
-        return;
-      }
-      controller.enqueue(value);
+      return size.over ? size.size : undefined;
     },
-    cancel(reason) {
-      return reader.cancel(reason);
+    end() {
+      size.end();
+      return size.over ? size.size : undefined;
     },
   });
-  return new Response(counted, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
 function tooLarge(seen: number, max: number): WireError {
