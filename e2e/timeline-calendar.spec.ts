@@ -1,9 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { projectTrace, reopenProject, waitForSaved, withoutIsolates } from './support.js';
-import { cellOf, nodeIds, openBook, type BookSpec } from './timeline-book.js';
+import { books, openTimeline, type BookSpec } from './timeline-book.js';
 
-const nodeId = nodeIds('C');
+const { open, cell } = books('C');
 
 const BOOK: BookSpec = {
   name: 'Calendar Book',
@@ -15,8 +15,6 @@ const BOOK: BookSpec = {
     { id: 'd', title: 'Departure', meta: { dayOffset: 40 } },
   ],
 };
-
-const cell = (page: Page, key: string): Locator => cellOf(page, nodeId(key));
 
 /**
  * The project's own calendar (timeline.md §3.8), through the dialog: a writer types a calendar with months of their own, an extra
@@ -55,9 +53,8 @@ async function openCalendar(page: Page): Promise<Locator> {
 }
 
 test('a custom calendar is written, checked, saved, used on the timeline, edited and kept after the project is reopened', async ({ page }, testInfo) => {
-  await openBook(page, testInfo, BOOK, nodeId);
-  await page.locator('#center-timeline').click();
-  await expect(page.getByTestId('timeline-view')).toBeVisible();
+  await open(page, testInfo, BOOK);
+  await openTimeline(page);
   await expect(cell(page, 'c')).toHaveAttribute('aria-label', /Day 12,/);
 
   const dialog = await openCalendar(page);

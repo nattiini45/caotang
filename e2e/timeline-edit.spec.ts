@@ -1,28 +1,27 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
 
 import { binderTitle } from './support.js';
-import { cellOf, dayIn, MINUS, nodeIds, openBook as openBundle, setDayOffset, type BookScene, type BookSpec } from './timeline-book.js';
+import { books, dayIn, MINUS, openTimeline as showTimeline, setDayOffset, type BookScene, type BookSpec } from './timeline-book.js';
 
 /**
  * Editing on the timeline (timeline.md §4), through the page: every gesture and its keyboard alternative proposes, the tray holds the
  * proposals, and nothing reaches the project until Apply, which is one step to undo. The projects are opened as bundles (timeline-book.ts).
  */
 
-const nodeId = nodeIds('K');
-
-const openBook = (page: Page, testInfo: TestInfo, spec: BookSpec): Promise<void> => openBundle(page, testInfo, spec, nodeId);
+const { nodeId, open: openBook, cell } = books('K');
 
 async function openTimeline(page: Page): Promise<Locator> {
   // The agent drawer under the centre arrives when its controller and panel are both loaded; a gesture measured before that
   // lands short of where it aimed.
   await expect(page.getByTestId('agent-panel')).toBeVisible();
-  await page.locator('#center-timeline').click();
-  const view = page.getByTestId('timeline-view');
-  await expect(view).toBeVisible();
-  return view;
+  return showTimeline(page);
 }
 
-const cell = (page: Page, key: string): Locator => cellOf(page, nodeId(key));
+/** Opens the book (the story unless another is given) on its timeline. */
+async function storyTimeline(page: Page, testInfo: TestInfo, spec: BookSpec = STORY): Promise<Locator> {
+  await openBook(page, testInfo, spec);
+  return openTimeline(page);
+}
 const tray = (page: Page): Locator => page.getByTestId('timeline-tray');
 const live = (page: Page): Locator => page.getByTestId('timeline-live');
 const applyAll = (page: Page): Locator => tray(page).getByRole('button', { name: /^Apply \d+ changes?$/ });
@@ -45,6 +44,25 @@ async function dayOf(page: Page, key: string): Promise<string> {
   return dayIn((await cell(page, key).getAttribute('aria-label')) ?? '');
 }
 
+/** Focuses a scene's cell and presses each chord there. */
+async function onCell(page: Page, key: string, ...chords: string[]): Promise<void> {
+  await cell(page, key).focus();
+  for (const chord of chords) await page.keyboard.press(chord);
+}
+
+/** Chooses an entry of a scene's Change a scene menu: the scene with `key`, focused first, or else the focused one. */
+async function sceneMenu(page: Page, item: RegExp | string, key?: string): Promise<void> {
+  if (key !== undefined) await cell(page, key).focus();
+  await page.getByRole('button', { name: /^Change a scene/ }).click();
+  await page.getByRole('button', { name: item }).click();
+}
+
+/** Fills a field and confirms it with Enter. */
+async function fillAndEnter(field: Locator, value: string): Promise<void> {
+  await field.fill(value);
+  await field.press('Enter');
+}
+
 /** Types a day into a field by the keyboard, replacing what it holds, and confirms it. */
 async function typeDay(page: Page, field: Locator, day: string): Promise<void> {
   await field.focus();
@@ -59,8 +77,7 @@ async function undo(page: Page): Promise<void> {
 
 test.describe('the keyboard alternatives', () => {
   test('Alt+arrows propose days, nothing is written until Apply, and one Undo takes the batch back', async ({ page }, testInfo) => {
-    await openBook(page, testInfo, STORY);
-    await openTimeline(page);
+    await storyTimeline(page, testInfo);
     await expect(tray(page)).toHaveCount(0);
 
     const m2 = cell(page, 'm2');
@@ -97,14 +114,10 @@ test.describe('the keyboard alternatives', () => {
   });
 
   test('several rows apply as one change and one Undo takes all of them back', async ({ page }, testInfo) => {
-    await openBook(page, testInfo, STORY);
-    await openTimeline(page);
-    await cell(page, 'm1').focus();
-    await page.keyboard.press('Alt+ArrowRight');
-    await cell(page, 'm3').focus();
-    await page.keyboard.press('Alt+ArrowLeft');
-    await cell(page, 'm4').focus();
-    await page.keyboard.press('Alt+]');
+    await storyTimeline(page, testInfo);
+    await onCell(page, 'm1', 'Alt+ArrowRight');
+    await onCell(page, 'm3', 'Alt+ArrowLeft');
+    await onCell(page, 'm4', 'Alt+]');
     await expect(tray(page).locator('[data-row]:not(.is-suggestion)')).toHaveCount(3);
     await expect(applyAll(page)).toHaveText(/Apply 3 changes/);
     await applyAll(page).click();
@@ -118,10 +131,8 @@ test.describe('the keyboard alternatives', () => {
   });
 
   test('a row can be removed or discarded, and the Delete key on a scene removes its proposal', async ({ page }, testInfo) => {
-    await openBook(page, testInfo, STORY);
-    await openTimeline(page);
-    await cell(page, 'm3').focus();
-    await page.keyboard.press('Alt+ArrowRight');
+    await storyTimeline(page, testInfo);
+    await onCell(page, 'm3', 'Alt+ArrowRight');
     await expect(tray(page)).toBeVisible();
     await page.keyboard.press('Delete');
     await expect(tray(page)).toHaveCount(0);
@@ -129,55 +140,41 @@ test.describe('the keyboard alternatives', () => {
     await page.keyboard.press('Alt+ArrowLeft');
     // A nudge back to the base value leaves nothing to apply.
     await expect(tray(page)).toHaveCount(0);
-    await cell(page, 'm3').focus();
-    await page.keyboard.press('Alt+ArrowRight');
+    await onCell(page, 'm3', 'Alt+ArrowRight');
     await tray(page).getByRole('button', { name: /^Remove change 1/ }).click();
     await expect(tray(page)).toHaveCount(0);
     await expect(cell(page, 'm3')).toBeFocused();
-    await cell(page, 'm3').focus();
-    await page.keyboard.press('Alt+ArrowRight');
+    await onCell(page, 'm3', 'Alt+ArrowRight');
     await tray(page).getByRole('button', { name: 'Discard all' }).click();
     await expect(tray(page)).toHaveCount(0);
     await expect(cell(page, 'm3')).toBeFocused();
   });
 
   test('the part, a typed day, a must-follow link and a shift are proposed from the scene menu', async ({ page }, testInfo) => {
-    await openBook(page, testInfo, STORY);
-    await openTimeline(page);
-    await cell(page, 'm4').focus();
-    await page.getByRole('button', { name: /^Change a scene/ }).click();
-    await page.getByRole('button', { name: 'Make epilogue' }).click();
+    await storyTimeline(page, testInfo);
+    await sceneMenu(page, 'Make epilogue', 'm4');
     await expect(tray(page)).toContainText(/‘Departure’ \(epilogue\)/);
     await expect(tray(page)).toContainText('Main story \u2192 Epilogue');
 
-    await cell(page, 'm3').focus();
-    await page.getByRole('button', { name: /^Change a scene/ }).click();
-    await page.getByRole('button', { name: /^Set day/ }).click();
-    await page.getByRole('textbox', { name: 'Day for this scene' }).fill(`${MINUS}3`);
-    await page.getByRole('textbox', { name: 'Day for this scene' }).press('Enter');
+    await sceneMenu(page, /^Set day/, 'm3');
+    await fillAndEnter(page.getByRole('textbox', { name: 'Day for this scene' }), `${MINUS}3`);
     await expect(tray(page)).toContainText(`Day 2 \u2192 Day ${MINUS}3`);
 
-    await cell(page, 'm1').focus();
-    await page.getByRole('button', { name: /^Change a scene/ }).click();
-    await page.getByRole('button', { name: /^Must follow/ }).click();
+    await sceneMenu(page, /^Must follow/, 'm1');
     await page.getByRole('searchbox', { name: 'Find the scene it must follow' }).fill('quarrel');
     await page.getByRole('button', { name: 'The quarrel', exact: true }).click();
     await expect(tray(page)).toContainText('must follow');
 
-    await page.getByRole('button', { name: /^Change a scene/ }).click();
-    await page.getByRole('button', { name: /^Shift all days/ }).click();
-    await page.getByRole('textbox', { name: /^Days to shift by/ }).fill('5');
-    await page.getByRole('textbox', { name: /^Days to shift by/ }).press('Enter');
+    await sceneMenu(page, /^Shift all days/);
+    await fillAndEnter(page.getByRole('textbox', { name: /^Days to shift by/ }), '5');
     await expect(tray(page)).toContainText('Shift');
     await expect(tray(page).locator('[data-kind="shift"]').getByRole('textbox', { name: /^Days to shift for change/ })).toHaveValue('5');
     await expect(applyAll(page)).toBeEnabled();
   });
 
   test('Alt+R places a scene some days after another, and Alt+Up and Alt+Down need a grouping to change lane', async ({ page }, testInfo) => {
-    await openBook(page, testInfo, STORY);
-    await openTimeline(page);
-    await cell(page, 'm4').focus();
-    await page.keyboard.press('Alt+ArrowUp');
+    await storyTimeline(page, testInfo);
+    await onCell(page, 'm4', 'Alt+ArrowUp');
     await expect(live(page)).toContainText('There is no lane to change to');
     await page.keyboard.press('Alt+r');
     await page.getByRole('textbox', { name: 'Days after the other scene ends' }).count();
@@ -189,8 +186,7 @@ test.describe('the keyboard alternatives', () => {
 
 test.describe('the pointer', () => {
   test('a drag needs four pixels, shows one ghost, Esc cancels it, and a drop proposes the day', async ({ page }, testInfo) => {
-    await openBook(page, testInfo, STORY);
-    await openTimeline(page);
+    await storyTimeline(page, testInfo);
     const first = (await cell(page, 'm1').boundingBox())!;
     const second = (await cell(page, 'm2').boundingBox())!;
     const perDay = second.x - first.x;
@@ -225,8 +221,7 @@ test.describe('the pointer', () => {
   test('a drag on the background or with the middle button pans, and proposes nothing', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1100, height: 800 });
     const scenes: BookScene[] = Array.from({ length: 28 }, (_, at) => ({ id: `p${at}`, title: `Scene ${at}`, meta: { dayOffset: at } }));
-    await openBook(page, testInfo, { name: 'Wide Book', scenes });
-    await openTimeline(page);
+    await storyTimeline(page, testInfo, { name: 'Wide Book', scenes });
     const scroll = page.getByTestId('timeline-scroll');
     const area = (await scroll.boundingBox())!;
     const position = (): Promise<number> => scroll.evaluate((el) => el.scrollLeft);
@@ -250,8 +245,7 @@ test.describe('the pointer', () => {
   });
 
   test('a scene from the shelf dropped on the axis proposes its day', async ({ page }, testInfo) => {
-    await openBook(page, testInfo, STORY);
-    await openTimeline(page);
+    await storyTimeline(page, testInfo);
     const item = page.getByTestId('timeline-shelf').getByRole('button', { name: /A scene without a day/ });
     const from = (await item.boundingBox())!;
     const target = (await cell(page, 'm3').boundingBox())!;
@@ -266,12 +260,9 @@ test.describe('the pointer', () => {
 
 test.describe('the tray', () => {
   test('Apply selected applies the checked rows and leaves the rest; a suggested follow-up starts unchecked', async ({ page }, testInfo) => {
-    await openBook(page, testInfo, STORY);
-    await openTimeline(page);
-    await cell(page, 'm1').focus();
-    for (let at = 0; at < 3; at += 1) await page.keyboard.press('Alt+ArrowRight');
-    await cell(page, 'm4').focus();
-    await page.keyboard.press('Alt+ArrowRight');
+    await storyTimeline(page, testInfo);
+    await onCell(page, 'm1', 'Alt+ArrowRight', 'Alt+ArrowRight', 'Alt+ArrowRight');
+    await onCell(page, 'm4', 'Alt+ArrowRight');
 
     // m1 moved to day 3 and "The letter" must follow it: a follow-up is suggested, unchecked, and not counted in Apply.
     const suggestion = tray(page).locator('.tl-suggestions [data-row]');
@@ -301,10 +292,8 @@ test.describe('the tray', () => {
   });
 
   test('the what-if delta follows the rows after a pause and names what they would resolve or raise', async ({ page }, testInfo) => {
-    await openBook(page, testInfo, STORY);
-    await openTimeline(page);
-    await cell(page, 'm1').focus();
-    for (let at = 0; at < 3; at += 1) await page.keyboard.press('Alt+ArrowRight');
+    await storyTimeline(page, testInfo);
+    await onCell(page, 'm1', 'Alt+ArrowRight', 'Alt+ArrowRight', 'Alt+ArrowRight');
     await tray(page).getByRole('button', { name: 'Check all suggestions' }).click();
     const whatIf = page.getByTestId('timeline-whatif');
     await expect(whatIf).toContainText(/Resolves \d+ finding/, { timeout: 5000 });
@@ -312,10 +301,8 @@ test.describe('the tray', () => {
   });
 
   test('leaving the timeline with rows asks first: Cancel keeps them, and leaving discards them', async ({ page }, testInfo) => {
-    await openBook(page, testInfo, STORY);
-    await openTimeline(page);
-    await cell(page, 'm2').focus();
-    await page.keyboard.press('Alt+ArrowRight');
+    await storyTimeline(page, testInfo);
+    await onCell(page, 'm2', 'Alt+ArrowRight');
     await expect(tray(page)).toBeVisible();
 
     await page.locator('#center-editor').click();
@@ -338,8 +325,7 @@ test.describe('the tray', () => {
     await openBook(page, testInfo, STORY);
     await binderTitle(page, 'The quarrel').click();
     await openTimeline(page);
-    await cell(page, 'm3').focus();
-    await page.keyboard.press('Alt+ArrowRight');
+    await onCell(page, 'm3', 'Alt+ArrowRight');
     await expect(tray(page)).toContainText('Day 2 \u2192 Day 3');
 
     await setDayOffset(page, '9');
@@ -388,21 +374,20 @@ test.describe('the Agenda', () => {
     await page.keyboard.press('ArrowDown');
     await expect(part).not.toHaveValue('');
 
-    const tray = page.getByTestId('timeline-tray');
-    await expect(tray.locator('[data-row]:not(.is-suggestion)')).toHaveCount(2);
-    await expect(tray).toContainText(`Day 0 \u2192 Day ${MINUS}14`);
-    await expect(tray).toContainText('Departure');
+    await expect(tray(page).locator('[data-row]:not(.is-suggestion)')).toHaveCount(2);
+    await expect(tray(page)).toContainText(`Day 0 \u2192 Day ${MINUS}14`);
+    await expect(tray(page)).toContainText('Departure');
     // Nothing has been written: the project still says day 0.
     expect(await agendaDay(agenda, 'Arrival')).toBe('Day 0');
     await expect(agenda.getByTestId('agenda-proposed').filter({ hasText: 'Change 1' })).toHaveCount(1);
 
     // The delta is inspectable, and Apply selected takes the checked rows only.
     await expect(page.getByTestId('timeline-whatif')).toContainText(/finding/, { timeout: 5000 });
-    await tray.getByRole('checkbox', { name: /Include change 2/ }).uncheck();
+    await tray(page).getByRole('checkbox', { name: /Include change 2/ }).uncheck();
     await applySelected(page).click();
     await expect(live(page)).toContainText(/change applied/);
     await expect.poll(() => agendaDay(agenda, 'Arrival')).toBe(`Day ${MINUS}14`);
-    await expect(tray.locator('[data-row]')).toHaveCount(1);
+    await expect(tray(page).locator('[data-row]')).toHaveCount(1);
 
     await undo(page);
     await expect.poll(() => agendaDay(agenda, 'Arrival')).toBe('Day 0');
@@ -413,15 +398,14 @@ test.describe('the Agenda', () => {
     await binderTitle(page, 'The quarrel').click();
     const agenda = await openAgenda(page);
     await typeDay(page, agenda.getByRole('textbox', { name: 'Day for The quarrel' }), `${MINUS}2`);
-    const tray = page.getByTestId('timeline-tray');
-    await expect(tray).toContainText(`Day 2 \u2192 Day ${MINUS}2`);
+    await expect(tray(page)).toContainText(`Day 2 \u2192 Day ${MINUS}2`);
 
     await setDayOffset(page, '8');
 
-    await expect(tray).toContainText('changed since it was proposed');
+    await expect(tray(page)).toContainText('changed since it was proposed');
     await expect(applySelected(page)).toBeDisabled();
-    await tray.getByRole('button', { name: 'Read again' }).click();
-    await expect(tray).toContainText(`Day 8 \u2192 Day ${MINUS}2`);
+    await tray(page).getByRole('button', { name: 'Read again' }).click();
+    await expect(tray(page)).toContainText(`Day 8 \u2192 Day ${MINUS}2`);
     await applySelected(page).click();
     await expect.poll(() => agendaDay(agenda, 'The quarrel')).toBe(`Day ${MINUS}2`);
     await undo(page);
@@ -434,11 +418,9 @@ test.describe('the Agenda', () => {
     await page.locator('#center-timeline').click();
     const agenda = page.getByTestId('timeline-agenda');
     await expect(agenda).toBeVisible();
-    await agenda.getByRole('textbox', { name: 'Days long for Arrival' }).fill('3');
-    await agenda.getByRole('textbox', { name: 'Days long for Arrival' }).press('Enter');
-    const tray = page.getByTestId('timeline-tray');
-    await expect(tray).toContainText('length 0 days \u2192 3 days');
-    await expect(tray).toBeVisible();
+    await fillAndEnter(agenda.getByRole('textbox', { name: 'Days long for Arrival' }), '3');
+    await expect(tray(page)).toContainText('length 0 days \u2192 3 days');
+    await expect(tray(page)).toBeVisible();
     await applyAll(page).click();
     await expect(live(page)).toContainText('1 change applied');
     // The skip link and the radio group still lead back to the timeline.

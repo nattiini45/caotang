@@ -2,17 +2,21 @@ import { expect, test, type Locator, type Page, type TestInfo } from '@playwrigh
 
 import type { Finding } from '../packages/coherence/src/index.js';
 
-import { chooseInterfaceLanguage, downloadOf, openSettings } from './support.js';
-import { cellOf, NOW, nodeIds, openBook as openBundle, type BookScene, type BookSpec } from './timeline-book.js';
+import { chooseInterfaceLanguage, closeSettings, downloadOf, openSettings } from './support.js';
+import { books, NOW, openTimeline, type BookScene, type BookSpec } from './timeline-book.js';
 
 /**
  * The timeline in the desktop app (timeline.md §3.3, §4.6, §5.2, §6, §7), through the page. The projects are opened as bundles
  * (timeline-book.ts), so the view reads exactly what a saved project holds. Nothing here needs a provider.
  */
 
-const nodeId = nodeIds('K');
+const { nodeId, open: openBook, cell } = books('K');
 
-const openBook = (page: Page, testInfo: TestInfo, spec: BookSpec): Promise<void> => openBundle(page, testInfo, spec, nodeId);
+/** Opens the book and its timeline, and returns the view. */
+async function timelineOf(page: Page, testInfo: TestInfo, spec: BookSpec): Promise<Locator> {
+  await openBook(page, testInfo, spec);
+  return openTimeline(page);
+}
 
 /** A finding id the coherence file accepts (`f_` and ten base32 characters), from a short name. */
 function findingId(key: string): string {
@@ -40,18 +44,6 @@ function finding(id: string, checkId: string, docIds: readonly string[], severit
 const gap = (): Finding => finding('gap', 'timeline.gap', ['m3', 'm4'], 'warning', 'Four quiet days pass between The quarrel and Departure.');
 const gapGroup = (page: Page): Locator => page.locator(`.finding-group[data-group="timeline.gap|${findingId('gap')}"]`);
 
-async function openTimeline(page: Page): Promise<Locator> {
-  await page.locator('#center-timeline').click();
-  const view = page.getByTestId('timeline-view');
-  // The view is a lazy chunk: on a cold dev server, behind a 2,000-scene binder on a loaded Firefox runner, it can take past 5 s.
-  await expect(view).toBeVisible({ timeout: 20_000 });
-  return view;
-}
-
-function cell(page: Page, key: string): Locator {
-  return cellOf(page, nodeId(key));
-}
-
 const STORY: BookSpec = {
   name: 'Story Book',
   scenes: [
@@ -64,9 +56,15 @@ const STORY: BookSpec = {
   ],
 };
 
+/** Three scenes a day apart. */
+const THREE: readonly BookScene[] = [
+  { id: 'a', title: 'One', meta: { dayOffset: 0 } },
+  { id: 'b', title: 'Two', meta: { dayOffset: 1 } },
+  { id: 'c', title: 'Three', meta: { dayOffset: 2 } },
+];
+
 test('the timeline opens from the centre switch on the story axis once most scenes have a day, and offers the rest on a shelf', async ({ page }, testInfo) => {
-  await openBook(page, testInfo, STORY);
-  const view = await openTimeline(page);
+  const view = await timelineOf(page, testInfo, STORY);
   await expect(view).toHaveAttribute('data-axis', 'story');
   await expect(view.getByRole('radio', { name: /Story time · 5 of 6 scheduled/ })).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByRole('grid', { name: /Timeline, story time/ })).toBeVisible();
@@ -79,8 +77,7 @@ test('the timeline opens from the centre switch on the story axis once most scen
 });
 
 test('the grid is one tab stop, the arrows move between scenes, Space marks one and Enter opens it', async ({ page }, testInfo) => {
-  await openBook(page, testInfo, STORY);
-  await openTimeline(page);
+  await timelineOf(page, testInfo, STORY);
   const first = cell(page, 'pro');
   await first.focus();
   await expect(first).toBeFocused();
@@ -112,8 +109,7 @@ test('the grid is one tab stop, the arrows move between scenes, Space marks one 
 });
 
 test('crossing the fold between the prologue and the main story is announced', async ({ page }, testInfo) => {
-  await openBook(page, testInfo, STORY);
-  await openTimeline(page);
+  await timelineOf(page, testInfo, STORY);
   await cell(page, 'pro').focus();
   await page.keyboard.press('ArrowRight');
   await expect(cell(page, 'm1')).toBeFocused();
@@ -124,8 +120,7 @@ test('crossing the fold between the prologue and the main story is announced', a
 });
 
 test('the Agenda lists every scene as a table grouped by part, and a column sorts it', async ({ page }, testInfo) => {
-  await openBook(page, testInfo, STORY);
-  const view = await openTimeline(page);
+  const view = await timelineOf(page, testInfo, STORY);
   await view.getByRole('radio', { name: 'Agenda' }).click();
   const agenda = page.getByTestId('timeline-agenda');
   await expect(agenda).toBeVisible();
@@ -146,8 +141,7 @@ test('the Agenda lists every scene as a table grouped by part, and a column sort
 
 test('a person who forces colours or asks for less motion is offered the Agenda first, with a way to the timeline and a skip link otherwise', async ({ page }, testInfo) => {
   await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
-  await openBook(page, testInfo, STORY);
-  const view = await openTimeline(page);
+  const view = await timelineOf(page, testInfo, STORY);
   await expect(page.getByTestId('timeline-agenda')).toBeVisible();
   await expect(view.getByRole('radio', { name: 'Agenda' })).toHaveAttribute('aria-checked', 'true');
   await view.getByRole('radio', { name: 'Timeline' }).click();
@@ -159,7 +153,7 @@ test('a person who forces colours or asks for less motion is offered the Agenda 
 });
 
 test('findings show as badges with a glyph and a count, a gap as a band, and a badge opens its group in Findings', async ({ page }, testInfo) => {
-  await openBook(page, testInfo, {
+  await timelineOf(page, testInfo, {
     ...STORY,
     name: 'Findings Book',
     findings: [
@@ -167,7 +161,6 @@ test('findings show as badges with a glyph and a count, a gap as a band, and a b
       finding('drft', 'timeline.order-drift', ['m2', 'm1'], 'error', 'The letter comes after Arrival in the text but before it in time.'),
     ],
   });
-  await openTimeline(page);
   const departure = cell(page, 'm4');
   await expect(departure).toContainText('1');
   // Never colour alone: the badge carries its severity glyph as text.
@@ -186,12 +179,7 @@ test('findings show as badges with a glyph and a count, a gap as a band, and a b
 });
 
 test('F reads the letter the layout prints, follows a physical F on another script, and yields to an input method', async ({ page }, testInfo) => {
-  await openBook(page, testInfo, {
-    ...STORY,
-    name: 'Layout Book',
-    findings: [gap()],
-  });
-  await openTimeline(page);
+  await timelineOf(page, testInfo, { ...STORY, name: 'Layout Book', findings: [gap()] });
   const departure = cell(page, 'm4');
   const group = gapGroup(page);
   await departure.focus();
@@ -206,11 +194,7 @@ test('F reads the letter the layout prints, follows a physical F on another scri
 });
 
 test('"Show on timeline" in the Findings tab brings the timeline forward on the scene a finding cites', async ({ page }, testInfo) => {
-  await openBook(page, testInfo, {
-    ...STORY,
-    name: 'Round Trip',
-    findings: [gap()],
-  });
+  await openBook(page, testInfo, { ...STORY, name: 'Round Trip', findings: [gap()] });
   await page.getByRole('tab', { name: /Findings/ }).click();
   const group = gapGroup(page);
   await expect(group).toBeVisible();
@@ -222,8 +206,7 @@ test('"Show on timeline" in the Findings tab brings the timeline forward on the 
 });
 
 test('the view, the axis and the group-by are remembered while the project stays open', async ({ page }, testInfo) => {
-  await openBook(page, testInfo, STORY);
-  const view = await openTimeline(page);
+  const view = await timelineOf(page, testInfo, STORY);
   await view.getByRole('radio', { name: 'Reading order' }).click();
   await expect(view).toHaveAttribute('data-axis', 'narrative');
   await view.getByLabel('Group by').selectOption('mode');
@@ -234,7 +217,7 @@ test('the view, the axis and the group-by are remembered while the project stays
 });
 
 test('a book with few days opens on reading order, and an empty book says so', async ({ page }, testInfo) => {
-  await openBook(page, testInfo, {
+  const view = await timelineOf(page, testInfo, {
     name: 'Mostly Undated',
     scenes: [
       { id: 'a', title: 'One', meta: { dayOffset: 0 } },
@@ -242,25 +225,14 @@ test('a book with few days opens on reading order, and an empty book says so', a
       { id: 'c', title: 'Three' },
     ],
   });
-  const view = await openTimeline(page);
   await expect(view).toHaveAttribute('data-axis', 'narrative');
 
-  await openBook(page, testInfo, { name: 'Blank Book', scenes: [] });
-  await openTimeline(page);
+  await timelineOf(page, testInfo, { name: 'Blank Book', scenes: [] });
   await expect(page.getByText('No scenes to place yet')).toBeVisible();
 });
 
 test('a right-to-left book under a left-to-right interface mirrors the canvas and keeps the controls and the arrow keys in the interface direction', async ({ page }, testInfo) => {
-  await openBook(page, testInfo, {
-    name: 'Arabic Book',
-    language: 'ar',
-    scenes: [
-      { id: 'a', title: 'One', meta: { dayOffset: 0 } },
-      { id: 'b', title: 'Two', meta: { dayOffset: 1 } },
-      { id: 'c', title: 'Three', meta: { dayOffset: 2 } },
-    ],
-  });
-  const view = await openTimeline(page);
+  const view = await timelineOf(page, testInfo, { name: 'Arabic Book', language: 'ar', scenes: THREE });
   await expect(view).toHaveAttribute('data-direction', 'rtl');
   expect(await page.evaluate(() => document.documentElement.dir)).toBe('ltr');
   const boxes = await Promise.all(['a', 'b', 'c'].map(async (id) => cell(page, id).boundingBox()));
@@ -276,18 +248,11 @@ test('a left-to-right book under a right-to-left interface keeps its canvas and 
   await page.addInitScript(() => {
     window.localStorage.setItem('caotang.pseudo', '1');
   });
-  await openBook(page, testInfo, {
-    name: 'English Book',
-    scenes: [
-      { id: 'a', title: 'One', meta: { dayOffset: 0 } },
-      { id: 'b', title: 'Two', meta: { dayOffset: 1 } },
-      { id: 'c', title: 'Three', meta: { dayOffset: 2 } },
-    ],
-  });
+  await openBook(page, testInfo, { name: 'English Book', scenes: THREE });
   const settings = await openSettings(page, { via: 'testid', tab: 'appearance' });
   await chooseInterfaceLanguage(page, settings, 'ar-XB');
   await expect.poll(() => page.evaluate(() => document.documentElement.dir)).toBe('rtl');
-  await settings.locator('.settings-head button').click();
+  await closeSettings(settings);
 
   await page.locator('#center-timeline').click();
   const view = page.getByTestId('timeline-view');
@@ -308,8 +273,7 @@ test('2,000 scenes stay inside the DOM budget at day zoom and at fit zoom', asyn
     parent: `c${Math.floor(i / 50)}`,
     meta: { dayOffset: i },
   }));
-  await openBook(page, testInfo, { name: 'Big Book', folders, scenes });
-  const view = await openTimeline(page);
+  const view = await timelineOf(page, testInfo, { name: 'Big Book', folders, scenes });
   const nodes = async (): Promise<number> => view.evaluate((root) => root.querySelectorAll('*').length);
 
   await expect(view).toHaveAttribute('data-axis', 'story');
@@ -336,8 +300,7 @@ test('2,000 scenes stay inside the DOM budget at day zoom and at fit zoom', asyn
 });
 
 test('Save image downloads the timeline as a PNG, drawn from the whole selection', async ({ page }, testInfo) => {
-  await openBook(page, testInfo, STORY);
-  const view = await openTimeline(page);
+  const view = await timelineOf(page, testInfo, STORY);
   const save = view.getByRole('button', { name: 'Save image' });
   await expect(save).toBeVisible();
   await save.focus();

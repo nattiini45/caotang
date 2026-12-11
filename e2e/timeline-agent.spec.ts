@@ -3,7 +3,7 @@ import { expect, test, type Locator, type Page, type TestInfo } from '@playwrigh
 import { agent } from './agent-page.js';
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint as configureFakeEndpoint } from './endpoint.js';
 import { binderTitle, projectTrace, trace, waitForSaved } from './support.js';
-import { cellOf, nodeIds, openBook as openBundle, setDayOffset, type BookScene } from './timeline-book.js';
+import { books, openTimeline, setDayOffset, type BookScene } from './timeline-book.js';
 
 /**
  * The agent's `timeline.edit` through the page (timeline.md §5.1): the model proposes a batch, the plan card lists each row as before
@@ -12,7 +12,7 @@ import { cellOf, nodeIds, openBook as openBundle, setDayOffset, type BookScene }
  * with the store's own primitives and opened as a bundle (timeline-book.ts).
  */
 
-const nodeId = nodeIds('A');
+const { nodeId, open, cell } = books('A');
 
 const SCENES: readonly BookScene[] = [
   { id: 'pro', title: 'Before the storm', meta: { dayOffset: -400, storyPart: 'prologue' } },
@@ -21,10 +21,6 @@ const SCENES: readonly BookScene[] = [
   { id: 'm3', title: 'The quarrel', meta: { dayOffset: 2 } },
   { id: 'm4', title: 'Departure', meta: { dayOffset: 6 } },
 ];
-
-const openBook = (page: Page, testInfo: TestInfo, name: string): Promise<void> => openBundle(page, testInfo, { name, scenes: SCENES }, nodeId);
-
-const cell = (page: Page, key: string): Locator => cellOf(page, nodeId(key));
 
 const PLAN = {
   steps: [
@@ -53,9 +49,8 @@ async function slipPlanned(page: Page, testInfo: TestInfo, name: string): Promis
 }
 
 async function slipProposed(page: Page, testInfo: TestInfo, name: string, intent = 'Slip the departure to day 9 and make the quarrel an epilogue scene.'): Promise<Locator> {
-  await openBook(page, testInfo, name);
-  await page.locator('#center-timeline').click();
-  await expect(page.getByTestId('timeline-view')).toBeVisible();
+  await open(page, testInfo, { name, scenes: SCENES });
+  await openTimeline(page);
   await agent(page).open();
   await agent(page).send(intent);
   const card = page.getByTestId('plan-card');

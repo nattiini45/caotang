@@ -20,7 +20,7 @@ export const MINUS = '\u2212';
  * A namer of node ids the store accepts (`n_`, the prefix and nine digits) for keys a test can read: each key gets the next number the
  * first time it is named, and the same id after that.
  */
-export function nodeIds(prefix: string): (key: string) => string {
+function nodeIds(prefix: string): (key: string) => string {
   const assigned = new Map<string, string>();
   return (key) => {
     let id = assigned.get(key);
@@ -48,8 +48,26 @@ export interface BookSpec {
   readonly findings?: readonly Finding[];
 }
 
-/** Packs the book as a `.caotang` bundle, its keys named by `nodeId`, and opens it from the projects screen. */
-export async function openBook(page: Page, testInfo: TestInfo, spec: BookSpec, nodeId: (key: string) => string): Promise<void> {
+export interface Books {
+  /** The node id for a key. */
+  readonly nodeId: (key: string) => string;
+  /** Packs the book as a `.caotang` bundle and opens it from the projects screen. */
+  readonly open: (page: Page, testInfo: TestInfo, spec: BookSpec) => Promise<void>;
+  /** The timeline grid's cell for a key. */
+  readonly cell: (page: Page, key: string) => Locator;
+}
+
+/** Books whose node ids carry `prefix`, so the keys a spec writes and the ids the app shows stay in step. */
+export function books(prefix: string): Books {
+  const nodeId = nodeIds(prefix);
+  return {
+    nodeId,
+    open: (page, testInfo, spec) => openBook(page, testInfo, spec, nodeId),
+    cell: (page, key) => page.locator(`[role="gridcell"][data-node="${nodeId(key)}"]`).first(),
+  };
+}
+
+async function openBook(page: Page, testInfo: TestInfo, spec: BookSpec, nodeId: (key: string) => string): Promise<void> {
   const manifest = createEmptyManifest(spec.name, NOW, { locale: 'en-US' });
   if (spec.language !== undefined) manifest.project.language = spec.language;
   const state = createProjectState(manifest, { now: NOW });
@@ -69,9 +87,12 @@ export async function openBook(page: Page, testInfo: TestInfo, spec: BookSpec, n
   await expect(page.getByRole('heading', { name: spec.name, level: 1 })).toBeVisible();
 }
 
-/** The timeline grid's cell for a node id. */
-export function cellOf(page: Page, id: string): Locator {
-  return page.locator(`[role="gridcell"][data-node="${id}"]`).first();
+/** Switches the centre to the timeline and waits for it: the view is a lazy chunk, which a cold dev server can take past 5 s to load. */
+export async function openTimeline(page: Page): Promise<Locator> {
+  await page.locator('#center-timeline').click();
+  const view = page.getByTestId('timeline-view');
+  await expect(view).toBeVisible({ timeout: 20_000 });
+  return view;
 }
 
 /** The "Day n" a cell's or row's label names (with either minus sign and thousands commas), or the whole label when it names none. */
