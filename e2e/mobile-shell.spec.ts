@@ -54,6 +54,14 @@ async function sceneInDrawer(page: Page, title: string): Promise<void> {
   await expect(tree(page)).toBeHidden();
 }
 
+/** A scene made in the drawer, opened, and written in by touch and the keyboard, then saved. */
+async function writtenScene(page: Page, title: string, text: string): Promise<void> {
+  await sceneInDrawer(page, title);
+  await page.getByRole('textbox', { name: 'Document text' }).tap();
+  await page.keyboard.type(text);
+  await waitForSaved(page);
+}
+
 /** Whether the page scrolls sideways: its scroll width is more than the width it is shown in. */
 async function sidewaysOverflow(page: Page): Promise<number> {
   return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -463,10 +471,7 @@ test.describe('what a phone leaves to a desktop', () => {
 
   test('the Export dialog offers Markdown and plain text, names the rest as Open on desktop, and Markdown compiles', async ({ page }) => {
     await newProject(page);
-    await sceneInDrawer(page, 'Opening');
-    await page.getByRole('textbox', { name: 'Document text' }).tap();
-    await page.keyboard.type('The ferry was late.');
-    await waitForSaved(page);
+    await writtenScene(page, 'Opening', 'The ferry was late.');
     await openMenuItem(page, 'Compile…');
     const dialog = page.getByRole('dialog', { name: 'Export' });
     // Two formats and two scopes, and the Preview's Draft and Proof.
@@ -488,10 +493,7 @@ test.describe('what the base keeps reachable at this width', () => {
   test('the Export Preview fits the dialog and says what the compile will hold', async ({ page }) => {
     await page.setViewportSize(PHONE);
     await newProject(page);
-    await sceneInDrawer(page, 'The Landing');
-    await page.getByRole('textbox', { name: 'Document text' }).tap();
-    await page.keyboard.type('The boat came in with the tide.');
-    await waitForSaved(page);
+    await writtenScene(page, 'The Landing', 'The boat came in with the tide.');
     await openMenuItem(page, 'Compile…');
     const dialog = page.getByRole('dialog', { name: 'Export' });
     const preview = dialog.getByRole('group', { name: 'Preview' });
