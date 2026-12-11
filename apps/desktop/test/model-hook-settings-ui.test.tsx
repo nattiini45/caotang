@@ -1,9 +1,6 @@
 // @vitest-environment jsdom
 
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
 import { createAgent } from '@ui-sdk/react/agent';
 import type { ModelHook } from '@caotang/harness';
 import { expect, it, vi } from 'vitest';
@@ -12,6 +9,7 @@ import { SettingsStore } from '../src/app/services.js';
 import { DEFAULT_SETTINGS } from '../src/app/settings.js';
 import { ModelHookSettings } from '../src/components/ModelHookSettings.js';
 import { activateEnglish } from '../src/i18n/runtime.js';
+import { mount } from './support/dom.js';
 
 const projectId = 'p_123456789A';
 const hook: ModelHook = {
@@ -28,15 +26,7 @@ async function renderSettings(test: (fixture: {
   approve: () => void;
 }) => Promise<void>, initial?: ModelHook): Promise<void> {
   activateEnglish();
-  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
-  const visibility = Object.getOwnPropertyDescriptor(Element.prototype, 'checkVisibility');
-  const animations = Object.getOwnPropertyDescriptor(Element.prototype, 'getAnimations');
-  Object.defineProperty(Element.prototype, 'checkVisibility', { configurable: true, value: () => true });
-  Object.defineProperty(Element.prototype, 'getAnimations', { configurable: true, value: () => [] });
-  const host = document.createElement('div');
-  document.body.append(host);
-  const root = createRoot(host);
+  const view = mount({ stubs: ['resizeObserver', 'layout'] });
   const put = vi.fn<AppDb['put']>().mockResolvedValue(undefined);
   const db: AppDb = { put, get: async () => undefined, list: async () => [], delete: async () => {}, close: () => {} };
   const settings = new SettingsStore(db, initial === undefined ? DEFAULT_SETTINGS : { ...DEFAULT_SETTINGS, modelHooks: { [projectId]: [initial] } });
@@ -49,16 +39,10 @@ async function renderSettings(test: (fixture: {
     });
   };
   try {
-    await act(async () => root.render(<I18nProvider i18n={i18n}><ModelHookSettings projectId={projectId} services={{ db, settings }} /></I18nProvider>));
-    await test({ host, put, settings, agent, change, approve: () => { approved = true; } });
+    await view.render(<ModelHookSettings projectId={projectId} services={{ db, settings }} />);
+    await test({ host: view.host, put, settings, agent, change, approve: () => { approved = true; } });
   } finally {
-    await act(async () => root.unmount());
-    host.remove();
-    if (visibility === undefined) Reflect.deleteProperty(Element.prototype, 'checkVisibility');
-    else Object.defineProperty(Element.prototype, 'checkVisibility', visibility);
-    if (animations === undefined) Reflect.deleteProperty(Element.prototype, 'getAnimations');
-    else Object.defineProperty(Element.prototype, 'getAnimations', animations);
-    vi.unstubAllGlobals();
+    await view.unmount();
   }
 }
 
