@@ -23,29 +23,23 @@ const KEY_RECORD_PATH = '/v1/account/key-record';
 const VAULT_PATH = '/v1/account/vault';
 const KEY_RECORD_MIGRATIONS = ['0004_account_key_records.sql', '0007_account_key_record_versions.sql'];
 const VAULT_MIGRATIONS = ['0004_account_key_records.sql', '0005_account_vaults.sql', '0006_account_vault_versions.sql'];
+/** A sealed master key: its format byte and 60 bytes of `fill`. */
+const sealedMaster = (fill: number) => Buffer.concat([Buffer.of(1), Buffer.alloc(60, fill)]).toString('base64');
 const wrappedRecord = (fill: number) => ({
   format: 1,
   kdf: { id: 'argon2id', params: { memoryKiB: 65_536, iterations: 3, parallelism: 1 } },
   salt: Buffer.alloc(16, fill).toString('base64'),
-  wrappedMaster: Buffer.concat([Buffer.of(1), Buffer.alloc(60, fill)]).toString('base64'),
-});
-
-/** A format-3 record: what a rotation stores between its two steps, bound like a format-2 one plus its retired key. */
-const rotatingRecord = (accountId: string, fill: number) => ({
-  ...boundRecord(accountId, fill),
-  format: 3,
-  retired: Buffer.concat([Buffer.of(1), Buffer.alloc(60, fill)]).toString('base64'),
+  wrappedMaster: sealedMaster(fill),
 });
 
 /** A format-2 record: bound to the account that writes it, with a 32-byte verifier for its master key. */
-const boundRecord = (accountId: string, fill: number) => ({
-  format: 2,
-  accountId,
-  kdf: { id: 'argon2id', params: { memoryKiB: 65_536, iterations: 3, parallelism: 1 } },
-  salt: Buffer.alloc(16, fill).toString('base64'),
-  wrappedMaster: Buffer.concat([Buffer.of(1), Buffer.alloc(60, fill)]).toString('base64'),
-  verifier: Buffer.alloc(32, fill).toString('base64'),
-});
+const boundRecord = (accountId: string, fill: number) => {
+  const { format: _legacy, ...wrap } = wrappedRecord(fill);
+  return { format: 2, accountId, ...wrap, verifier: Buffer.alloc(32, fill).toString('base64') };
+};
+
+/** A format-3 record: what a rotation stores between its two steps, bound like a format-2 one plus its retired key. */
+const rotatingRecord = (accountId: string, fill: number) => ({ ...boundRecord(accountId, fill), format: 3, retired: sealedMaster(fill) });
 
 /** An account ticket for an account no database holds. */
 const unknownAccount = () => signed({

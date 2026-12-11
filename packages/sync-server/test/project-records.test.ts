@@ -25,7 +25,15 @@ const nonCanonical = (value: string): string => {
 
 async function runtime(bindings: Record<string, string> = {}) {
   const worker = await startWorker({ bindings }, ['0001_accounts.sql', '0008_project_records.sql']);
-  return { ...worker, db: worker.db!, signIn: worker.signInAccount };
+  /** A record write from the app: the session and the account it names, when given, and `If-None-Match: *` unless told otherwise. */
+  const write = (session: string | null, account: string | null, body: string, extra: Record<string, string> = { 'If-None-Match': '*' }) =>
+    worker.dispatch(`/v1/projects/${PROJECT}`, {
+      method: 'PUT',
+      headers: { ...(session === null ? {} : { Cookie: session }), Origin: ORIGIN, 'Content-Type': 'application/json', ...(account === null ? {} : { 'X-Caotang-Account': account }), ...extra },
+      body,
+    });
+  const list = (session: string, account: string) => worker.dispatch('/v1/projects', { headers: { Cookie: session, 'X-Caotang-Account': account } });
+  return { ...worker, db: worker.db!, signIn: worker.signInAccount, write, list };
 }
 
 afterEach(disposeWorkers);
@@ -38,29 +46,21 @@ describe('project records', () => {
     await h.invite('reader-two');
     const one = await h.signIn('reader-one');
     const two = await h.signIn('reader-two');
-    const put = (body: unknown, session = one.session, account = one.accountId) => h.dispatch(`/v1/projects/${PROJECT}`, {
-      method: 'PUT',
-      headers: { Cookie: session, Origin: ORIGIN, 'Content-Type': 'application/json', 'X-Caotang-Account': account, 'If-None-Match': '*' },
-      body: JSON.stringify(body),
-    });
+    const put = (body: unknown, session = one.session, account = one.accountId) => h.write(session, account, JSON.stringify(body));
 
     expect((await put({ wrappedKey: wrappedKey(1), record: record('{"v":1,"name":"The Lighthouse"}') })).status).toBe(201);
     expect((await put({ wrappedKey: wrappedKey(2), record: record('{"v":1,"name":"another"}') })).status).toBe(409);
 
-    const listed = await h.dispatch('/v1/projects', { headers: { Cookie: one.session, 'X-Caotang-Account': one.accountId } });
+    const listed = await h.list(one.session, one.accountId);
     expect(listed.status).toBe(200);
     const body = await listed.json() as { projects: { id: string; wrappedKey: string; record: string; createdAt: number; updatedAt: number }[] };
     expect(body.projects).toHaveLength(1);
     expect(body.projects[0]).toMatchObject({ id: PROJECT, wrappedKey: wrappedKey(1), record: record('{"v":1,"name":"The Lighthouse"}') });
     expect(body.projects[0]!.createdAt).toBeTypeOf('number');
 
-    const other = await h.dispatch('/v1/projects', { headers: { Cookie: two.session, 'X-Caotang-Account': two.accountId } });
+    const other = await h.list(two.session, two.accountId);
     expect((await other.json() as { projects: unknown[] }).projects).toEqual([]);
-    expect((await h.dispatch(`/v1/projects/${PROJECT}`, {
-      method: 'PUT',
-      headers: { Cookie: two.session, Origin: ORIGIN, 'Content-Type': 'application/json', 'X-Caotang-Account': two.accountId, 'If-None-Match': '*' },
-      body: JSON.stringify({ wrappedKey: wrappedKey(3), record: record('theirs') }),
-    })).status).toBe(201);
+    expect((await put({ wrappedKey: wrappedKey(3), record: record('theirs') }, two.session, two.accountId)).status).toBe(201);
     const row = await h.db.prepare('SELECT wrapped_key AS wrappedKey, record FROM project_records WHERE account_id = ? AND project_id = ?').bind(one.accountId, PROJECT).first<{ wrappedKey: string; record: string }>();
     expect(row).toEqual({ wrappedKey: wrappedKey(1), record: record('{"v":1,"name":"The Lighthouse"}') });
   });
@@ -69,26 +69,18 @@ describe('project records', () => {
     await h.invite('reader-one');
     const first = await h.signIn('reader-one');
     const second = await h.signIn('reader-one');
-    const put = (body: unknown, session = first.session, precondition = '') => h.dispatch(`/v1/projects/${PROJECT}`, {
-      method: 'PUT',
-      headers: { Cookie: session, Origin: ORIGIN, 'Content-Type': 'application/json', 'X-Caotang-Account': first.accountId, ...(precondition === '' ? {} : { 'If-None-Match': precondition }) },
-      body: JSON.stringify(body),
-    });
+    const put = (body: unknown, session = first.session) => h.write(session, first.accountId, JSON.stringify(body), {});
     expect((await put({ wrappedKey: wrappedKey(1), record: record('first') })).status).toBe(200);
     expect((await put({ wrappedKey: wrappedKey(1), record: record('renamed') }, second.session)).status).toBe(200);
 
-    const listed = await (await h.dispatch('/v1/projects', { headers: { Cookie: second.session, 'X-Caotang-Account': first.accountId } })).json() as { projects: { record: string }[] };
+    const listed = await (await h.list(second.session, first.accountId)).json() as { projects: { record: string }[] };
     expect(Buffer.from(listed.projects[0]!.record, 'base64').toString('utf8')).toBe('renamed');
   });
 
   it('refuses a body that is not canonical base64 of the sizes the protocol names', async () => {
     await h.invite('reader-one');
     const one = await h.signIn('reader-one');
-    const put = (body: string, contentType = 'application/json') => h.dispatch(`/v1/projects/${PROJECT}`, {
-      method: 'PUT',
-      headers: { Cookie: one.session, Origin: ORIGIN, 'Content-Type': contentType, 'X-Caotang-Account': one.accountId, 'If-None-Match': '*' },
-      body,
-    });
+    const put = (body: string, contentType = 'application/json') => h.write(one.session, one.accountId, body, { 'Content-Type': contentType, 'If-None-Match': '*' });
     const valid = { wrappedKey: wrappedKey(1), record: record('a name!') };
 
     expect((await put(JSON.stringify(valid), 'text/plain')).status).toBe(400);
@@ -119,11 +111,7 @@ describe('project records', () => {
     await h.invite('reader-two');
     const one = await h.signIn('reader-one');
     const two = await h.signIn('reader-two');
-    const put = (account: string | null, session: string | null) => h.dispatch(`/v1/projects/${PROJECT}`, {
-      method: 'PUT',
-      headers: { ...(session === null ? {} : { Cookie: session }), Origin: ORIGIN, 'Content-Type': 'application/json', ...(account === null ? {} : { 'X-Caotang-Account': account }), 'If-None-Match': '*' },
-      body: JSON.stringify({ wrappedKey: wrappedKey(1), record: record('a name') }),
-    });
+    const put = (account: string | null, session: string | null) => h.write(session, account, JSON.stringify({ wrappedKey: wrappedKey(1), record: record('a name') }));
     expect((await put(null, one.session)).status).toBe(412);
     expect((await put(two.accountId, one.session)).status).toBe(412);
     expect((await put(one.accountId, null)).status).toBe(401);
