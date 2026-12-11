@@ -10,7 +10,8 @@ import { isolate } from '@caotang/i18n';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { PICTURE_LIMITS, type AssetTarget, type PictureUse } from '@caotang/pictures';
+import { PICTURE_LIMITS, type PictureUse } from '@caotang/pictures';
+import type { ProjectState } from '@caotang/store';
 import { useId, useState, type ReactNode } from 'react';
 
 import { isImeEnter } from '../app/keymap.js';
@@ -24,6 +25,7 @@ import {
   blockersOf,
   bytesText,
   nodeChoicesOf,
+  placeTargetOf,
   parseTags,
   pixelsText,
   sourceLabelOf,
@@ -47,6 +49,66 @@ export interface PictureDetailsProps {
 
 /** The writer's text, or `null` when it is blank, which clears the field. */
 const orNull = (text: string): string | null => (text.trim() === '' ? null : text);
+
+/** One line per use of a picture, in the words the board shows. */
+export function UseList({ state, uses, lang }: { readonly state: ProjectState; readonly uses: readonly PictureUse[]; readonly lang: string | undefined }): ReactNode {
+  return (
+    <ul className="pb-uses">
+      {usedInLines(state, uses).map((line) => (
+        <li key={line.key} lang={lang} dir="auto">
+          {line.text}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The choice of where to place pictures: the project, or a binder item indented under its sections. `''` is no choice yet. */
+export function PlaceSelect({ state, label, value, onChange }: { readonly state: ProjectState; readonly label: string; readonly value: string; readonly onChange: (value: string) => void }): ReactNode {
+  return (
+    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>
+      <option value="">{t`Place on…`}</option>
+      <option value="project">{t`The project`}</option>
+      {nodeChoicesOf(state).map((choice) => (
+        <option key={choice.id} value={choice.id}>
+          {`${'\u00a0\u00a0'.repeat(choice.depth)}${choice.title}`}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** A line of comma-separated tags and the button that adds them; Enter adds them too. */
+export function TagAdder({ line, onLine, onAdd, label, action, lang }: {
+  readonly line: string;
+  readonly onLine: (line: string) => void;
+  readonly onAdd: () => void;
+  readonly label: string;
+  readonly action: ReactNode;
+  readonly lang: string | undefined;
+}): ReactNode {
+  return (
+    <div className="pb-inline">
+      <input
+        type="text"
+        aria-label={label}
+        placeholder={t`Add tags`}
+        value={line}
+        lang={lang}
+        dir="auto"
+        onChange={(event) => onLine(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' || isImeEnter(event.nativeEvent)) return;
+          event.preventDefault();
+          onAdd();
+        }}
+      />
+      <button type="button" className="button" disabled={parseTags(line).length === 0} onClick={onAdd}>
+        {action}
+      </button>
+    </div>
+  );
+}
 
 /** One term of the facts list and its value. */
 function Fact({ term, children }: { readonly term: ReactNode; readonly children: ReactNode }): ReactNode {
@@ -92,22 +154,11 @@ export function PictureDetails({ session, entry, onClose, onAskDelete, onEnlarge
     if (setPictureMeta(session, report, record.id, { tags: planned.tags })) setTagLine('');
   };
 
-  const nodeChoices = nodeChoicesOf(state);
   const place = (): void => {
-    if (placeTarget === '') return;
-    const target: AssetTarget = placeTarget === 'project' ? { kind: 'project' } : { kind: 'node', nodeId: placeTarget };
-    if (placePicture(session, report, record.id, target)) setPlaceTarget('');
+    if (placeTarget !== '' && placePicture(session, report, record.id, placeTargetOf(placeTarget))) setPlaceTarget('');
   };
   const title = accessibleText(t`Details of ${{ title: isolate(entry.label) }}`);
-  const listOfUses = (uses: readonly PictureUse[]): ReactNode => (
-    <ul className="pb-uses">
-      {usedInLines(state, uses).map((line) => (
-        <li key={line.key} lang={contentLang} dir="auto">
-          {line.text}
-        </li>
-      ))}
-    </ul>
-  );
+
 
   return (
     <aside className="pb-details" aria-label={title}>
@@ -218,25 +269,7 @@ export function PictureDetails({ session, entry, onClose, onAskDelete, onEnlarge
             ))}
           </ul>
         )}
-        <div className="pb-inline">
-          <input
-            type="text"
-            aria-label={t`Add tags, separated by commas`}
-            placeholder={t`Add tags`}
-            value={tagLine}
-            lang={contentLang}
-            dir="auto"
-            onChange={(event) => setTagLine(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter' || isImeEnter(event.nativeEvent)) return;
-              event.preventDefault();
-              addTags();
-            }}
-          />
-          <button type="button" className="button" disabled={parseTags(tagLine).length === 0} onClick={addTags}>
-            <Trans>Add tags</Trans>
-          </button>
-        </div>
+        <TagAdder line={tagLine} onLine={setTagLine} onAdd={addTags} label={t`Add tags, separated by commas`} action={<Trans>Add tags</Trans>} lang={contentLang} />
         {tagNote === null ? null : (
           <p className="field-note is-complaint" role="alert">
             {tagNote}
@@ -276,7 +309,7 @@ export function PictureDetails({ session, entry, onClose, onAskDelete, onEnlarge
             <Trans>Nothing uses this picture yet. Place it on a binder item, or use it as a cover or a shot’s picture.</Trans>
           </p>
         ) : (
-          listOfUses(typedUses)
+          <UseList state={state} uses={typedUses} lang={contentLang} />
         )}
       </section>
 
@@ -339,15 +372,7 @@ export function PictureDetails({ session, entry, onClose, onAskDelete, onEnlarge
           </ul>
         )}
         <div className="pb-inline">
-          <select aria-label={t`Place this picture on`} value={placeTarget} onChange={(event) => setPlaceTarget(event.target.value)}>
-            <option value="">{t`Place on…`}</option>
-            <option value="project">{t`The project`}</option>
-            {nodeChoices.map((choice) => (
-              <option key={choice.id} value={choice.id}>
-                {`${'\u00a0\u00a0'.repeat(choice.depth)}${choice.title}`}
-              </option>
-            ))}
-          </select>
+          <PlaceSelect state={state} label={t`Place this picture on`} value={placeTarget} onChange={setPlaceTarget} />
           <button type="button" className="button" disabled={placeTarget === ''} onClick={place}>
             <Trans>Place</Trans>
           </button>
@@ -363,7 +388,7 @@ export function PictureDetails({ session, entry, onClose, onAskDelete, onEnlarge
             <p className="field-note" role="status">
               <Trans>This picture is still used, so it cannot be deleted:</Trans>
             </p>
-            {listOfUses(blockers)}
+            <UseList state={state} uses={blockers} lang={contentLang} />
             <p className="field-help">
               <Trans>Take it off those uses first, then delete it.</Trans>
             </p>

@@ -5,7 +5,7 @@
  * Nothing here applies anything. A change is one of the `asset.*` commands, dispatched by the view that asked for it.
  */
 
-import { collectUses, deletionBlockers, linksToAsset, nodeIdOfTarget, type AssetLink, type AssetSourceKind, type PictureUse, type ReadAssetLink, type ReadAssetRecord } from '@caotang/pictures';
+import { collectUses, deletionBlockers, linksToAsset, nodeIdOfTarget, type AssetLink, type AssetSourceKind, type AssetTarget, type PictureUse, type ReadAssetLink, type ReadAssetRecord } from '@caotang/pictures';
 import { picturesUsesSnapshot } from '@caotang/bus';
 import { foldText } from '@caotang/furniture';
 import { numberFormat } from '@caotang/i18n';
@@ -220,6 +220,9 @@ export interface NodeChoice {
   readonly title: string;
   readonly depth: number;
 }
+
+/** The target a place-on choice names: `'project'`, or a binder item's id. */
+export const placeTargetOf = (choice: string): AssetTarget => (choice === 'project' ? { kind: 'project' } : { kind: 'node', nodeId: choice });
 
 /** The binder items a picture can be placed on, in binder order, with their depth under the sections. The hidden root is not one. */
 export function nodeChoicesOf(state: ProjectState): NodeChoice[] {

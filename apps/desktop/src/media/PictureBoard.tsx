@@ -8,29 +8,29 @@
  */
 
 import { isolate } from '@caotang/i18n';
-import { plural, t } from '@lingui/core/macro';
+import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import type { AssetTarget } from '@caotang/pictures';
+
 import type { SweepCandidate } from '@caotang/store';
 import { useEffect, useId, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from 'react';
 
 import type { ZoomLevel } from '../app/corkboard-model.js';
-import { isImeEnter } from '../app/keymap.js';
+
 import type { ProjectSession } from '../app/session.js';
-import { explain } from '../components/actions.js';
+
 import { ConfirmDialog, EmptyState, useReport, useSession } from '../components/shared.js';
 import { ZoomControl } from '../components/ZoomControl.js';
-import { accessibleText } from '../i18n/accessible-text.js';
 
 import { useAssetListing } from './hooks.js';
-import { PictureDetails } from './PictureDetails.js';
-import { deletePicture, setPictureMeta } from './picture-actions.js';
+import { BatchBar } from './PictureBatch.js';
+import { PictureDetails, UseList } from './PictureDetails.js';
+import { FilterBar } from './PictureFilters.js';
+import { Enlarged, Tile } from './PictureTile.js';
+import { deletePicture } from './picture-actions.js';
 import {
   NO_FILTERS,
   PICTURE_ACCEPT,
-  PICTURE_DRAG_TYPE,
-  altOf,
   bytesText,
   dragKindOf,
   entriesOf,
@@ -40,20 +40,14 @@ import {
   importSummary,
   liveSelection,
   meterSentence,
-  nodeChoicesOf,
-  parseTags,
   pixelsText,
   sizeMeterOf,
-  sourceLabelOf,
   toggledSelection,
-  usedInLines,
-  withTags,
   type BoardFilters,
   type ImportReport,
-  type PictureEntry,
   type PictureFocusRequest,
 } from './picture-board-model.js';
-import { ImportNotice, PASTE_SOURCE, useNearViewport, usePictureImage, usePictureImporter, usePictureThumb } from './picture-hooks.js';
+import { ImportNotice, PASTE_SOURCE, usePictureImporter } from './picture-hooks.js';
 import {
   RelinkConfirm,
   RelinkNotice,
@@ -65,8 +59,7 @@ import {
   confirmWorkingCopies,
   useRelinkPairs,
 } from './PictureStorage.js';
-import { workingCopyChoiceOf, workingCopyLabel } from './picture-storage-model.js';
-import { ShotLightbox } from './ShotLightbox.js';
+import { workingCopyLabel } from './picture-storage-model.js';
 import { isPictureFile } from './shot-image-model.js';
 
 import './pictures.css';
@@ -116,9 +109,7 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
   const [dialog, setDialog] = useState<BoardDialog | null>(null);
   const [last, setLast] = useState<ImportReport | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [batchTags, setBatchTags] = useState('');
-  const [batchTarget, setBatchTarget] = useState('');
-  const [tagNote, setTagNote] = useState<string | null>(null);
+
   const [storageBusy, setStorageBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const root = useRef<HTMLElement | null>(null);
@@ -141,9 +132,9 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
   const shown = filterEntries(entries, filters);
   const meter = sizeMeterOf(entries);
   const chosen = liveSelection(selection, entries);
-  const chosenCount = chosen.size;
+
   const open = entries.find((entry) => entry.id === openId);
-  const copyChoice = workingCopyChoiceOf(entries, chosen);
+
   const renamed = useRelinkPairs(session, version, listing.listing === 'listed' && entries.some((entry) => entry.missing));
 
   // A request from the Inspector opens that picture's details. The request is taken in render, once per serial, so the board shows the
@@ -228,60 +219,6 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
     });
   };
 
-  const tagChosen = (): void => {
-    const added = parseTags(batchTags);
-    if (added.length === 0) return;
-    const targets = entries.filter((entry) => chosen.has(entry.id));
-    const plans = targets.map((entry) => ({ entry, plan: withTags(entry.record.tags, added) }));
-    const refused = plans.find((planned) => !planned.plan.ok);
-    if (refused !== undefined && !refused.plan.ok) {
-      setTagNote(`${refused.plan.reason} ${t`No picture was changed.`}`);
-      return;
-    }
-    setTagNote(null);
-    let changed = 0;
-    for (const { entry, plan } of plans) {
-      if (!plan.ok || plan.tags.length === (entry.record.tags ?? []).length) continue;
-      if (!setPictureMeta(session, report, entry.id, { tags: plan.tags })) return;
-      changed += 1;
-    }
-    setBatchTags('');
-    report({ text: t`${plural(changed, { one: 'Tagged # picture.', other: 'Tagged # pictures.' })}`, tone: 'info' });
-  };
-
-  const placeChosen = (): void => {
-    if (batchTarget === '') return;
-    const target: AssetTarget = batchTarget === 'project' ? { kind: 'project' } : { kind: 'node', nodeId: batchTarget };
-    let placed = 0;
-    let already = 0;
-    let refusedText: string | null = null;
-    for (const entry of entries) {
-      if (!chosen.has(entry.id)) continue;
-      const there = entry.links.some((link) =>
-        target.kind === 'project' ? link.target.kind === 'project' : link.target.kind === 'node' && (link.target as { nodeId?: unknown }).nodeId === target.nodeId,
-      );
-      if (there) {
-        already += 1;
-        continue;
-      }
-      const outcome = session.dispatch('asset.link', { assetId: entry.id, target });
-      if (outcome.ok) placed += 1;
-      else {
-        refusedText = explain(outcome.error);
-        break;
-      }
-    }
-    if (refusedText !== null) {
-      report({ text: refusedText, tone: 'error' });
-      return;
-    }
-    const sentences: string[] = [];
-    if (placed > 0) sentences.push(t`${plural(placed, { one: 'Placed # picture.', other: 'Placed # pictures.' })}`);
-    if (already > 0) sentences.push(t`${plural(already, { one: '# picture was already there.', other: '# pictures were already there.' })}`);
-    report({ text: sentences.join(' '), tone: 'info' });
-    if (placed > 0) setBatchTarget('');
-  };
-
   const closeDialog = (): void => setDialog(null);
   const doomed = dialog?.kind === 'delete' ? entries.find((entry) => entry.id === dialog.id) : undefined;
 
@@ -338,7 +275,7 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
     });
   };
 
-  const nodeChoices = nodeChoicesOf(state);
+
   const showFilters = choices.tags.length > 0 || choices.sources.length > 0 || choices.targets.length > 0 || choices.project || choices.transcriptions || entries.some((entry) => entry.orphaned) || entries.length > 1;
   const filtered = filtersActive(filters);
 
@@ -400,84 +337,21 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
       ) : (
         <>
           {showFilters ? (
-            <FilterBar
-              idBase={ids}
-              filters={filters}
-              onChange={setFilters}
-              tags={choices.tags}
-              sources={choices.sources}
-              targets={choices.targets}
-              project={choices.project}
-              transcriptions={choices.transcriptions}
-              orphans={entries.some((entry) => entry.orphaned)}
-              lang={contentLang}
-            />
+            <FilterBar idBase={ids} filters={filters} onChange={setFilters} choices={choices} orphans={entries.some((entry) => entry.orphaned)} lang={contentLang} />
           ) : null}
           <p className="pb-count" role="status">
             {filtered ? t`Showing ${{ shown: shown.length }} of ${{ total: entries.length }} pictures.` : ''}
           </p>
 
-          {chosen.size > 0 ? (
-            <div className="pb-batch" role="group" aria-label={t`Selected pictures`}>
-              <strong>{t`${plural(chosenCount, { one: '# picture selected', other: '# pictures selected' })}`}</strong>
-              <div className="pb-inline">
-                <input
-                  type="text"
-                  aria-label={t`Tags to add to the selected pictures, separated by commas`}
-                  placeholder={t`Add tags`}
-                  value={batchTags}
-                  lang={contentLang}
-                  dir="auto"
-                  onChange={(event) => setBatchTags(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' || isImeEnter(event.nativeEvent)) return;
-                    event.preventDefault();
-                    tagChosen();
-                  }}
-                />
-                <button type="button" className="button" disabled={parseTags(batchTags).length === 0} onClick={tagChosen}>
-                  <Trans>Tag selected</Trans>
-                </button>
-              </div>
-              <div className="pb-inline">
-                <select aria-label={t`Place the selected pictures on`} value={batchTarget} onChange={(event) => setBatchTarget(event.target.value)}>
-                  <option value="">{t`Place on…`}</option>
-                  <option value="project">{t`The project`}</option>
-                  {nodeChoices.map((choice) => (
-                    <option key={choice.id} value={choice.id}>
-                      {`${'\u00a0\u00a0'.repeat(choice.depth)}${choice.title}`}
-                    </option>
-                  ))}
-                </select>
-                <button type="button" className="button" disabled={batchTarget === ''} onClick={placeChosen}>
-                  <Trans>Place selected</Trans>
-                </button>
-              </div>
-              <div className="pb-inline">
-                <button type="button" className="button" disabled={copyChoice.ids.length === 0 || storageBusy} onClick={() => setDialog({ kind: 'copies', ids: copyChoice.ids })}>
-                  {workingCopyLabel(copyChoice.ids.length)}
-                </button>
-                {copyChoice.leftOut === null ? null : <span className="field-note">{copyChoice.leftOut}</span>}
-              </div>
-              <div className="pb-inline">
-                <button
-                  type="button"
-                  className="button is-quiet"
-                  onClick={() => setSelection(new Set([...chosen, ...shown.map((entry) => entry.id)]))}
-                >
-                  <Trans>Select all shown</Trans>
-                </button>
-                <button type="button" className="button is-quiet" onClick={() => setSelection(new Set())}>
-                  <Trans>Clear selection</Trans>
-                </button>
-              </div>
-              {tagNote === null ? null : (
-                <p className="field-note is-complaint" role="alert">
-                  {tagNote}
-                </p>
-              )}
-            </div>
-          ) : null}
+          <BatchBar
+            session={session}
+            entries={entries}
+            chosen={chosen}
+            shown={shown}
+            storageBusy={storageBusy}
+            onSelection={setSelection}
+            onWorkingCopies={(ids) => setDialog({ kind: 'copies', ids })}
+          />
 
           <div className={`pb-layout${open === undefined ? '' : ' has-details'}`}>
             <div className="pb-main">
@@ -581,13 +455,7 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
                 <p>
                   <Trans>Its placements go with it:</Trans>
                 </p>
-                <ul className="pb-uses">
-                  {usedInLines(state, doomed.uses.filter((use) => use.kind === 'link')).map((line) => (
-                    <li key={line.key} lang={contentLang} dir="auto">
-                      {line.text}
-                    </li>
-                  ))}
-                </ul>
+                <UseList state={state} uses={doomed.uses.filter((use) => use.kind === 'link')} lang={contentLang} />
               </>
             )}
             <p>
@@ -606,264 +474,5 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
       />
       {importer.dialog}
     </section>
-  );
-}
-
-interface FilterBarProps {
-  readonly idBase: string;
-  readonly filters: BoardFilters;
-  readonly onChange: (filters: BoardFilters) => void;
-  readonly tags: readonly string[];
-  readonly sources: readonly ('import' | 'paste' | 'mcp' | 'scan' | 'agent')[];
-  readonly targets: readonly { readonly id: string; readonly title: string }[];
-  readonly project: boolean;
-  readonly transcriptions: boolean;
-  readonly orphans: boolean;
-  readonly lang: string | undefined;
-}
-
-function FilterBar({ idBase, filters, onChange, tags, sources, targets, project, transcriptions, orphans, lang }: FilterBarProps): ReactNode {
-  const set = (patch: Partial<BoardFilters>): void => onChange({ ...filters, ...patch });
-  return (
-    <div className="pb-filters" role="group" aria-label={t`Filter pictures`}>
-      {transcriptions ? (
-        <label className="pb-filter">
-          <span className="field-label">
-            <Trans>Transcription text</Trans>
-          </span>
-          <input
-            id={`${idBase}-text`}
-            type="search"
-            value={filters.text}
-            lang={lang}
-            dir="auto"
-            placeholder={t`Search transcriptions…`}
-            onChange={(event) => set({ text: event.target.value })}
-          />
-        </label>
-      ) : null}
-      {tags.length === 0 ? null : (
-        <label className="pb-filter">
-          <span className="field-label">
-            <Trans>Tag</Trans>
-          </span>
-          <select id={`${idBase}-tag`} value={filters.tag ?? ''} lang={lang} onChange={(event) => set({ tag: event.target.value === '' ? null : event.target.value })}>
-            <option value="">{t`Any tag`}</option>
-            {tags.map((tag) => (
-              <option key={tag} value={tag}>
-                {tag}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {targets.length === 0 && !project ? null : (
-        <label className="pb-filter">
-          <span className="field-label">
-            <Trans>Placed on</Trans>
-          </span>
-          <select value={filters.target ?? ''} lang={lang} onChange={(event) => set({ target: event.target.value === '' ? null : event.target.value })}>
-            <option value="">{t`Anywhere`}</option>
-            {project ? <option value="project">{t`The project`}</option> : null}
-            {targets.map((target) => (
-              <option key={target.id} value={target.id}>
-                {target.title}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {sources.length === 0 ? null : (
-        <label className="pb-filter">
-          <span className="field-label">
-            <Trans>Source</Trans>
-          </span>
-          <select
-            value={filters.source ?? ''}
-            onChange={(event) => set({ source: event.target.value === '' ? null : (event.target.value as NonNullable<BoardFilters['source']>) })}
-          >
-            <option value="">{t`Any source`}</option>
-            {sources.map((source) => (
-              <option key={source} value={source}>
-                {sourceLabelOf(source)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <label className="pb-check">
-        <input type="checkbox" checked={filters.unused} onChange={(event) => set({ unused: event.target.checked })} />
-        <span>
-          <Trans>Unused</Trans>
-        </span>
-      </label>
-      {orphans ? (
-        <label className="pb-check">
-          <input type="checkbox" checked={filters.orphaned} onChange={(event) => set({ orphaned: event.target.checked })} />
-          <span>
-            <Trans>Lost its paragraph</Trans>
-          </span>
-        </label>
-      ) : null}
-      {transcriptions ? (
-        <label className="pb-check">
-          <input type="checkbox" checked={filters.transcribed} onChange={(event) => set({ transcribed: event.target.checked })} />
-          <span>
-            <Trans>Has a transcription</Trans>
-          </span>
-        </label>
-      ) : null}
-      {filtersActive(filters) ? (
-        <button type="button" className="button is-quiet" onClick={() => onChange(NO_FILTERS)}>
-          <Trans>Clear filters</Trans>
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
-interface TileProps {
-  readonly session: ProjectSession;
-  readonly entry: PictureEntry;
-  readonly zoom: ZoomLevel;
-  readonly version: number;
-  readonly lang: string | undefined;
-  readonly selected: boolean;
-  readonly open: boolean;
-  readonly onToggle: () => void;
-  readonly onOpen: () => void;
-  readonly onEnlarge: (opener: HTMLElement | null) => void;
-}
-
-function Tile({ session, entry, zoom, version, lang, selected, open, onToggle, onOpen, onEnlarge }: TileProps): ReactNode {
-  const useCount = entry.uses.length;
-  useLingui();
-  const { watch, near } = useNearViewport<HTMLLIElement>();
-  // The S size shows the small thumbnail kept in this browser; M and L show the picture itself, so a tile holds one or the other.
-  const small = zoom === 'S';
-  const full = usePictureImage(session, entry.record, near && !entry.missing && !small, version);
-  const thumb = usePictureThumb(session, entry.record, near && !entry.missing && small, version);
-  const image = small ? thumb : full;
-  const missing = entry.missing || image.state === 'missing';
-  const alt = altOf(entry.record);
-  const size = pixelsText(entry.record);
-  const tags = entry.record.tags ?? [];
-  return (
-    <li
-      ref={watch}
-      className={`pb-tile${selected ? ' is-selected' : ''}${open ? ' is-open' : ''}`}
-      data-picture-tile={entry.id}
-      draggable
-      onDragStart={(event) => {
-        event.dataTransfer.setData(PICTURE_DRAG_TYPE, entry.id);
-        event.dataTransfer.effectAllowed = 'copyLink';
-      }}
-    >
-      <label className="pb-select">
-        <input
-          type="checkbox"
-          checked={selected}
-          onChange={onToggle}
-          aria-label={accessibleText(t`Select ${{ title: isolate(entry.label) }}`)}
-        />
-      </label>
-      <button
-        type="button"
-        className="pb-thumb"
-        aria-expanded={open}
-        aria-label={accessibleText(t`Details of ${{ title: isolate(entry.label) }}`)}
-        onClick={onOpen}
-      >
-        {image.url !== null ? (
-          <img src={image.url} alt={alt} loading="lazy" decoding="async" />
-        ) : missing ? (
-          <span className="pb-placeholder is-missing">
-            <Trans>File missing</Trans>
-          </span>
-        ) : image.state === 'error' ? (
-          <span className="pb-placeholder is-missing">{small ? <Trans>No preview</Trans> : <Trans>Could not be read</Trans>}</span>
-        ) : (
-          <span className="pb-placeholder" aria-busy={image.state === 'loading'}>
-            <Trans>Loading…</Trans>
-          </span>
-        )}
-      </button>
-      <div className="pb-meta">
-        <p className="pb-caption" lang={lang} dir="auto" title={entry.label}>
-          {entry.label}
-        </p>
-        <p className="pb-chips">
-          {missing ? (
-            <span className="badge is-warn">
-              <Trans>File missing</Trans>
-            </span>
-          ) : null}
-          {entry.orphaned ? (
-            <span className="badge is-warn">
-              <Trans>Lost its paragraph</Trans>
-            </span>
-          ) : null}
-          {entry.unused ? (
-            <span className="badge">
-              <Trans>Unused</Trans>
-            </span>
-          ) : (
-            <span className="badge">{t`${plural(useCount, { one: 'Used in # place', other: 'Used in # places' })}`}</span>
-          )}
-        </p>
-        {zoom === 'L' ? (
-          <>
-            {tags.length === 0 ? null : (
-              <p className="pb-tags" lang={lang} dir="auto">
-                {tags.join(', ')}
-              </p>
-            )}
-            <p className="pb-size muted">
-              {bytesText(entry.record.bytes)}
-              {size === undefined ? '' : `, ${size}`}
-            </p>
-          </>
-        ) : null}
-        {zoom === 'S' ? null : (
-          <button
-            type="button"
-            className="button is-quiet pb-enlarge"
-            disabled={image.url === null}
-            aria-label={accessibleText(t`View ${{ title: isolate(entry.label) }} larger`)}
-            onClick={(event) => onEnlarge(event.currentTarget)}
-          >
-            <Trans>View larger</Trans>
-          </button>
-        )}
-      </div>
-    </li>
-  );
-}
-
-function Enlarged({
-  session,
-  entry,
-  version,
-  opener,
-  onClose,
-}: {
-  readonly session: ProjectSession;
-  readonly entry: PictureEntry | undefined;
-  readonly version: number;
-  readonly opener: HTMLElement | null;
-  readonly onClose: () => void;
-}): ReactNode {
-  const image = usePictureImage(session, entry?.record, entry !== undefined, version);
-  const caption = entry?.record.caption?.trim();
-  if (entry === undefined || image.url === null) return null;
-  return (
-    <ShotLightbox
-      url={image.url}
-      title={entry.label}
-      alt={altOf(entry.record)}
-      caption={caption === undefined || caption === '' ? null : caption}
-      returnFocusTo={opener}
-      onClose={onClose}
-    />
   );
 }

@@ -645,7 +645,7 @@ msgid "{already, plural, one {# is already a working copy.} other {# are already
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureBatch.tsx
 msgid "{already, plural, one {# picture was already there.} other {# pictures were already there.}}"
 msgstr ""
 
@@ -725,7 +725,7 @@ msgid "{calls}: {prompt} prompt tokens, at most {bound} back; {cost}."
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureBatch.tsx
 msgid "{changed, plural, one {Tagged # picture.} other {Tagged # pictures.}}"
 msgstr ""
 
@@ -775,7 +775,7 @@ msgid "{chars, plural, one {# character} other {# characters}}"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureBatch.tsx
 msgid "{chosenCount, plural, one {# picture selected} other {# pictures selected}}"
 msgstr ""
 
@@ -2383,7 +2383,7 @@ msgid "{pictureCount, plural, one {Import # picture} other {Import # pictures}}"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureBatch.tsx
 msgid "{placed, plural, one {Placed # picture.} other {Placed # pictures.}}"
 msgstr ""
 
@@ -3184,7 +3184,7 @@ msgid "{url} (in “{stitch}”)"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureTile.tsx
 msgid "{useCount, plural, one {Used in # place} other {Used in # places}}"
 msgstr ""
 
@@ -4504,8 +4504,6 @@ msgstr ""
 msgid "Add relation"
 msgstr ""
 
-#. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "Add tags"
 msgstr ""
@@ -4985,7 +4983,7 @@ msgid "Any label"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureFilters.tsx
 msgid "Any source"
 msgstr ""
 
@@ -4995,7 +4993,7 @@ msgid "Any status"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureFilters.tsx
 msgid "Any tag"
 msgstr ""
 
@@ -5005,7 +5003,7 @@ msgid "any tool"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureFilters.tsx
 msgid "Anywhere"
 msgstr ""
 
@@ -6678,6 +6676,7 @@ msgstr ""
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureFilters.tsx
 msgid "Clear filters"
 msgstr ""
 
@@ -6692,7 +6691,7 @@ msgid "Clear leave-out for {name} ({id})"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureBatch.tsx
 msgid "Clear selection"
 msgstr ""
 
@@ -7222,7 +7221,7 @@ msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureTile.tsx
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
 msgid "Could not be read"
 msgstr ""
@@ -7757,8 +7756,8 @@ msgid "Details"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
 #: apps/desktop/src/media/PictureDetails.tsx
+#: apps/desktop/src/media/PictureTile.tsx
 msgid "Details of {title}"
 msgstr ""
 
@@ -9119,7 +9118,7 @@ msgstr ""
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
 #: apps/desktop/src/components/InspectorPictures.tsx
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureTile.tsx
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
 msgid "File missing"
 msgstr ""
@@ -9133,7 +9132,6 @@ msgstr ""
 msgid "Files that are neither Markdown nor pictures"
 msgstr ""
 
-#. The picture board's storage actions. count is a number; detail and reason are a sentence a browser or a command wrote; name is a picture's caption or a file name.
 #. The picture board's storage actions. count is a number; detail and reason are a sentence a browser or a command wrote; name is a picture's caption or a file name.
 #: apps/desktop/src/media/PictureStorage.tsx
 msgid "Files to remove"
@@ -9207,7 +9205,7 @@ msgid "Filter name"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureFilters.tsx
 msgid "Filter pictures"
 msgstr ""
 
@@ -9707,7 +9705,7 @@ msgid "Handwriting transcribed"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureFilters.tsx
 msgid "Has a transcription"
 msgstr ""
 
@@ -11543,7 +11541,7 @@ msgstr ""
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
 #: apps/desktop/src/components/InspectorPictures.tsx
 #: apps/desktop/src/hosted-reader/reader.tsx
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureTile.tsx
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
 msgid "Loading…"
 msgstr ""
@@ -11641,8 +11639,9 @@ msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
 #: apps/desktop/src/media/PictureDetails.tsx
+#: apps/desktop/src/media/PictureFilters.tsx
+#: apps/desktop/src/media/PictureTile.tsx
 msgid "Lost its paragraph"
 msgstr ""
 
@@ -12777,11 +12776,10 @@ msgid "No picture matches these filters"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureBatch.tsx
 msgid "No picture was changed."
 msgstr ""
 
-#. The picture board's storage actions. count is a number; detail and reason are a sentence a browser or a command wrote; name is a picture's caption or a file name.
 #. The picture board's storage actions. count is a number; detail and reason are a sentence a browser or a command wrote; name is a picture's caption or a file name.
 #: apps/desktop/src/media/PictureStorage.tsx
 msgid "No picture, placement or saved copy in this project names these files:"
@@ -12803,7 +12801,7 @@ msgid "No point of view declared"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureTile.tsx
 msgid "No preview"
 msgstr ""
 
@@ -14317,14 +14315,12 @@ msgstr ""
 msgid "Place"
 msgstr ""
 
-#. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
 #: apps/desktop/src/media/PictureDetails.tsx
 msgid "Place on…"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureBatch.tsx
 msgid "Place selected"
 msgstr ""
 
@@ -14339,7 +14335,7 @@ msgid "harness.progress.picturesPlace.content"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureBatch.tsx
 msgid "Place the selected pictures on"
 msgstr ""
 
@@ -14353,8 +14349,8 @@ msgid "Placed before a scene it follows"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
 #: apps/desktop/src/media/PictureDetails.tsx
+#: apps/desktop/src/media/PictureFilters.tsx
 msgid "Placed on"
 msgstr ""
 
@@ -17104,7 +17100,7 @@ msgid "Search the codex"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureFilters.tsx
 msgid "Search transcriptions…"
 msgstr ""
 
@@ -17159,7 +17155,7 @@ msgid "Segment without a timing"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureTile.tsx
 msgid "Select {title}"
 msgstr ""
 
@@ -17179,7 +17175,7 @@ msgid "Select a document in the binder, then press {shortcut} or choose Open in 
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureBatch.tsx
 msgid "Select all shown"
 msgstr ""
 
@@ -17213,7 +17209,7 @@ msgid "Selected passage"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureBatch.tsx
 msgid "Selected pictures"
 msgstr ""
 
@@ -17831,8 +17827,8 @@ msgstr ""
 #: apps/desktop/src/components/CommandComposer.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/media/DialogueView.tsx
-#: apps/desktop/src/media/PictureBoard.tsx
 #: apps/desktop/src/media/PictureDetails.tsx
+#: apps/desktop/src/media/PictureFilters.tsx
 #: apps/desktop/src/media/ScreenplayView.tsx
 #: apps/desktop/src/media/ScriptView.tsx
 msgid "Source"
@@ -18432,12 +18428,12 @@ msgid "Table of contents"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureFilters.tsx
 msgid "Tag"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureBatch.tsx
 msgid "Tag selected"
 msgstr ""
 
@@ -18452,7 +18448,7 @@ msgid "Tags"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureBatch.tsx
 msgid "Tags to add to the selected pictures, separated by commas"
 msgstr ""
 
@@ -20245,9 +20241,8 @@ msgid "gateway.invalid.nameTooLong"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
 #: apps/desktop/src/media/PictureDetails.tsx
+#: apps/desktop/src/media/PictureFilters.tsx
 msgid "The project"
 msgstr ""
 
@@ -22339,7 +22334,7 @@ msgid "harness.progress.picturesTranscribe.active"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureFilters.tsx
 msgid "Transcription text"
 msgstr ""
 
@@ -22721,7 +22716,8 @@ msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureFilters.tsx
+#: apps/desktop/src/media/PictureTile.tsx
 msgid "Unused"
 msgstr ""
 
@@ -22959,13 +22955,13 @@ msgid "View"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
+#: apps/desktop/src/media/PictureTile.tsx
 msgid "View {title} larger"
 msgstr ""
 
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
-#: apps/desktop/src/media/PictureBoard.tsx
 #: apps/desktop/src/media/PictureDetails.tsx
+#: apps/desktop/src/media/PictureTile.tsx
 msgid "View larger"
 msgstr ""
 
