@@ -68,7 +68,7 @@ const debounced = async (): Promise<void> => {
 
 /** A store at revision 4 whose writer, like the real one, conflicts on a write based on any revision but the one it holds. */
 const strictStore = () => {
-  const store = {
+  const store: { stored: number; write: Mock<DocumentWriter> } = {
     stored: 4,
     write: vi.fn<DocumentWriter>(async (request) => {
       if (request.expectedRevision !== store.stored) throw new RevisionConflictError(request.docId, request.expectedRevision, store.stored);

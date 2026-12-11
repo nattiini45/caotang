@@ -14,7 +14,6 @@
  * - The fallback is driven by a stand-in layer that makes a wrong diff on purpose, so the projection check is seen to refuse it.
  * - The two-lane undo is read off the transaction's own flags, and Ctrl+Z is pressed on the view as a writer would press it.
  */
-import type { Editor } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
 import { describe, expect, it, vi } from 'vitest';
@@ -22,7 +21,7 @@ import { countBody } from '@caotang/store';
 import { caotangSchema, parseWithDiagnostics, serialize } from '../src/index.js';
 import { createReview, diffHunks, loadEngine, loadSuggestionLayer } from '../src/tiptap/suggestions.js';
 import type { DiffEngine } from '../src/tiptap/suggestions.js';
-import { focusDom, mountInto, pressUndo, scheduler, tiptapOf } from './tiptap-harness.js';
+import { focusDom, mountInto, mountStored, pressUndo, tiptapOf } from './tiptap-harness.js';
 
 const BEFORE =
   'The rain kept falling on the harbour.\n\n' +
@@ -35,25 +34,41 @@ const AFTER =
   'The clerk counted the crates slowly, and nobody trusted the manifest.\n\n' +
   'The ship had already gone.\n';
 
+const info = (toolCallId = 'call-1', revision = 2) => ({ toolCallId, revision });
+
 const mountReview = async (body: string, extra: Parameters<typeof mountInto>[1] = {}) =>
   mountInto(body, { agentEditMode: 'suggestions', ...extra });
+
+/** `before` mounted in review mode, with `after` landed over it as the agent edit `call`; `outcome` is how it landed. */
+const reviewed = async (before = BEFORE, after = AFTER, call = info(), extra: Parameters<typeof mountInto>[1] = {}) => {
+  const mounted = await mountReview(before, extra);
+  return { ...mounted, outcome: await mounted.instance.showAgentEdit(after, call) };
+};
+
+/** `BEFORE` mounted in review mode over the store at revision 1, with `AFTER` landed over it at revision 2. */
+const reviewedStored = async () => {
+  const mounted = await mountStored(BEFORE, { revision: 1, agentEditMode: 'suggestions' });
+  await mounted.instance.showAgentEdit(AFTER, info('call-1', 2));
+  return mounted;
+};
+
+const SUGGESTION_MARKS = ['insertion', 'deletion', 'modification'];
 
 /** A document with the review marks stripped but every character kept: the "all pending" reading of a marked document. */
 const allPending = (doc: PmNode): string => {
   const strip = (json: { marks?: Array<{ type: string }>; content?: unknown[] } & Record<string, unknown>): unknown => ({
     ...json,
-    ...(json.marks === undefined ? {} : { marks: json.marks.filter((mark) => !['insertion', 'deletion', 'modification'].includes(mark.type)) }),
+    ...(json.marks === undefined ? {} : { marks: json.marks.filter((mark) => !SUGGESTION_MARKS.includes(mark.type)) }),
     ...(json.content === undefined ? {} : { content: json.content.map((child) => strip(child as never)) }),
   });
   return serialize(caotangSchema.nodeFromJSON(strip(doc.toJSON() as never) as never));
 };
 
-const suggestionMarkNames = ['insertion', 'deletion', 'modification'];
 const marksIn = (doc: PmNode): Array<{ name: string; id: string; text: string }> => {
   const out: Array<{ name: string; id: string; text: string }> = [];
   doc.descendants((node) => {
     for (const mark of node.marks) {
-      if (suggestionMarkNames.includes(mark.type.name)) out.push({ name: mark.type.name, id: String(mark.attrs['id']), text: node.text ?? '' });
+      if (SUGGESTION_MARKS.includes(mark.type.name)) out.push({ name: mark.type.name, id: String(mark.attrs['id']), text: node.text ?? '' });
     }
     return true;
   });
@@ -64,12 +79,9 @@ const liveDoc = (host: HTMLElement): PmNode => tiptapOf(focusDom(host)).state.do
 
 const proseCount = (host: HTMLElement): number => focusDom(host).querySelectorAll('p').length;
 
-const info = (toolCallId = 'call-1', revision = 2) => ({ toolCallId, revision });
-
 describe('the marks an agent edit leaves (§15)', () => {
   it('marks only the words that changed, and leaves the unchanged paragraphs with no mark', async () => {
-    const { host, instance } = await mountReview(BEFORE);
-    const outcome = await instance.showAgentEdit(AFTER, info());
+    const { host, outcome } = await reviewed();
     expect(outcome.landed).toBe('suggestions');
     const marks = marksIn(liveDoc(host));
     const inserted = marks.filter((mark) => mark.name === 'insertion').map((mark) => mark.text).join('|');
@@ -91,8 +103,7 @@ describe('the marks an agent edit leaves (§15)', () => {
   });
 
   it('renders the marks as ins and del with classes, and never writes an inline style (the CSP has no unsafe-inline)', async () => {
-    const { host, instance } = await mountReview(BEFORE);
-    await instance.showAgentEdit(`${AFTER}\nA new last paragraph.\n`, info());
+    const { host } = await reviewed(BEFORE, `${AFTER}\nA new last paragraph.\n`);
     const root = focusDom(host);
     expect(root.querySelectorAll('ins.suggestion-insertion').length).toBeGreaterThan(0);
     expect(root.querySelectorAll('del.suggestion-deletion').length).toBeGreaterThan(0);
@@ -160,15 +171,13 @@ And another.
 describe('a block at the end of the document (the library throws on it unpadded)', () => {
   it('rejects a new last paragraph, accepts a deleted one, and projects both', async () => {
     const added = `${BEFORE}\nA new last paragraph.\n`;
-    const first = await mountReview(BEFORE);
-    await first.instance.showAgentEdit(added, info());
+    const first = await reviewed(BEFORE, added);
     expect(first.instance.getContent()).toBe(added);
     expect(first.instance.review.rejectAll()).toBe(1);
     expect(first.instance.getContent()).toBe(BEFORE);
 
     const shorter = 'The rain kept falling on the harbour.\n\nThe clerk counted the crates twice, and nobody believed the manifest.\n';
-    const second = await mountReview(BEFORE);
-    await second.instance.showAgentEdit(shorter, info());
+    const second = await reviewed(BEFORE, shorter);
     expect(second.instance.getContent()).toBe(shorter);
     expect(second.instance.review.acceptAll()).toBe(1);
     expect(second.instance.getContent()).toBe(shorter);
@@ -188,8 +197,7 @@ describe('a block at the end of the document (the library throws on it unpadded)
 
 describe('what the editor saves while marks are on screen (§15 save path)', () => {
   it('serializing the marked document gives the all-pending text, with no mark syntax', async () => {
-    const { host, instance } = await mountReview(BEFORE);
-    await instance.showAgentEdit(AFTER, info());
+    const { host } = await reviewed();
     const pending = allPending(liveDoc(host));
     expect(pending).toContain('twice');
     expect(pending).toContain('slowly');
@@ -199,16 +207,14 @@ describe('what the editor saves while marks are on screen (§15 save path)', () 
   });
 
   it('serializing the projection gives the all-accepted text, which is what the store holds', async () => {
-    const { instance } = await mountReview(BEFORE);
-    await instance.showAgentEdit(AFTER, info());
+    const { instance } = await reviewed();
     expect(instance.getContent()).toBe(AFTER);
     expect(instance.getContent()).not.toMatch(/<\/?(ins|del)\b/);
     expect(instance.getContent()).not.toContain('twice');
   });
 
   it('body() never returns the all-pending text, and counts words over the accepted text', async () => {
-    const { host, instance } = await mountReview(BEFORE);
-    await instance.showAgentEdit(AFTER, info());
+    const { host, instance } = await reviewed();
     expect(instance.getContent()).not.toBe(allPending(liveDoc(host)));
     expect(instance.wordCount()).toEqual(countBody(AFTER));
     expect(instance.wordCount().chars).not.toBe(countBody(allPending(liveDoc(host))).chars);
@@ -217,9 +223,7 @@ describe('what the editor saves while marks are on screen (§15 save path)', () 
   });
 
   it('accept all, then save, stores the same bytes as a mark-free edit', async () => {
-    const { autosave, write } = scheduler();
-    const { instance } = await mountReview(BEFORE, { autosave, revision: 1 });
-    await instance.showAgentEdit(AFTER, info('call-1', 2));
+    const { instance, write } = await reviewedStored();
     expect(instance.review.acceptAll()).toBe(2);
     await instance.flush();
     // Accepting changes nothing the store holds, so nothing is written.
@@ -229,9 +233,7 @@ describe('what the editor saves while marks are on screen (§15 save path)', () 
   });
 
   it('reject all, then save, stores the bytes of the text before the edit', async () => {
-    const { autosave, write } = scheduler();
-    const { instance } = await mountReview(BEFORE, { autosave, revision: 1 });
-    await instance.showAgentEdit(AFTER, info('call-1', 2));
+    const { instance, write } = await reviewedStored();
     expect(instance.review.rejectAll()).toBe(2);
     await instance.flush();
     expect(write).toHaveBeenCalledTimes(1);
@@ -241,8 +243,7 @@ describe('what the editor saves while marks are on screen (§15 save path)', () 
   });
 
   it('a reload with unresolved marks opens on the accepted text, with no marks', async () => {
-    const first = await mountReview(BEFORE);
-    await first.instance.showAgentEdit(AFTER, info());
+    const first = await reviewed();
     const stored = first.instance.getContent();
     const second = await mountReview(stored);
     expect(second.instance.getContent()).toBe(AFTER);
@@ -251,9 +252,7 @@ describe('what the editor saves while marks are on screen (§15 save path)', () 
   });
 
   it('a review that is open does not change the selection offsets the agent reads, which are the accepted text’s', async () => {
-    const { host, instance } = await mountReview(BEFORE);
-    await instance.showAgentEdit(AFTER, info());
-    const editor: Editor = tiptapOf(focusDom(host));
+    const { instance, editor } = await reviewed();
     let from = -1;
     editor.state.doc.descendants((node, pos) => {
       if (node.isText && (node.text ?? '').includes('manifest')) from = pos + (node.text ?? '').indexOf('manifest');
@@ -268,8 +267,7 @@ describe('what the editor saves while marks are on screen (§15 save path)', () 
   });
 
   it('replaceRange names the accepted text’s offsets, whatever the marks in front of it', async () => {
-    const { instance } = await mountReview(BEFORE);
-    await instance.showAgentEdit(AFTER, info());
+    const { instance } = await reviewed();
     const body = instance.getContent();
     const at = body.indexOf('gone');
     instance.replaceRange({ from: at, to: at + 4 }, 'sailed');
@@ -277,8 +275,7 @@ describe('what the editor saves while marks are on screen (§15 save path)', () 
   });
 
   it('revealRange and insertAtSelection name the accepted text’s offsets for text that follows the marks', async () => {
-    const { instance } = await mountReview(BEFORE);
-    await instance.showAgentEdit(AFTER, info());
+    const { instance } = await reviewed();
     const body = instance.getContent();
     const at = body.indexOf('manifest');
     instance.revealRange({ from: at, to: at + 'manifest'.length });
@@ -288,9 +285,7 @@ describe('what the editor saves while marks are on screen (§15 save path)', () 
   });
 
   it('the undo journal keeps the accepted text as its base and never a mark', async () => {
-    const { host, instance } = await mountReview(BEFORE);
-    await instance.showAgentEdit(AFTER, info());
-    const editor = tiptapOf(focusDom(host));
+    const { instance, editor } = await reviewed();
     editor.view.dispatch(editor.state.tr.insertText('!', editor.state.doc.content.size - 1));
     const journal = instance.historyJournal();
     expect(journal).not.toBeNull();
@@ -301,9 +296,7 @@ describe('what the editor saves while marks are on screen (§15 save path)', () 
   });
 
   it('text the writer types inside a struck-through word is kept, not deleted with it', async () => {
-    const { host, instance } = await mountReview(BEFORE);
-    await instance.showAgentEdit(AFTER, info());
-    const editor = tiptapOf(focusDom(host));
+    const { instance, editor } = await reviewed();
     let inside = -1;
     editor.state.doc.descendants((node, pos) => {
       if (node.isText && node.marks.some((mark) => mark.type.name === 'deletion') && (node.text ?? '').includes('twice')) inside = pos + 2;
@@ -317,8 +310,7 @@ describe('what the editor saves while marks are on screen (§15 save path)', () 
 
 describe('local ids, and the tool call behind them', () => {
   it('names a mark by editor turn and counter, and groups by the tool call it keeps in its own map', async () => {
-    const { host, instance } = await mountReview(BEFORE);
-    await instance.showAgentEdit(AFTER, info('call-77'));
+    const { host, instance } = await reviewed(BEFORE, AFTER, info('call-77'));
     const ids = new Set(marksIn(liveDoc(host)).map((mark) => mark.id));
     expect(ids.size).toBe(2);
     for (const id of ids) expect(id).toMatch(/^1\.\d+$/);
@@ -344,8 +336,7 @@ describe('local ids, and the tool call behind them', () => {
   });
 
   it('accepts the earlier marks before it tracks a new edit, and the pending count is the new turn’s alone', async () => {
-    const { host, instance } = await mountReview(BEFORE);
-    await instance.showAgentEdit(AFTER, info('call-1'));
+    const { host, instance } = await reviewed(BEFORE, AFTER, info('call-1'));
     expect(instance.review.state().pending).toBe(2);
     const later = AFTER.replace('The ship had already gone.', 'The ship had already sailed.');
     await instance.showAgentEdit(later, info('call-2'));
@@ -361,8 +352,7 @@ describe('local ids, and the tool call behind them', () => {
 
 describe('the review calls', () => {
   it('moves from one suggestion to the next and wraps, and accept and reject act on the one the caret is in', async () => {
-    const { instance } = await mountReview(BEFORE);
-    await instance.showAgentEdit(AFTER, info());
+    const { instance } = await reviewed();
     expect(instance.review.state().current).toBeNull();
     expect(instance.review.accept()).toBe(0);
     expect(instance.review.next()).toBe(true);
@@ -399,8 +389,7 @@ describe('the review calls', () => {
 
 describe('the two-lane undo (§7) with marks', () => {
   it('keeps the agent transaction out of the history through the transform', async () => {
-    const { host, instance } = await mountReview(BEFORE);
-    const editor = tiptapOf(focusDom(host));
+    const { instance, editor } = await mountReview(BEFORE);
     const seen: Array<{ addToHistory: unknown; docChanged: boolean }> = [];
     editor.on('transaction', ({ transaction }) => seen.push({ addToHistory: transaction.getMeta('addToHistory'), docChanged: transaction.docChanged }));
     await instance.showAgentEdit(AFTER, info());
@@ -408,16 +397,14 @@ describe('the two-lane undo (§7) with marks', () => {
   });
 
   it('Ctrl+Z after the apply does not remove the agent text or its marks', async () => {
-    const { host, instance } = await mountReview(BEFORE);
-    await instance.showAgentEdit(AFTER, info());
+    const { host, instance } = await reviewed();
     pressUndo(host);
     expect(instance.getContent()).toBe(AFTER);
     expect(instance.review.state().pending).toBe(2);
   });
 
   it('Ctrl+Z after a reject brings the marks back, and never the agent text without them', async () => {
-    const { host, instance } = await mountReview(BEFORE);
-    await instance.showAgentEdit(AFTER, info());
+    const { host, instance } = await reviewed();
     instance.review.next();
     expect(instance.review.reject()).toBe(1);
     expect(instance.review.state().pending).toBe(1);
@@ -439,9 +426,7 @@ describe('when the marks are not trusted', () => {
   });
 
   it('replaces the text when the writer has unsaved edits, as the ghost path does', async () => {
-    const { autosave } = scheduler();
-    const { host, instance } = await mountReview(BEFORE, { autosave, revision: 1 });
-    const editor = tiptapOf(focusDom(host));
+    const { instance, editor } = await mountStored(BEFORE, { revision: 1, agentEditMode: 'suggestions' });
     editor.view.dispatch(editor.state.tr.insertText('Typed. ', 1));
     expect(instance.hasUnsavedEdits()).toBe(true);
     const outcome = await instance.showAgentEdit(AFTER, info('call-1', 2));
@@ -463,16 +448,14 @@ describe('when the marks are not trusted', () => {
     const real = await loadSuggestionLayer();
     // A layer whose library commands all fail.
     const stuck = { ...real, resolve: () => null, resolveAll: () => null };
-    const first = await mountReview(BEFORE, { loadReviewLayer: async () => ({ ...stuck, createReview: (host) => createReview(stuck, host) }) });
-    await first.instance.showAgentEdit(AFTER, info());
+    const first = await reviewed(BEFORE, AFTER, info(), { loadReviewLayer: async () => ({ ...stuck, createReview: (host) => createReview(stuck, host) }) });
     expect(first.instance.review.acceptAll()).toBe(0);
     expect(first.instance.review.rejectToolCall('call-1')).toBe(0);
     expect(first.instance.review.state().pending).toBe(2);
     // A layer that reports one suggestion more than the document holds, so one of the ids asked about cannot be settled.
     const phantom = { id: '1.99', turn: 1, kind: 'insert' as const, from: 1, to: 1, added: '', removed: '' };
     const extra = { ...real, spans: (doc: PmNode) => [...real.spans(doc), phantom] };
-    const second = await mountReview(BEFORE, { loadReviewLayer: async () => ({ ...extra, createReview: (host) => createReview(extra, host) }) });
-    await second.instance.showAgentEdit(AFTER, info());
+    const second = await reviewed(BEFORE, AFTER, info(), { loadReviewLayer: async () => ({ ...extra, createReview: (host) => createReview(extra, host) }) });
     expect(second.instance.review.state().pending).toBe(3);
     expect(second.instance.review.acceptToolCall('call-1')).toBe(2);
     expect(second.instance.review.state().pending).toBe(1);
@@ -493,15 +476,13 @@ describe('when the marks are not trusted', () => {
 
   it('reports unsaved typing as lost when the review layer cannot be loaded either', async () => {
     const failure = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { autosave } = scheduler();
-    const { host, instance } = await mountReview(BEFORE, {
-      autosave,
+    const { instance, editor } = await mountStored(BEFORE, {
       revision: 1,
+      agentEditMode: 'suggestions',
       loadReviewLayer: async () => {
         throw new Error('chunk failed');
       },
     });
-    const editor = tiptapOf(focusDom(host));
     editor.view.dispatch(editor.state.tr.insertText('Typed. ', 1));
     expect(instance.hasUnsavedEdits()).toBe(true);
     expect(await instance.showAgentEdit(AFTER, info('call-1', 2))).toEqual({ landed: 'replaced', reason: 'unsaved' });
@@ -510,9 +491,7 @@ describe('when the marks are not trusted', () => {
   });
 
   it('re-seats the store onto the stored body before the marks go in, so no write follows an apply', async () => {
-    const { autosave, write } = scheduler();
-    const { instance } = await mountReview(BEFORE, { autosave, revision: 1 });
-    await instance.showAgentEdit(AFTER, info('call-1', 2));
+    const { instance, autosave, write } = await reviewedStored();
     await instance.flush();
     expect(write).not.toHaveBeenCalled();
     expect(autosave.status('doc-under-test').revision).toBe(2);
@@ -549,8 +528,7 @@ describe('a deletion that crosses differently marked text (the library leaves pa
     expect(instance.getContent()).toBe(after);
     expect(marksIn(liveDoc(host))).toEqual([]);
 
-    const again = await mountReview(before);
-    await again.instance.showAgentEdit(after, info());
+    const again = await reviewed(before, after);
     expect(again.instance.review.rejectAll()).toBeGreaterThan(0);
     expect(again.instance.getContent()).toBe(before);
     expect(marksIn(liveDoc(again.host))).toEqual([]);
@@ -558,8 +536,7 @@ describe('a deletion that crosses differently marked text (the library leaves pa
 
   it('accepts and rejects the suggestions one at a time', async () => {
     const before = 'a b _it_ c d\n';
-    const one = await mountReview(before);
-    await one.instance.showAgentEdit('a d\n', info());
+    const one = await reviewed(before, 'a d\n');
     while (one.instance.review.state().pending > 0) {
       one.instance.review.next();
       expect(one.instance.review.accept()).toBe(1);
@@ -567,8 +544,7 @@ describe('a deletion that crosses differently marked text (the library leaves pa
     expect(one.instance.getContent()).toBe('a d\n');
     expect(marksIn(liveDoc(one.host))).toEqual([]);
 
-    const two = await mountReview(before);
-    await two.instance.showAgentEdit('a d\n', info());
+    const two = await reviewed(before, 'a d\n');
     while (two.instance.review.state().pending > 0) {
       two.instance.review.next();
       expect(two.instance.review.reject()).toBe(1);
