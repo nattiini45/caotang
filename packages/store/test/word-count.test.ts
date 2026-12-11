@@ -21,6 +21,19 @@ afterEach(() => {
   (Intl as { Segmenter: unknown }).Segmenter = realSegmenter;
 });
 
+/** Swaps in a segmenter that records each construction's arguments. */
+function countSegmenters(): unknown[][] {
+  const calls: unknown[][] = [];
+  class Counting extends realSegmenter {
+    constructor(...args: ConstructorParameters<typeof Intl.Segmenter>) {
+      super(...args);
+      calls.push(args);
+    }
+  }
+  (Intl as { Segmenter: unknown }).Segmenter = Counting;
+  return calls;
+}
+
 describe('countBody — unspaced scripts', () => {
   it.each([
     ['Chinese', '我喜欢在海边的灯塔里写作'],
@@ -86,7 +99,6 @@ describe('countBody — no Intl.Segmenter', () => {
       expect(countBody(body).words).toBeGreaterThanOrEqual(oldRule(body));
     }
   });
-
 });
 
 describe('the rule version and the segmenter', () => {
@@ -96,30 +108,16 @@ describe('the rule version and the segmenter', () => {
   });
 
   it('constructs the segmenter once, with the fixed locale', () => {
-    const calls: unknown[][] = [];
-    class Counting extends realSegmenter {
-      constructor(...args: ConstructorParameters<typeof Intl.Segmenter>) {
-        super(...args);
-        calls.push(args);
-      }
-    }
-    (Intl as { Segmenter: unknown }).Segmenter = Counting;
+    const calls = countSegmenters();
     for (let i = 0; i < 5; i++) countBody('我喜欢写作');
     wordRuleInUse();
     expect(calls).toEqual([['und', { granularity: 'word' }]]);
   });
 
   it('does not build a segmenter for a body with no unspaced script', () => {
-    let constructed = 0;
-    class Counting extends realSegmenter {
-      constructor(...args: ConstructorParameters<typeof Intl.Segmenter>) {
-        super(...args);
-        constructed++;
-      }
-    }
-    (Intl as { Segmenter: unknown }).Segmenter = Counting;
+    const calls = countSegmenters();
     countBody('only latin words here, and 한국어 and Кириллица');
-    expect(constructed).toBe(0);
+    expect(calls).toHaveLength(0);
   });
 });
 
