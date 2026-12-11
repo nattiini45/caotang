@@ -17,6 +17,7 @@
 import { keyHandle } from '../native-egress.js';
 import type { KeyStore } from './key-store.js';
 import type { OsKeyVault } from './os-vault.js';
+import { payloadOf } from './vault-payload.js';
 
 /**
  * What the host's vault does: the keychain's own methods that the main process must offer for the page to have a key store at
@@ -76,7 +77,7 @@ export function nativeKeyStore(vault: NativeKeyVault): KeyStore {
       if (apiKey === undefined) return undefined;
       const headers = await vault.headers(id);
       if (headers === undefined) return undefined;
-      return { apiKey, ...(Object.keys(headers).length === 0 ? {} : { customHeaders: headers }) };
+      return payloadOf(apiKey, headers);
     },
 
     credentialRevision: (id) => vault.revision(id),

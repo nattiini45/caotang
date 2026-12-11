@@ -24,12 +24,11 @@
 
 import { isRecord } from '../guards.js';
 import { keyOrigin } from './key-origin.js';
+import type { KeyPayload } from './key-store.js';
+import { openedPayload, payloadOf } from './vault-payload.js';
 
 /** What one key is: the secret, and the extra header values a generic endpoint sends beside it. */
-export interface OsVaultPayload {
-  readonly apiKey: string;
-  readonly customHeaders?: Readonly<Record<string, string>>;
-}
+export type OsVaultPayload = KeyPayload;
 
 /** A key that is already stored for another address: the writer has to enter it again for the one they are moving it to. */
 export class KeyBoundElsewhere extends Error {
@@ -153,12 +152,7 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
     if (sealed === undefined || !await host.available()) return undefined;
     try {
       const payload: unknown = JSON.parse(await host.open(sealed));
-      if (!isRecord(payload) || typeof payload.apiKey !== 'string') return undefined;
-      const headers = payload.customHeaders;
-      return {
-        apiKey: payload.apiKey,
-        ...(headers === null || typeof headers !== 'object' ? {} : { customHeaders: { ...headers as Record<string, string> } }),
-      };
+      return isRecord(payload) && typeof payload.apiKey === 'string' ? openedPayload(payload.apiKey, payload.customHeaders) : undefined;
     } catch {
       // A value this machine cannot open is a value this machine cannot open: the profile is named as one without a key rather
       // than the app failing to start.
@@ -178,6 +172,14 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
     entries = next;
   };
 
+  /** The file with `id` holding `entry`, or holding nothing when `entry` is undefined, written whole. */
+  const writeEntry = (id: string, entry: Entry | undefined): Promise<void> => {
+    const next = { ...entries };
+    if (entry === undefined) delete next[id];
+    else next[id] = entry;
+    return write(next);
+  };
+
   /** The address a save is for: the one rule a stored key's destination goes through, on the way in as well as on the way out. */
   const addressOf = (raw: string): string => {
     const origin = keyOrigin(raw);
@@ -193,9 +195,8 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
     // write's secret with another write's address, and a write that fails has nothing of its own to put back.
     undo.set(id, before[id]);
     const sealed = await host.seal(JSON.stringify(payload));
-    const next = { ...before, [id]: origin === undefined ? { sealed } : { sealed, origin } };
     // One write of the whole record: the sealed value and its address reach the disk in the same turn, or neither does.
-    await write(next);
+    await writeEntry(id, origin === undefined ? { sealed } : { sealed, origin });
     // A key is stored when it can be read back, not when the file said so: reading it again is the one operation that proves
     // the seal, the file and the opener all work for what was just written, and a failure puts the earlier file back.
     const match = await open(id);
@@ -236,16 +237,14 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
     putHeaders: (id, headers) => serialize(async () => {
       const payload = await open(id);
       if (payload === undefined) return;
-      await store(id, { apiKey: payload.apiKey, ...(Object.keys(headers).length === 0 ? {} : { customHeaders: { ...headers } }) }, entries[id]?.origin);
+      await store(id, payloadOf(payload.apiKey, headers), entries[id]?.origin);
     }),
 
     async remove(id) {
       if (entries[id] === undefined) return;
       await serialize(async () => {
         if (entries[id] === undefined) return;
-        const next = { ...entries };
-        delete next[id];
-        await write(next);
+        await writeEntry(id, undefined);
         // A removal is final: an undo outliving the entry it named could put the secret back with no address beside it, and
         // reading that back is the one thing no restore may do.
         undo.delete(id);
@@ -260,13 +259,8 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
       if (!undo.has(id)) throw new Error('There is nothing to put back for this key.');
       const previous = undo.get(id);
       undo.delete(id);
-      await serialize(async () => {
-        const next = { ...entries };
-        if (previous === undefined) delete next[id];
-        else next[id] = previous;
-        // The entry went in as a pair, so it comes back as one: the secret and the address it was stored for.
-        await write(next);
-      });
+      // The entry went in as a pair, so it comes back as one: the secret and the address it was stored for.
+      await serialize(() => writeEntry(id, previous));
     },
 
     async revision(id) {

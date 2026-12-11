@@ -24,6 +24,7 @@
 import type { KeyVaultPort, SealedEntry } from './vault.js';
 import { EgressDeniedError } from '../errors.js';
 import { defaultRandomBytes } from '../guards.js';
+import { openedPayload, payloadOf } from './vault-payload.js';
 
 /** What is sealed for one profile: the API key, plus the generic profile's custom headers. */
 export interface KeyPayload {
@@ -85,10 +86,7 @@ function additionalData(profileId: string): Uint8Array<ArrayBuffer> {
 
 /** The v2 plaintext: a JSON envelope. `customHeaders` is written only when it holds entries. */
 function encodePayload(payload: KeyPayload): Uint8Array<ArrayBuffer> {
-  const headers = payload.customHeaders;
-  const body: { v: 2; apiKey: string; customHeaders?: Record<string, string> } = { v: 2, apiKey: payload.apiKey };
-  if (headers !== undefined && Object.keys(headers).length > 0) body.customHeaders = { ...headers };
-  return encoder.encode(JSON.stringify(body));
+  return encoder.encode(JSON.stringify({ v: 2, ...payloadOf(payload.apiKey, payload.customHeaders) }));
 }
 
 /** Decodes sealed plaintext: a v2 envelope, or a v1 bare key (which never starts with `{`). */
@@ -96,16 +94,7 @@ function decodePayload(plain: string): { payload: KeyPayload; legacy: boolean } 
   if (plain.startsWith('{')) {
     try {
       const parsed = JSON.parse(plain) as { v?: unknown; apiKey?: unknown; customHeaders?: unknown };
-      if (parsed.v === 2 && typeof parsed.apiKey === 'string') {
-        const headers = parsed.customHeaders;
-        return {
-          payload: {
-            apiKey: parsed.apiKey,
-            ...(headers !== null && typeof headers === 'object' ? { customHeaders: { ...(headers as Record<string, string>) } } : {}),
-          },
-          legacy: false,
-        };
-      }
+      if (parsed.v === 2 && typeof parsed.apiKey === 'string') return { payload: openedPayload(parsed.apiKey, parsed.customHeaders), legacy: false };
     } catch {
       // A key that happens to start with '{' but is not a v2 envelope is a v1 key.
     }

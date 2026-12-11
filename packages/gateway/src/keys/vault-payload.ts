@@ -19,6 +19,16 @@ const MAX_VALUE = 8192;
 /** The longest header name the vault accepts. */
 const MAX_HEADER_NAME = 256;
 
+/** A payload that names its headers only when there are some: an empty header set is no header set. */
+export function payloadOf(apiKey: string, headers: Readonly<Record<string, string>> | undefined): KeyPayload {
+  return headers === undefined || Object.keys(headers).length === 0 ? { apiKey } : { apiKey, customHeaders: { ...headers } };
+}
+
+/** A payload read back from its sealed JSON: the headers are kept, copied, whenever the JSON held an object for them. */
+export function openedPayload(apiKey: string, headers: unknown): KeyPayload {
+  return headers !== null && typeof headers === 'object' ? { apiKey, customHeaders: { ...(headers as Record<string, string>) } } : { apiKey };
+}
+
 /** The headers a page may hand back, under their names, or undefined when the shape is not one the vault may hold. */
 export function parseVaultHeaders(value: unknown): Readonly<Record<string, string>> | undefined {
   if (!isRecord(value)) return undefined;
@@ -43,7 +53,7 @@ export function parseVaultPayload(value: unknown): KeyPayload | undefined {
   if (typeof apiKey !== 'string' || apiKey.length > MAX_VALUE) return undefined;
   const headers = candidate.customHeaders === undefined ? {} : parseVaultHeaders(candidate.customHeaders);
   if (headers === undefined) return undefined;
+  const payload = payloadOf(apiKey, headers);
   // Nothing to seal is not an entry: a payload with neither a key nor a header would answer every question about it with nothing.
-  if (apiKey === '' && Object.keys(headers).length === 0) return undefined;
-  return { apiKey, ...(Object.keys(headers).length === 0 ? {} : { customHeaders: headers }) };
+  return apiKey === '' && payload.customHeaders === undefined ? undefined : payload;
 }
