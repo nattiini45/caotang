@@ -259,8 +259,12 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
   rtfd: { from: ['rtfd'], wrong: () => new Error('The import reader is not an RTFD reader.'), read: readRtfOrRtfd },
 };
 
-async function opening(open: ReaderOpen): Promise<Opened> {
-  if (!('files' in open) && !ZIPPED.has(open.reader)) return { open, archive: null };
+/** The opened input: a plain file at once, so a read posted right behind its open finds it; an archive once it is listed. */
+function opening(open: ReaderOpen): Opened | Promise<Opened> {
+  return !('files' in open) && !ZIPPED.has(open.reader) ? { open, archive: null } : openingArchive(open);
+}
+
+async function openingArchive(open: ReaderOpen): Promise<Opened> {
   const { openFolder, openZip } = await import('@caotang/import-read/zip');
   const scrivener = open.reader === 'scrivener-zip' || open.reader === 'scrivener-folder';
   const limits = scrivener ? SCRIVENER_ZIP_LIMITS : undefined;
@@ -276,7 +280,8 @@ export function createReaderSession(): (req: ReaderOpen | ReaderRead) => Promise
   let opened: Opened | null = null;
   return async (req) => {
     if (req.kind === 'open') {
-      opened = await opening(req);
+      const next = opening(req);
+      opened = next instanceof Promise ? await next : next;
       return { kind: 'opened' };
     }
     if (opened === null) throw new Error('The import reader was not opened.');
