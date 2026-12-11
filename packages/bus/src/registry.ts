@@ -41,6 +41,7 @@ import {
   viewSetSelectionApply,
 } from './view.js';
 import { HINT_READ_TREE } from './params.js';
+import { DECLARED_ROWS } from './declared-rows.js';
 
 /** Every command's descriptor. A mapped type over the closed set, so a name in `COMMAND_NAMES` with no entry here does not compile. */
 const DESCRIPTORS: { readonly [K in CommandName]: CommandRegistry[K]['descriptor'] } = {
@@ -169,6 +170,18 @@ export function buildRegistry(): CommandRegistry {
 }
 
 export const COMMAND_REGISTRY: CommandRegistry = buildRegistry();
+
+/**
+ * Every top-level key §9 declares for each name, in §9's order: a descriptor's own `params`, else its row in declared-rows.ts.
+ * `test/registry.test.ts` compares the table with §9, and the three `view.*` "various" rows are declared only here.
+ */
+export const DECLARED_PARAMS: Readonly<Record<CommandName, readonly string[]>> = Object.fromEntries(
+  COMMAND_NAMES.map((name) => {
+    const declared = DESCRIPTORS[name].params ?? (DECLARED_ROWS as Partial<Record<CommandName, readonly string[]>>)[name];
+    if (declared === undefined) throw new Error(`${name} declares no params: give its descriptor a params list`);
+    return [name, declared];
+  }),
+) as Record<CommandName, readonly string[]>;
 
 /** What `resolveIn` hands back: the entry, with the `apply` its own check proved is there. */
 export type ResolvedRegistration<K extends CommandName> = CommandRegistry[K] & {

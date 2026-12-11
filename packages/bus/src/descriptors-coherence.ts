@@ -7,7 +7,6 @@ import type {
   CoherenceRemoveKnowledgeFactParams,
   CoherenceSetFindingStatusParams,
   CoherenceSetSceneMetaParams,
-  CommandDescriptor,
   ValidationSnapshot,
 } from './command.js';
 import { knowledgeTextProblem } from './knowledge.js';
@@ -22,8 +21,7 @@ import {
   notFound,
   optionalNonBlankString,
   optionalNullableString,
-  refusing,
-  requireDeclaredParams,
+  defineCommand,
   requireNonBlankString,
   showValue,
 } from './params.js';
@@ -40,12 +38,12 @@ import {
   type ScenePatch,
 } from './coherence.js';
 
-export const coherenceDiscardRun: CommandDescriptor<CoherenceDiscardRunParams> = {
+export const coherenceDiscardRun = defineCommand<CoherenceDiscardRunParams>('coherence.discardRun', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('coherence.discardRun', params));
+  params: ['runId'],
+  validate: (p, snapshot) => {
     const runId = need(requireNonBlankString(p, 'runId'));
     const coherence = snapshot.coherence;
     if (coherence === undefined) {
@@ -59,8 +57,8 @@ export const coherenceDiscardRun: CommandDescriptor<CoherenceDiscardRunParams> =
       return notFound(`no run has id "${runId}"`, 'use a run from the run history in the findings tab', 'runId');
     }
     return ok({ runId });
-  }),
-};
+  },
+});
 
 /* ------------------------------------------------------------------ *
  * The knowledge facts (coherence.md §4.4, §7.1). The writer states a fact once and declares, scene by scene, who learns and
@@ -99,12 +97,12 @@ function entryLink(id: string, snapshot: ValidationSnapshot): Result<string, Com
   return notFound(`entryId "${id}" is not a codex entry; ${listed}`, 'leave entryId out, or pass a codex entry', 'entryId');
 }
 
-export const coherenceAddKnowledgeFact: CommandDescriptor<CoherenceAddKnowledgeFactParams> = {
+export const coherenceAddKnowledgeFact = defineCommand<CoherenceAddKnowledgeFactParams>('coherence.addKnowledgeFact', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('coherence.addKnowledgeFact', params));
+  params: ['text', 'ruleId', 'entryId'],
+  validate: (p, snapshot) => {
     const coherence = need(openFile(snapshot, 'add to'));
     const text = need(textOf(p));
     const ruleId = need(optionalNonBlankString(p, 'ruleId'));
@@ -120,8 +118,8 @@ export const coherenceAddKnowledgeFact: CommandDescriptor<CoherenceAddKnowledgeF
       ...(ruleId !== undefined ? { ruleId } : {}),
       ...(entryId !== undefined ? { entryId } : {}),
     });
-  }),
-};
+  },
+});
 
 function factOf(params: Record<string, unknown>, coherence: NonNullable<ValidationSnapshot['coherence']>): Result<string, CommandError> {
   const factId = requireNonBlankString(params, 'factId');
@@ -132,12 +130,12 @@ function factOf(params: Record<string, unknown>, coherence: NonNullable<Validati
   return notFound(`no knowledge fact has id "${factId.value}"; ${listed}`, 'use a fact from the Knowledge list', 'factId');
 }
 
-export const coherenceEditKnowledgeFact: CommandDescriptor<CoherenceEditKnowledgeFactParams> = {
+export const coherenceEditKnowledgeFact = defineCommand<CoherenceEditKnowledgeFactParams>('coherence.editKnowledgeFact', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('coherence.editKnowledgeFact', params));
+  params: ['factId', 'text', 'ruleId', 'entryId'],
+  validate: (p, snapshot) => {
     const coherence = need(openFile(snapshot, 'edit'));
     const factId = need(factOf(p, coherence));
     if (p['text'] === undefined && p['ruleId'] === undefined && p['entryId'] === undefined) {
@@ -160,20 +158,20 @@ export const coherenceEditKnowledgeFact: CommandDescriptor<CoherenceEditKnowledg
       out[key] = value;
     }
     return ok(out);
-  }),
-};
+  },
+});
 
-export const coherenceRemoveKnowledgeFact: CommandDescriptor<CoherenceRemoveKnowledgeFactParams> = {
+export const coherenceRemoveKnowledgeFact = defineCommand<CoherenceRemoveKnowledgeFactParams>('coherence.removeKnowledgeFact', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('coherence.removeKnowledgeFact', params));
+  params: ['factId'],
+  validate: (p, snapshot) => {
     const coherence = need(openFile(snapshot, 'remove'));
     const factId = need(factOf(p, coherence));
     return ok({ factId });
-  }),
-};
+  },
+});
 
 /* ------------------------------------------------------------------ *
  * The coherence module's two mutations (coherence.md §7.1). Their
@@ -207,12 +205,12 @@ function openCoherence(snapshot: ValidationSnapshot): Result<NonNullable<Validat
  * for the agent, because the agent path to it is the Inspector and not a tool: no tool maps to it, so
  * an agent reaches it only through a plan or a composed tool. Undo is the exact inverse of the patch.
  */
-export const coherenceSetSceneMeta: CommandDescriptor<CoherenceSetSceneMetaParams> = {
+export const coherenceSetSceneMeta = defineCommand<CoherenceSetSceneMetaParams>('coherence.setSceneMeta', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('coherence.setSceneMeta', params));
+  params: ['docId', 'patch'],
+  validate: (p, snapshot) => {
     const docId = need(requireNonBlankString(p, 'docId'));
     // coherence.md §5.2: sceneMeta is keyed by binder node ids, documents and folders alike, since a folder
     // carries the window span `timeline.window` checks (§5.1). A dependency (`after`) still names a document.
@@ -267,16 +265,16 @@ export const coherenceSetSceneMeta: CommandDescriptor<CoherenceSetSceneMetaParam
     });
     if (!result.ok) return invalid(result.error, undefined, 'patch');
     return ok({ docId, patch });
-  }),
-};
+  },
+});
 
 /** `coherence.setFindingStatus` — one finding's status (coherence.md §6.3, §7.1). */
-export const coherenceSetFindingStatus: CommandDescriptor<CoherenceSetFindingStatusParams> = {
+export const coherenceSetFindingStatus = defineCommand<CoherenceSetFindingStatusParams>('coherence.setFindingStatus', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'inverse',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('coherence.setFindingStatus', params));
+  params: ['findingId', 'status', 'reason', 'note'],
+  validate: (p, snapshot) => {
     const findingId = need(requireNonBlankString(p, 'findingId'));
     const status = p['status'];
     if (typeof status !== 'string' || !(COHERENCE_STATUSES as readonly string[]).includes(status)) {
@@ -315,5 +313,5 @@ export const coherenceSetFindingStatus: CommandDescriptor<CoherenceSetFindingSta
       ...(typeof reason === 'string' ? { reason } : {}),
       ...(trimCoherenceNote(note) === undefined ? {} : { note: trimCoherenceNote(note) as string }),
     });
-  }),
-};
+  },
+});

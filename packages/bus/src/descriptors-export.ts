@@ -2,7 +2,6 @@
 
 import { err, ok, type CommandError, type Result } from './result.js';
 import type {
-  CommandDescriptor,
   ExportCompileParams,
   ExportCompileSelectionParams,
 } from './command.js';
@@ -11,8 +10,7 @@ import {
   need,
   optionalNonBlankString,
   optionalString,
-  refusing,
-  requireDeclaredParams,
+  defineCommand,
   requireNonBlankString,
   requireStringArray,
   showValue,
@@ -88,14 +86,14 @@ function exportFormatRefusal(format: string): Result<never, CommandError> | unde
   );
 }
 
-export const exportCompile: CommandDescriptor<ExportCompileParams> = {
+export const exportCompile = defineCommand<ExportCompileParams>('export.compile', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
   // The whole manuscript: a scope field is refused (§9's two-row split), and a blank format names none.
   // A recipe the project does not hold is not-found here, with `recipe.delete`'s corrective text.
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('export.compile', params));
+  params: ['format', 'recipeName', 'templateId'],
+  validate: (p, snapshot) => {
     const format = need(requireNonBlankString(p, 'format'));
     const refused = exportFormatRefusal(format);
     if (refused !== undefined) return refused;
@@ -120,16 +118,16 @@ export const exportCompile: CommandDescriptor<ExportCompileParams> = {
       ...(recipeName === undefined ? {} : { recipeName }),
       ...(templateId === undefined ? {} : { templateId }),
     });
-  }),
-};
+  },
+});
 
-export const exportCompileSelection: CommandDescriptor<ExportCompileSelectionParams> = {
+export const exportCompileSelection = defineCommand<ExportCompileSelectionParams>('export.compileSelection', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
   // A part: the nodes named; `recipeName` lends its options, not its selection.
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('export.compileSelection', params));
+  params: ['includeRootIds', 'format', 'templateId', 'recipeName'],
+  validate: (p, snapshot) => {
     const includeRootIds = need(requireStringArray(p, 'includeRootIds'));
     if (includeRootIds.length === 0) {
       return invalid(
@@ -164,5 +162,5 @@ export const exportCompileSelection: CommandDescriptor<ExportCompileSelectionPar
       ...(templateId === undefined ? {} : { templateId }),
       ...(recipeName === undefined ? {} : { recipeName }),
     });
-  }),
-};
+  },
+});

@@ -24,7 +24,6 @@ import type {
   BinderSetPublishParams,
   BinderSetSynopsisParams,
   PublishPatch,
-  CommandDescriptor,
   MetaPatch,
   ProjectDeleteNodeParams,
   ValidationNode,
@@ -43,8 +42,7 @@ import {
   optionalNullableString,
   requireInteger,
   requireNode,
-  refusing,
-  requireDeclaredParams,
+  defineCommand,
   requireNonBlankString,
   requireString,
   requireStringArray,
@@ -132,12 +130,12 @@ function checkKeywordPatch(node: ValidationNode, patch: MetaPatch): Result<MetaP
 
 // §9 — binder
 
-export const binderCreate: CommandDescriptor<BinderCreateParams> = {
+export const binderCreate = defineCommand<BinderCreateParams>('binder.create', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('binder.create', params));
+  params: ['parentId', 'type', 'title', 'kind'],
+  validate: (p, snapshot) => {
     const parent = need(requireNode(snapshot, p, 'parentId'));
     // The tree root is the project, not a node in the view (ui-modules §2.1): a child placed directly under it is a
     // node the binder can never show, so it is refused here rather than created invisible (gap root-parent-invisible-nodes).
@@ -206,8 +204,8 @@ export const binderCreate: CommandDescriptor<BinderCreateParams> = {
       title,
       ...(paired.kind === undefined ? {} : { kind: paired.kind }),
     });
-  }),
-};
+  },
+});
 
 /**
  * The comic book's placement rules (comics.md §2), the same in both directions and checked by both binder commands: a page sits in a
@@ -280,12 +278,13 @@ function pairCreateKind(
   return { ok: true, kind: kind as NonNullable<BinderCreateParams['kind']> };
 }
 
-export const binderMove: CommandDescriptor<BinderMoveParams> = {
+export const binderMove = defineCommand<BinderMoveParams>('binder.move', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('binder.move', params));
+  footprint: 'move',
+  params: ['nodeId', 'newParentId', 'index'],
+  validate: (p, snapshot) => {
     const node = need(requireNode(snapshot, p, 'nodeId'));
     // §9: "manuscript-root invariant" — the binder's fixed tier does not move.
     if (isFixedRootId(node.id)) {
@@ -360,18 +359,19 @@ export const binderMove: CommandDescriptor<BinderMoveParams> = {
       );
     }
     return ok({ nodeId: node.id, newParentId: parent.id, index: position });
-  }),
-};
+  },
+});
 
-export const binderRename: CommandDescriptor<BinderRenameParams> = {
+export const binderRename = defineCommand<BinderRenameParams>('binder.rename', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
   // The two section roots cannot be renamed: ui-modules §2.3 says "Manuscript/research roots cannot be moved, renamed,
   // or deleted", and the binder shows them under those names. The bus refuses it too, so an agent's restructure rename
   // (agent-harness §9) cannot give a section a name the writer never sees (gap fixed-section-roots-renamable-on-bus).
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('binder.rename', params));
+  footprint: 'content',
+  params: ['nodeId', 'title'],
+  validate: (p, snapshot) => {
     const node = need(requireNode(snapshot, p, 'nodeId'));
     if (node.id === 'manuscript' || node.id === 'research') {
       return invalid(
@@ -382,16 +382,17 @@ export const binderRename: CommandDescriptor<BinderRenameParams> = {
     }
     const title = need(requireNonBlankString(p, 'title'));
     return ok({ nodeId: node.id, title });
-  }),
-};
+  },
+});
 
-export const binderSetMeta: CommandDescriptor<BinderSetMetaParams> = {
+export const binderSetMeta = defineCommand<BinderSetMetaParams>('binder.setMeta', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
   // §9: "Vocabulary-validated."
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('binder.setMeta', params));
+  footprint: 'content',
+  params: ['nodeId', 'patch'],
+  validate: (p, snapshot) => {
     const node = need(requireNode(snapshot, p, 'nodeId'));
     const patch = p['patch'];
     if (!isRecord(patch)) {
@@ -463,28 +464,30 @@ export const binderSetMeta: CommandDescriptor<BinderSetMetaParams> = {
       return changesNothing('the patch names no field to write, so it asks for nothing to change', `name at least one of: ${PATCH_KEYS.join(', ')}`, 'patch');
     }
     return ok({ nodeId: node.id, patch: typed });
-  }),
-};
+  },
+});
 
-export const binderSetSynopsis: CommandDescriptor<BinderSetSynopsisParams> = {
+export const binderSetSynopsis = defineCommand<BinderSetSynopsisParams>('binder.setSynopsis', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('binder.setSynopsis', params));
+  footprint: 'content',
+  params: ['nodeId', 'synopsis'],
+  validate: (p, snapshot) => {
     const node = need(requireNode(snapshot, p, 'nodeId'));
     const synopsis = need(requireString(p, 'synopsis', SYNOPSIS_MAX));
     return ok({ nodeId: node.id, synopsis });
-  }),
-};
+  },
+});
 
 /** `binder.setPublish` (web-publishing.md §2): a patch validated as a whole; a key sets, `null` clears, a left-out key is untouched. */
-export const binderSetPublish: CommandDescriptor<BinderSetPublishParams> = {
+export const binderSetPublish = defineCommand<BinderSetPublishParams>('binder.setPublish', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('binder.setPublish', params));
+  footprint: 'content',
+  params: ['nodeId', 'patch'],
+  validate: (p, snapshot) => {
     const node = need(requireNode(snapshot, p, 'nodeId'));
     if (node.type !== 'document') {
       return invalid(
@@ -553,15 +556,15 @@ export const binderSetPublish: CommandDescriptor<BinderSetPublishParams> = {
       );
     }
     return ok({ nodeId: node.id, patch: typed });
-  }),
-};
+  },
+});
 
-export const projectDeleteNode: CommandDescriptor<ProjectDeleteNodeParams> = {
+export const projectDeleteNode = defineCommand<ProjectDeleteNodeParams>('project.deleteNode', {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'compensable',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('project.deleteNode', params));
+  params: ['nodeId'],
+  validate: (p, snapshot) => {
     const node = need(requireNode(snapshot, p, 'nodeId'));
     // project-format §2: "Reserved ids: root, manuscript, research (fixed roots,
     // not deletable)". The agentRisk `never` above is the gate; this is the
@@ -574,14 +577,14 @@ export const projectDeleteNode: CommandDescriptor<ProjectDeleteNodeParams> = {
       );
     }
     return ok({ nodeId: node.id });
-  }),
-};
+  },
+});
 
 /**
  * `mcp.invoke` (extensibility.md §6): the bus's floor, which the store registry replaces with `@caotang/mcp-client`'s descriptor. Its risk
  * is per call and never `write-auto` (extensibility §4 rule 2).
  */
-export const mcpInvoke: CommandDescriptor<McpInvokeParams> = {
+export const mcpInvoke = defineCommand<McpInvokeParams>('mcp.invoke', {
   mutates: 'none',
   agentRisk: 'write-confirm',
   undo: 'none',
@@ -592,26 +595,26 @@ export const mcpInvoke: CommandDescriptor<McpInvokeParams> = {
     typeof normalized === 'object' && normalized !== null && (normalized as { readonly risk?: unknown }).risk === 'read-auto'
       ? 'read'
       : 'write-confirm',
-  validate: refusing((params) => {
-    const p = need(requireDeclaredParams('mcp.invoke', params));
+  params: ['serverKey', 'toolName', 'args', 'expectedPins'],
+  validate: (p) => {
     // The closed key set is all this floor checks. Its shape is the client's to check (see the header).
     return ok(p as unknown as McpInvokeParams);
-  }),
-};
+  },
+});
 
 /**
  * `mcp.readResource` (extensibility.md §6, §4 rule 8): the bus's floor, which the store registry replaces with the client's descriptor.
  * The closed key set, the literal `pickedBy: 'writer'` and `agentRisk: 'never'` are what no replacement may lose.
  */
-export const mcpReadResource: CommandDescriptor<McpReadResourceParams> = {
+export const mcpReadResource = defineCommand<McpReadResourceParams>('mcp.readResource', {
   mutates: 'none',
   agentRisk: 'never',
   undo: 'none',
   activitySource: 'mcp',
   // The apply awaits the server, so the synchronous bus refuses it and `executeAsync` runs it (command-bus §3).
   asyncApply: true,
-  validate: refusing((params) => {
-    const p = need(requireDeclaredParams('mcp.readResource', params));
+  params: ['serverKey', 'uri', 'pickedBy', 'viaTemplate'],
+  validate: (p) => {
     const serverKey = need(requireNonBlankString(p, 'serverKey', { maxChars: 64 }));
     const uri = need(requireNonBlankString(p, 'uri', { maxChars: 4096 }));
     if (p['pickedBy'] !== 'writer') {
@@ -629,5 +632,5 @@ export const mcpReadResource: CommandDescriptor<McpReadResourceParams> = {
       pickedBy: 'writer' as const,
       ...(viaTemplate === undefined ? {} : { viaTemplate }),
     });
-  }),
-};
+  },
+});

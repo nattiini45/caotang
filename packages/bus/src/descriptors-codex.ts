@@ -17,7 +17,6 @@ import type {
   CodexAttachParams,
   CodexUpsertOp,
   CodexUpsertParams,
-  CommandDescriptor,
   ValidationSnapshot,
 } from './command.js';
 import {
@@ -29,8 +28,7 @@ import {
   need,
   notFound,
   notFoundError,
-  refusing,
-  requireDeclaredParams,
+  defineCommand,
   requireString,
   requireStringArray,
   showValue,
@@ -516,12 +514,12 @@ function citationProblem(snapshot: ValidationSnapshot, citation: unknown): strin
   return undefined;
 }
 
-export const codexUpsert: CommandDescriptor<CodexUpsertParams> = {
+export const codexUpsert = defineCommand<CodexUpsertParams>('codex.upsert', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('codex.upsert', params));
+  params: ['entries', 'detailField'],
+  validate: (p, snapshot) => {
     const detailFields = snapshot.manifest.codexDetailFields ?? [];
     const rawField = p['detailField'];
     const detailField = readCodexDetailField(rawField);
@@ -577,15 +575,15 @@ export const codexUpsert: CommandDescriptor<CodexUpsertParams> = {
       return batchRefusal(failures, 'fix every listed op and resend the whole batch — nothing was written');
     }
     return ok({ entries: entries.filter(isRecord).map(narrowCodexOp), ...(detailField === undefined ? {} : { detailField }) });
-  }),
-};
+  },
+});
 
-export const codexAttach: CommandDescriptor<CodexAttachParams> = {
+export const codexAttach = defineCommand<CodexAttachParams>('codex.attach', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('codex.attach', params));
+  params: ['entryId', 'attachTo', 'detachFrom'],
+  validate: (p, snapshot) => {
     const entryId = need(requireString(p, 'entryId'));
     if (!existingCodexIds(snapshot).has(entryId)) {
       return notFound(
@@ -618,5 +616,5 @@ export const codexAttach: CommandDescriptor<CodexAttachParams> = {
       }
     }
     return ok({ entryId, attachTo, detachFrom });
-  }),
-};
+  },
+});

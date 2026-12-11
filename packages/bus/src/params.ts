@@ -4,118 +4,11 @@
  */
 
 import { err, ok, type CommandError, type PerOpFailure, type Result } from './result.js';
-import { isFixedRootId, type CommandName, type ValidationNode, type ValidationSnapshot } from './command.js';
+import { isFixedRootId, type CommandDescriptor, type CommandName, type ValidationNode, type ValidationSnapshot } from './command.js';
+import { DECLARED_ROWS, type DeclaredRowName } from './declared-rows.js';
 
 /** §7's own example hint, verbatim: "use binder.read_tree to list valid ids". */
 export const HINT_READ_TREE = 'use binder.read_tree to list valid ids';
-
-/**
- * Every top-level key §9 declares for each name, in §9's order: the closed params surface. An undeclared key is refused, never dropped
- * (§2's "schema-validated"), so an op naming `origin` cannot be silently ignored (codex.md §2). Typed over the closed set, and the three
- * `view.*` "various" rows are declared only here; `test/registry.test.ts` compares the table with §9.
- */
-export const DECLARED_PARAMS: Readonly<Record<CommandName, readonly string[]>> = {
-  'binder.create': ['parentId', 'type', 'title', 'kind'],
-  'binder.move': ['nodeId', 'newParentId', 'index'],
-  'binder.rename': ['nodeId', 'title'],
-  'binder.setMeta': ['nodeId', 'patch'],
-  'binder.setSynopsis': ['nodeId', 'synopsis'],
-  'binder.setPublish': ['nodeId', 'patch'],
-  'notes.set': ['nodeId', 'notes'],
-  'notes.append': ['nodeId', 'text', 'divider'],
-  'doc.write': ['docId', 'body', 'expectedRevision'],
-  'editor.insert': ['docId', 'offset', 'text', 'expectedRevision'],
-  'editor.replaceRange': ['docId', 'range', 'text', 'expectedRevision'],
-  'codex.upsert': ['entries', 'detailField'],
-  'codex.attach': ['entryId', 'attachTo', 'detachFrom'],
-  'export.compile': ['format', 'recipeName', 'templateId'],
-  'export.compileSelection': ['includeRootIds', 'format', 'templateId', 'recipeName'],
-  'project.deleteNode': ['nodeId'],
-  'view.setSelection': ['nodeIds'],
-  'view.setActiveDoc': ['docId'],
-  'view.setScroll': ['nodeId', 'offset'],
-  'view.setExpanded': ['nodeId', 'expanded'],
-  'view.setCorkboardScope': ['nodeId'],
-  'coherence.setSceneMeta': ['docId', 'patch'],
-  'coherence.setFindingStatus': ['findingId', 'status', 'reason', 'note'],
-  'coherence.discardRun': ['runId'],
-  'coherence.addKnowledgeFact': ['text', 'ruleId', 'entryId'],
-  'coherence.editKnowledgeFact': ['factId', 'text', 'ruleId', 'entryId'],
-  'coherence.removeKnowledgeFact': ['factId'],
-  'mcp.invoke': ['serverKey', 'toolName', 'args', 'expectedPins'],
-  'mcp.readResource': ['serverKey', 'uri', 'pickedBy', 'viaTemplate'],
-  'extension.install': ['stagingId'],
-  'extension.setEnabled': ['name', 'enabled'],
-  'extension.remove': ['name'],
-  'storyboard.create': ['id', 'parentId', 'title', 'scene'],
-  'shot.create': ['id', 'parentId', 'title', 'stored'],
-  'shot.setMeta': ['nodeId', 'stored', 'expect'],
-  'project.rename': ['title'],
-  'project.restoreRun': ['runId'],
-  'project.setMetadata': ['patch'],
-  'project.importAsset': ['stagingId', 'target'],
-  'vocabulary.upsert': ['kind', 'id', 'name', 'color'],
-  'vocabulary.remove': ['kind', 'id'],
-  'recipe.save': ['name', 'includeRootIds', 'format', 'templateId', 'options'],
-  'recipe.delete': ['name'],
-  'binder.saveFilter': ['filter'],
-  'binder.deleteFilter': ['filterId'],
-  'project.saveGoal': ['goal'],
-  'project.deleteGoal': ['goalId'],
-  'shot.importImage': ['nodeId', 'stagingId'],
-  'shot.importImages': ['items'],
-  'screenplay.import': ['format', 'text', 'parentId', 'codex'],
-  'dialogue.importInk': ['containers', 'parentId'],
-  'dialogue.setMeta': ['nodeId', 'patch'],
-  'script.setShowMeta': ['nodeId', 'patch'],
-  'script.setEpisodeMeta': ['nodeId', 'patch'],
-  'skill.import': ['stagingId'],
-  'skill.write': ['name', 'path', 'text'],
-  'skill.delete': ['name'],
-  'skill.setEnabled': ['name', 'enabled'],
-  'timeline.apply': ['ops', 'label'],
-  'project.setCalendar': ['calendar', 'lens'],
-  'asset.import': ['stagingId', 'links', 'caption', 'alt', 'source', 'largePhotos'],
-  'asset.importBatch': ['items', 'largePhotos'],
-  'asset.setMeta': ['assetId', 'patch', 'expect'],
-  'asset.transcribe': ['into', 'pages', 'title'],
-  'asset.setLinkMeta': ['linkId', 'patch', 'expect'],
-  'asset.link': ['assetId', 'target', 'role', 'note'],
-  'asset.unlink': ['linkId'],
-  'asset.makeDocumentLevel': ['linkId'],
-  'asset.repin': ['linkId', 'selection'],
-  'asset.reorderLinks': ['target', 'orderedIds'],
-  'asset.delete': ['assetId'],
-  'asset.sweep': [],
-  'asset.relink': ['pairs'],
-  'asset.storeWorkingCopies': ['assetIds'],
-  'source.import': ['stagingId', 'fileName', 'via'],
-  'source.importBatch': ['items'],
-  'source.annotate': ['ops'],
-  'source.rename': ['sourceId', 'title'],
-  'source.setMeta': ['sourceId', 'patch'],
-  'source.delete': ['sourceId', 'deleteCitations'],
-  'source.retext': ['sourceId', 'stagingId'],
-  'source.reanchor': ['annotationId', 'anchor'],
-  'comic.createBook': ['parentId', 'title', 'settings', 'pages'],
-  'comic.setBook': ['nodeId', 'stored', 'expect'],
-  'comic.setPage': ['nodeId', 'stored', 'expect'],
-  'comic.setScript': ['nodeId', 'scriptDocId', 'expect'],
-  'comic.scriptFromPages': ['nodeId', 'expectedRevision'],
-  'comic.derive': ['nodeId', 'doc', 'expectedRevision', 'expect'],
-  'comic.letter': ['nodeId', 'doc', 'expectedRevision', 'expect', 'panel', 'line'],
-  'project.setInstructions': ['text', 'expectedDigest'],
-  'memory.write': ['slug', 'type', 'title', 'body', 'expectedDigest'],
-  'memory.forget': ['slug'],
-  'macro.save': ['macro'],
-  'macro.delete': ['macroId'],
-  'hook.save': ['hook'],
-  'hook.delete': ['hookId'],
-  'codex.importBatch': ['entries', 'pages', 'parentId'],
-  'binder.importTree': ['parentId', 'nodes', 'vocabulary', 'termColors', 'codex', 'pictures', 'goals'],
-  'hall.apply': ['hall', 'codexTypeLabels', 'nodes', 'vocabulary', 'recipes', 'instructions', 'hooks', 'filters', 'goal', 'codex', 'skills'],
-  'hall.clear': [],
-};
 
 /** §9's three "various" rows, spelled out — asserted, not inferred. */
 export const VARIOUS_PARAM_NAMES: readonly CommandName[] = [
@@ -219,13 +112,13 @@ export function requireParams(params: unknown): Result<Record<string, unknown>, 
  * rather than as a cascade of missing fields. Presence counts, not value: a key set to `undefined` is still refused. The refusal names
  * the key and the accepted set (§7).
  */
-export function requireDeclaredParams(
+function closedParams(
   name: CommandName,
+  accepted: readonly string[],
   params: unknown,
 ): Result<Record<string, unknown>, CommandError> {
   const p = requireParams(params);
   if (!p.ok) return p;
-  const accepted = DECLARED_PARAMS[name];
   const unexpected = Object.keys(p.value).filter((key) => !accepted.includes(key));
   if (unexpected.length > 0) {
     const named = unexpected.map((key) => `"${key}"`).join(', ');
@@ -237,6 +130,29 @@ export function requireDeclaredParams(
     return invalid(`${name} takes no ${unexpected.length === 1 ? 'param' : 'params'} ${named}`, hint, unexpected[0]);
   }
   return p;
+}
+
+/** The closed-key check for a command whose key set is still a row of declared-rows.ts. */
+export function requireDeclaredParams(
+  name: DeclaredRowName,
+  params: unknown,
+): Result<Record<string, unknown>, CommandError> {
+  return closedParams(name, DECLARED_ROWS[name], params);
+}
+
+/** A descriptor as written: its `params` key set, and a `validate` that reads the declared params root and may refuse with `need`. */
+export interface CommandDefinition<P> extends Omit<CommandDescriptor<P>, 'params' | 'validate'> {
+  readonly params: readonly string[];
+  readonly validate: (params: Record<string, unknown>, snapshot: ValidationSnapshot) => Result<P, CommandError>;
+}
+
+/** The descriptor for `name`: its `validate` refuses an undeclared key first, then runs the definition's under `refusing`. */
+export function defineCommand<P>(name: CommandName, definition: CommandDefinition<P>): CommandDescriptor<P> {
+  const { params: accepted, validate } = definition;
+  return {
+    ...definition,
+    validate: refusing((params, snapshot) => validate(need(closedParams(name, accepted, params)), snapshot)),
+  };
 }
 
 export function describe(value: unknown): string {

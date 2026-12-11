@@ -263,7 +263,7 @@ The response's `candidates` is the several-match case: when the quote occurs mor
 
 **What each new registry row owes the build.** A `source.*` or `research.*` row is not just a function: it lands with its `risk` and `targets` in `packages/harness/src/metadata.ts`, its `TASK_PHRASES` line in `packages/harness/src/agent/progress.ts` (a row without one fails the type check), its result schema and closing target in `results.ts`, and its entry in `TOOL_TARGETS` — the set `packages/harness/test/rules-harness.test.ts` asserts covers every row. Its tasks are the source it names, so `targets` returns the pinned source's — no node ids — and the scoped read rules need no new target kind. (The comment at the head of `targets.ts` misnames that test; whichever slice first adds a row here fixes the pointer, which is a one-line change and a true one.)
 
-Each **command** this spec adds lands in the six places `command-bus.md` §9 requires in one change: `COMMAND_NAMES`, a descriptor in a new `descriptors-sources.ts`, the apply in the store's `commands-sources.ts`, the registry wiring, `FOOTPRINT_CLASS` (where a new name is `global` unless given a footprint), and the §9 table row with `test/registry.test.ts` parity. Params are closed sets — an undeclared key is refused, not dropped.
+Each **command** this spec adds lands in the places `command-bus.md` §9 requires in one change: `COMMAND_NAMES`, a descriptor in a new `descriptors-sources.ts` (carrying its `params` and any `footprint`; without one it is `global` in `FOOTPRINT_CLASS`), the apply in the store's `commands-sources.ts`, the registry wiring, and the §9 table row with `test/registry.test.ts` parity. Params are closed sets — an undeclared key is refused, not dropped.
 
 ### 5.2 What the writer sees
 

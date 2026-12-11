@@ -2,4 +2,4 @@
 section: Command bus and undo
 ---
 
-- `FOOTPRINT_CLASS` is derived from the short list of commands with a node footprint: a view command is `none` and every other name, a new one included, is `global` until it is given a footprint, so a new command no longer has to be classified by hand to compile. Global is the answer the table already gave every unclassified command. [delegated 2026-12-10]
+- A command descriptor carries its own closed key set (`params`) and node footprint (`footprint`), and `DECLARED_PARAMS` and `FOOTPRINT_CLASS` are derived from the descriptors rather than kept as parallel hand-written tables. A descriptor without `params` keeps its row in `packages/bus/src/declared-rows.ts` until the row moves onto it. A command with no `footprint` is `global` (a view command is `none`), so a new command no longer has to be classified by hand to compile; global is the answer the table already gave every unclassified command. [delegated 2026-12-10]

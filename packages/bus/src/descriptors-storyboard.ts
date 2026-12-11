@@ -5,7 +5,6 @@ import type {
   ShotCreateCommandParams,
   ShotSetMetaCommandParams,
   StoryboardCreateCommandParams,
-  CommandDescriptor,
   ValidationNode,
   ValidationSnapshot,
 } from './command.js';
@@ -18,8 +17,7 @@ import {
   need,
   notFound,
   requireInteger,
-  refusing,
-  requireDeclaredParams,
+  defineCommand,
   requireNonBlankString,
 } from './params.js';
 
@@ -71,12 +69,12 @@ function requireNodeInTree(
  * `storyboard.create`, `shot.create` and `shot.setMeta` (storyboard.md §3.1) read the snapshot's tree for the state each depends on;
  * a snapshot with no manifest fails loudly rather than standing the checks down. The since-the-plan guards run in the store's apply.
  */
-export const storyboardCreate: CommandDescriptor<StoryboardCreateCommandParams> = {
+export const storyboardCreate = defineCommand<StoryboardCreateCommandParams>('storyboard.create', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('storyboard.create', params));
+  params: ['id', 'parentId', 'title', 'scene'],
+  validate: (p, snapshot) => {
     const id = need(requireNewNodeId(snapshot, p));
     const parentId = need(requireNonBlankString(p, 'parentId'));
     const parent = need(requireNodeInTree(snapshot, parentId));
@@ -116,15 +114,15 @@ export const storyboardCreate: CommandDescriptor<StoryboardCreateCommandParams> 
       title,
       scene: { id: sceneId, parentId: sceneParent, revision },
     });
-  }),
-};
+  },
+});
 
-export const shotCreate: CommandDescriptor<ShotCreateCommandParams> = {
+export const shotCreate = defineCommand<ShotCreateCommandParams>('shot.create', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('shot.create', params));
+  params: ['id', 'parentId', 'title', 'stored'],
+  validate: (p, snapshot) => {
     const id = need(requireNewNodeId(snapshot, p));
     const parentId = need(requireNonBlankString(p, 'parentId'));
     const parent = need(requireNodeInTree(snapshot, parentId));
@@ -140,15 +138,15 @@ export const shotCreate: CommandDescriptor<ShotCreateCommandParams> = {
     const title = need(requireNonBlankString(p, 'title'));
     if (!isRecord(p['stored'])) return invalid('stored must be the shot’s metadata object', undefined, 'stored');
     return ok({ id, parentId, title, stored: p['stored'] });
-  }),
-};
+  },
+});
 
-export const shotSetMeta: CommandDescriptor<ShotSetMetaCommandParams> = {
+export const shotSetMeta = defineCommand<ShotSetMetaCommandParams>('shot.setMeta', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('shot.setMeta', params));
+  params: ['nodeId', 'stored', 'expect'],
+  validate: (p, snapshot) => {
     const nodeId = need(requireNonBlankString(p, 'nodeId'));
     const node = need(requireNodeInTree(snapshot, nodeId));
     if (node.type !== 'shot') {
@@ -164,5 +162,5 @@ export const shotSetMeta: CommandDescriptor<ShotSetMetaCommandParams> = {
       return invalid('expect must be the stored value the plan read, or null when the shot had none', undefined, 'expect');
     }
     return ok({ nodeId, stored: stored as Record<string, unknown> | null, expect: p['expect'] });
-  }),
-};
+  },
+});

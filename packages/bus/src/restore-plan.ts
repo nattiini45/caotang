@@ -9,11 +9,11 @@
  *
  * ## What counts as a proof
  *
- * 1. **Every command is on the allowlist.** `FOOTPRINTS` names the commands whose effect is a known set of tree nodes: the body writes,
- *    the node-field writes, rename and move. Everything else — codex, vocabulary, recipes, project fields, coherence, export, mcp,
+ * 1. **Every command is on the allowlist.** A descriptor's `footprint` names a command whose effect is a known set of tree nodes: the body
+ *    writes, the node-field writes, rename and move. Everything else — codex, vocabulary, recipes, project fields, coherence, export, mcp,
  *    shots, imports, skills, agent files, create and delete — has a *global* touch, or a footprint this file cannot state, and one such
- *    command in the target or in any later group gives `with-later`. A new command name has no footprint until someone classifies it
- *    (`FOOTPRINT_CLASS`: a name nobody classified is global, and a test lists the footprinted ones).
+ *    command in the target or in any later group gives `with-later`. A new command is global until its descriptor says otherwise, and a
+ *    test lists the footprinted ones.
  * 2. **Every entry has an activity row that says what it touched.** The row is the record of the node ids (`affected`); an entry with no
  *    row, a row with another command's name, an empty `affected`, a group that is not in the list, or a defect row on the group gives
  *    `with-later`. Nothing is guessed.
@@ -27,7 +27,8 @@
  */
 
 import type { ActivityEntry } from './activity-log.js';
-import { COMMAND_NAMES, VIEW_COMMAND_NAMES, type CommandName } from './command.js';
+import { COMMAND_NAMES, type CommandName } from './command.js';
+import { COMMAND_REGISTRY } from './registry.js';
 import { entryOfCall, type UndoEntry, type UndoGroup } from './undo.js';
 
 /** Where a restore begins: a whole group, or one step of it (the first entry of `fromCallId` and every entry after it). */
@@ -90,26 +91,16 @@ const move: FootprintOf = (entry, rows, ancestorsOf) => {
 
 type FootprintClass = 'content' | 'move' | 'global' | 'none';
 
-/** The commands with a node footprint. Every other name is `global` (a touch this file cannot bound to nodes), or `none` for a view command. */
-const FOOTPRINTED: Readonly<Partial<Record<CommandName, 'content' | 'move'>>> = {
-  'binder.move': 'move',
-  'binder.rename': 'content',
-  'binder.setMeta': 'content',
-  'binder.setPublish': 'content',
-  'binder.setSynopsis': 'content',
-  'notes.set': 'content',
-  'notes.append': 'content',
-  'doc.write': 'content',
-  'editor.insert': 'content',
-  'editor.replaceRange': 'content',
-};
-
-/** How each command is classified, over the whole closed set: a name nobody classified is `global`, the safe answer. */
+/** Each command's class, from its descriptor's `footprint`: absent is `global` (a touch this file cannot bound to nodes), or `none` for a view command. */
 export const FOOTPRINT_CLASS = Object.fromEntries(
-  COMMAND_NAMES.map((name) => [name, FOOTPRINTED[name] ?? ((VIEW_COMMAND_NAMES as readonly string[]).includes(name) ? 'none' : 'global')]),
+  COMMAND_NAMES.map((name) => {
+    const { footprint, mutates } = COMMAND_REGISTRY[name].descriptor;
+    return [name, footprint ?? (mutates === 'view' ? 'none' : 'global')];
+  }),
 ) as Readonly<Record<CommandName, FootprintClass>>;
 
-const FOOTPRINTS: Readonly<Record<'content' | 'move', FootprintOf>> = { content, move };
+/** The footprint of each bounded class; `global`, `none` and an unknown name have none. */
+const FOOTPRINTS: Readonly<Partial<Record<FootprintClass, FootprintOf>>> = { content, move };
 
 /** The entries a restore from `target` takes back: the whole group, or the first entry of the step and every entry after it. */
 function targetEntries(group: UndoGroup, fromCallId: string | undefined): readonly UndoEntry[] {
@@ -135,12 +126,12 @@ function collect(group: UndoGroup, entries: readonly UndoEntry[], activity: read
   const moved = new Set<string>();
   const parents = new Set<string>();
   for (const entry of entries) {
-    const kind = FOOTPRINT_CLASS[entry.name];
-    // An unknown name has no entry in the table at all: `undefined` is "not classified", which is global.
-    if (kind === undefined || kind === 'global' || kind === 'none') return { ok: false };
+    // An unknown name has no class at all, which reads as global.
+    const footprintOf = FOOTPRINTS[FOOTPRINT_CLASS[entry.name]];
+    if (footprintOf === undefined) return { ok: false };
     const rows = rowsOf(group, entry, activity);
     if (rows.length === 0) return { ok: false };
-    const footprint = FOOTPRINTS[kind](entry, rows, ancestorsOf);
+    const footprint = footprintOf(entry, rows, ancestorsOf);
     if (footprint === undefined) return { ok: false };
     footprint.nodes.forEach((id) => nodes.add(id));
     footprint.moved.forEach((id) => moved.add(id));

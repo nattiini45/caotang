@@ -2,7 +2,6 @@
 
 import { err, ok, type CommandError, type Result } from './result.js';
 import type {
-  CommandDescriptor,
   DocWriteParams,
   EditorInsertParams,
   EditorReplaceRangeParams,
@@ -20,8 +19,7 @@ import {
   optionalBoolean,
   requireInteger,
   requireNode,
-  refusing,
-  requireDeclaredParams,
+  defineCommand,
   requireString,
 } from './params.js';
 
@@ -34,24 +32,26 @@ function rangeHint(length: number): string {
 
 // §9 — notes
 
-export const notesSet: CommandDescriptor<NotesSetParams> = {
+export const notesSet = defineCommand<NotesSetParams>('notes.set', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('notes.set', params));
+  footprint: 'content',
+  params: ['nodeId', 'notes'],
+  validate: (p, snapshot) => {
     const node = need(requireNode(snapshot, p, 'nodeId'));
     const notes = need(requireString(p, 'notes', NOTES_MAX));
     return ok({ nodeId: node.id, notes });
-  }),
-};
+  },
+});
 
-export const notesAppend: CommandDescriptor<NotesAppendParams> = {
+export const notesAppend = defineCommand<NotesAppendParams>('notes.append', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('notes.append', params));
+  footprint: 'content',
+  params: ['nodeId', 'text', 'divider'],
+  validate: (p, snapshot) => {
     const node = need(requireNode(snapshot, p, 'nodeId'));
     // agent-harness §3 row 6: "note overflow → suggests `notes.replace`
     // (confirm-class)" — the overflow refusal is where that suggestion lives.
@@ -68,8 +68,8 @@ export const notesAppend: CommandDescriptor<NotesAppendParams> = {
       text: text.value,
       ...(divider === undefined ? {} : { divider }),
     });
-  }),
-};
+  },
+});
 
 // §9 — body writes
 
@@ -133,14 +133,15 @@ function expectedRevision(p: Record<string, unknown>): Result<number | undefined
   return requireInteger(p, 'expectedRevision', { min: 0 });
 }
 
-export const docWrite: CommandDescriptor<DocWriteParams> = {
+export const docWrite = defineCommand<DocWriteParams>('doc.write', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
   // §6: the one document-writing row of §9 that an agent may emit directly.
   guardsRevision: true,
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('doc.write', params));
+  footprint: 'content',
+  params: ['docId', 'body', 'expectedRevision'],
+  validate: (p, snapshot) => {
     const doc = need(requireDocumentNode(snapshot, p, 'docId'));
     // Order: undeclared keys, then the id, then the params, then the loaded-body state, so the defect a caller must fix comes first.
     const body = need(requireString(p, 'body'));
@@ -152,16 +153,17 @@ export const docWrite: CommandDescriptor<DocWriteParams> = {
       body,
       ...(revision === undefined ? {} : { expectedRevision: revision }),
     });
-  }),
-};
+  },
+});
 
-export const editorInsert: CommandDescriptor<EditorInsertParams> = {
+export const editorInsert = defineCommand<EditorInsertParams>('editor.insert', {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'compensable',
   guardsRevision: true,
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('editor.insert', params));
+  footprint: 'content',
+  params: ['docId', 'offset', 'text', 'expectedRevision'],
+  validate: (p, snapshot) => {
     const doc = need(requireDocumentNode(snapshot, p, 'docId'));
     const length = need(requireLoadedBody(snapshot, doc));
     const offset = need(requireInteger(p, 'offset', {
@@ -177,16 +179,17 @@ export const editorInsert: CommandDescriptor<EditorInsertParams> = {
       text,
       ...(revision === undefined ? {} : { expectedRevision: revision }),
     });
-  }),
-};
+  },
+});
 
-export const editorReplaceRange: CommandDescriptor<EditorReplaceRangeParams> = {
+export const editorReplaceRange = defineCommand<EditorReplaceRangeParams>('editor.replaceRange', {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'compensable',
   guardsRevision: true,
-  validate: refusing((params, snapshot) => {
-    const p = need(requireDeclaredParams('editor.replaceRange', params));
+  footprint: 'content',
+  params: ['docId', 'range', 'text', 'expectedRevision'],
+  validate: (p, snapshot) => {
     const doc = need(requireDocumentNode(snapshot, p, 'docId'));
     const length = need(requireLoadedBody(snapshot, doc));
     const range = p['range'];
@@ -214,5 +217,5 @@ export const editorReplaceRange: CommandDescriptor<EditorReplaceRangeParams> = {
       text,
       ...(revision === undefined ? {} : { expectedRevision: revision }),
     });
-  }),
-};
+  },
+});

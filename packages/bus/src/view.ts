@@ -6,7 +6,6 @@
 
 import type {
   CommandApply,
-  CommandDescriptor,
   ViewState,
   ViewSetActiveDocParams,
   ViewSetCorkboardScopeParams,
@@ -20,8 +19,7 @@ import {
   invalid,
   need,
   requireInteger,
-  refusing,
-  requireDeclaredParams,
+  defineCommand,
   requireNonBlankString,
   requireStringArray,
 } from './params.js';
@@ -117,45 +115,45 @@ function countOf(n: number, noun: string): string {
  */
 const VIEW_COMMAND = { mutates: 'view', agentRisk: 'read', undo: 'none' } as const;
 
-export const viewSetSelection: CommandDescriptor<ViewSetSelectionParams> = {
+export const viewSetSelection = defineCommand<ViewSetSelectionParams>('view.setSelection', {
   ...VIEW_COMMAND,
-  validate: refusing((params) => {
-    const p = need(requireDeclaredParams('view.setSelection', params));
+  params: ['nodeIds'],
+  validate: (p) => {
     const nodeIds = need(requireStringArray(p, 'nodeIds'));
     return ok({ nodeIds });
-  }),
-};
+  },
+});
 
-export const viewSetActiveDoc: CommandDescriptor<ViewSetActiveDocParams> = {
+export const viewSetActiveDoc = defineCommand<ViewSetActiveDocParams>('view.setActiveDoc', {
   ...VIEW_COMMAND,
-  validate: refusing((params) => {
-    const p = need(requireDeclaredParams('view.setActiveDoc', params));
+  params: ['docId'],
+  validate: (p) => {
     // Blank after trim, not only empty: three spaces name no document either.
     const docId = need(requireNonBlankString(p, 'docId', {
       blankHint: 'pass the id of the document to focus',
     }));
     return ok({ docId });
-  }),
-};
+  },
+});
 
-export const viewSetScroll: CommandDescriptor<ViewSetScrollParams> = {
+export const viewSetScroll = defineCommand<ViewSetScrollParams>('view.setScroll', {
   ...VIEW_COMMAND,
-  validate: refusing((params) => {
-    const p = need(requireDeclaredParams('view.setScroll', params));
+  params: ['nodeId', 'offset'],
+  validate: (p) => {
     // A blank id would write a junk key into the scroll map.
     const nodeId = need(requireNonBlankString(p, 'nodeId', {
       blankHint: 'pass the id of the node being scrolled',
     }));
     const offset = need(requireInteger(p, 'offset', { min: 0 }));
     return ok({ nodeId, offset });
-  }),
-};
+  },
+});
 
 // A deleted folder's flag is stale, not refused; the binder ignores it at render time.
-export const viewSetExpanded: CommandDescriptor<ViewSetExpandedParams> = {
+export const viewSetExpanded = defineCommand<ViewSetExpandedParams>('view.setExpanded', {
   ...VIEW_COMMAND,
-  validate: refusing((params) => {
-    const p = need(requireDeclaredParams('view.setExpanded', params));
+  params: ['nodeId', 'expanded'],
+  validate: (p) => {
     const nodeId = need(requireNonBlankString(p, 'nodeId', {
       blankHint: 'pass the id of the folder to expand or collapse',
     }));
@@ -168,18 +166,18 @@ export const viewSetExpanded: CommandDescriptor<ViewSetExpandedParams> = {
       );
     }
     return ok({ nodeId, expanded });
-  }),
-};
+  },
+});
 
-export const viewSetCorkboardScope: CommandDescriptor<ViewSetCorkboardScopeParams> = {
+export const viewSetCorkboardScope = defineCommand<ViewSetCorkboardScopeParams>('view.setCorkboardScope', {
   ...VIEW_COMMAND,
-  validate: refusing<ViewSetCorkboardScopeParams>((params) => {
-    const p = need(requireDeclaredParams('view.setCorkboardScope', params));
+  params: ['nodeId'],
+  validate: (p) => {
     // `null` (back to the manuscript) is read before the string rule that would refuse it.
     if (p['nodeId'] === null) return ok({ nodeId: null });
     const nodeId = need(requireNonBlankString(p, 'nodeId', {
       blankHint: 'pass the id of a container to show, or null to show the manuscript',
     }));
     return ok({ nodeId });
-  }),
-};
+  },
+});

@@ -269,6 +269,7 @@ export {
 export type { ResolvedRegistration } from './registry.js';
 export {
   COMMAND_REGISTRY,
+  DECLARED_PARAMS,
   buildRegistry,
   isCommandName,
   lookupCommand,
@@ -294,7 +295,7 @@ export {
   viewSetScrollApply,
   viewSetSelectionApply,
 } from './view.js';
-export { DECLARED_PARAMS, VARIOUS_PARAM_NAMES } from './params.js';
+export { VARIOUS_PARAM_NAMES } from './params.js';
 export { HINT_READ_TREE } from './params.js';
 // The saved-filter and project-goal params, named by the store and the harness's tool descriptors.
 export type {
