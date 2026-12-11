@@ -1,25 +1,18 @@
 /**
- * The agent run log in the runtime store — [agent-harness.md §5.1](docs/architecture/agent-harness.md).
+ * The agent run log in the runtime store — [agent-harness.md §5.1](docs/architecture/agent-harness.md): `runs` (one record per
+ * run) and `runEvents` (one row per event, keyed `[runId, seq]`). The harness owns the event shapes; a reader validates every row.
  *
- * Two object stores hold it: `runs` (one record per run, keyed by `runId`) and `runEvents` (one row per event, keyed
- * `[runId, seq]`). The harness writes the events ahead of the work they describe; this file knows nothing of what they mean
- * beyond a `seq` and a type name, so the harness owns the event shapes and a reader validates every row it takes back.
- *
- * ## One transaction per append, and nothing awaited inside it
- *
- * `appendRunEvents` adds a batch of rows, and the run's status change that goes with them, in one transaction. The body is
- * callbacks only (see `transact`): a promise that settles on a later task would close the transaction under it.
- *
- * ## The log is runtime state
- *
- * It lives in the `caotang` database beside the project it belongs to and goes with it (`deleteProject`). It is never a project
- * file, never in a bundle, and never in the key vault. Unreferenced runs use the checkpoints' clock: thirty days, fifty runs
- * (`pruneRuns`). A retained session or fork keeps its referenced runs.
+ * - An append and the status change that goes with it are one transaction, with nothing awaited inside it (see `transact`).
+ * - The log is runtime state: it goes with its project (`deleteProject`), and is never a project file, a bundle or the key vault.
+ *   Unreferenced runs keep the checkpoints' thirty days and fifty runs (`pruneRuns`).
  */
 
 import { canMove, type Machine, type MachineTable } from '@caotang/machine';
 
-import { AGENT_SESSION_PROJECT_INDEX, AGENT_SESSION_STORE, RUN_EVENT_RUN_INDEX, RUN_EVENT_STORE, RUN_PROJECT_INDEX, RUN_STORE, type RuntimeStore } from './schema.js';
+import {
+  AGENT_SESSION_PROJECT_INDEX, AGENT_SESSION_STORE, RUN_EVENT_RUN_INDEX, RUN_EVENT_STORE, RUN_PROJECT_INDEX, RUN_STORE, pastRetention,
+  type LogRetention, type RuntimeStore,
+} from './schema.js';
 import { addNew, getAllByIndex, getOrFail, guarded, readByIndex, readByKey, transact } from './transact.js';
 import { deleteRunRecords, type AgentSessionRow } from './agent-sessions.js';
 
@@ -29,19 +22,18 @@ export type RunStatus = 'running' | 'awaiting-approval' | 'interrupted' | 'finis
 type RunStatusState = { [K in RunStatus]: { readonly kind: K } }[RunStatus];
 type RunStatusEvent = { [K in RunStatus]: { readonly type: K } }[RunStatus];
 
+/** A live run may move to any status, itself included. */
+const LIVE_MOVES = {
+  running: ['running'], 'awaiting-approval': ['awaiting-approval'], interrupted: ['interrupted'], finished: ['finished'], failed: ['failed'],
+} as const;
+
 export const runStatusTable: MachineTable<RunStatusState, RunStatusEvent> = {
   id: 'run.status',
   initial: 'running',
   final: ['finished', 'failed'],
   on: {
-    running: {
-      running: ['running'], 'awaiting-approval': ['awaiting-approval'], interrupted: ['interrupted'],
-      finished: ['finished'], failed: ['failed'],
-    },
-    'awaiting-approval': {
-      running: ['running'], 'awaiting-approval': ['awaiting-approval'], interrupted: ['interrupted'],
-      finished: ['finished'], failed: ['failed'],
-    },
+    running: LIVE_MOVES,
+    'awaiting-approval': LIVE_MOVES,
     interrupted: { running: ['running'], interrupted: ['interrupted'], finished: ['finished'], failed: ['failed'] },
     finished: {},
     failed: {},
@@ -204,14 +196,9 @@ export function deleteRun(store: RuntimeStore, runId: string): Promise<void> {
 }
 
 /** How long a settled run is kept, and how many a project keeps: the checkpoints' thirty days, and fifty runs. */
-export interface RunRetention {
-  readonly days: number;
-  readonly count: number;
-}
+export type RunRetention = LogRetention;
 
 export const DEFAULT_RUN_RETENTION: RunRetention = Object.freeze({ days: 30, count: 50 });
-
-const DAY_MS = 86_400_000;
 
 /**
  * Deletes the runs a project no longer keeps and answers how many went. An open run, including an interrupted run, is never evicted.
@@ -223,10 +210,9 @@ export function pruneRuns(store: RuntimeStore, projectId: string, now: number = 
     getAllByIndex<RunRow>(tx, RUN_STORE, RUN_PROJECT_INDEX, projectId, fail, (runs) => {
       getAllByIndex<AgentSessionRow>(tx, AGENT_SESSION_STORE, AGENT_SESSION_PROJECT_INDEX, projectId, fail, (sessions) => {
         const referenced = new Set(sessions.flatMap((row) => row.turns.map((ref) => ref.runId)));
-        const cutoff = now - keep.days * DAY_MS;
         const settled = runs.filter((run) => !OPEN_RUN_STATUSES.includes(run.status) && !referenced.has(run.runId))
           .sort((a, b) => b.createdAt - a.createdAt);
-        const evict = settled.filter((run, index) => index >= keep.count || run.updatedAt < cutoff);
+        const evict = pastRetention(settled, now, keep);
         for (const run of evict) deleteRunRecords(tx, run.runId, fail);
         done(evict.length);
       });
