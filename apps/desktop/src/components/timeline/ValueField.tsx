@@ -16,24 +16,18 @@ export interface ValueFieldProps {
   readonly clearable?: boolean;
   /** Smallest value taken; a duration is not negative. Default: any day. */
   readonly min?: number;
-  readonly wide?: boolean;
   readonly onCommit: (value: number | null) => void;
 }
 
-export function ValueField({ label, value, clearable = false, min, wide = false, onCommit }: ValueFieldProps): ReactNode {
+export function ValueField({ label, value, clearable = false, min, onCommit }: ValueFieldProps): ReactNode {
   const [draft, setDraft] = useState<string | null>(null);
   const [bad, setBad] = useState(false);
   const shown = draft ?? (value === null ? '' : String(value).replace('-', '\u2212'));
   const commit = (): void => {
     if (draft === null) return;
-    if (draft.trim() === '' && clearable) {
-      setBad(false);
-      setDraft(null);
-      if (value !== null) onCommit(null);
-      return;
-    }
-    const parsed = parseDayText(draft);
-    if (parsed === null || !isProposableDay(parsed) || (min !== undefined && parsed < min)) {
+    const cleared = clearable && draft.trim() === '';
+    const parsed = cleared ? null : parseDayText(draft);
+    if (!cleared && (parsed === null || !isProposableDay(parsed) || (min !== undefined && parsed < min))) {
       setBad(true);
       return;
     }
@@ -45,7 +39,7 @@ export function ValueField({ label, value, clearable = false, min, wide = false,
     <input
       type="text"
       inputMode="numeric"
-      className={`tl-value${wide ? ' is-wide' : ''}`}
+      className="tl-value"
       aria-label={label}
       aria-invalid={bad ? true : undefined}
       value={shown}

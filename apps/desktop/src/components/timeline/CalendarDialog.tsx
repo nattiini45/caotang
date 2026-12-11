@@ -12,7 +12,7 @@ import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
 import type { DayLensOptions } from '@caotang/timeline';
 
-import { setCalendar } from '../../app/calendar-actions.js';
+import { setCalendar, type SetCalendarRequest } from '../../app/calendar-actions.js';
 import { draftOf, previewOf, savePlan, textOfCalendar } from '../../app/calendar-editor-model.js';
 import type { ProjectSession } from '../../app/session.js';
 import { useReturnFocus } from '../dialog-focus.js';
@@ -57,23 +57,11 @@ export function CalendarDialog({ session, lensOptions, onClose }: CalendarDialog
     dialog.current?.close();
   };
 
-  const save = (): void => {
-    if (plan === null) return;
-    const result = setCalendar(session, plan);
-    if (!result.ok) {
-      setRefused(result.error.message);
-      return;
-    }
-    finish();
-  };
-
-  const remove = (): void => {
-    const result = setCalendar(session, { calendar: null });
-    if (!result.ok) {
-      setRefused(result.error.message);
-      return;
-    }
-    finish();
+  /** One `project.setCalendar`: the dialog closes when it is taken and says why when it is refused. */
+  const commit = (change: SetCalendarRequest): void => {
+    const result = setCalendar(session, change);
+    if (result.ok) finish();
+    else setRefused(result.error.message);
   };
 
   const statusId = `${ids}-status`;
@@ -195,11 +183,11 @@ export function CalendarDialog({ session, lensOptions, onClose }: CalendarDialog
         )}
 
         <div className="tl-calendar-actions">
-          <button type="button" className="tl-save" disabled={plan === null} data-testid="calendar-save" onClick={save}>
+          <button type="button" className="tl-save" disabled={plan === null} data-testid="calendar-save" onClick={() => plan !== null && commit(plan)}>
             <Trans>Save</Trans>
           </button>
           {stored?.calendar === undefined ? null : (
-            <button type="button" className="tl-save" data-testid="calendar-remove" onClick={remove}>
+            <button type="button" className="tl-save" data-testid="calendar-remove" onClick={() => commit({ calendar: null })}>
               <Trans>Remove the calendar</Trans>
             </button>
           )}
