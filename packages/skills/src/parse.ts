@@ -7,7 +7,7 @@
 
 import { canonicalJson, sha256HexOfBytes, sha256HexOfText } from '@caotang/ids';
 
-import { FrontMatterError, readFrontMatter, type FieldValue } from './frontmatter.js';
+import { FrontMatterError, readFrontMatter, type FieldValue, type ReadFrontMatter } from './frontmatter.js';
 import { SKILL_FILE, SKILL_LIMITS, SKILL_SCRIPTS_DIR, isSkillName } from './limits.js';
 import type { Skill, SkillFile, SkillFrontMatter, SkillLoadIssue } from './types.js';
 
@@ -143,18 +143,13 @@ export function parseSkillFolder(folder: string, files: readonly SkillFile[]): {
   if (entry === undefined) return { issues: [{ code: 'missing_skill_md', folder }] };
   const source = textOfBytes(entry.bytes);
   if (source === undefined) return { issues: [{ code: 'bad_front_matter', folder, message: `${SKILL_FILE} is not UTF-8 text` }] };
-  let parsed;
+  let parsed: ReadFrontMatter;
+  let checked: ReturnType<typeof frontMatterOf>;
   try {
     parsed = readFrontMatter(source);
-  } catch (cause) {
-    if (cause instanceof FrontMatterError) return { issues: [{ code: 'bad_front_matter', folder, message: cause.message }] };
-    throw cause;
-  }
-  let checked;
-  try {
     checked = frontMatterOf(parsed.fields, folder);
   } catch (cause) {
-    if (cause instanceof Refusal) return { issues: [{ code: 'bad_front_matter', folder, message: cause.message }] };
+    if (cause instanceof FrontMatterError || cause instanceof Refusal) return { issues: [{ code: 'bad_front_matter', folder, message: cause.message }] };
     throw cause;
   }
   if (checked.issue !== undefined) return { issues: [checked.issue] };
