@@ -35,7 +35,7 @@ import type {
   TextAnchor,
 } from '../seam.js';
 import { footnoteTail } from '../footnotes.js';
-import { caotangExtensions } from './extensions.js';
+import { caotangExtensions, REVIEW_ACCEPT } from './extensions.js';
 import { deleteOrphanNote, insertFootnote } from './footnotes.js';
 import type { FootnoteNoteDeletion, FootnoteOrphan } from './footnotes.js';
 import { createGhostPreview } from './ghost.js';
@@ -125,9 +125,6 @@ const INERT_REVIEW: ReviewApi = {
   next: () => false,
   previous: () => false,
 };
-
-/** The meta an accept carries, so its update is not mistaken for the writer's edit. Spelled here too: importing it would load the layer. */
-const REVIEW_ACCEPT = 'caotangReviewAccept';
 
 /** The body a mount shows, and the revision that body is based on. Without a store the revision is the caller's to report. */
 interface MountSeed {

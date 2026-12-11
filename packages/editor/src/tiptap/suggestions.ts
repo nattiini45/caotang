@@ -29,7 +29,7 @@ import {
 import type { Editor } from '@tiptap/core';
 import type { ParseResult } from '../pipeline.js';
 import type { AgentEditOutcome, ReviewApi, ReviewState, ReviewSuggestion } from '../seam.js';
-import { caotangExtensions } from './extensions.js';
+import { caotangExtensions, REVIEW_ACCEPT } from './extensions.js';
 import type { CaotangExtensionOptions } from './extensions.js';
 import { diffHunks } from './instance/review-diff.js';
 import type { DiffEngine } from './instance/review-diff.js';
@@ -90,11 +90,11 @@ export interface SuggestionLayer {
  * Marks
  * ------------------------------------------------------------------ */
 
-/** The three review marks, with the tag each renders as. */
-const REVIEW_MARKS = new Map([
-  ['insertion', 'ins'],
-  ['deletion', 'del'],
-  ['modification', 'span'],
+/** The three review marks: the tag each renders as, the marks it excludes, and the library's attributes it carries beside `id`. */
+const REVIEW_MARKS = new Map<string, { readonly tag: string; readonly excludes: string; readonly attrs?: readonly string[] }>([
+  ['insertion', { tag: 'ins', excludes: 'deletion modification insertion' }],
+  ['deletion', { tag: 'del', excludes: 'insertion modification deletion' }],
+  ['modification', { tag: 'span', excludes: 'deletion insertion', attrs: ['type', 'attrName', 'previousValue', 'newValue'] }],
 ]);
 
 const isReviewMark = (mark: PmMark): boolean => REVIEW_MARKS.has(mark.type.name);
@@ -102,8 +102,7 @@ const isReviewMark = (mark: PmMark): boolean => REVIEW_MARKS.has(mark.type.name)
 const markIds = (node: PmNode): string[] => node.marks.filter(isReviewMark).map((mark) => String(mark.attrs['id']));
 
 /**
- * The marks. They carry an `id` (a modification also carries the library's `type`, `attrName`, `previousValue` and `newValue`), and
- * render as `ins`, `del` and `span` with classes, never an inline `style` (the library's own `toDOM` writes `style="display: block"`
+ * The marks render with classes, never an inline `style` (the library's own `toDOM` writes `style="display: block"`
  * on a block mark, which the app's CSP refuses). A block mark's display is a rule in styles.css.
  */
 const markSpec = (tag: string, name: string): Pick<MarkSpec, 'toDOM'> => ({
@@ -114,20 +113,15 @@ const markSpec = (tag: string, name: string): Pick<MarkSpec, 'toDOM'> => ({
   ],
 });
 
-const reviewMark = (name: string, excludes: string, attrs: readonly string[] = []): Mark =>
+const MARKS = [...REVIEW_MARKS].map(([name, { excludes, attrs = [] }]) =>
   Mark.create({
     name,
     priority: 10,
     inclusive: false,
     excludes,
     addAttributes: () => Object.fromEntries(['id', ...attrs].map((attr) => [attr, { default: null }])),
-  });
-
-const MARKS = [
-  reviewMark('insertion', 'deletion modification insertion'),
-  reviewMark('deletion', 'insertion modification deletion'),
-  reviewMark('modification', 'deletion insertion', ['type', 'attrName', 'previousValue', 'newValue']),
-];
+  }),
+);
 
 /**
  * The writer's own typing never becomes a deletion. A character typed inside a struck-through span inherits its mark, and the
@@ -344,9 +338,6 @@ export interface ReviewHost {
   loaded(next: ParseResult): void;
 }
 
-/** The meta an accept carries, so the update it causes is not mistaken for the writer's edit. The adapter spells the same string itself, because importing it would load this module with the editor. */
-export const REVIEW_ACCEPT = 'caotangReviewAccept';
-
 /** One editor's review calls, and the call that lands an agent edit. */
 export interface ReviewDesk {
   readonly api: ReviewApi;
@@ -539,8 +530,8 @@ export const loadSuggestionLayer = async (diff?: DiffEngine): Promise<Suggestion
       Extension.create({
         name: 'reviewSchema',
         extendMarkSchema: (extension) => {
-          const tag = REVIEW_MARKS.get(extension.name);
-          return tag === undefined ? {} : markSpec(tag, extension.name);
+          const spec = REVIEW_MARKS.get(extension.name);
+          return spec === undefined ? {} : markSpec(spec.tag, extension.name);
         },
         addProseMirrorPlugins: () => [suggestChanges(), typingGuard()],
       }),

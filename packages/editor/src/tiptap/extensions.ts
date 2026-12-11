@@ -49,6 +49,9 @@ import { slashMenu } from './slash-menu.js';
 import { FootnoteBehaviour, footnoteNodes } from './footnotes.js';
 import type { FootnoteOrphan } from './footnotes.js';
 
+/** The meta an accept of review marks carries, so the update it causes is not mistaken for the writer's edit (§15). */
+export const REVIEW_ACCEPT = 'caotangReviewAccept';
+
 /** The marks a container may carry on its children when the review layer is on (editor-engine §15, the library's README). */
 const REVIEW_BLOCK_MARKS = 'insertion modification deletion';
 
