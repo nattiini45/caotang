@@ -18980,7 +18980,7 @@ msgstr "Die App-Einstellungen konnten hier nicht geöffnet werden, daher werden 
 msgid "the aspect ratio is one of the ratios in the list"
 msgstr "das Seitenverhältnis ist eines der Verhältnisse in der Liste"
 
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-core.ts
 #: apps/desktop/src/workers/harness-worker-port.ts
 msgid "The background preparation was cancelled."
 msgstr "Die Vorbereitung im Hintergrund wurde abgebrochen."

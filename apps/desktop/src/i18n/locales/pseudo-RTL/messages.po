@@ -18980,7 +18980,7 @@ msgstr ""
 msgid "the aspect ratio is one of the ratios in the list"
 msgstr ""
 
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-core.ts
 #: apps/desktop/src/workers/harness-worker-port.ts
 msgid "The background preparation was cancelled."
 msgstr ""
