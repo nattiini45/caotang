@@ -8,9 +8,7 @@
  * - `expandMacro` substitutes the writer's values for the placeholders (whole values only, never a string) and returns the `Plan` that goes
  *   to `submitPlan`, so a macro's steps are preflighted, carded, gated, ruled and moded as any plan's steps are.
  * - `macroRisk` is the maximum risk over the steps' tools (`read < write-auto < write-confirm`). It is derived, never declared.
- *
- * A macro is not a registry row: there is no `macro.<slug>` tool, the planner is not told of one, and `tool.search` and the MCP server do not
- * list one. Only the writer runs a macro.
+ * - `macroEntry` is the generated `macro.<slug>` row of a macro the writer reviewed (runtime/macros.ts lists and calls it).
  */
 
 import {
@@ -330,10 +328,6 @@ export function expandMacro(macro: ProjectMacro, params: CallParams = {}, tools:
   }
   return ok({ steps });
 }
-
-/* ------------------------------------------------------------------ *
- * The agent-callable row (extensibility.md §10): `macro.<slug>`, generated through the registry seam
- * ------------------------------------------------------------------ */
 
 /**
  * The review pin of a macro: SHA-256 over the canonical JSON of the macro exactly as the project holds it. Any change to any byte —
