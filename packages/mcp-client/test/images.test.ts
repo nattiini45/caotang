@@ -14,7 +14,6 @@ import {
   STAGED_IMAGE_LIFETIME_MS,
   applyMcpInvoke,
   createImageStager,
-  createLoadedTools,
   createMcpTransport,
   prepareInvoke,
   resolveStagedArguments,
@@ -22,6 +21,7 @@ import {
   routeImages,
   type ImageStager,
   type ImageStagerOptions,
+  type LoadedTools,
   type McpClient,
   type McpInvokeNormalized,
   type MockMcpScript,
@@ -386,7 +386,7 @@ describe('mcp.invoke with pictures', () => {
     return { client, loaded, params: result };
   }
 
-  const run = (client: McpClient, loaded: ReturnType<typeof createLoadedTools>, params: McpInvokeNormalized, images: ImageStager | undefined, cap?: number) => {
+  const run = (client: McpClient, loaded: LoadedTools, params: McpInvokeNormalized, images: ImageStager | undefined, cap?: number) => {
     const reports: Parameters<ApplyContext['report']>[0][] = [];
     const outcome = applyMcpInvoke(
       { client, loaded, transport: createMcpTransport(client), ...(images === undefined ? {} : { images }), ...(cap === undefined ? {} : { resultTokenCap: cap }) },
