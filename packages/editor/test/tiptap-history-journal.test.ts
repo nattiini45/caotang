@@ -44,6 +44,16 @@ const reload = async (instance: TiptapEditorInstance, journal: HistoryJournal | 
   return { instance: reopened.instance, host: reopened.host, port };
 };
 
+/** Types `A ` into `Hello.` and closes the editor, keeping its journal and body as the app does. */
+const typedAndClosed = async (): Promise<{ kept: HistoryJournal; body: string }> => {
+  const { instance } = await mountInto('Hello.\n');
+  typeAtStart(instance, 'A ');
+  const kept = persisted(instance.historyJournal());
+  const body = instance.getContent();
+  instance.destroy();
+  return { kept, body };
+};
+
 beforeEach(() => {
   // PM history groups by `Date.now()`, so the test decides when a burst ends.
   vi.useFakeTimers();
@@ -136,10 +146,7 @@ describe('undo survives a reload (§7)', () => {
 
 describe('a journal that cannot be trusted leaves an empty history', () => {
   it('a body that differs from the one the journal replays to discards it, and the app is told so it can drop the record', async () => {
-    const { instance } = await mountInto('Hello.\n');
-    typeAtStart(instance, 'A ');
-    const kept = persisted(instance.historyJournal());
-    instance.destroy();
+    const { kept } = await typedAndClosed();
 
     const port = portWith(kept);
     // The stored body changed outside this tab: the journal's steps no longer lead to it.
@@ -153,11 +160,7 @@ describe('a journal that cannot be trusted leaves an empty history', () => {
   });
 
   it('a journal of another version, or made on another schema, is discarded', async () => {
-    const { instance } = await mountInto('Hello.\n');
-    typeAtStart(instance, 'A ');
-    const kept = persisted(instance.historyJournal());
-    const body = instance.getContent();
-    instance.destroy();
+    const { kept, body } = await typedAndClosed();
 
     for (const changed of [
       { ...kept, version: HISTORY_JOURNAL_VERSION + 1 },
@@ -170,11 +173,7 @@ describe('a journal that cannot be trusted leaves an empty history', () => {
   });
 
   it('a step that does not apply discards the journal, and an unreadable step throws nothing', async () => {
-    const { instance } = await mountInto('Hello.\n');
-    typeAtStart(instance, 'A ');
-    const kept = persisted(instance.historyJournal());
-    const body = instance.getContent();
-    instance.destroy();
+    const { kept, body } = await typedAndClosed();
 
     const apart: HistoryJournal = { ...kept, entries: [{ kind: 'edit', steps: [{ stepType: 'replace', from: 900, to: 950 }], time: 1 }] };
     const nonsense: HistoryJournal = { ...kept, entries: [{ kind: 'edit', steps: [{ stepType: 'no-such-step' }], time: 1 }] };

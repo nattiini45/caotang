@@ -64,6 +64,9 @@ const tokens = (group: string | undefined): string[] => (group ?? '').split(' ')
 /** Whether an attribute spec carries an own `default`, which is what makes it optional. */
 const hasDefault = (spec: object): boolean => Object.prototype.hasOwnProperty.call(spec, 'default');
 
+/** An attribute spec's default, as JSON. */
+const defaultOf = (spec: object): string | undefined => JSON.stringify((spec as { default?: unknown }).default);
+
 /**
  * Every field the comparison reads, as a list of human-readable divergences. An
  * empty list means the two schemas agree on everything measured here.
@@ -158,8 +161,8 @@ const attrDivergences = (
     const g = got[name]!;
     if (hasDefault(w) !== hasDefault(g)) {
       out.push(`${where}: attr ${name} ${hasDefault(g) ? 'has' : 'lacks'} a default, §3 says ${hasDefault(w) ? 'optional' : 'required'}`);
-    } else if (hasDefault(w) && JSON.stringify((w as { default?: unknown }).default) !== JSON.stringify((g as { default?: unknown }).default)) {
-      out.push(`${where}: attr ${name} default ${JSON.stringify((g as { default?: unknown }).default)} vs §3 ${JSON.stringify((w as { default?: unknown }).default)}`);
+    } else if (hasDefault(w) && defaultOf(w) !== defaultOf(g)) {
+      out.push(`${where}: attr ${name} default ${defaultOf(g)} vs §3 ${defaultOf(w)}`);
     }
   }
   for (const name of Object.keys(got)) if (!(name in want)) out.push(`${where}: attr ${name} not in §3`);
@@ -204,30 +207,15 @@ describe('the live Tiptap schema is §3’s schema', () => {
 
 describe('the focus extension set — what each entry is for', () => {
   it('mounts no character counter, because nothing reads one', () => {
-    // §10 named "CharacterCount (feeds §9)", and §9's counts are computed by
-    // the store's `countBody` over the body projection — one rule, pinned by
-    // `test/tiptap-adapter.test.ts` ("wordCount is the store's count of the
-    // body, not a second copy of its rule").
-    //
-    // CharacterCount was the **second** rule, and a different one: it counts
-    // the PM text, so it misses the body projection's blockquote marker that
-    // §9's pinned reading counts (`> quoted` → 2 words). Nothing ever read
-    // its storage, so the number on screen was `countBody`'s and the plugin's
-    // was discarded — while it recomputed both figures over the whole
-    // document on every transaction, on the hot path, for a value no one
-    // displayed.
-    //
-    // The claim is on the **mounted set**, not on a grep: an extension that is
-    // imported but not mounted costs nothing, and one that is mounted and read
-    // nowhere costs the transaction it runs on.
+    // §9's counts are the store's `countBody` over the body projection, pinned in `tiptap-adapter.test.ts`. CharacterCount was a
+    // second, different rule (it misses the blockquote marker §9 counts) that nobody read, recomputed on every transaction. The
+    // claim is on the mounted set: an extension that is mounted and read nowhere costs the transaction it runs on.
     const names = caotangExtensions({ role: 'focus' }).map((extension) => extension.name);
     expect(names).not.toContain('characterCount');
   });
 
   it('still mounts the extensions §10 does name, so the removal is not a shortcut', () => {
-    // The control for the assertion above: a set that mounted *nothing* would
-    // satisfy it. The interactive half of §10's list is named here so the
-    // removal of one entry cannot be a removal of several.
+    // The control for the assertion above: a set that mounted nothing would satisfy it.
     const names = caotangExtensions({ role: 'focus' }).map((extension) => extension.name);
     for (const expected of [
       'listKeymap',
