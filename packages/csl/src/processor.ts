@@ -52,9 +52,7 @@ export function renderContextFor(style: Style, locale: string | undefined, local
   return { style, locales: localeSetFor(locale ?? style.defaultLocale, style.locales, locales) };
 }
 
-interface Context {
-  readonly style: Style;
-  readonly locales: LocaleSet;
+interface Context extends RenderContext {
   readonly item: CslItem;
   readonly citation?: CitationOf;
   readonly position: Position;
@@ -380,8 +378,7 @@ type ContextExtra = Partial<Pick<Context, 'citation' | 'suppressAuthor' | 'autho
 function contextFor(render: RenderContext, item: CslItem, section: Section, extra: ContextExtra): Context {
   return {
     ...extra,
-    style: render.style,
-    locales: render.locales,
+    ...render,
     item,
     position: extra.citation?.position ?? 'first',
     optionSources: [section.options, render.style.options, ...render.locales.locales.map((locale) => locale.options)],
@@ -439,8 +436,7 @@ function sortTextFor(key: SortKey, item: CslItem, render: RenderContext, number:
     return item.numbers[key.variable] ?? item.fields[key.variable] ?? '';
   }
   if (key.macro === undefined) return '';
-  const { style, locales } = render;
-  const ctx: Context = { style, locales, item, position: 'first', optionSources: [style.options], expanding: new Set(), groups: [] };
+  const ctx: Context = { ...render, item, position: 'first', optionSources: [render.style.options], expanding: new Set(), groups: [] };
   return textOf(renderMacro(ctx, key.macro));
 }
 

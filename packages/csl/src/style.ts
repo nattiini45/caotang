@@ -428,6 +428,48 @@ function macroCalls(nodes: readonly StyleNode[], out: Set<string>): Set<string> 
   return out;
 }
 
+/**
+ * Refuses every macro a section or a macro calls that is never defined, then every macro cycle. The cycle search is an
+ * explicit stack, so an untrusted style cannot drive deep recursion.
+ */
+function refuseMacroCalls(r: Reader, macros: ReadonlyMap<string, readonly StyleNode[]>, sections: readonly (readonly [string, Section | undefined])[]): void {
+  const calls = new Map<string, Set<string>>();
+  for (const [name, nodes] of macros) calls.set(name, macroCalls(nodes, new Set()));
+  const uses: (readonly [string, ReadonlySet<string>])[] = [];
+  for (const [at, section] of sections) {
+    if (section === undefined) continue;
+    const used = macroCalls(section.layout.children, new Set());
+    for (const key of section.sort) if (key.macro !== undefined) used.add(key.macro);
+    uses.push([at, used]);
+  }
+  for (const [name, called] of calls) uses.push([`style/macro[${name}]`, called]);
+  for (const [at, used] of uses) for (const name of used) if (!macros.has(name)) r.refuse('missing-macro', name, at, `The macro "${name}" is used but never defined.`);
+
+  const callsOf = (name: string): Iterator<string> => (calls.get(name) ?? new Set<string>()).values();
+  const state = new Map<string, 'visiting' | 'done'>();
+  for (const start of macros.keys()) {
+    if (state.has(start)) continue;
+    state.set(start, 'visiting');
+    const stack = [{ name: start, next: callsOf(start) }];
+    for (let top = stack.at(-1); top !== undefined; top = stack.at(-1)) {
+      const step = top.next.next();
+      if (step.done === true) {
+        state.set(top.name, 'done');
+        stack.pop();
+        continue;
+      }
+      const c = step.value;
+      if (!macros.has(c) || state.get(c) === 'done') continue;
+      if (state.get(c) === 'visiting') {
+        r.refuse('macro-cycle', c, `style/macro[${c}]`, `The macro "${c}" calls itself, directly or through another macro.`);
+        continue;
+      }
+      state.set(c, 'visiting');
+      stack.push({ name: c, next: callsOf(c) });
+    }
+  }
+}
+
 /** Read a CSL style from its text or bytes. Returns the style, or every refusal found; never throws. */
 export function readStyle(input: string | Uint8Array): StyleReadResult {
   const xml = readXml(input);
@@ -467,41 +509,7 @@ export function readStyle(input: string | Uint8Array): StyleReadResult {
     }
   }
   if (citation === undefined) r.refuse('missing-layout', 'cs:citation', 'style', 'The style has no cs:citation.');
-
-  const calls = new Map<string, Set<string>>();
-  for (const [name, nodes] of macros) calls.set(name, macroCalls(nodes, new Set()));
-  const sections = [['style/citation', citation], ['style/bibliography', bibliography]] as const;
-  for (const [at, section] of sections) {
-    if (section === undefined) continue;
-    const used = macroCalls(section.layout.children, new Set());
-    for (const key of section.sort) if (key.macro !== undefined) used.add(key.macro);
-    for (const name of used) if (!macros.has(name)) r.refuse('missing-macro', name, at, `The macro "${name}" is used but never defined.`);
-  }
-  for (const [name, called] of calls) for (const c of called) if (!macros.has(c)) r.refuse('missing-macro', c, `style/macro[${name}]`, `The macro "${c}" is used but never defined.`);
-  const state = new Map<string, 'visiting' | 'done'>();
-  for (const start of macros.keys()) {
-    if (state.has(start)) continue;
-    state.set(start, 'visiting');
-    const stack: Array<{ name: string; next: Iterator<string> }> = [{ name: start, next: (calls.get(start) ?? new Set<string>()).values() }];
-    while (stack.length > 0) {
-      const top = stack[stack.length - 1];
-      if (top === undefined) break;
-      const step = top.next.next();
-      if (step.done === true) {
-        state.set(top.name, 'done');
-        stack.pop();
-        continue;
-      }
-      const c = step.value;
-      if (!macros.has(c) || state.get(c) === 'done') continue;
-      if (state.get(c) === 'visiting') {
-        r.refuse('macro-cycle', c, `style/macro[${c}]`, `The macro "${c}" calls itself, directly or through another macro.`);
-        continue;
-      }
-      state.set(c, 'visiting');
-      stack.push({ name: c, next: (calls.get(c) ?? new Set<string>()).values() });
-    }
-  }
+  refuseMacroCalls(r, macros, [['style/citation', citation], ['style/bibliography', bibliography]]);
 
   if (r.refusals.length > 0 || citation === undefined) return { ok: false, refusals: r.refusals };
   return {

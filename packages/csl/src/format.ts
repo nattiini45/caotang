@@ -24,32 +24,34 @@ export function markPieces(pieces: readonly Piece[], attrs: Attrs): Piece[] {
 
 const STOP_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'but', 'by', 'for', 'from', 'in', 'into', 'nor', 'of', 'on', 'or', 'the', 'to', 'up', 'via', 'with', 'yet']);
 
-/** `text` in the case `text-case` asks for. `title` capitalises every word but the English stop words, except a first or last word. */
+const capitalizeFirst = (text: string): string => text.charAt(0).toLocaleUpperCase('en') + text.slice(1);
+
+/** Every word capitalised but the English stop words, except a first or last word. */
+function titleCase(text: string): string {
+  const words = text.split(/(\s+)/);
+  const letters = words.filter((w) => /\p{L}/u.test(w));
+  let seen = 0;
+  return words.map((word) => {
+    if (!/\p{L}/u.test(word)) return word;
+    seen += 1;
+    const lower = word.toLocaleLowerCase('en');
+    const first = seen === 1 || seen === letters.length;
+    return !first && STOP_WORDS.has(lower) ? lower : capitalizeFirst(lower);
+  }).join('');
+}
+
+const TEXT_CASES: ReadonlyMap<string, (text: string) => string> = new Map([
+  ['lowercase', (text) => text.toLocaleLowerCase('en')],
+  ['uppercase', (text) => text.toLocaleUpperCase('en')],
+  ['capitalize-first', capitalizeFirst],
+  ['capitalize-all', (text) => text.replace(/(^|[\s-])(\p{L})/gu, (_m, lead: string, letter: string) => lead + letter.toLocaleUpperCase('en'))],
+  ['sentence', (text) => capitalizeFirst(text.toLocaleLowerCase('en'))],
+  ['title', titleCase],
+]);
+
+/** `text` in the case `text-case` asks for; an unknown or absent case leaves it alone. */
 export function applyCase(text: string, textCase: string | undefined): string {
-  switch (textCase) {
-    case 'lowercase': return text.toLocaleLowerCase('en');
-    case 'uppercase': return text.toLocaleUpperCase('en');
-    case 'capitalize-first': return text === '' ? text : text.charAt(0).toLocaleUpperCase('en') + text.slice(1);
-    case 'capitalize-all': return text.replace(/(^|[\s-])(\p{L})/gu, (_m, lead: string, letter: string) => lead + letter.toLocaleUpperCase('en'));
-    case 'sentence': {
-      const lower = text.toLocaleLowerCase('en');
-      return lower === '' ? lower : lower.charAt(0).toLocaleUpperCase('en') + lower.slice(1);
-    }
-    case 'title': {
-      const words = text.split(/(\s+)/);
-      const letters = words.filter((w) => /\p{L}/u.test(w));
-      let seen = 0;
-      return words.map((word) => {
-        if (!/\p{L}/u.test(word)) return word;
-        seen += 1;
-        const lower = word.toLocaleLowerCase('en');
-        const first = seen === 1 || seen === letters.length;
-        if (!first && STOP_WORDS.has(lower)) return lower;
-        return lower.charAt(0).toLocaleUpperCase('en') + lower.slice(1);
-      }).join('');
-    }
-    default: return text;
-  }
+  return TEXT_CASES.get(textCase ?? '')?.(text) ?? text;
 }
 
 const PUNCTUATION = '.,;:!?';
