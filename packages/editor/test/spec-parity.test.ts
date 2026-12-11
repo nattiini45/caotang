@@ -140,14 +140,10 @@ const expectRequiredness = (declared: Array<[string, boolean]>, owner: string, a
  * `schema.spec` holds an `OrderedMap` and fails with a misleading "missing its top node type".
  */
 const rebuild = (mutate: (nodes: Record<string, NodeSpec>) => void): Schema => {
-  const nodes: Record<string, NodeSpec> = {};
-  for (const name of Object.keys(caotangSchema.nodes)) {
-    nodes[name] = { ...caotangSchema.nodes[name]!.spec };
-  }
-  const marks: Record<string, MarkSpec> = {};
-  for (const name of Object.keys(caotangSchema.marks)) {
-    marks[name] = { ...caotangSchema.marks[name]!.spec };
-  }
+  const specsOf = <S>(types: Record<string, { spec: S }>): Record<string, S> =>
+    Object.fromEntries(Object.entries(types).map(([name, type]) => [name, { ...type.spec }]));
+  const nodes = specsOf<NodeSpec>(caotangSchema.nodes);
+  const marks = specsOf<MarkSpec>(caotangSchema.marks);
   mutate(nodes);
   return new Schema({ nodes, marks, topNode: 'doc' });
 };
@@ -182,16 +178,14 @@ describe('§3.1 Nodes — the schema, read column by column out of the spec', ()
     expect(code).toEqual(spec);
   });
 
-  for (const row of specNodes) {
-    it(`${row.node}: group, content expression and attrs are §3.1's`, () => {
-      expect(declaredGroup(row.node), 'group').toBe(row.group);
-      expect(declaredContent(row.node), 'content').toBe(row.content);
-      expect(declaredAttrs(row.node).map(([n]) => n), 'attr names').toEqual(
-        row.attrs.map((a) => a.name),
-      );
-      expectRequiredness(declaredAttrs(row.node), row.node, row.attrs, '§3.1');
-    });
-  }
+  it.each(specNodes)("$node: group, content expression and attrs are §3.1's", (row) => {
+    expect(declaredGroup(row.node), 'group').toBe(row.group);
+    expect(declaredContent(row.node), 'content').toBe(row.content);
+    expect(declaredAttrs(row.node).map(([n]) => n), 'attr names').toEqual(
+      row.attrs.map((a) => a.name),
+    );
+    expectRequiredness(declaredAttrs(row.node), row.node, row.attrs, '§3.1');
+  });
 
   it('the content expressions are load-bearing, not decoration', () => {
     // Each probe is the behavioural consequence of one cell.
@@ -218,13 +212,11 @@ describe('§3.2 Marks', () => {
     expect(Object.keys(caotangSchema.marks).sort()).toEqual(specMarks.map((r) => r.mark).sort());
   });
 
-  for (const row of specMarks) {
-    it(`${row.mark}: attrs are §3.2's, with requiredness as the table states it`, () => {
-      const declared = attrsWithDefault(caotangSchema.marks[row.mark]!.spec);
-      expect(declared.map(([n]) => n)).toEqual(row.attrs.map((a) => a.name));
-      expectRequiredness(declared, row.mark, row.attrs, '§3.2');
-    });
-  }
+  it.each(specMarks)("$mark: attrs are §3.2's, with requiredness as the table states it", (row) => {
+    const declared = attrsWithDefault(caotangSchema.marks[row.mark]!.spec);
+    expect(declared.map(([n]) => n)).toEqual(row.attrs.map((a) => a.name));
+    expectRequiredness(declared, row.mark, row.attrs, '§3.2');
+  });
 
   it('a required attr is required at runtime, not merely documented as such', () => {
     // With a default `create({})` would succeed; without one ProseMirror refuses.
