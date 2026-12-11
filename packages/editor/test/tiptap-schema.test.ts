@@ -1,33 +1,10 @@
 /**
- * The live editor's schema is §3's schema — checked on the schema Tiptap builds, not
- * on the list of extensions that is supposed to build it.
+ * The live editor's schema is §3's schema, checked on the schema Tiptap builds from `caotangExtensions()` (with no element, so no
+ * DOM) against `caotangSchema`, field by field: names, mark rank, groups, content, flags and attributes, read from both sides.
  *
- * ## What is compared, and against what
- *
- * `caotangSchema` is the §3 transcription the save path reads (`spec-parity.test.ts`
- * already compares it to the spec file). This file builds a real `@tiptap/core`
- * editor from `caotangExtensions()` with no element, which is enough to construct the
- * schema without a DOM, and compares the two schemas field by field: node and mark
- * names, mark rank, group membership, content expressions, the inline and atom
- * flags, attribute names and whether each attribute has a default. The comparison
- * reads both schemas, so neither side's values are copied into this file.
- *
- * ## The one divergence that is asserted by name
- *
- * `bullet_list` and `ordered_list` carry the group `block list` on the live side
- * and `block` in §3.1. The extra `list` token is what `isList` in `@tiptap/core`
- * requires for the toggle-list commands, and `extensions.ts` explains why it stays.
- * The comparator accepts exactly that superset on exactly those two nodes, and
- * reports any other extra group, so a new divergence cannot hide behind the allowance.
- *
- * ## Controls, in the direction each can fail
- *
- * 1. The stock Tiptap names (`bulletList`, `listItem`) must be reported as not in
- *    §3.1, and §3.1's names as missing. A comparator that passed the stock set would
- *    pass anything.
- * 2. A link at Tiptap's default priority must be reported as a mark-order divergence,
- *    because mark rank is the one property that changes saved bytes and nothing
- *    else in the comparison would notice it.
+ * The one allowance is named: `bullet_list` and `ordered_list` may carry the extra group token `list`, which `isList` in
+ * `@tiptap/core` needs; any other extra group is reported. The controls: the stock Tiptap names must be reported, and a link at
+ * Tiptap's default priority must be reported as a mark-order divergence, since mark rank is what changes saved bytes.
  */
 import { Editor } from '@tiptap/core';
 import type { Schema } from '@tiptap/pm/model';

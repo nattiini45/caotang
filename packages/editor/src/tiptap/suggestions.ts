@@ -1,24 +1,13 @@
 /**
- * [editor-engine.md] §15 — **apply-then-review**: the review marks, the accepted projection, the diff that makes the marks, and the
- * accept and reject helpers. Everything that needs `@handlewithcare/prosemirror-suggest-changes` lives here, and this module is imported
- * dynamically, only by an editor mounted with `agentEditMode: 'suggestions'`, so the ghost editor and every default mount never load it.
+ * [editor-engine.md] §15: **apply-then-review**. The review marks, the accepted projection and the accept and reject helpers; the
+ * diff is `instance/review-diff.ts`. Everything that needs `@handlewithcare/prosemirror-suggest-changes` lives here, imported
+ * dynamically only by an editor mounted with `agentEditMode: 'suggestions'`.
  *
- * ## What the marks are for, and what they are not
- *
- * The store is the authority. An approved agent edit has already been written to it when the editor hears of it, so the marks only SHOW
- * the difference between the text on screen and the text the store holds. The stored body is always the all-accepted text:
- * {@link SuggestionLayer.project} builds that text from the live document (the library's public `applySuggestions` run on a scratch
- * state), and the adapter serializes the projection and nothing else. The mdast handler table does not map the marks.
- *
- * ## Entry path
- *
- * {@link SuggestionLayer.trackAgentEdit} takes the live state and the document the store now holds and returns one transaction of minimal
- * replace steps, run through `transformToSuggestionTransaction` (the library's dispatch decorator is never installed, so a writer's own
- * keystrokes are never tracked). It diffs block by block, then word by word inside a changed paragraph, with diff-match-patch over word
- * tokens, so an unchanged paragraph carries no mark and a rewritten sentence carries marks on the words that changed.
- *
- * Suggestion ids are local: `${turn}.${n}`, a per-editor turn number and a counter. The tool call that made a turn is looked up in the
- * adapter's own map, so no id a provider supplies is ever part of a mark.
+ * - The store is the authority: an approved agent edit is already stored, so the marks only show the difference, and the adapter
+ *   serializes the all-accepted projection ({@link SuggestionLayer.project}) and nothing else.
+ * - {@link SuggestionLayer.trackAgentEdit} turns the minimal hunks into one transaction through `transformToSuggestionTransaction`;
+ *   the library's dispatch decorator is never installed, so the writer's own keystrokes are never tracked.
+ * - Suggestion ids are local, `${turn}.${n}`; the tool call of a turn is in the adapter's own map, never in a mark.
  */
 import { Extension, Mark } from '@tiptap/core';
 import type { Extensions } from '@tiptap/core';
