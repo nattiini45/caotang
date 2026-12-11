@@ -20,6 +20,7 @@ import {
 import type { AssetRecord, VideoShotRef } from '../../apps/desktop/src/media/engines.js';
 import { addShotNode, addStoryboardFolder } from '../../packages/storyboard/src/index.js';
 import { nodeById, type ProjectState } from '../../packages/store/src/index.js';
+import { codexEntry } from '../../packages/store/src/testing.js';
 
 const NOW = new Date('2026-10-09T09:00:00Z');
 const FOLDER = 'n_SBFOLDER01';
@@ -183,23 +184,7 @@ test.describe('the checks link to the field they name', () => {
 test.describe('the codex’s visual references reach the pack', () => {
   test('an entry the action names with a visual reference sends it, and the consistency line names the entry and where it was named', () => {
     const state = storyboard();
-    state.manifest.codex = [
-      {
-        id: ELENA,
-        name: 'Elena',
-        aliases: [],
-        type: 'character',
-        description: 'A cartographer who maps the harbour.',
-        includePolicy: 'detected',
-        caseSensitive: false,
-        exclude: [],
-        attachments: [],
-        keywords: [],
-        origin: 'manual',
-        sources: [],
-        visualRefs: [PORTRAIT],
-      },
-    ];
+    state.manifest.codex = [codexEntry({ id: ELENA, name: 'Elena', description: 'A cartographer who maps the harbour.', visualRefs: [PORTRAIT] })];
     const first = promptEditCommand(state, SHOT, RUNWAY, runwayDraft());
     if (!first.ok) throw new Error(first.refusal.message);
     applyParams(state, first.value.params);

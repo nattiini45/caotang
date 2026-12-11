@@ -9,6 +9,8 @@ import {
   type ProjectState,
 } from '../../packages/store/src/index.js';
 
+import { codexEntry as entryOf } from '../../packages/store/src/testing.js';
+
 import { gatewayCoherenceModel, planCoherenceReview, runCoherenceReview } from '../../apps/desktop/src/app/coherence-review.js';
 import { expect, IDS, test } from './fixtures.js';
 
@@ -41,23 +43,7 @@ function recordingGateway(): { gateway: ProviderGateway; requests: ChatRequest[]
 }
 
 function codexEntry(id: string, name: string, extra: Partial<CodexEntry> = {}): CodexEntry {
-  return {
-    id,
-    name,
-    aliases: [],
-    type: 'character',
-    description: `${name}, described.`,
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    createdAt: NOW.toISOString(),
-    updatedAt: NOW.toISOString(),
-    ...extra,
-  };
+  return entryOf({ id, name, description: `${name}, described.`, createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(), ...extra });
 }
 
 /** A project with one scene (Chapter 1 holds it) and a second chapter, and the given codex. */
