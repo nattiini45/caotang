@@ -1,10 +1,11 @@
-import { expect, test } from './fixtures.js';
 import { UsageLedger } from '../../packages/gateway/src/index.js';
 
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
 import { elapsedOf, formatElapsed } from '../../apps/desktop/src/app/agent-model.js';
 import { costLineOf, formatUsd, NEW_ENTRY_FROM, planCostOf, refusalReasonOf, stepPreviewOf, wordDiff } from '../../apps/desktop/src/app/plan-preview.js';
 import { withoutIsolates } from '../support.js';
+
+import { expect, test } from './fixtures.js';
 
 /**
  * The view model of what a plan card draws for a step's preview (agent-harness §3 rows 7, 9 and 13), the prices it shows, and the
@@ -80,28 +81,27 @@ test.describe('the view model of a notes rewrite is the old notes and the new, w
 });
 
 test.describe('the view model of a codex write carries its entries, their changes and their attachments by title', () => {
+  /** The view of a codex write of `entries`, with `names` for the project's pictures. */
+  const codexView = (entries: readonly Record<string, unknown>[], names?: ReadonlyMap<string, string>) => stepPreviewOf('codex.write', { entries }, state, names);
+  /** An entry of the view with nothing attached, detached or flagged unless `entry` says so. */
+  const viewed = (entry: Record<string, unknown>) => ({ attached: [], detached: [], flags: [], ...entry });
+
   test('an attachment names its document, and an id the project no longer holds is named in words', () => {
-    const view = stepPreviewOf(
-      'codex.write',
+    const view = codexView([
       {
-        entries: [
-          {
-            action: 'create',
-            name: 'Kestrel',
-            attach: [first.id, 'n_NOTHERE0001'],
-            flags: ['always-include affects every generation call'],
-          },
-          {
-            action: 'update',
-            id: 'c_KSTR000001',
-            name: 'Elena',
-            changes: [{ field: 'description', from: '"The keeper."', to: '"The keeper of the light."' }],
-            detach: [first.id],
-          },
-        ],
+        action: 'create',
+        name: 'Kestrel',
+        attach: [first.id, 'n_NOTHERE0001'],
+        flags: ['always-include affects every generation call'],
       },
-      state,
-    );
+      {
+        action: 'update',
+        id: 'c_KSTR000001',
+        name: 'Elena',
+        changes: [{ field: 'description', from: '"The keeper."', to: '"The keeper of the light."' }],
+        detach: [first.id],
+      },
+    ]);
     expect(view).toEqual({
       kind: 'codex',
       entries: [
@@ -114,41 +114,33 @@ test.describe('the view model of a codex write carries its entries, their change
           detached: [],
           flags: ['Always included: this entry goes into every drafting call'],
         },
-        {
+        viewed({
           name: 'Elena',
           action: 'update',
           // The field is named in the writer's words, and each value is read back from its JSON text, so no quotes show.
           changes: [{ field: 'Description', from: 'The keeper.', to: 'The keeper of the light.' }],
-          attached: [],
           detached: [first.title],
-          flags: [],
-        },
+        }),
       ],
     });
   });
 
   test('a new entry carries each field it holds, from “(new entry)”, in the writer’s words, so its description is in the preview', () => {
-    const view = stepPreviewOf(
-      'codex.write',
+    const view = codexView([
       {
-        entries: [
-          {
-            action: 'create',
-            name: 'Kestrel',
-            type: 'character',
-            description: 'The bird that circles the lighthouse at dusk.',
-            aliases: ['the bird', 'the hunter'],
-            includePolicy: 'manual',
-            caseSensitive: false,
-          },
-        ],
+        action: 'create',
+        name: 'Kestrel',
+        type: 'character',
+        description: 'The bird that circles the lighthouse at dusk.',
+        aliases: ['the bird', 'the hunter'],
+        includePolicy: 'manual',
+        caseSensitive: false,
       },
-      state,
-    );
+    ]);
     expect(view).toEqual({
       kind: 'codex',
       entries: [
-        {
+        viewed({
           name: 'Kestrel',
           action: 'create',
           changes: [
@@ -159,10 +151,7 @@ test.describe('the view model of a codex write carries its entries, their change
             { field: 'Match case', from: NEW_ENTRY_FROM, to: 'No' },
             { field: 'Visual references', from: NEW_ENTRY_FROM, to: '(none)' },
           ],
-          attached: [],
-          detached: [],
-          flags: [],
-        },
+        }),
       ],
     });
   });
@@ -170,72 +159,39 @@ test.describe('the view model of a codex write carries its entries, their change
   test('a create and an update name their pictures by file name, in the writer’s words, and a missing picture is named as missing', () => {
     // The pictures come from the project's own asset store, by id: the card shows their file names, never the ids.
     const names = new Map([['a_8K3QZ2M7RD', 'storm-cover.png']]);
-    const created = stepPreviewOf(
-      'codex.write',
-      { entries: [{ action: 'create', name: 'Kestrel', visualRefs: ['a_8K3QZ2M7RD', 'a_GONE000000'] }] },
-      state,
-      names,
-    );
+    const created = codexView([{ action: 'create', name: 'Kestrel', visualRefs: ['a_8K3QZ2M7RD', 'a_GONE000000'] }], names);
     expect(created).toEqual({
       kind: 'codex',
       entries: [
-        {
+        viewed({
           name: 'Kestrel',
           action: 'create',
           changes: [{ field: 'Visual references', from: NEW_ENTRY_FROM, to: 'storm-cover.png, a picture that is no longer in the project' }],
-          attached: [],
-          detached: [],
-          flags: [],
-        },
+        }),
       ],
     });
 
-    const updated = stepPreviewOf(
-      'codex.write',
-      {
-        entries: [
-          {
-            action: 'update',
-            id: 'c_KSTR000001',
-            name: 'Elena',
-            changes: [{ field: 'visualRefs', from: 'null', to: '["a_8K3QZ2M7RD"]' }],
-          },
-        ],
-      },
-      state,
-      names,
-    );
+    const updated = codexView([{ action: 'update', id: 'c_KSTR000001', name: 'Elena', changes: [{ field: 'visualRefs', from: 'null', to: '["a_8K3QZ2M7RD"]' }] }], names);
     expect(updated).toMatchObject({ kind: 'codex', entries: [{ changes: [{ field: 'Visual references', from: '(none)', to: 'storm-cover.png' }] }] });
     // Neither the internal field name nor a raw id reaches the card.
     expect(JSON.stringify(updated)).not.toMatch(/visualRefs|a_8K3QZ2M7RD/);
 
-    const cleared = stepPreviewOf(
-      'codex.write',
-      { entries: [{ action: 'update', id: 'c_KSTR000001', name: 'Elena', changes: [{ field: 'visualRefs', from: '["a_8K3QZ2M7RD"]', to: '[]' }] }] },
-      state,
-      names,
-    );
+    const cleared = codexView([{ action: 'update', id: 'c_KSTR000001', name: 'Elena', changes: [{ field: 'visualRefs', from: '["a_8K3QZ2M7RD"]', to: '[]' }] }], names);
     expect(cleared).toMatchObject({ kind: 'codex', entries: [{ changes: [{ field: 'Visual references', from: 'storm-cover.png', to: '(none)' }] }] });
   });
 
   test('an update that clears a list or a policy names “(none)” and the policy in words, never the internal value', () => {
-    const view = stepPreviewOf(
-      'codex.write',
+    const view = codexView([
       {
-        entries: [
-          {
-            action: 'update',
-            id: 'c_KSTR000001',
-            name: 'Elena',
-            changes: [
-              { field: 'aliases', from: '["Hanne"]', to: '[]' },
-              { field: 'includePolicy', from: '"detected"', to: '"never"' },
-            ],
-          },
+        action: 'update',
+        id: 'c_KSTR000001',
+        name: 'Elena',
+        changes: [
+          { field: 'aliases', from: '["Hanne"]', to: '[]' },
+          { field: 'includePolicy', from: '"detected"', to: '"never"' },
         ],
       },
-      state,
-    );
+    ]);
     expect(view).toMatchObject({
       kind: 'codex',
       entries: [
@@ -342,6 +298,7 @@ test.describe('the view model of a timeline edit carries every changed field bef
     expect(stepPreviewOf('timeline.edit', { kind: 'timeline-edit', rows: [] }, state)).toBeUndefined();
   });
 });
+
 test.describe('the reason a refused step gives is shown beside a disabled Approve (agent-harness §2)', () => {
   test('is the first refused step’s own message in the preflight’s words, and none when no step was refused', () => {
     expect(
