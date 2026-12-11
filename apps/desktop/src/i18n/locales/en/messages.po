@@ -9341,7 +9341,6 @@ msgid "Focus document text"
 msgstr "Focus document text"
 
 #. Modern interface: the stage and the page.
-#. Modern interface: the stage and the page.
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
 #: apps/desktop/src/app/native-os.ts
