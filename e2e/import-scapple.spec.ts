@@ -7,8 +7,9 @@ import { readFileSync } from 'node:fs';
 
 import type { Page } from '@playwright/test';
 
-import { expectCancelWritesNothing, expectOneStepImport } from './import-support.js';
-import { bodyOf, codexOf, createProject, traceNames, treeOf, waitForSaved } from './support.js';
+import { cancelThenChooseAgain, previewOf, undoAndSave } from './import-flow.js';
+import { expectOneStepImport } from './import-support.js';
+import { bodyOf, codexOf, createProject, traceNames, treeOf } from './support.js';
 import { expect, test } from './test.js';
 
 const SAMPLE = readFileSync('apps/desktop/test/fixtures/scapple-sample.scap');
@@ -21,9 +22,7 @@ const chooseBoard = async (page: Page, bytes: Uint8Array | Buffer = SAMPLE, name
 async function previewBoard(page: Page, project: string) {
   await createProject(page, project);
   await chooseBoard(page);
-  const dialog = page.getByRole('dialog', { name: 'Import “board.scap”' });
-  await expect(dialog).toBeVisible();
-  return dialog;
+  return previewOf(page, 'board.scap');
 }
 
 test('the default board mode imports one Research document, its connections and its picture as one undo step', async ({ page }) => {
@@ -33,17 +32,13 @@ test('the default board mode imports one Research document, its connections and 
   await expect(dialog.getByText('Positions, colours, borders, fonts and alignment')).toBeVisible();
   await expect(dialog.getByText(/missing notes 99/)).toBeVisible();
 
-  await expectCancelWritesNothing(page, dialog);
-
-  await chooseBoard(page);
-  await expect(dialog).toBeVisible();
+  await cancelThenChooseAgain(page, dialog, () => chooseBoard(page));
   const tree = await expectOneStepImport(page, dialog, { button: /Import \d+ document/ });
   const doc = tree.find((node) => node.title === 'Scapple: board');
   expect(doc?.parentId).toBe('research');
   expect(await bodyOf(page, doc?.id ?? '')).toContain('assets/');
 
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
+  await undoAndSave(page);
   expect((await treeOf(page)).some((node) => node.title === 'Scapple: board')).toBe(false);
 });
 
@@ -75,8 +70,7 @@ test('codex mode classifies the chosen style and writes arrows as typed relation
   expect(mara?.relations?.[0]?.targetId).toBe(harbour?.id);
   expect((await treeOf(page)).some((node) => node.title === 'portrait.png')).toBe(true);
 
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
+  await undoAndSave(page);
   expect(await codexOf(page)).toEqual([]);
 });
 

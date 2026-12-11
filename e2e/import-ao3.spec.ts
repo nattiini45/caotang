@@ -6,7 +6,8 @@
 
 import type { Page } from '@playwright/test';
 
-import { chooseFile, expectCancelWritesNothing, expectOneStepImport, scenesOf } from './import-support.js';
+import { cancelThenChooseAgain, previewOf } from './import-flow.js';
+import { chooseFile, expectOneStepImport, scenesOf } from './import-support.js';
 import { bodyOf, createProject } from './support.js';
 import { expect, test } from './test.js';
 import { storedZip } from './zip-entries.js';
@@ -70,8 +71,7 @@ test('an AO3 HTML download keeps its tags, characters and notes, and Import writ
   await createProject(page, 'AO3 Import');
   await chooseHtml(page);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “the-ninth-wave.html”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'the-ninth-wave.html');
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 chapters');
   const carried = dialog.getByRole('list', { name: 'What the work carried' });
   await expect(carried).toContainText('6 tags became keywords');
@@ -85,11 +85,7 @@ test('an AO3 HTML download keeps its tags, characters and notes, and Import writ
   await expect(codex).toContainText('Elena');
   await expect(codex).toContainText('Mara');
 
-  // Cancel writes nothing.
-  await expectCancelWritesNothing(page, dialog);
-
-  await chooseHtml(page);
-  await expect(dialog).toBeVisible();
+  await cancelThenChooseAgain(page, dialog, () => chooseHtml(page));
   const tree = await expectOneStepImport(page, dialog, { button: 'Import 2 chapters', chapters: ['Chapter 1: The Landing', 'Chapter 2: Salt'] });
   const scenes = scenesOf(tree, 'Chapter 1: The Landing');
   expect(scenes).toHaveLength(2);
@@ -110,8 +106,7 @@ test('the EPUB download of the same work gives the same chapters and the same ke
   await createProject(page, 'AO3 EPUB Import');
   await chooseEpub(page);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “the-ninth-wave.epub”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'the-ninth-wave.epub');
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 chapters');
   const carried = dialog.getByRole('list', { name: 'What the work carried' });
   await expect(carried).toContainText('6 tags became keywords');

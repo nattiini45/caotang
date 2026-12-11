@@ -6,7 +6,8 @@
 
 import type { Page } from '@playwright/test';
 
-import { chooseFile, expectCancelWritesNothing, expectOneStepImport, expectRefused, scenesOf } from './import-support.js';
+import { cancelThenChooseAgain, previewOf } from './import-flow.js';
+import { chooseFile, expectOneStepImport, expectRefused, scenesOf } from './import-support.js';
 import { bodyOf, createProject } from './support.js';
 import { expect, test } from './test.js';
 import { storedZip } from './zip-entries.js';
@@ -42,8 +43,7 @@ test('an OpenDocument manuscript opens split at its outline levels, and Import w
   await createProject(page, 'ODT Import');
   await choose(page);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “manuscript.odt”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'manuscript.odt');
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 chapters');
   const carried = dialog.getByRole('list', { name: 'What the file carried' });
   await expect(carried).toContainText('1 insertion was read');
@@ -54,11 +54,7 @@ test('an OpenDocument manuscript opens split at its outline levels, and Import w
   await dialog.getByRole('group', { name: 'Rules' }).getByLabel('Tracked changes').selectOption('reject');
   await expect(dialog).toContainText('left at dawn');
 
-  // Cancel writes nothing.
-  await expectCancelWritesNothing(page, dialog);
-
-  await choose(page);
-  await expect(dialog).toBeVisible();
+  await cancelThenChooseAgain(page, dialog, () => choose(page));
   const tree = await expectOneStepImport(page, dialog, { button: 'Import 2 chapters', chapters: ['The Landing', 'Salt'] });
   const body = await bodyOf(page, scenesOf(tree, 'The Landing')[0]?.id ?? '');
   expect(body).toContain('The ferry came at noon');

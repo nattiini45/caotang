@@ -1,9 +1,9 @@
-import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
+import { fsUrl } from './import-worker-csp.js';
 import { createProject, loose } from './support.js';
 
-const fixtureUrl = `/@fs/${fileURLToPath(new URL('./import-preview-fixture.ts', import.meta.url)).replaceAll('\\', '/').replace(/^\/+/, '')}`;
+const fixtureUrl = fsUrl('./import-preview-fixture.ts');
 
 async function openCommit(page: Page, mode: 'reject' | 'hold' | 'hold-reject'): Promise<void> {
   await page.evaluate(async ({ fixtureUrl, mode }) => {

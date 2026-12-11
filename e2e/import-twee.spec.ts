@@ -5,6 +5,7 @@
 
 import type { Page } from '@playwright/test';
 
+import { importAndSave } from './import-flow.js';
 import { chooseFile } from './import-support.js';
 import { binderTitle, createProject, projectIdOf, traceNames, waitForSaved, writerText } from './support.js';
 import { expect, test } from './test.js';
@@ -94,9 +95,7 @@ test('a Twee story can import into a new browser project (#391)', async ({ page 
   await expect(dialog.getByRole('combobox', { name: 'Into' }).locator('option').first()).toHaveText('This project');
   await dialog.getByRole('combobox', { name: 'Into' }).selectOption('new-browser');
   await dialog.getByRole('textbox', { name: 'Project name' }).fill('Imported Lantern');
-  await dialog.getByRole('button', { name: /^Import/ }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
+  await importAndSave(page, dialog, /^Import/);
 
   expect(await projectIdOf(page)).not.toBe(originalId);
   await expect(page.getByText(IMPORTED_LANTERN)).toBeVisible();

@@ -6,8 +6,9 @@
 
 import type { Page } from '@playwright/test';
 
+import { importAndSave } from './import-flow.js';
 import { chooseFile } from './import-support.js';
-import { createProject, bodyOf, traceNames, treeOf, waitForSaved, writerText } from './support.js';
+import { createProject, bodyOf, traceNames, waitForSaved, writerText } from './support.js';
 import { expect, test } from './test.js';
 
 const PROJECT = 'Inklewriter Import';
@@ -94,11 +95,7 @@ test('a section label ink cannot name is renamed, said so, and imported as a rea
   // The planner's own note: the entry the story starts at is not a container, so the writer has to recreate it.
   await expect(notes).toContainText('recreate it in the project');
 
-  await dialog.getByRole('button', { name: /^Import \d+ container/ }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-
-  const tree = await treeOf(page);
+  const tree = await importAndSave(page, dialog, /^Import \d+ container/);
   const container = tree.find((node) => node.type === 'dialogue');
   expect(container).toBeDefined();
   const body = await bodyOf(page, container?.id ?? '');

@@ -6,7 +6,8 @@
 
 import type { Page } from '@playwright/test';
 
-import { chaptersOf, chooseFile, expectCancelWritesNothing, expectOneStepImport, scenesOf } from './import-support.js';
+import { cancelThenChooseAgain, previewOf } from './import-flow.js';
+import { chaptersOf, chooseFile, expectOneStepImport, scenesOf } from './import-support.js';
 import { bodyOf, createProject } from './support.js';
 import { expect, test } from './test.js';
 import { storedZip } from './zip-entries.js';
@@ -23,8 +24,7 @@ test('an Obsidian vault opens with its syntax resolved and a codex row, and Impo
   await createProject(page, 'Obsidian Import');
   await choose(page);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “vault.zip”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'vault.zip');
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 chapters');
   await expect(dialog.locator('.import-preview-detected')).toContainText('1 codex row');
   // The report counts the resolved Obsidian syntax.
@@ -32,11 +32,7 @@ test('an Obsidian vault opens with its syntax resolved and a codex row, and Impo
   // The codex note is a confirmable row, not silently merged.
   await expect(dialog.getByRole('combobox', { name: 'What to do with Elena', exact: true })).toBeVisible();
 
-  // Cancel writes nothing.
-  await expectCancelWritesNothing(page, dialog);
-
-  await choose(page);
-  await expect(dialog).toBeVisible();
+  await cancelThenChooseAgain(page, dialog, () => choose(page));
   const tree = await expectOneStepImport(page, dialog, { button: 'Import 2 chapters' });
   expect(chaptersOf(tree)).toEqual(expect.arrayContaining(['Chapter One', 'Chapter Two']));
   const body = await bodyOf(page, scenesOf(tree, 'Chapter One')[0]?.id ?? '');

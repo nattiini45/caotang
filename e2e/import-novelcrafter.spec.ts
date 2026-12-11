@@ -6,8 +6,9 @@
 
 import type { Page } from '@playwright/test';
 
-import { chaptersOf, chooseFile, expectCancelWritesNothing, expectOneStepImport, scenesOf } from './import-support.js';
-import { bodyByTitle, bodyOf, createProject, treeOf, waitForSaved } from './support.js';
+import { cancelThenChooseAgain, importAndSave, previewOf, undoNewestActivity } from './import-flow.js';
+import { chaptersOf, chooseFile, expectOneStepImport, scenesOf } from './import-support.js';
+import { bodyByTitle, bodyOf, createProject, treeOf } from './support.js';
 import { expect, test } from './test.js';
 import { storedZip } from './zip-entries.js';
 
@@ -28,8 +29,7 @@ test('a NovelCrafter export opens with its manuscript and a codex row, and Impor
   await createProject(page, 'NovelCrafter Import');
   await choose(page);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “export.zip”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'export.zip');
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 chapters');
   await expect(dialog.locator('.import-preview-detected')).toContainText('1 codex row');
   // The report keeps the relations and lists what stays in NovelCrafter.
@@ -38,11 +38,7 @@ test('a NovelCrafter export opens with its manuscript and a codex row, and Impor
   // The codex entry is a confirmable row, not silently merged.
   await expect(dialog.getByRole('combobox', { name: 'What to do with Elena', exact: true })).toBeVisible();
 
-  // Cancel writes nothing.
-  await expectCancelWritesNothing(page, dialog);
-
-  await choose(page);
-  await expect(dialog).toBeVisible();
+  await cancelThenChooseAgain(page, dialog, () => choose(page));
   const tree = await expectOneStepImport(page, dialog, { button: 'Import 2 chapters' });
   expect(chaptersOf(tree)).toEqual(expect.arrayContaining(['Chapter One', 'Chapter Two']));
   const body = await bodyOf(page, scenesOf(tree, 'Chapter One')[0]?.id ?? '');
@@ -59,8 +55,7 @@ test('a codex-only export commits its entries as Research pages without a manusc
   };
   await chooseFile(page, LABEL, zip('codex.zip', codexOnly));
 
-  const dialog = page.getByRole('dialog', { name: 'Import “codex.zip”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'codex.zip');
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 codex rows');
   await expect(dialog.getByRole('combobox', { name: 'What to do with Elena', exact: true })).toBeVisible();
 
@@ -74,17 +69,10 @@ test('one Undo takes back the whole export, its codex entry and its research pag
   await createProject(page, 'NovelCrafter Undo');
   const before = await treeOf(page);
   await choose(page);
-  const dialog = page.getByRole('dialog', { name: 'Import “export.zip”' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Import 2 chapters' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  const after = await treeOf(page);
+  const after = await importAndSave(page, await previewOf(page, 'export.zip'), 'Import 2 chapters');
   expect(after.length).toBeGreaterThan(before.length);
 
-  await page.getByRole('tab', { name: 'Activity' }).click();
-  const newest = page.getByRole('list', { name: 'Activity' }).getByRole('listitem').first();
-  await newest.getByRole('button', { name: 'Undo' }).click();
+  await undoNewestActivity(page);
   await expect.poll(async () => (await treeOf(page)).map((node) => node.id).sort()).toEqual(before.map((node) => node.id).sort());
 });
 
@@ -96,8 +84,7 @@ test('a manuscript picked beside the codex zip imports with it, in one step', as
   const novel = '# Chapter One\n\nThe ferry came at noon.\n\n# Chapter Two\n\nThe letter arrived on a Tuesday.\n';
   await page.locator(`input[type="file"][aria-label="${LABEL}"]`).setInputFiles([zip('codex.zip', codexOnly), markdown(novel)]);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “codex.zip”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'codex.zip');
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 chapters');
   await expect(dialog.locator('.import-preview-detected')).toContainText('1 codex row');
 
@@ -115,15 +102,10 @@ test('the export’s own manuscript is named when a file is picked beside it', a
   const novel = '# Chapter One\n\nThe ferry came at noon.\n';
   await page.locator(`input[type="file"][aria-label="${LABEL}"]`).setInputFiles([zip('codex.zip', withBoth), markdown(novel)]);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “codex.zip”' });
-  await expect(dialog).toBeVisible();
-  const leftOut = dialog.getByRole('list', { name: 'Left out for the manuscript you chose' });
-  await expect(leftOut).toContainText('old-novel.md');
+  const dialog = await previewOf(page, 'codex.zip');
+  await expect(dialog.getByRole('list', { name: 'Left out for the manuscript you chose' })).toContainText('old-novel.md');
 
-  await dialog.getByRole('button', { name: /Import/ }).last().click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  const tree = await treeOf(page);
+  const tree = await importAndSave(page, dialog);
   expect(tree.some((node) => node.title === 'An Earlier Draft')).toBe(false);
   const bodies: string[] = [];
   for (const node of tree.filter((held) => held.type === 'document')) bodies.push((await bodyOf(page, node.id)) ?? '');

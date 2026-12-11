@@ -6,8 +6,9 @@
 
 import type { Page } from '@playwright/test';
 
-import { chooseFile, expectCancelWritesNothing, expectOneStepImport } from './import-support.js';
-import { bodyOf, createProject, traceNames, treeOf, waitForSaved } from './support.js';
+import { cancelThenChooseAgain, importAndSave, undoAndSave } from './import-flow.js';
+import { chooseFile, expectOneStepImport } from './import-support.js';
+import { bodyOf, createProject, traceNames, treeOf } from './support.js';
 import { expect, test } from './test.js';
 
 const VTT = [
@@ -42,11 +43,7 @@ test('a WebVTT file opens as one episode, and Import writes the show and the epi
   await expect(report).toContainText('3 cues become 3 speech lines in 2 segments');
   await expect(report).toContainText('Every duration comes from the file');
 
-  // Cancel writes nothing.
-  await expectCancelWritesNothing(page, dialog);
-
-  await choose(page, 'episode-12.vtt', VTT);
-  await expect(dialog).toBeVisible();
+  await cancelThenChooseAgain(page, dialog, () => choose(page, 'episode-12.vtt', VTT));
   const tree = await expectOneStepImport(page, dialog, { button: 'Import the episode' });
   const show = tree.find((node) => node.title === 'The Lighthouse Keeper' && node.type === 'folder');
   expect(show?.kind).toBe('show');
@@ -59,8 +56,7 @@ test('a WebVTT file opens as one episode, and Import writes the show and the epi
   expect(body).toContain('## Segment 2 (0:20)');
 
   // One Undo takes the whole import back.
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
+  await undoAndSave(page);
   const after = await treeOf(page);
   expect(after.some((node) => node.title === 'The Lighthouse Keeper')).toBe(false);
 });
@@ -86,10 +82,7 @@ test('the choices re-plan the episode: no merge keeps the cues apart, and leavin
   await expect(dialog.locator('.import-preview-detected')).toContainText('0 chapters · 1 scene');
   await expect(dialog.locator('.import-preview-detected')).not.toContainText('1 part');
 
-  await dialog.getByRole('button', { name: 'Import the episode' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  const tree = await treeOf(page);
+  const tree = await importAndSave(page, dialog, 'Import the episode');
   expect(tree.some((node) => node.kind === 'show')).toBe(false);
   const episode = tree.find((node) => node.kind === 'av-script');
   expect(episode).toBeDefined();
@@ -104,10 +97,7 @@ test('an SRT file with a speaker prefix imports the same way, and a file with no
   const dialog = page.getByRole('dialog', { name: 'Import captions?' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('list', { name: 'What the import does' })).toContainText('2 cues become 2 speech lines');
-  await dialog.getByRole('button', { name: 'Import the episode' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  const episode = (await treeOf(page)).find((node) => node.kind === 'av-script');
+  const episode = (await importAndSave(page, dialog, 'Import the episode')).find((node) => node.kind === 'av-script');
   const body = await bodyOf(page, episode?.id ?? '');
   expect(body).toContain('Ada: We lit the lamp.');
   expect(body).toContain('NARRATION: And then we waited.');

@@ -4,8 +4,9 @@
  */
 import type { Page } from '@playwright/test';
 
+import { undoAndSave } from './import-flow.js';
 import { chooseFile, expectOneStepImport } from './import-support.js';
-import { bodyOf, codexOf, createProject, sceneMetaOf, treeOf, waitForSaved } from './support.js';
+import { bodyOf, codexOf, createProject, sceneMetaOf, treeOf } from './support.js';
 import { expect, test } from './test.js';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -63,8 +64,7 @@ test('a Plottr outline imports as synopsis scenes, codex rows, research notes an
   expect(harbour?.attachments).toContain(note?.id);
   expect(meta[opening?.id ?? '']?.threads?.[0]).toMatchObject({ id: 'Main plot', payoff: payoff?.id });
 
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
+  await undoAndSave(page);
   expect((await treeOf(page)).some((node) => node.title === 'Opening')).toBe(false);
   expect(await codexOf(page)).toHaveLength(0);
 });

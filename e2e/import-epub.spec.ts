@@ -6,13 +6,11 @@
 
 import type { Page } from '@playwright/test';
 
-import { chooseFile, expectCancelWritesNothing, expectOneStepImport, scenesOf } from './import-support.js';
+import { cancelThenChooseAgain, PNG, previewOf } from './import-flow.js';
+import { chooseFile, expectOneStepImport, scenesOf } from './import-support.js';
 import { bodyOf, createProject } from './support.js';
 import { expect, test } from './test.js';
 import { storedZip } from './zip-entries.js';
-
-/** A 1×1 PNG, so the picture pipeline accepts the cover. */
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 const page = (body: string): string =>
   `<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>t</title></head><body>${body}</body></html>`;
@@ -46,19 +44,14 @@ test('an EPUB opens named from its contents, and Import writes the documents as 
   await createProject(page, 'EPUB Import');
   await choose(page);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “keeper.epub”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'keeper.epub');
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 chapters');
   // The book's own contents name the chapters, and its title page is offered as Research.
   await expect(dialog.getByRole('list', { name: 'What the book named' })).toContainText('2 chapter titles came from the book’s contents');
   await expect(dialog.getByRole('list', { name: 'What the book named' })).toContainText('1 section the book marks as matter is offered as Research');
   await expect(dialog.getByRole('list', { name: 'What the import removed' })).toContainText('1 script was removed');
 
-  // Cancel writes nothing.
-  await expectCancelWritesNothing(page, dialog);
-
-  await choose(page);
-  await expect(dialog).toBeVisible();
+  await cancelThenChooseAgain(page, dialog, () => choose(page));
   const tree = await expectOneStepImport(page, dialog, { button: 'Import 2 chapters', chapters: ['Chapter One: The Landing', 'Chapter Two: Salt'] });
   const scenes = scenesOf(tree, 'Chapter One: The Landing');
   expect(scenes).toHaveLength(2);

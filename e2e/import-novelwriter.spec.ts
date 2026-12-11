@@ -8,8 +8,9 @@ import { readFileSync } from 'node:fs';
 
 import type { Page } from '@playwright/test';
 
-import { expectCancelWritesNothing, expectOneStepImport } from './import-support.js';
-import { chooseInterfaceLanguage, codexOf, createProject, openSettings, sceneMetaOf, traceNames, treeOf, waitForSaved } from './support.js';
+import { cancelThenChooseAgain, importAndSave, previewOf, switchToGerman, undoAndSave } from './import-flow.js';
+import { expectOneStepImport } from './import-support.js';
+import { codexOf, createProject, sceneMetaOf, traceNames, treeOf } from './support.js';
 import { expect, test } from './test.js';
 
 const SAMPLE = Buffer.from(readFileSync('apps/desktop/test/fixtures/novelwriter-sample.zip.base64', 'utf8'), 'base64');
@@ -24,8 +25,7 @@ test('a novelWriter zip offers its structure and tagged notes, and Import writes
   await createProject(page, 'novelWriter Import');
   await chooseZip(page);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “sample.zip”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'sample.zip');
   const carried = dialog.getByRole('list', { name: 'What the project carried' });
   await expect(carried).toContainText('1 scene');
   await expect(carried).toContainText('2 tagged notes are offered as codex entries with their own pages');
@@ -35,10 +35,7 @@ test('a novelWriter zip offers its structure and tagged notes, and Import writes
   await expect(codex).toContainText('Harbour');
   await expect(dialog.getByText('Archive and Trash stay out unless you choose them below.')).toBeVisible();
 
-  await expectCancelWritesNothing(page, dialog);
-
-  await chooseZip(page);
-  await expect(dialog).toBeVisible();
+  await cancelThenChooseAgain(page, dialog, () => chooseZip(page));
   const tree = await expectOneStepImport(page, dialog, { button: /Import \d+ document/ });
   expect(tree.map((node) => node.title)).toEqual(expect.arrayContaining(['Chapter One', 'Arrival']));
   expect(tree.some((node) => node.title === 'Old note')).toBe(false);
@@ -58,8 +55,7 @@ test('a novelWriter zip offers its structure and tagged notes, and Import writes
   const meta = await sceneMetaOf(page);
   expect(meta[arrival?.id ?? '']).toMatchObject({ pov: mara?.id, expectedPresent: [mara?.id] });
 
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
+  await undoAndSave(page);
   expect((await treeOf(page)).some((node) => node.title === 'Arrival')).toBe(false);
   expect(await sceneMetaOf(page)).toEqual({});
 });
@@ -67,15 +63,11 @@ test('a novelWriter zip offers its structure and tagged notes, and Import writes
 test('Archive and Trash import only after the explicit choice', async ({ page }) => {
   await createProject(page, 'novelWriter Archive');
   await chooseZip(page);
-  const dialog = page.getByRole('dialog', { name: 'Import “sample.zip”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'sample.zip');
   await expect(dialog.getByRole('treeitem', { name: /Old note/ })).toHaveCount(0);
   await dialog.getByRole('checkbox', { name: /Import Archive and Trash/ }).check();
   await expect(dialog.getByRole('treeitem', { name: /Old note/ })).toBeVisible();
-  await dialog.getByRole('button', { name: /Import \d+ document/ }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  const tree = await treeOf(page);
+  const tree = await importAndSave(page, dialog, /Import \d+ document/);
   expect(tree.some((node) => node.title === 'Old note' && node.parentId === 'research')).toBe(true);
 });
 
@@ -88,10 +80,7 @@ test('a zip without nwProject.nwx is refused with a plain message', async ({ pag
 
 test('the novelWriter preview speaks German', async ({ page }) => {
   await createProject(page, 'novelWriter Deutsch');
-  const settings = await openSettings(page, { via: 'testid', tab: 'appearance' });
-  await chooseInterfaceLanguage(page, settings, 'de');
-  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  await page.keyboard.press('Escape');
+  await switchToGerman(page);
 
   await chooseZip(page);
   const dialog = page.getByRole('dialog');

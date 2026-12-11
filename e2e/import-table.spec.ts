@@ -7,8 +7,9 @@ import type { Page } from '@playwright/test';
 
 import { cell, xlsx } from '../packages/import-xlsx/test/fixtures/workbook.js';
 
+import { undoAndSave } from './import-flow.js';
 import { chooseFile, expectOneStepImport } from './import-support.js';
-import { bodyOf, codexOf, createProject, sceneMetaOf, treeOf, waitForSaved } from './support.js';
+import { bodyOf, codexOf, createProject, sceneMetaOf, treeOf } from './support.js';
 import { expect, test } from './test.js';
 
 /** Chooses a CSV/TSV text, or workbook bytes, on the binder's spreadsheet input; resolves to the preview, shown. */
@@ -21,12 +22,6 @@ async function choose(page: Page, name: string, text: string | Uint8Array) {
   const dialog = page.getByRole('dialog').last();
   await expect(dialog).toBeVisible();
   return dialog;
-}
-
-/** The newest Undo, and the save after it. */
-async function undoImport(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
 }
 
 test('a codex CSV shows the row grid and type mapping, and imports entries and research pages as one step', async ({ page }) => {
@@ -51,7 +46,7 @@ test('a codex CSV shows the row grid and type mapping, and imports entries and r
   const entries = await codexOf(page);
   expect(entries.find((entry) => entry.name === 'Ada')).toMatchObject({ type: 'character', attachments: [pageNode?.id] });
 
-  await undoImport(page);
+  await undoAndSave(page);
   expect((await codexOf(page)).some((entry) => entry.name === 'Ada')).toBe(false);
   expect((await treeOf(page)).some((node) => node.title === 'Ada')).toBe(false);
 });
@@ -92,7 +87,7 @@ test('a timeline TSV round trip maps hierarchy, days, people, locations and thre
   expect(meta[opening?.id ?? '']?.threads?.[0]).toMatchObject({ id: 'Quest', payoff: aftermath?.id });
   expect(meta[aftermath?.id ?? '']).toMatchObject({ dayOffset: -12, durationDays: 1, pov: bob?.id });
 
-  await undoImport(page);
+  await undoAndSave(page);
   expect(await sceneMetaOf(page)).toEqual({});
   expect((await codexOf(page)).some((entry) => entry.name === 'Ada')).toBe(false);
   expect((await treeOf(page)).some((node) => node.title === 'Opening')).toBe(false);
@@ -121,7 +116,7 @@ test('an Excel workbook offers its worksheets and imports the chosen sheet as ti
   const tree = await expectOneStepImport(page, dialog, { button: 'Import 1 row' });
   expect(tree.some((node) => node.title === 'The Landing')).toBe(true);
 
-  await undoImport(page);
+  await undoAndSave(page);
   expect((await treeOf(page)).some((node) => node.title === 'The Landing')).toBe(false);
 });
 

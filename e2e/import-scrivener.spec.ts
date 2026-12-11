@@ -8,8 +8,9 @@ import { join } from 'node:path';
 
 import { ZIP_ENGINE } from '../packages/store/src/index.js';
 
+import { previewOf, undoAndSave } from './import-flow.js';
 import { chooseFile, expectOneStepImport } from './import-support.js';
-import { bodyOf, createProject, treeOf, waitForSaved } from './support.js';
+import { bodyOf, createProject, treeOf } from './support.js';
 import { expect, test } from './test.js';
 
 async function scrivenerZip(): Promise<Buffer> {
@@ -32,8 +33,7 @@ test('a Scrivener zip keeps its nested binder, compile exclusion, Research and m
   await createProject(page, 'Scrivener Import');
   await chooseFile(page, 'Scrivener project zip', { name: 'ScrivenerTesting.zip', mimeType: 'application/zip', buffer: await scrivenerZip() });
 
-  const dialog = page.getByRole('dialog', { name: 'Import “ScrivenerTesting.zip”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'ScrivenerTesting.zip');
   await expect(dialog).toContainText('Volume 1');
   await expect(dialog).toContainText('Chapter 1: Departure');
   await expect(dialog).toContainText('compile formats');
@@ -75,7 +75,6 @@ test('a Scrivener zip keeps its nested binder, compile exclusion, Research and m
   expect(tree.some((node) => node.title === 'Novel Format')).toBe(false);
   expect(tree.some((node) => node.title === 'Character Sketch')).toBe(false);
 
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
+  await undoAndSave(page);
   expect((await treeOf(page)).some((node) => node.title === 'Volume 1')).toBe(false);
 });

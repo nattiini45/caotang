@@ -7,15 +7,15 @@
  * request store, as a reader's Import action does. The readers themselves land with their own issues.
  */
 
-import { fileURLToPath } from 'node:url';
-
 import type { Page } from '@playwright/test';
 
+import { previewOf, undoNewestActivity } from './import-flow.js';
 import { chooseFile, expectCancelWritesNothing, expectOneStepImport } from './import-support.js';
+import { fsUrl } from './import-worker-csp.js';
 import { bodyOf, codexOf, createProject, projectIdOf, sceneMetaOf, traceNames, treeOf, waitForSaved } from './support.js';
 import { expect, test } from './test.js';
 
-const fixtureUrl = `/@fs/${fileURLToPath(new URL('./import-preview-fixture.ts', import.meta.url)).replaceAll('\\', '/').replace(/^\/+/, '')}`;
+const fixtureUrl = fsUrl('./import-preview-fixture.ts');
 
 async function openFixture(page: Page, which: 'lighthouseSource' | 'longSource' | 'stuckSource', words = 0): Promise<void> {
   await page.evaluate(
@@ -170,8 +170,7 @@ test('Import can create a new project in this browser as one undo step (#391)', 
   expect(after.some((node) => node.title === 'Chapter 1: The Landing')).toBe(true);
   expect(after.find((node) => node.title === 'Chapter 1: The Landing · 1')?.status).toBe('draft');
 
-  await page.getByRole('tab', { name: 'Activity' }).click();
-  await page.getByRole('list', { name: 'Activity' }).getByRole('listitem').first().getByRole('button', { name: 'Undo' }).click();
+  await undoNewestActivity(page);
   await expect.poll(async () => (await treeOf(page)).some((node) => node.title === 'Chapter 1: The Landing')).toBe(false);
 });
 
@@ -246,8 +245,7 @@ test('a Fountain file imports through the shared preview as screenplay scenes in
   ].join('\n');
   await chooseFile(page, 'Script file', { name: 'night.fountain', mimeType: 'text/plain', buffer: Buffer.from(fountain) });
 
-  const dialog = page.getByRole('dialog', { name: 'Import “night.fountain”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'night.fountain');
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 scenes');
   await expect(dialog.getByRole('note', { name: /Split: scene/ })).toHaveCount(2);
   await dialog.getByRole('button', { name: 'Import 2 scenes' }).click();
@@ -279,8 +277,7 @@ test('an FDX file imports through the shared preview with its report, codex choi
   ].join('\n');
   await chooseFile(page, 'Script file', { name: 'station.fdx', mimeType: 'application/xml', buffer: Buffer.from(fdx) });
 
-  const dialog = page.getByRole('dialog', { name: 'Import “station.fdx”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'station.fdx');
   await expect(dialog.getByRole('list', { name: 'What the import does' })).toContainText('1 scene title used as binder title');
   const anna = dialog.getByRole('combobox', { name: 'What to do with ANNA' });
   await expect(anna).toHaveValue('skip');

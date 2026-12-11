@@ -6,13 +6,11 @@
 
 import type { Page } from '@playwright/test';
 
-import { chaptersOf, chooseFile, expectCancelWritesNothing, expectOneStepImport, scenesOf } from './import-support.js';
+import { cancelThenChooseAgain, PNG, previewOf } from './import-flow.js';
+import { chaptersOf, chooseFile, expectOneStepImport, scenesOf } from './import-support.js';
 import { bodyOf, createProject } from './support.js';
 import { expect, test } from './test.js';
 import { storedZip } from './zip-entries.js';
-
-/** A 1×1 PNG, so the picture pipeline accepts the resolved image. */
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 const EXPORT: Record<string, string | Buffer> = {
   'page.html':
@@ -34,18 +32,13 @@ test('a web-page zip opens with its script removed and remote picture listed, an
   await createProject(page, 'HTML Import');
   await choose(page);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “page.zip”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'page.zip');
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 chapters');
   // The report names the removed script and the remote picture that was not downloaded.
   await expect(dialog.getByRole('list', { name: 'What the import removed' })).toContainText('1 script removed');
   await expect(dialog.getByRole('list', { name: 'What was not downloaded' })).toContainText('1 picture on the internet not downloaded');
 
-  // Cancel writes nothing.
-  await expectCancelWritesNothing(page, dialog);
-
-  await choose(page);
-  await expect(dialog).toBeVisible();
+  await cancelThenChooseAgain(page, dialog, () => choose(page));
   const tree = await expectOneStepImport(page, dialog, { button: 'Import 2 chapters' });
   expect(chaptersOf(tree)).toEqual(expect.arrayContaining(['Chapter One', 'Chapter Two']));
   const body = await bodyOf(page, scenesOf(tree, 'Chapter One')[0]?.id ?? '');
@@ -62,8 +55,7 @@ test('unticking Import pictures leaves no picture reference in the manuscript, a
   await createProject(page, 'HTML Without Pictures');
   await choose(page);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “page.zip”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'page.zip');
   await dialog.getByRole('checkbox', { name: /Import \d+ picture/ }).uncheck();
   await expect(dialog.getByRole('list', { name: 'What the import cannot keep' })).toContainText('Pictures are left out: Import pictures is off.');
   const tree = await expectOneStepImport(page, dialog, { button: 'Import 2 chapters' });

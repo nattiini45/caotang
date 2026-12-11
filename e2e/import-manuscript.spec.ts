@@ -6,8 +6,9 @@
 
 import type { Page } from '@playwright/test';
 
-import { chaptersOf, chooseFile, expectCancelWritesNothing, expectOneStepImport, scenesOf } from './import-support.js';
-import { bodyOf, createProject, treeOf, waitForSaved } from './support.js';
+import { cancelThenChooseAgain, importAndSave, PNG, previewOf } from './import-flow.js';
+import { chaptersOf, chooseFile, expectOneStepImport, scenesOf } from './import-support.js';
+import { bodyOf, createProject } from './support.js';
 import { expect, test } from './test.js';
 
 const MANUSCRIPT = [
@@ -41,8 +42,8 @@ const MANUSCRIPT = [
   '',
 ].join('\r\n');
 
-/** A 1×1 PNG, as hex for an RTF `\pict`. */
-const PNG_HEX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64').toString('hex');
+/** The PNG as hex, for an RTF `\pict`. */
+const PNG_HEX = PNG.toString('hex');
 
 const RTF = [
   '{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times;}}',
@@ -64,18 +65,13 @@ test('a plain-text manuscript opens split into chapters and scenes, and Import p
   await createProject(page, 'Keeper Import');
   await choose(page, 'Plain text file', 'keeper.txt', MANUSCRIPT);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “keeper.txt”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'keeper.txt');
   const detected = dialog.locator('.import-preview-detected');
   await expect(detected).toContainText('3 chapters · 5 scenes');
   await expect(dialog.getByRole('note', { name: 'Split: chapter, because a “Chapter” line' })).toHaveCount(3);
   await expect(dialog.getByRole('note', { name: 'Split: scene, because scene break “* * *”' })).toHaveCount(2);
 
-  // Cancel writes nothing.
-  await expectCancelWritesNothing(page, dialog);
-
-  await choose(page, 'Plain text file', 'keeper.txt', MANUSCRIPT);
-  await expect(dialog).toBeVisible();
+  await cancelThenChooseAgain(page, dialog, () => choose(page, 'Plain text file', 'keeper.txt', MANUSCRIPT));
   const tree = await expectOneStepImport(page, dialog, { button: 'Import 3 chapters' });
   expect(chaptersOf(tree)).toEqual(expect.arrayContaining(['CHAPTER ONE', 'CHAPTER TWO', 'CHAPTER THREE']));
   const scenes = scenesOf(tree, 'CHAPTER ONE');
@@ -92,11 +88,8 @@ test('an RTF file opens split at its headings, and Import brings its documents a
   const dialog = page.getByRole('dialog', { name: 'Import “lamp.rtf”' });
   await expect(dialog.locator('.import-preview-detected')).toContainText('3 chapters');
   await expect(dialog.getByRole('checkbox', { name: 'Import 1 picture' })).toBeChecked();
-  await dialog.getByRole('button', { name: 'Import 3 chapters' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
 
-  const tree = await treeOf(page);
+  const tree = await importAndSave(page, dialog, 'Import 3 chapters');
   const landing = tree.find((node) => node.title === 'The Landing' && node.type === 'folder');
   expect(landing?.parentId).toBe('manuscript');
   const scene = tree.find((node) => node.parentId === landing?.id && node.type === 'document');

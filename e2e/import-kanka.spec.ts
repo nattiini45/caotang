@@ -6,7 +6,8 @@
 
 import type { Page } from '@playwright/test';
 
-import { chooseFile, expectCancelWritesNothing, expectOneStepImport, expectRefused } from './import-support.js';
+import { cancelThenChooseAgain, previewOf } from './import-flow.js';
+import { chooseFile, expectOneStepImport, expectRefused } from './import-support.js';
 import { bodyByTitle, createProject } from './support.js';
 import { expect, test } from './test.js';
 import { storedZip } from './zip-entries.js';
@@ -41,8 +42,7 @@ test('a Kanka export offers its entities, and Import writes the entries and thei
   await createProject(page, 'Kanka Import');
   await choose(page);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “campaign.zip”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'campaign.zip');
   const carried = dialog.getByRole('list', { name: 'What the campaign carried' });
   await expect(carried).toContainText('4 entities are offered as codex entries with their own Research pages');
   await expect(carried).toContainText('1 private entity is kept manual');
@@ -54,11 +54,7 @@ test('a Kanka export offers its entities, and Import writes the entries and thei
   await expect(codex).toContainText('Elena');
   await expect(codex).toContainText('Secret');
 
-  // Cancel writes nothing.
-  await expectCancelWritesNothing(page, dialog);
-
-  await choose(page);
-  await expect(dialog).toBeVisible();
+  await cancelThenChooseAgain(page, dialog, () => choose(page));
   const tree = await expectOneStepImport(page, dialog, { button: 'Import 4 entries' });
   // Everything is Research: a campaign export is worldbuilding, not a draft.
   expect(tree.filter((node) => node.parentId === 'manuscript').map((node) => node.title)).toEqual([]);

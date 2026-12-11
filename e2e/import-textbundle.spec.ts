@@ -6,8 +6,10 @@
 
 import type { Page } from '@playwright/test';
 
-import { chaptersOf, chooseFile, expectCancelWritesNothing, expectOneStepImport, scenesOf } from './import-support.js';
-import { bodyOf, createProject, traceNames, treeOf, waitForSaved, type TreeNode } from './support.js';
+import { PNG_1X1 } from './export-support.js';
+import { cancelThenChooseAgain, importAndSave, previewOf } from './import-flow.js';
+import { chaptersOf, chooseFile, expectOneStepImport, scenesOf } from './import-support.js';
+import { bodyOf, createProject, traceNames, waitForSaved, type TreeNode } from './support.js';
 import { expect, test } from './test.js';
 import { storedZip } from './zip-entries.js';
 
@@ -41,17 +43,11 @@ test('a TextPack opens split at its headings, and Import puts its documents in t
   await createProject(page, 'TextBundle Import');
   await choose(page);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “novel.textpack”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'novel.textpack');
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 chapters');
-  // The Ulysses comment is reported as kept as a note, not dropped.
   await expect(dialog).toContainText('1 Ulysses comment kept as a note.');
 
-  // Cancel writes nothing.
-  await expectCancelWritesNothing(page, dialog);
-
-  await choose(page);
-  await expect(dialog).toBeVisible();
+  await cancelThenChooseAgain(page, dialog, () => choose(page));
   const tree = await expectOneStepImport(page, dialog, { button: 'Import 2 chapters' });
   expect(chaptersOf(tree)).toEqual(expect.arrayContaining(['Chapter One', 'Chapter Two']));
   const scenes = scenesOf(tree, 'Chapter One');
@@ -79,8 +75,7 @@ test('a Fountain-only TextBundle routes to the screenplay importer without touch
     'Script.textbundle/text.fountain': 'INT. HOUSE - DAY\n\nAlice waves.',
   });
 
-  const dialog = page.getByRole('dialog', { name: 'Import “script.textpack”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'script.textpack');
   await dialog.getByRole('button', { name: 'Import 1 scene' }).click();
   await waitForSaved(page);
   await expect.poll(() => traceNames(page)).toContain('binder.importTree');
@@ -98,18 +93,13 @@ test('a mixed archive imports its Markdown notes and Fountain bundle together, i
     'Group/ZZZ.textbundle/text.md': 'The last note.',
   });
 
-  const dialog = page.getByRole('dialog', { name: 'Import “mixed.textpack”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'mixed.textpack');
   await expect(dialog).toContainText('1 Fountain bundle becomes a screenplay document beside the Markdown notes.');
   await expect(dialog).toContainText('2 Markdown notes become prose documents beside the screenplay.');
   expect(await traceNames(page)).not.toContain('screenplay.import');
 
-  await dialog.getByRole('button', { name: /Import/ }).last().click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
+  const tree = await importAndSave(page, dialog);
   expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-
-  const tree = await treeOf(page);
   expect(chaptersOf(tree)).toEqual(['First note', 'The Script', 'Last note']);
   const script = firstScene(tree, 'The Script');
   expect(script?.kind).toBe('screenplay');
@@ -122,8 +112,7 @@ test('a mixed archive imports its Markdown notes and Fountain bundle together, i
 test('a Bear backup imports its notes oldest first into Research, with its dates kept and its tags as keywords', async ({ page }) => {
   await createProject(page, 'Bear Backup');
   await chooseBackup(page);
-  const dialog = page.getByRole('dialog', { name: 'Import “notes.bear2bk”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'notes.bear2bk');
   await expect(dialog.locator('.import-preview-tree')).toContainText('The Landing');
   await expect(dialog).toContainText('2 Bear tags kept as keywords.');
   await expect(dialog).toContainText('2 notes kept their Bear dates as note lines');
@@ -145,17 +134,13 @@ test('a Bear backup imports its notes oldest first into Research, with its dates
 test('sorting a Bear backup by tag puts its notes in tag folders in the manuscript', async ({ page }) => {
   await createProject(page, 'Bear Tags');
   await chooseBackup(page);
-  const dialog = page.getByRole('dialog', { name: 'Import “notes.bear2bk”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'notes.bear2bk');
   await dialog.getByRole('combobox', { name: 'Bear tags', exact: true }).selectOption('folders');
   await expect(dialog.getByRole('combobox', { name: 'Into' })).toHaveValue('manuscript');
   await expect(dialog.locator('.import-preview-tree')).toContainText('harbour');
   await expect(dialog.locator('.import-preview-tree')).toContainText('night');
 
-  await dialog.getByRole('button', { name: /Import/ }).last().click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  const tree = await treeOf(page);
+  const tree = await importAndSave(page, dialog);
   expect(tree.filter((node) => node.parentId === 'research')).toHaveLength(0);
   const top = tree.filter((node) => node.parentId === 'manuscript' && node.type === 'folder').map((node) => node.title);
   expect(top).toEqual(['sea', 'harbour']);
@@ -174,11 +159,10 @@ test('an iA Writer project takes its Content Blocks in index order and names the
     'Book.textbundle/Chapter 1.md': '# Chapter One\n\nThe ferry came.',
     'Book.textbundle/Chapter 2.md': '# Chapter Two\n\nThe letter arrived.',
     'Book.textbundle/data.csv': 'Name,Place\nAda,The Rock',
-    // A real 1×1 PNG: the picture pipeline reads the bytes, so a fake would be refused.
-    'Book.textbundle/images/lamp.png': Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64'),
+    // A real PNG: the picture pipeline reads the bytes, so a fake would be refused.
+    'Book.textbundle/images/lamp.png': PNG_1X1,
   });
-  const dialog = page.getByRole('dialog', { name: 'Import “Book.textpack”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'Book.textpack');
   await expect(dialog).toContainText('The iA Writer Authorship block was kept out of the body.');
   await expect(dialog).toContainText('3 iA Writer Content Blocks came in where the index lists them.');
   await expect(dialog).toContainText('1 CSV file became paragraphs');
@@ -187,10 +171,7 @@ test('an iA Writer project takes its Content Blocks in index order and names the
   await expect(tree).toContainText('Chapter Two');
   await expect(tree).toContainText('Chapter One');
 
-  await dialog.getByRole('button', { name: /Import/ }).last().click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  const nodes = await treeOf(page);
+  const nodes = await importAndSave(page, dialog);
   expect(chaptersOf(nodes)).toEqual(['Chapter Two', 'Chapter One']);
   const body = await bodyOf(page, firstScene(nodes, 'Chapter Two')?.id ?? '');
   expect(body).toContain('The letter arrived.');
