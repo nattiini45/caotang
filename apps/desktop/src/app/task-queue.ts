@@ -378,9 +378,7 @@ export class TaskQueue {
   async advanceUnattended(id: string, event: TaskStatusEvent): Promise<void> {
     const task = this.find(id);
     if (task?.kind !== 'unattended') return;
-    // The machine is followed transition by transition. Transient phases never persist — they belong to the
-    // pump's active entry, which an unattended task never is — so they are tracked here for the chain's sake:
-    // pump lands on starting, and the agent-ready that follows leaves it for running, which does persist.
+    // A transient phase is tracked here and never saved: pump lands on starting, and agent-ready leaves it for running.
     const to = nextStatus(this.unattendedPhases.get(id) ?? task.status, event);
     if (to === undefined) return;
     this.unattendedPhases.set(id, to);
@@ -470,18 +468,17 @@ export class TaskQueue {
       const eligible: BackgroundEligibility = needsAgent && started.skills !== 'independent'
         ? { eligible: false, reason: t`This task was queued by an earlier version of Caotang and could not show that it does not depend on a skill its turn had loaded, so its drafts were not made. Send the request again to run it in the foreground.` }
         : backgroundEligibility(started.steps, bounds, { allowNoModelStep: started.recurringTaskId !== undefined });
+      if (!eligible.eligible) {
+        if (!abort.signal.aborted) for (const item of pending) await this.updateItem(id, item.key, { state: 'failed', error: eligible.reason });
+        return;
+      }
       let agent: TaskAgent | string | undefined;
       try {
-        if (!eligible.eligible) agent = eligible.reason;
-        else if (needsAgent) agent = await this.options.agentFor(started, sessionId, Math.max(0, started.cap - started.used - (started.reservedCalls ?? 0)));
+        if (needsAgent) agent = await this.options.agentFor(started, sessionId, Math.max(0, started.cap - started.used - (started.reservedCalls ?? 0)));
       } catch (error) {
         agent = t`The agent could not be started: ${{ error: messageOf(error) }}`;
       }
       if (abort.signal.aborted) return;
-      if (!eligible.eligible) {
-        for (const item of pending) await this.updateItem(id, item.key, { state: 'failed', error: agent as string });
-        return;
-      }
       await this.move(id, 'agent-ready');
       for (const item of pending) {
         if (abort.signal.aborted) break;
@@ -612,29 +609,21 @@ export class TaskQueue {
     return true;
   }
 
-  /** Settles a task after its run: over, if the writer or the tab ended it, otherwise ready to review or failed. */
   private async finish(id: string): Promise<void> {
     const task = this.find(id);
-    if (task === undefined) return;
-    const phase = this.phase(task);
-    if (phase === 'cancelling' && task.report !== undefined) {
-      await this.move(id, task.kind === 'review' ? 'complete' : 'ready');
-      return;
-    }
-    if (phase === 'cancelling' || phase === 'interrupted') {
-      await this.move(id, 'settle');
-      return;
-    }
-    if (task.kind === 'review') {
-      await this.move(id, task.report !== undefined ? 'complete' : 'fail');
-      return;
-    }
-    if (task.kind === 'mixed') {
-      const draftStaged = task.items.some((item) => item.state === 'staged' && task.steps[item.step]?.tool !== 'coherence.review');
-      const hasDeferred = task.steps.some((step, index) => step.tool !== 'coherence.review' && !task.items.some((item) => item.step === index));
-      await this.move(id, task.report !== undefined || draftStaged || hasDeferred ? 'ready' : 'fail');
-      return;
-    }
-    await this.move(id, task.items.some((item) => item.state === 'staged') || (task.recurringTaskId !== undefined && task.items.length === 0) ? 'ready' : 'fail');
+    if (task !== undefined) await this.move(id, settleEvent(task, this.phase(task)));
   }
+}
+
+/** How a task settles after its run: over, if the writer or the tab ended it, otherwise ready to review or failed. */
+function settleEvent(task: TaskRecord, phase: TaskQueueStatus): TaskStatusEvent {
+  if (phase === 'cancelling' && task.report !== undefined) return task.kind === 'review' ? 'complete' : 'ready';
+  if (phase === 'cancelling' || phase === 'interrupted') return 'settle';
+  if (task.kind === 'review') return task.report !== undefined ? 'complete' : 'fail';
+  if (task.kind === 'mixed') {
+    const draftStaged = task.items.some((item) => item.state === 'staged' && task.steps[item.step]?.tool !== 'coherence.review');
+    const hasDeferred = task.steps.some((step, index) => step.tool !== 'coherence.review' && !task.items.some((item) => item.step === index));
+    return task.report !== undefined || draftStaged || hasDeferred ? 'ready' : 'fail';
+  }
+  return task.items.some((item) => item.state === 'staged') || (task.recurringTaskId !== undefined && task.items.length === 0) ? 'ready' : 'fail';
 }
