@@ -1,6 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { binderRow, binderTitle, createProject, traceNames, waitForSaved } from './support.js';
+import { binderRow, binderTitle, createProject, newScene, openSettings, reopenProject, traceNames, waitForSaved } from './support.js';
+import { expect, test } from './test.js';
 
 /**
  * The writing furniture (binder-filters §5, goals-progress §4, the sprint timer): the binder filter by text, a saved filter that
@@ -14,17 +15,14 @@ async function chapterWithScenes(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Create Chapter 1' }).click();
   await expect(binderRow(page, 'Chapter 1')).toBeVisible();
   for (const scene of ['The Lamp', 'The Harbour']) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-    await page.keyboard.press('Enter');
+    await newScene(page, scene);
     await expect(binderRow(page, scene)).toBeVisible();
   }
 }
 
-/** Opens a project from the projects screen, after a reload. */
+/** Opens the project from the projects screen, after a reload, on the binder tree. */
 async function reopen(page: Page, name: string): Promise<void> {
-  await page.reload();
-  await page.locator('.project-row', { hasText: name }).getByRole('button', { name: 'Open' }).click();
+  await reopenProject(page, name);
   await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
 }
 
@@ -168,9 +166,7 @@ test('Chinese text is counted by words: the footer, the word filter and the dail
   }, text);
   expect(expected).toBeGreaterThan(1);
 
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
+  const settings = await openSettings(page, { goto: true });
   await settings.getByRole('button', { name: 'Writing' }).click();
   await settings.getByLabel('Daily target, in words (0 for none)').fill(String(expected));
   await settings.getByRole('button', { name: 'Save writing settings' }).click();

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { createProject, freezeClock } from './support.js';
+import { createProject, freezeClock, newScene } from './support.js';
 
 /**
  * The writing history in the binder footer (goals-progress §9.1): it opens and closes from the footer, it shows the four
@@ -81,10 +81,7 @@ test('a sprint that runs out is announced once as time up, through the status re
 
 test('while a sitting is open, History’s Today and today’s bar agree with the status line', async ({ page }) => {
   await createProject(page, 'Sitting Words');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Sitting');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'Sitting');
   // Twenty words, typed in this sitting, which has not ended.
   await page.getByRole('textbox', { name: 'Document text' }).fill(
     'One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.',

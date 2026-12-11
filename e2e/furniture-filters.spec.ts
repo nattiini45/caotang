@@ -1,6 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { binderRow, createProject } from './support.js';
+import { binderRow, createProject, newScene } from './support.js';
+import { expect, test } from './test.js';
 
 /**
  * The furniture's UI behaviour: the keyword and date criteria in the filter bar, the filter
@@ -14,9 +15,7 @@ async function chapterWithScenes(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Create Chapter 1' }).click();
   await expect(binderRow(page, 'Chapter 1')).toBeVisible();
   for (const scene of ['The Lamp', 'The Harbour']) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-    await page.keyboard.press('Enter');
+    await newScene(page, scene);
     await expect(binderRow(page, scene)).toBeVisible();
   }
 }

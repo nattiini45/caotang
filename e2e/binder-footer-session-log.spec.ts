@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderRow, createProject } from './support.js';
+import { binderRow, createProject, newScene } from './support.js';
 
 /**
  * The binder footer's weekly and monthly goals count the words of the sessions that ended in their
@@ -45,10 +45,7 @@ async function sessionReads(page: Page): Promise<number> {
 test('the footer does not read every project’s session log on every keystroke', async ({ page }) => {
   await countSessionReads(page);
   await createProject(page, 'Session Log Reads');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Lamp');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'The Lamp');
 
   // A weekly goal is what makes the footer read the sessions log at all.
   await binderRow(page, 'Manuscript').click();

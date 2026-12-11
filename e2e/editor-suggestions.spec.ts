@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { bodyOf, idOf, waitForSaved } from './support.js';
+import { bodyOf, idOf, openSettings, waitForSaved } from './support.js';
 
 /**
  * Apply-then-review (editor-engine §15): with Settings > Writing set to mark the changes for review, an approved agent edit keeps the
@@ -32,8 +32,7 @@ const PLAN = {
 
 /** Settings > Writing, set to mark the changes for review (or to replace the text), saved, and closed. */
 async function markChangesForReview(page: Page, mode: 'suggestions' | 'ghost' = 'suggestions'): Promise<void> {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
+  const settings = await openSettings(page);
   await settings.getByRole('button', { name: 'Writing' }).click();
   await settings.getByRole('combobox', { name: 'When you apply an agent edit' }).selectOption(mode);
   await settings.getByRole('button', { name: 'Save writing settings' }).click();

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderRow, createProject, waitForSaved } from './support.js';
+import { binderRow, createProject, newScene, reopenProject, waitForSaved } from './support.js';
 
 /**
  * The goal picker in the inspector of the manuscript (goals-progress §9.2, §9.3): a goal counted in characters, and a weekly goal on
@@ -13,17 +13,12 @@ async function chapterWithText(page: Page, name: string): Promise<void> {
   await createProject(page, name);
   await page.getByRole('button', { name: 'Create Chapter 1' }).click();
   await expect(binderRow(page, 'Chapter 1')).toBeVisible();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Lamp');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The lamp was lit.');
-  await waitForSaved(page);
+  await newScene(page, 'The Lamp', { text: 'The lamp was lit.' });
 }
 
-/** Opens a project from the projects screen, after a reload, and waits for its binder. */
+/** Opens a project from the projects screen, after a reload, and waits for its binder tree. */
 async function reopen(page: Page, name: string): Promise<void> {
-  await page.reload();
-  await page.locator('.project-row', { hasText: name }).getByRole('button', { name: 'Open' }).click();
+  await reopenProject(page, name);
   await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
 }
 

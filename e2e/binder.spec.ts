@@ -1,6 +1,19 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderRow, binderTitle, countOf, createProject, dragVisibleElement, projectTrace, rejected, trace, traceNames, waitForSaved } from './support.js';
+import {
+  binderRow,
+  binderTitle,
+  countOf,
+  createProject,
+  dragVisibleElement,
+  newScene,
+  projectTrace,
+  rejected,
+  reopenProject,
+  trace,
+  traceNames,
+  waitForSaved,
+} from './support.js';
 
 /**
  * ui-modules §2: the binder's gestures, the keyboard map, the delete confirmation and the
@@ -18,12 +31,22 @@ async function chapterWithScenes(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Create Chapter 1' }).click();
   await expect(binderRow(page, 'Chapter 1')).toBeVisible();
   for (const scene of ['Scene A', 'Scene B']) {
-    await binderToolbar(page).getByRole('button', { name: 'New document' }).click();
-    const field = page.getByRole('textbox', { name: 'Rename Untitled' });
-    await field.fill(scene);
-    await page.keyboard.press('Enter');
+    await newScene(page, scene);
     await expect(binderRow(page, scene)).toBeVisible();
   }
+}
+
+/** The toolbar's New folder, named `title` in the rename field it opens. */
+async function newFolder(page: Page, title: string): Promise<void> {
+  await binderToolbar(page).getByRole('button', { name: 'New folder' }).click();
+  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(title);
+  await page.keyboard.press('Enter');
+}
+
+/** A second chapter, made from the manuscript section so it sits beside Chapter 1 rather than inside it. */
+async function chapterBeside(page: Page, title: string): Promise<void> {
+  await page.locator('.row.is-section', { hasText: 'Manuscript' }).click();
+  await newFolder(page, title);
 }
 
 /** The titles of the binder's rows, top to bottom, sections excluded. */
@@ -66,9 +89,7 @@ test('New document with nothing selected is refused in words, and makes no loose
   expect(await projectTrace(page)).toEqual([]);
 
   // The writer's way in: a chapter from New folder (the manuscript is the folder's place with nothing selected), then the document.
-  await binderToolbar(page).getByRole('button', { name: 'New folder' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Chapter 1');
-  await page.keyboard.press('Enter');
+  await newFolder(page, 'Chapter 1');
   await expect(binderRow(page, 'Chapter 1')).toHaveAttribute('aria-level', '2');
   await binderToolbar(page).getByRole('button', { name: 'New document' }).click();
   await expect(page.getByRole('textbox', { name: 'Rename Untitled' })).toBeFocused();
@@ -241,11 +262,7 @@ test('a document dropped on the upper edge of another moves there, and the trace
 
 test('a document dropped on a folder moves into it, and the trace names the new parent', async ({ page }) => {
   await chapterWithScenes(page);
-  // A second chapter, made from the manuscript section so it sits beside Chapter 1.
-  await page.locator('.row.is-section', { hasText: 'Manuscript' }).click();
-  await binderToolbar(page).getByRole('button', { name: 'New folder' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Chapter 2');
-  await page.keyboard.press('Enter');
+  await chapterBeside(page, 'Chapter 2');
   await expect(binderRow(page, 'Chapter 2')).toBeVisible();
 
   // The middle of the folder's row is "into": the scene is appended to it.
@@ -400,11 +417,7 @@ test('Ctrl+Enter opens the selected scene in the editor, and the arrow keys sele
 
 test('the arrow keys move the selection through the visible rows, and Left and Right fold a folder', async ({ page }) => {
   await chapterWithScenes(page);
-  // A second folder beside Chapter 1: made from the manuscript section, so it is a sibling and not a child.
-  await page.locator('.row.is-section', { hasText: 'Manuscript' }).click();
-  await binderToolbar(page).getByRole('button', { name: 'New folder' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Chapter 2');
-  await page.keyboard.press('Enter');
+  await chapterBeside(page, 'Chapter 2');
   await binderTitle(page, 'Chapter 1').click();
 
   await page.keyboard.press('ArrowDown');
@@ -429,18 +442,14 @@ test('a new folder from the toolbar goes beside the chapter the selection is in'
 
   // Scene B is selected and sits in Chapter 1; a folder made from here is a chapter beside Chapter 1, in the manuscript.
   await binderTitle(page, 'Scene B').click();
-  await binderToolbar(page).getByRole('button', { name: 'New folder' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Chapter 2');
-  await page.keyboard.press('Enter');
+  await newFolder(page, 'Chapter 2');
   await expect(binderRow(page, 'Chapter 2')).toBeVisible();
   // Level 2 is a section's child; a folder inside Chapter 1 would be level 3.
   await expect(binderRow(page, 'Chapter 2')).toHaveAttribute('aria-level', '2');
 
   // The same from a chapter: with Chapter 1 selected, the new folder lands beside it, in the manuscript.
   await binderTitle(page, 'Chapter 1').click();
-  await binderToolbar(page).getByRole('button', { name: 'New folder' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Chapter 3');
-  await page.keyboard.press('Enter');
+  await newFolder(page, 'Chapter 3');
   await expect(binderRow(page, 'Chapter 3')).toBeVisible();
   await expect(binderRow(page, 'Chapter 3')).toHaveAttribute('aria-level', '2');
 });
@@ -468,9 +477,7 @@ test('a part: a folder moved into the folder above holds chapters, says so, and 
 
   // A new folder beside Chapter 1, named as a part, then moved above it with Alt+Up.
   await binderTitle(page, 'Chapter 1').click();
-  await binderToolbar(page).getByRole('button', { name: 'New folder' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Part One');
-  await page.keyboard.press('Enter');
+  await newFolder(page, 'Part One');
   await binderTitle(page, 'Part One').click();
   await page.keyboard.press('Alt+ArrowUp');
   await expect.poll(() => binderTitles(page)).toEqual(['Part One', 'Chapter 1', 'Scene A', 'Scene B']);
@@ -486,8 +493,7 @@ test('a part: a folder moved into the folder above holds chapters, says so, and 
 
   // The nesting is the project's: it is there after a reload.
   await waitForSaved(page);
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'Binder Book' }).getByRole('button', { name: 'Open' }).click();
+  await reopenProject(page, 'Binder Book');
   await expect(binderRow(page, 'Chapter 1')).toHaveAttribute('aria-level', '3');
   await expect(binderRow(page, 'Part One')).toHaveAttribute('data-role', 'part');
 });
@@ -497,8 +503,7 @@ test('with nothing selected after a load, Tab reaches the tree and the arrow key
   await waitForSaved(page);
 
   // A reload leaves nothing selected, since view state is not persisted.
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'Binder Book' }).getByRole('button', { name: 'Open' }).click();
+  await reopenProject(page, 'Binder Book');
   await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
 
   // Tab from the top of the page until a binder row has focus. With no row in the tab order, Tab walks

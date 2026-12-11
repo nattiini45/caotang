@@ -1,22 +1,15 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { bodyOf, createProject, idOf, waitForSaved } from './support.js';
+import { bodyOf, createProject, idOf, newScene, waitForSaved } from './support.js';
 
 /**
  * Footnotes in the editor (editor-engine §3.4, #270), with the keyboard and the Add footnote button: add one, write its note, go
  * back to the text, delete the number and answer the question about its note, either way. The stored body is the GFM spelling.
  */
 
-async function chapterWithScene(page: Page, scene: string): Promise<void> {
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-  await page.keyboard.press('Enter');
-}
-
 test('Ctrl+Shift+6 adds a footnote, the note is typed at the end, and the same keys go back to the text', async ({ page }) => {
   await createProject(page, 'Footnote Book');
-  await chapterWithScene(page, 'Harbour');
+  await newScene(page, 'Harbour');
   const docId = await idOf(page, 'Harbour');
 
   const surface = page.getByRole('textbox', { name: 'Document text' });
@@ -37,7 +30,7 @@ test('Ctrl+Shift+6 adds a footnote, the note is typed at the end, and the same k
 
 test('the Add footnote button numbers in reading order, and deleting a number asks about its note', async ({ page }) => {
   await createProject(page, 'Footnote Order');
-  await chapterWithScene(page, 'Order');
+  await newScene(page, 'Order');
   const docId = await idOf(page, 'Order');
 
   const surface = page.getByRole('textbox', { name: 'Document text' });
@@ -67,7 +60,7 @@ test('the Add footnote button numbers in reading order, and deleting a number as
 
 test('answering Keep the note closes the question and leaves the note, after the others', async ({ page }) => {
   await createProject(page, 'Footnote Keep');
-  await chapterWithScene(page, 'Keep');
+  await newScene(page, 'Keep');
   const docId = await idOf(page, 'Keep');
 
   const surface = page.getByRole('textbox', { name: 'Document text' });

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { createProject, waitForSaved } from './support.js';
+import { createProject, newScene, waitForSaved } from './support.js';
 
 /**
  * The manuscript's Discuss-selection gesture (sources-and-evidence.md §4.1): a selection in the editor opens the agent
@@ -9,10 +9,7 @@ import { createProject, waitForSaved } from './support.js';
 
 test('a selection in the manuscript opens the panel with the passage attached and nothing sent', async ({ page }) => {
   await createProject(page, 'Manuscript Passage Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Mill');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'The Mill');
   const surface = page.getByRole('textbox', { name: 'Document text' });
   await expect(page.locator('.caotang-editor')).toHaveAttribute('data-state', 'ready');
   await surface.fill('The mill wheel turned beside the dark water.');
@@ -55,10 +52,7 @@ test('a selection in the manuscript opens the panel with the passage attached an
 
 test("the selection menu's Copy and Cut run through the editor like the keyboard", async ({ page }) => {
   await createProject(page, 'Passage Clipboard Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Mill');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'The Mill');
   const surface = page.getByRole('textbox', { name: 'Document text' });
   await expect(page.locator('.caotang-editor')).toHaveAttribute('data-state', 'ready');
   await surface.fill('The mill wheel turned beside the dark water.');
