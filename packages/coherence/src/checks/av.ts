@@ -13,6 +13,7 @@
 import { roundSeconds, segmentHasEstimate, type ScriptSegment } from '@caotang/script';
 
 import { EVIDENCE_QUOTE_LIMIT, type Evidence } from '../model.js';
+import { headEvidence } from '../scope.js';
 import { codePointPrefix } from '../text.js';
 
 import { groupKey, stated, type AvScriptFact, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
@@ -38,12 +39,6 @@ function lineEvidence(episode: AvScriptFact, line: number): Evidence {
   if (episode.body[to - 1] === '\r') to -= 1;
   const quote = codePointPrefix(episode.body.slice(from, to), EVIDENCE_QUOTE_LIMIT);
   return { docId: episode.docId, quote, from, to: from + quote.length };
-}
-
-/** The episode's opening as evidence for a total that no one line owns. */
-function headEvidence(episode: AvScriptFact): Evidence {
-  const quote = codePointPrefix(episode.body, EVIDENCE_QUOTE_LIMIT);
-  return { docId: episode.docId, quote, from: 0, to: quote.length };
 }
 
 function secondsText(seconds: number): string {
@@ -187,6 +182,7 @@ export function checkAvRuntimeOverrun(input: CheckInput): CheckOutput {
       type: 'runtime-overrun',
       severity: 'warning',
       factGroup: groupKey(episode.docId, 'runtime-overrun'),
+      // The episode's opening: no one line owns a total.
       evidence: [headEvidence(episode)],
       message,
       messageRef: declared

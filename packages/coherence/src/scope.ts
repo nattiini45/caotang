@@ -291,7 +291,7 @@ export function resolveScope(
  * verbatim slice at offsets into the body projection, which is the one
  * coordinate system Evidence may use.
  */
-export function headEvidence(scene: ScannedScene): Evidence {
+export function headEvidence(scene: Pick<ScannedScene, 'docId' | 'body'>): Evidence {
   const quote = codePointPrefix(scene.body, EVIDENCE_QUOTE_LIMIT);
   return { docId: scene.docId, quote, from: 0, to: quote.length };
 }
