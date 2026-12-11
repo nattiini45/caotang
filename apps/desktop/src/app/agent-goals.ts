@@ -4,13 +4,14 @@
  * goal action is doing is the `GoalRun` machine (agent-goal-state.ts).
  */
 import { t } from '@lingui/core/macro';
-import { RUN_LOG_VERSION, parseRunEvents, type BudgetMeter, type Goal, type GoalCheckpoint } from '@caotang/harness';
+import { RUN_LOG_VERSION, type BudgetMeter, type Goal, type GoalCheckpoint } from '@caotang/harness';
 import { messageOf } from '@caotang/ids';
 import { appendGoalCheckpoint, checkpointReadable, createGoalRun, deleteGoalRun, goalRowReadable, markGoalsInterrupted, openGoalRecovery, readAgentSessions, readGoalRun, readGoalRuns, readRun, resumeGoalRun, saveAgentSession, settleGoalRun, type GoalRunRow } from '@caotang/store';
 
 import { goalAbort, goalRunMachine, runningGoal, type GoalRunEvent } from './agent-goal-state.js';
 import { AgentQueuedReview } from './agent-queued-review.js';
 import type { GoalDraft, GoalRecoveryView } from './agent-types.js';
+import { definedFields } from './defined.js';
 import { goalWatchOf } from './goal-watch.js';
 
 /** A stored goal row as the panel offers it: the words from its checkpoint, and whether this build can resume it. */
@@ -125,13 +126,12 @@ export abstract class AgentGoals extends AgentQueuedReview {
     if (run?.projectId !== this.session.projectId || run.schema !== RUN_LOG_VERSION || run.cannotResume === true || summary === undefined || !summary.resumable) {
       throw new Error(summary?.note ?? 'The goal iteration log cannot be safely resumed.');
     }
-    const parsed = parseRunEvents(await this.runLog.events(runId));
-    if (!parsed.ok) throw new Error(parsed.detail);
-    const ended = parsed.events.findLast((event) => event.t === 'turn.end');
+    const events = await this.loggedEvents(runId);
+    const ended = events.findLast((event) => event.t === 'turn.end');
     if (ended !== undefined && !checkpoint.iterations.some((iteration) => iteration.turnId === ended.turnId)) {
       throw new Error('A completed iteration has no saved goal checkpoint. Discard the goal record rather than repeating its work.');
     }
-    if (parsed.events.some((event) => event.t === 'step.applied' && event.tool.startsWith('mcp__') && !checkpoint.iterations.some((iteration) => iteration.turnId === event.turnId))) {
+    if (events.some((event) => event.t === 'step.applied' && event.tool.startsWith('mcp__') && !checkpoint.iterations.some((iteration) => iteration.turnId === event.turnId))) {
       throw new Error(t`The goal iteration already completed an MCP action. Discard the goal record rather than repeating it.`);
     }
     return summary;
@@ -338,8 +338,7 @@ export abstract class AgentGoals extends AgentQueuedReview {
           }, fence);
         },
         checks: this.session.goalChecks(),
-        ...(options.approvedLargeScope === undefined ? {} : { approvedLargeScope: options.approvedLargeScope }),
-        ...(checkpoint === undefined ? {} : { checkpoint }),
+        ...definedFields({ approvedLargeScope: options.approvedLargeScope, checkpoint }),
         withheld: () => this.session.harness.withheldAnywhere(),
         recordCoherence: (file) => this.session.applyCoherenceFile(file),
         saveCheckpoint: async (checkpoint) => {

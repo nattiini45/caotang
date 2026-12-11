@@ -1,4 +1,5 @@
 import { checkKey, type BudgetSpend, type CheckKind, type GoalCheckpoint, type GoalVerifierUnavailableCode, type RunLimits } from '@caotang/harness';
+import { isRecord as record } from '@caotang/ids';
 
 export interface GoalWatchReview {
   readonly rubric: string;
@@ -37,7 +38,6 @@ export interface GoalWatchView {
   readonly review?: GoalWatchReview;
 }
 
-const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const amount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const readableKinds: Record<CheckKind, true> = { 'coherence.clean': true, 'words.between': true, 'status.all': true, 'synopsis.filled': true };
 

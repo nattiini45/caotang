@@ -6,6 +6,7 @@
 
 import { modelsOf, type ProfileView, type ThinkingLevel } from '@caotang/gateway';
 
+import { definedFields } from './defined.js';
 import type { RoleSettings } from './settings.js';
 
 /** One connection's models, in the order its picker stores them: the default first. */
@@ -19,6 +20,13 @@ export interface ChatModelGroup {
 export interface ChatModelChoice {
   readonly profileId: string;
   readonly model: string;
+}
+
+/** The chat role's pin, or undefined while chat follows the active connection. */
+function chatPin(roles: RoleSettings | undefined) {
+  // `chat` is a `RoleRef` and never `'follow'` in a loaded record; a hand-written one that says so reads as no pin.
+  const chat: unknown = roles?.chat;
+  return chat === undefined || chat === 'follow' ? undefined : roles?.chat;
 }
 
 /**
@@ -37,9 +45,7 @@ export function chatModelGroups(profiles: readonly ProfileView[]): readonly Chat
  * profile; a pin naming a connection that is gone reads as the active profile, exactly as the router treats it.
  */
 export function currentChatModel(profiles: readonly ProfileView[], roles: RoleSettings | undefined, activeId: string | null): ChatModelChoice | null {
-  // `chat` is a `RoleRef` and never `'follow'` in a loaded record; a hand-written one that says so reads as no pin.
-  const rawChat: unknown = roles?.chat;
-  const pin = rawChat === undefined || rawChat === 'follow' ? undefined : roles?.chat;
+  const pin = chatPin(roles);
   const pinned = pin === undefined ? undefined : profiles.find((profile) => profile.id === pin.profileId);
   if (pin !== undefined && pinned !== undefined) return { profileId: pinned.id, model: pin.model ?? pinned.defaultModel };
   const active = profiles.find((profile) => profile.id === activeId);
@@ -62,17 +68,14 @@ export function withChatModel(
   active: { readonly profileId: string; readonly defaultModel: string } | null,
   options: { readonly level?: string; readonly levels?: readonly ThinkingLevel[] } = {},
 ): RoleSettings {
-  const { chat, ...others } = roles ?? {};
-  const pin = chat === undefined || (chat as unknown) === 'follow' ? undefined : chat;
+  const { chat: _chat, ...others } = roles ?? {};
+  const pin = chatPin(roles);
   const carries = pin !== undefined && pin.profileId === choice.profileId && pin.thinking !== undefined && (options.levels === undefined || options.levels.includes(pin.thinking));
   const stated = options.level ?? (carries ? pin?.thinking : undefined);
   const thinking = stated === undefined || stated === '' ? undefined : stated;
   // What the writer set on the chat role itself rides every pick, whatever the connection: it is their standing choice about chat, and
   // "no pin" is the only state that could hold it.
-  const kept = {
-    ...(pin?.fallbacks === undefined ? {} : { fallbacks: pin.fallbacks }),
-    ...(pin?.steps === undefined ? {} : { steps: pin.steps }),
-  };
+  const kept = definedFields({ fallbacks: pin?.fallbacks, steps: pin?.steps });
   // The active connection's own default, with no level and nothing kept, is exactly "follow the active connection", so no pin is written.
   if (thinking === undefined && Object.keys(kept).length === 0 && active !== null && choice.profileId === active.profileId && choice.model === active.defaultModel) return others;
   return {
@@ -107,8 +110,7 @@ export function chatModelView(
   levelsFor: (profileId: string, model: string) => readonly ThinkingLevel[],
 ): ChatModelView {
   const value = currentChatModel(profiles, roles, activeId);
-  const rawChat: unknown = roles?.chat;
-  const pin = rawChat === undefined || rawChat === 'follow' ? undefined : roles?.chat;
+  const pin = chatPin(roles);
   const groups = chatModelGroups(profiles);
   // The level in force: the pin's, but only while the pin is what runs — a pin naming a connection that is gone reads as the active
   // profile, and its level would name a ladder nobody is using.

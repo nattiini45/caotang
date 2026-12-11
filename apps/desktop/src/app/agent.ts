@@ -77,12 +77,13 @@ import { t } from '@lingui/core/macro';
 import { PERMISSION_MODES, TRACE_REVIEWS, turnMarkerFields, type TraceInput } from '@caotang/harness';
 import { valueRetentionRoot } from '@caotang/store';
 
+import { SESSION_ROLES } from './agent-conversations.js';
 import { goalAbort, goalActionView } from './agent-goal-state.js';
 import { registerAgent } from './agent-registry.js';
 import { recordedSessionTokens } from './agent-session-model.js';
 import type { AgentSnapshot } from './agent-types.js';
 import { AgentUnattended } from './agent-unattended.js';
-import { viewOf } from './task-model.js';
+import { definedFields } from './defined.js';
 import { groupUsage } from './usage-model.js';
 
 export type * from './agent-types.js';
@@ -115,7 +116,7 @@ export class AgentController extends AgentUnattended {
       sessionId: this.sessionId,
       sessionLoad: this.selection,
       sessionSave: this.sessionSave,
-      sessionMemory: (['chat', 'drafting', 'background'] as const).map((role) => {
+      sessionMemory: SESSION_ROLES.map((role) => {
         const summary = this.conversation?.summaries?.[role];
         const refs = this.conversation?.turns.filter((ref) => ref.role === role) ?? [];
         const turns = refs.filter((ref) => ref.rewound !== true && this.presentations.get(ref.runId)?.hidden !== true).length;
@@ -132,8 +133,8 @@ export class AgentController extends AgentUnattended {
       phase: this.state.kind,
       turns: this.turns.map((turn) => {
         const ref = this.conversation?.turns.find((item) => this.presentations.get(item.runId)?.turn.turnId === turn.turnId);
-        const marker = [...this.sessions.values()].map((agent) => agent.turnMarker(turn.turnId)).find((value) => value !== undefined);
-        const fields = marker === undefined ? { rewound: ref?.rewound === true, ...(ref?.restoredAt === undefined ? {} : { restoredAt: ref.restoredAt }), ...(ref?.restoredFromStep === undefined ? {} : { restoredFromStep: ref.restoredFromStep }) } : turnMarkerFields(marker);
+        const marker = this.sessionOf(turn.turnId)?.turnMarker(turn.turnId);
+        const fields = marker === undefined ? { rewound: ref?.rewound === true, ...definedFields({ restoredAt: ref?.restoredAt, restoredFromStep: ref?.restoredFromStep }) } : turnMarkerFields(marker);
         return { ...turn, ...fields, restoredAt: fields.restoredAt ?? null, restoredFromStep: fields.restoredFromStep ?? null };
       }),
       pending: this.pending,
@@ -162,7 +163,7 @@ export class AgentController extends AgentUnattended {
       approvable: this.pending !== null && this.pending.card.approvable && (drafts === null || drafts.blocked === null),
       message: this.message,
       offer: this.offer?.view ?? null,
-      tasks: this.tasks.snapshot().map((task) => viewOf(task, this.session.state)),
+      tasks: this.taskViews(),
       command: this.commandNote,
       reviews: [...this.reviewing.values()].flatMap((hold) => hold.views),
     };

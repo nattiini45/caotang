@@ -39,7 +39,7 @@ export abstract class AgentRunHistory extends AgentConversations {
     let goalOwned: ReadonlySet<string>;
     try {
       rows = await this.runLog.open(this.session.projectId, { includeSettled: true });
-      goalOwned = new Set((await readGoalRuns(this.session.runtimeStore(), this.session.projectId)).flatMap((goal) => Array.isArray(goal.iterationRunIds) ? goal.iterationRunIds : []));
+      goalOwned = await this.goalOwnedRuns();
     } catch (error) {
       const reason = messageOf(error);
       if (!superseded()) {
@@ -149,6 +149,18 @@ export abstract class AgentRunHistory extends AgentConversations {
     });
   }
 
+  /** A run's logged events. Rejects when the log cannot be read or does not parse. */
+  protected async loggedEvents(runId: string) {
+    const parsed = parseRunEvents(await this.runLog.events(runId));
+    if (!parsed.ok) throw new Error(parsed.detail);
+    return parsed.events;
+  }
+
+  /** The runs that are a goal's iterations: the goal resumes them, never the run history. */
+  private async goalOwnedRuns(): Promise<ReadonlySet<string>> {
+    return new Set((await readGoalRuns(this.session.runtimeStore(), this.session.projectId)).flatMap((goal) => Array.isArray(goal.iterationRunIds) ? goal.iterationRunIds : []));
+  }
+
   /** Changes one listed run's view, and tells the panel. */
   private patchRun(runId: string, patch: Partial<InterruptedRunView>): void {
     this.move({ type: 'interrupted', runs: this.state.interrupted.map((run) => run.runId === runId ? { ...run, ...patch } : run) });
@@ -223,10 +235,9 @@ export abstract class AgentRunHistory extends AgentConversations {
     const rows = runId === undefined ? await readRuns(this.session.runtimeStore(), this.session.projectId) : [await readRun(this.session.runtimeStore(), runId)];
     for (const run of rows) {
       if (run === undefined || run.projectId !== this.session.projectId) continue;
-      const parsed = parseRunEvents(await this.runLog.events(run.runId));
-      if (!parsed.ok) throw new Error(parsed.detail);
+      const events = await this.loggedEvents(run.runId);
       if (this.session.folderBaseline()?.folder !== folder) throw new Error(t`The attached project folder changed. Enable copying for the new folder explicitly.`);
-      await writeRunLogMirror(folderArtifactFs(folder), run, parsed.events);
+      await writeRunLogMirror(folderArtifactFs(folder), run, events);
     }
     this.runCopyFailure = null;
   }
@@ -245,10 +256,9 @@ export abstract class AgentRunHistory extends AgentConversations {
     await this.holdingRun(runId, async () => {
       const run = await readRun(this.session.runtimeStore(), runId);
       if (run?.projectId !== this.session.projectId) throw new Error(t`That run is no longer in this project.`);
-      const parsed = parseRunEvents(await this.runLog.events(runId));
-      if (!parsed.ok) throw new Error(parsed.detail);
+      const events = await this.loggedEvents(runId);
       const { exportRunLog } = await import('./run-log-export.js');
-      const output = exportRunLog(run, parsed.events);
+      const output = exportRunLog(run, events);
       downloadBytes(new TextEncoder().encode(output[format]), `${runId}.${format === 'markdown' ? 'md' : 'jsonl'}`, format === 'markdown' ? 'text/markdown' : 'application/x-ndjson');
       this.reportRunAction(runId, t`The run log export is ready.`, 'status');
     }, (reason) => t`The run log could not be exported: ${{ reason }}. Try again, or keep the log here.`);
@@ -285,7 +295,7 @@ export abstract class AgentRunHistory extends AgentConversations {
     let readError: string | undefined;
     let goalOwned = false;
     try {
-      goalOwned = (await readGoalRuns(this.session.runtimeStore(), this.session.projectId)).some((goal) => Array.isArray(goal.iterationRunIds) && goal.iterationRunIds.includes(runId));
+      goalOwned = (await this.goalOwnedRuns()).has(runId);
       if (!goalOwned) restoredSpend = (await this.summarizeLogged(runId))?.restoredSpend;
     } catch (error) {
       readError = messageOf(error);

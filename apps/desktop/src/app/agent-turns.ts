@@ -15,6 +15,7 @@ import { newTurnRecord, reduceTurn } from './agent-model.js';
 import { agentControllerTable } from './agent-state.js';
 import { recentSessionTurns } from './agent-session-model.js';
 import type { QueuedMessage, SteerResult, SubmitOptions } from './agent-types.js';
+import { definedFields } from './defined.js';
 import { copyContext } from './context-choices.js';
 import { fixPlanFor } from './findings-model.js';
 import { requestInkCompilerFor } from './ink-compiler.js';
@@ -49,9 +50,7 @@ export abstract class AgentTurns extends AgentGoals {
         preload: [...new Set([...loop.preloadFor(node), ...(options.preload ?? [])])],
         ...turn,
         ...(options.forcePlan === true ? { forcePlan: true } : {}),
-        ...(options.writerSkill === undefined ? {} : { writerSkill: options.writerSkill }),
-        ...(options.outsidePrompt === undefined ? {} : { outsidePrompt: options.outsidePrompt }),
-        ...(options.attachments === undefined ? {} : { attachments: options.attachments }),
+        ...definedFields({ writerSkill: options.writerSkill, outsidePrompt: options.outsidePrompt, attachments: options.attachments }),
         ...(options.hiddenFromPlanner === true ? { hiddenFromPlanner: true } : {}),
       }),
     );
@@ -212,14 +211,7 @@ export abstract class AgentTurns extends AgentGoals {
       this.bump();
       report = await start(
         agent,
-        {
-          signal: abort.signal,
-          ...(options.contextOverrides === undefined ? {} : { contextOverrides: options.contextOverrides }),
-          profileId: profile.id,
-          ...(model === undefined ? {} : { model }),
-          ...(thinking === undefined ? {} : { thinking }),
-          ...(options.command === undefined ? {} : { command: options.command }),
-        },
+        { signal: abort.signal, profileId: profile.id, ...definedFields({ contextOverrides: options.contextOverrides, model, thinking, command: options.command }) },
         loop,
       );
       return report;

@@ -26,7 +26,9 @@ import { bodyHash, effectiveMode, effectiveWhenDue, type AgentTask } from '@caot
 
 import { loadHarnessModule, noProviderText, pinsOf, type HarnessModule } from './agent-base.js';
 import { AgentRunHistory } from './agent-run-history.js';
+import type { ParkedOffer } from './agent-state.js';
 import { copyContext } from './context-choices.js';
+import { definedFields } from './defined.js';
 import type { ReviewChoice } from './coherence-review.js';
 import { freezeDeep, reviewCallCap, type QueuedReviewApproval, type QueuedReviewPrepared, type QueuedReviewPreview, type QueuedReviewRoute } from './queued-review.js';
 import { TaskConsents } from './task-consents.js';
@@ -81,15 +83,7 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
   async answerOffer(choice: OfferAnswer): Promise<void> {
     const held = this.offer;
     if (held === null) return;
-    if (choice === 'cancel') {
-      this.preparedOfferApproval = null;
-      this.preparedOffer = null;
-      this.offerAnswer?.abort.abort();
-      this.move({ type: 'offer-answered' });
-      this.bump();
-      held.resolve('cancel');
-      return;
-    }
+    if (choice === 'cancel') return this.settleOffer(held, choice);
     if (this.offerAnswer?.held === held) return;
     if (choice === 'background') {
       if (held.view.unavailable !== null) return;
@@ -107,8 +101,14 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
         return;
       }
     }
+    this.settleOffer(held, choice);
+  }
+
+  /** Lets go of the parked offer and what it prepared, and gives the loop the writer's answer. A cancel also stops a queueing in flight. */
+  private settleOffer(held: ParkedOffer, choice: OfferAnswer): void {
     this.preparedOfferApproval = null;
     this.preparedOffer = null;
+    if (choice === 'cancel') this.offerAnswer?.abort.abort();
     this.move({ type: 'offer-answered' });
     this.bump();
     held.resolve(choice);
@@ -123,7 +123,7 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     const found = this.tasks.review(id);
     if (found === undefined) return this.say(t`That task is no longer ready to review.`, null);
     const { task, review } = found;
-    const currentTask = this.session.tasksHome()?.current().tasks.find((entry) => entry.id === task.recurringTaskId);
+    const currentTask = this.recurringNow(task.recurringTaskId);
     const options = {
       ...(task.contextOverrides === undefined ? {} : { contextOverrides: task.contextOverrides }),
       ...(task.recurringPermission === undefined ? {} : { mode: effectiveMode(task.recurringPermission, effectiveMode(currentTask?.permission ?? task.recurringPermission), this.settingMode(), this.mode()) }),
@@ -136,6 +136,11 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     const readsSucceeded = report !== null && report !== undefined && report.steps.length > 0 && report.steps.every((step) => step.status === 'done');
     if (report?.status === 'applied' || (report?.status === 'replied' && !hasDraftToApply && readsSucceeded)) await this.tasks.markApplied(id);
     return report;
+  }
+
+  /** A recurring task as tasks.json holds it now. */
+  private recurringNow(id: string | undefined): AgentTask | undefined {
+    return this.session.tasksHome()?.current().tasks.find((entry) => entry.id === id);
   }
 
   /** The background tasks as the project stands now: a draft is out of date the moment its scene changes, not at the next event. */
@@ -276,21 +281,22 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     }
     if (plan.scopeDocIds.length === 0) return { ok: false, reason: t`No readable documents are in this review's scope. Widen the scope, or check the read rules.` };
     const approval = this.reviewApprovalFor(plan, route);
-    const cost = reviewCostAt(plan, this.providers.gateway, route.profileId, route.model, route.thinking);
     const id = newId('cmd');
     this.preparedReview = { id, approval };
+    return { ok: true, preview: { id, ...this.reviewPreviewOf(plan, approval, withheld), callBound: structuredClone(approval.callBound) } };
+  }
+
+  /** What the writer is shown of a review before approving it: the plan, its route and cost, and what it leaves out. */
+  private reviewPreviewOf(plan: ReviewPlan, approval: QueuedReviewApproval, withheld: ReadonlySet<string>) {
+    const route = approval.route;
+    const cost = reviewCostAt(plan, this.providers.gateway, route.profileId, route.model, route.thinking);
     return {
-      ok: true,
-      preview: {
-        id,
-        plan: structuredClone(plan),
-        route: structuredClone(approval.route),
-        callBound: structuredClone(approval.callBound),
-        cost,
-        costUnknownReason: cost === undefined ? unknownCost() : null,
-        scopeTitles: approval.plan.documents.map((doc) => doc.title),
-        exclusions: this.reviewExclusions(approval.plan, withheld),
-      },
+      plan: structuredClone(plan),
+      route: structuredClone(route),
+      cost,
+      costUnknownReason: cost === undefined ? unknownCost() : null,
+      scopeTitles: approval.plan.documents.map((doc) => doc.title),
+      exclusions: this.reviewExclusions(approval.plan, withheld),
     };
   }
 
@@ -345,7 +351,7 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
   async queueRecurringPlan(task: AgentTask, signal?: AbortSignal): Promise<EnqueueResult> {
     if (task.body.kind !== 'plan') return { ok: false, reason: t`Only a plan can stage its results in the Inbox.` };
     const consent = (await TaskConsents.open(this.session.projectId)).get(task.id);
-    const current = this.session.tasksHome()?.current().tasks.find((entry) => entry.id === task.id);
+    const current = this.recurringNow(task.id);
     if (current === undefined || !current.enabled || bodyHash(current) !== bodyHash(task) || effectiveWhenDue(current, consent) !== 'run') {
       return { ok: false, reason: noLongerAllowed() };
     }
@@ -360,20 +366,14 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     if (route === undefined) return undefined;
     const approval = this.reviewApprovalFor(plan, route, step.contextOverrides);
     this.preparedOfferApproval = approval;
-    const cost = reviewCostAt(plan, this.providers.gateway, route.profileId, route.model, route.thinking);
     return freezeDeep({
       stepIndex: 0,
-      plan: structuredClone(plan),
+      ...this.reviewPreviewOf(plan, approval, this.session.harness.withheld('coherence.review')),
       callBound: approval.callBound,
-      route: structuredClone(route),
       scopeDocIds: approval.scopeDocIds,
       categories: approval.categories,
       maxFindings: approval.maxFindings,
       fingerprint: approval.fingerprint,
-      cost,
-      costUnknownReason: cost === undefined ? unknownCost() : null,
-      scopeTitles: plan.documents.map((doc) => doc.title),
-      exclusions: this.reviewExclusions(plan, this.session.harness.withheld('coherence.review')),
       ...(step.contextOverrides === undefined ? {} : { contextOverrides: copyContext(step.contextOverrides) }),
     });
   }
@@ -403,11 +403,8 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
       const existingRun = current.reviewRunId === undefined ? undefined : this.session.coherenceFile()?.runs.find((run) => run.id === current.reviewRunId);
       if (existingRun !== undefined) {
         await this.session.saved();
-        const checkpoint = current.reviewCheckpoint;
-        const usage = checkpoint !== undefined && typeof checkpoint.modelCalls === 'number' && checkpoint.usageSource !== undefined
-          ? { modelCalls: checkpoint.modelCalls, source: checkpoint.usageSource }
-          : { modelCalls: 0, source: 'unknown' as const };
-        const report = this.reviewReportOf(existingRun, plan, approval, { modelCalls: usage.modelCalls, promptTokens: existingRun.tokens?.promptTokens ?? 0, completionTokens: existingRun.tokens?.completionTokens ?? 0, source: usage.source });
+        const usage = checkpointUsage(current.reviewCheckpoint);
+        const report = this.reviewReportOf(existingRun, plan, approval, { modelCalls: usage.calls, promptTokens: existingRun.tokens?.promptTokens ?? 0, completionTokens: existingRun.tokens?.completionTokens ?? 0, source: usage.source });
         return { status: report.outcome, report };
       }
       const total = reviewCallCap(approval.callBound);
@@ -420,11 +417,7 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
       const model = backgroundCoherenceModel(gateway, profile, { turnId, sessionId, model: approval.route.model, ...(approval.route.thinking === undefined ? {} : { thinking: approval.route.thinking }), languages }, () => { revalidate(); host.fence(); });
       const resume = current.reviewCheckpoint;
       const baseline = gateway.ledger.turnTotals(turnId);
-      const prior = resume === undefined
-        ? { calls: 0, source: 'reported' as const, known: true }
-        : typeof resume.modelCalls === 'number' && resume.usageSource !== undefined
-          ? { calls: resume.modelCalls, source: resume.usageSource, known: true }
-          : { calls: 0, source: 'unknown' as const, known: false };
+      const prior = resume === undefined ? { calls: 0, source: 'reported' as const, known: true } : checkpointUsage(resume);
       const accounting = (): { modelCalls: number; source: 'reported' | 'estimated' | 'unknown' } => {
         if (!prior.known) return { modelCalls: 0, source: 'unknown' };
         const totals = gateway.ledger.turnTotals(turnId);
@@ -451,8 +444,7 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
           approved: true,
           context: reviewContextOf(withheldState(this.session.state, withheld), approval.contextOverrides),
           signal: host.signal,
-          ...(excluded === undefined ? {} : { isExcluded: excluded }),
-          ...(resume === undefined ? {} : { resumeFrom: resume }),
+          ...definedFields({ isExcluded: excluded, resumeFrom: resume }),
           beforeCall: async () => { revalidate(); await host.reserve(); },
           yieldToHost: async () => {
             await new Promise<void>((resolve) => { setTimeout(resolve, 0); });
@@ -519,8 +511,7 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
       trace: this.traceSink,
       loadEveryTool: this.loadEveryTool,
       profileId: profile.id,
-      ...(resolved?.model === undefined ? {} : { model: resolved.model }),
-      ...(resolved?.thinking === undefined ? {} : { thinking: resolved.thinking }),
+      ...definedFields({ model: resolved?.model, thinking: resolved?.thinking }),
       ...own,
     });
   }
@@ -530,7 +521,7 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     const consent = task?.recurringTaskId === undefined ? undefined : (await TaskConsents.open(this.session.projectId)).get(task.recurringTaskId);
     const fence = (): void => {
       if (task?.recurringTaskId === undefined) return;
-      const current = this.session.tasksHome()?.current().tasks.find((entry) => entry.id === task.recurringTaskId);
+      const current = this.recurringNow(task.recurringTaskId);
       if (current === undefined || !current.enabled || current.body.kind !== 'plan' || bodyHash(current) !== task.recurringHash
         || bodyHash({ ...current, body: { kind: 'plan', steps: task.steps } }) !== task.recurringHash
         || current.permission !== task.recurringPermission || (current.maxModelCalls ?? 1) !== task.cap
@@ -562,6 +553,13 @@ export abstract class AgentQueuedReview extends AgentRunHistory {
     }
     this.bump();
   }
+}
+
+/** The model calls a review checkpoint recorded, and whether it recorded them. */
+function checkpointUsage(checkpoint: ReviewCheckpoint | undefined): { calls: number; source: 'reported' | 'estimated' | 'unknown'; known: boolean } {
+  return checkpoint !== undefined && typeof checkpoint.modelCalls === 'number' && checkpoint.usageSource !== undefined
+    ? { calls: checkpoint.modelCalls, source: checkpoint.usageSource, known: true }
+    : { calls: 0, source: 'unknown', known: false };
 }
 
 function offerGone(): string {

@@ -8,6 +8,7 @@
 import { TRACE_REVIEWS, type TraceMessage, type TraceRecord, type TraceStore, type TraceText } from '@caotang/harness';
 import { t } from '@lingui/core/macro';
 import { formatCount } from '../i18n/locale.js';
+import { definedFields } from './defined.js';
 
 /* lingui-set comment="Trace bar sentences. Interpolated values: startMs and durationMs are milliseconds." */
 
@@ -114,6 +115,8 @@ const jsonOf = (value: unknown): string => {
   }
 };
 
+const callsOf = (calls: TraceMessage['toolCalls']): string[] => (calls ?? []).map((call) => `${call.name}(${textOf(call.argumentsJson)})`);
+
 function viewOf(id: string, message: TraceMessage | undefined, cut: number, contentCut: number): TraceMessageView {
   if (message === undefined) return { id, role: 'unknown', text: '', chars: 0, calls: [] };
   const text = textOf(message.content);
@@ -122,7 +125,7 @@ function viewOf(id: string, message: TraceMessage | undefined, cut: number, cont
     role: message.role,
     text,
     chars: text.length + contentCut,
-    calls: (message.toolCalls ?? []).map((call) => `${call.name}(${textOf(call.argumentsJson)})`),
+    calls: callsOf(message.toolCalls),
     ...(cut > 0 ? { cut } : {}),
   };
 }
@@ -157,8 +160,7 @@ export function turnTimeline(store: TraceStore, turnId: string): TraceTimeline {
         kind: 'call',
         key: `call-${call.callId}`,
         callId: call.callId,
-        ...(call.callIndex === undefined ? {} : { callIndex: call.callIndex }),
-        ...(call.agentPath === undefined ? {} : { agentPath: call.agentPath }),
+        ...definedFields({ callIndex: call.callIndex, agentPath: call.agentPath }),
         startMs,
         tries: [],
         replyCalls: [],
@@ -172,8 +174,7 @@ export function turnTimeline(store: TraceStore, turnId: string): TraceTimeline {
       case 'model.request':
         callRow(record, {
           model: record['gen_ai.request.model'],
-          ...(record.role === undefined ? {} : { role: record.role }),
-          ...(record.thinking === undefined ? {} : { thinking: record.thinking }),
+          ...definedFields({ role: record.role, thinking: record.thinking }),
           profileId: record.profileId,
           messages: record.messages.map((id) => viewOf(id, store.message(id), store.messageCut(id), store.messageContentCut(id))),
           tools: (record.tools ?? []).map((tool) => tool.name),
@@ -204,7 +205,7 @@ export function turnTimeline(store: TraceStore, turnId: string): TraceTimeline {
           tries: record.tries.map((entry) => ({ attempt: entry.attempt, outcome: entry.outcome, ...(entry.status === undefined ? {} : { status: entry.status }) })),
           reply: textOf(record.content),
           ...(record.reasoningText === undefined ? {} : { reasoning: textOf(record.reasoningText) }),
-          replyCalls: (record.toolCalls ?? []).map((call) => `${call.name}(${textOf(call.argumentsJson)})`),
+          replyCalls: callsOf(record.toolCalls),
           ...(record.error === undefined ? {} : { error: `${record.error.kind}: ${textOf(record.error.message)}` }),
           ...(record.truncated === undefined ? {} : { cut: record.truncated.chars }),
         }));

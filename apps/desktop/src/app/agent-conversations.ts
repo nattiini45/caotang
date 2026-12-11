@@ -6,19 +6,20 @@ import { t } from '@lingui/core/macro';
 import type { TaskRole } from '@caotang/gateway';
 import { turnMarkerFields, type AgentSession, type TurnReport } from '@caotang/harness';
 import { messageOf, newId } from '@caotang/ids';
-import { pruneAgentSessions, readAgentSessions, readRun, readRuns, removeAgentSession, saveAgentSession, settleAgentSessionTurn, type AgentSessionRow, type AgentSessionTurnRef, type SessionSummary } from '@caotang/store';
+import { pruneAgentSessions, readAgentSessions, readRun, readRuns, removeAgentSession, saveAgentSession, settleAgentSessionTurn, type AgentSessionRow, type AgentSessionTurnRef, type RunRow, type SessionSummary } from '@caotang/store';
 import type { RestorePlan } from '@caotang/bus';
 
 import { AgentGhosts } from './agent-ghosts.js';
 import type { TurnRecord } from './agent-model.js';
-import { projectSessionTurn, recentSessionTurns, sessionMarkdown, sessionPresentation } from './agent-session-model.js';
+import { projectSessionTurn, recentSessionTurns, sessionMarkdown, sessionPresentation, type SessionTurnPresentation } from './agent-session-model.js';
 import { sessionSelectionMachine } from './agent-session-state.js';
 import { downloadBytes } from './download.js';
 import { saveChannelMachine } from './save-channel.js';
 import type { RestoreResult } from './session.js';
 import { formatCount } from '../i18n/locale.js';
 
-const ROLES = ['chat', 'drafting', 'background'] as const;
+/** The task roles a conversation keeps a session, a summary and a turn count for. */
+export const SESSION_ROLES = ['chat', 'drafting', 'background'] as const;
 
 /* lingui-set comment="Interpolated values: calls, count, error, focus, mode, readError, reason, waiting" */
 
@@ -64,14 +65,11 @@ export abstract class AgentConversations extends AgentGhosts {
       this.sessionRunRows.set(run.runId, run);
       if (run.status !== 'finished' && run.status !== 'failed') continue;
       if (known.has(run.runId)) continue;
-      const projected = projectSessionTurn(run, await this.runLog.events(run.runId), (id) => this.providers.gateway.ledger.turnRowsOf(id));
+      const projected = await this.projectedTurn(run);
       if (projected === null) continue;
-      this.presentations.set(run.runId, projected);
-      this.sessionRunRows.set(run.runId, { ...run, presentation: projected });
-      this.runForTurn.set(projected.turn.turnId, run.runId);
       const match = /^(.*?)(?:\.(drafting|background))?\.turn-(\d+)$/.exec(projected.turn.turnId);
-      const role: TaskRole = match?.[2] === 'drafting' ? 'drafting' : match?.[2] === 'background' ? 'background' : 'chat';
-      this.roleForTurn.set(projected.turn.turnId, role);
+      const role = (match?.[2] ?? 'chat') as TaskRole;
+      this.rememberTurn(run.runId, run, projected, role);
       const sessionId = match?.[1] ?? run.runId;
       const row: AgentSessionRow = legacy.get(sessionId) ?? { projectId: this.session.projectId, sessionId, formatVersion: 1, title: run.intent.slice(0, 120), createdAt: run.createdAt, updatedAt: run.updatedAt, active: false, turns: [] };
       const nextTurn = { ...row.nextTurn };
@@ -82,7 +80,7 @@ export abstract class AgentConversations extends AgentGhosts {
     for (const row of legacy.values()) {
       const existing = rows.find((item) => item.sessionId === row.sessionId);
       const nextTurn = { ...existing?.nextTurn };
-      for (const role of ROLES) {
+      for (const role of SESSION_ROLES) {
         const next = row.nextTurn?.[role];
         if (next !== undefined) nextTurn[role] = Math.max(nextTurn[role] ?? 1, next);
       }
@@ -104,16 +102,26 @@ export abstract class AgentConversations extends AgentGhosts {
     for (const id of this.sessionRunRows.keys()) if (!referenced.has(id)) this.sessionRunRows.delete(id);
   }
 
+  /** A logged run as a turn of the conversation, or null when its log does not make one. */
+  private async projectedTurn(run: RunRow): Promise<SessionTurnPresentation | null> {
+    return projectSessionTurn(run, await this.runLog.events(run.runId), (id) => this.providers.gateway.ledger.turnRowsOf(id));
+  }
+
+  /** Holds a run's turn as the conversation shows it, and which run and role it belongs to. */
+  private rememberTurn(runId: string, run: RunRow, presentation: SessionTurnPresentation, role: TaskRole): void {
+    this.presentations.set(runId, presentation);
+    this.sessionRunRows.set(runId, { ...run, presentation });
+    this.runForTurn.set(presentation.turn.turnId, runId);
+    this.roleForTurn.set(presentation.turn.turnId, role);
+  }
+
   private async readSessionRecords(row: AgentSessionRow): Promise<TurnRecord[]> {
     for (const ref of row.turns) {
       if (this.presentations.has(ref.runId)) continue;
       const run = this.sessionRunRows.get(ref.runId);
-      const presentation = run === undefined ? null : projectSessionTurn(run, await this.runLog.events(ref.runId), (id) => this.providers.gateway.ledger.turnRowsOf(id));
-      if (presentation === null) throw new Error(t`A turn in this session could not be read. Keep its run log and try again from Activity.`);
-      this.presentations.set(ref.runId, presentation);
-      if (run !== undefined) this.sessionRunRows.set(ref.runId, { ...run, presentation });
-      this.runForTurn.set(presentation.turn.turnId, ref.runId);
-      this.roleForTurn.set(presentation.turn.turnId, ref.role);
+      const presentation = run === undefined ? null : await this.projectedTurn(run);
+      if (run === undefined || presentation === null) throw new Error(t`A turn in this session could not be read. Keep its run log and try again from Activity.`);
+      this.rememberTurn(ref.runId, run, presentation, ref.role);
     }
     return row.turns.map((ref) => this.presentations.get(ref.runId)!.turn);
   }
@@ -138,8 +146,8 @@ export abstract class AgentConversations extends AgentGhosts {
     const current = this.conversation;
     if (current === null) return;
     const presentation = sessionPresentation(turn, hidden);
-    const refs = current.turns.some((ref) => ref.runId === runId) ? current.turns : [...current.turns, { runId, role: this.roleForTurn.get(turn.turnId) ?? 'chat' }];
     const role = this.roleForTurn.get(turn.turnId) ?? 'chat';
+    const refs = current.turns.some((ref) => ref.runId === runId) ? current.turns : [...current.turns, { runId, role }];
     const row: AgentSessionRow = { ...current, title: current.title || turn.intent.slice(0, 120), updatedAt: this.clock(), active: true, turns: refs,
       nextTurn: { ...current.nextTurn, [role]: this.nextSessionTurn(role) } };
     this.presentations.set(runId, presentation);
@@ -212,7 +220,7 @@ export abstract class AgentConversations extends AgentGhosts {
       const turns = current.turns.slice(0, at + 1).map((ref) => ({ ...ref, rewound: false }));
       const summaries: Partial<Record<TaskRole, SessionSummary>> = {};
       const loop = await this.harnessLoop();
-      for (const role of ROLES) {
+      for (const role of SESSION_ROLES) {
         const summary = current.summaries?.[role];
         const history = recentSessionTurns(this.turns, turns.filter((ref) => ref.role === role), this.presentations);
         if (summary !== undefined && loop.summaryPrefix(summary, history) !== undefined) summaries[role] = summary;
@@ -438,8 +446,8 @@ export abstract class AgentConversations extends AgentGhosts {
 
   /** Whether the conversation can be rewound to before this turn: nothing is running and the turn is still sent to the model. */
   canRewind(turnId: string): boolean {
-    const turn = this.turns.find((entry) => entry.turnId === turnId);
-    return !this.busy && this.sessionSave.failure === null && turn !== undefined && this.sessionOf(turnId)?.turnMarker(turnId)?.kind !== 'rewound' && this.sessionOf(turnId) !== undefined;
+    const agent = this.sessionOf(turnId);
+    return !this.busy && this.sessionSave.failure === null && this.turns.some((entry) => entry.turnId === turnId) && agent !== undefined && agent.turnMarker(turnId)?.kind !== 'rewound';
   }
 
   /**

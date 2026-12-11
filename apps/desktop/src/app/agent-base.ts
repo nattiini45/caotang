@@ -41,6 +41,7 @@ import { TaskStore, type TaskRecord } from './task-store.js';
 import type { QueuedReviewApproval, QueuedReviewRoute } from './queued-review.js';
 import type { CommandNote } from './slash-model.js';
 import type { SaveChannelState } from './save-channel.js';
+import { definedFields } from './defined.js';
 import type { UnattendedRunHandle } from './unattended';
 import { uiLocale } from '../i18n/format-locale.js';
 import type * as LazyHarness from './lazy-harness.js';
@@ -205,8 +206,7 @@ export abstract class AgentControllerBase {
       reviewFor: (task, sessionId) => this.reviewRunnerFor(task, sessionId),
       foregroundBusy: () => this.busy,
       callCap: (task) => task.recurringTaskId === undefined ? task.cap : Math.min(task.cap, this.agentSettings().budget.maxModelCalls ?? 8),
-      ...(background.locksAvailable === undefined ? {} : { locksAvailable: background.locksAvailable }),
-      ...(background.sleep === undefined ? {} : { sleep: background.sleep }),
+      ...definedFields({ locksAvailable: background.locksAvailable, sleep: background.sleep }),
     });
     const port = createRunLogPort(session.runtimeStore());
     this.runLog = { ...port, append: async (runId, events, patch) => {
@@ -331,9 +331,7 @@ export abstract class AgentControllerBase {
   protected runLimits(): RunLimits {
     const budget = this.agentSettings().budget;
     return {
-      ...(budget.maxTokens === undefined ? {} : { maxTokens: budget.maxTokens }),
-      ...(budget.maxCostUsd === undefined ? {} : { maxCostUsd: budget.maxCostUsd }),
-      ...(budget.maxSteps === undefined ? {} : { maxSteps: budget.maxSteps }),
+      ...definedFields({ maxTokens: budget.maxTokens, maxCostUsd: budget.maxCostUsd, maxSteps: budget.maxSteps }),
       maxActiveMs: budget.maxActiveMinutes === undefined ? DEFAULT_ACTIVE_MS : budget.maxActiveMinutes * 60_000,
     };
   }

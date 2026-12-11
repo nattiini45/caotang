@@ -11,6 +11,7 @@ import { captureTextAnchor } from '@caotang/storyboard';
 
 import { AgentTurns } from './agent-turns.js';
 import type { SubmitOptions } from './agent-types.js';
+import { definedFields } from './defined.js';
 import { contextChoices, copyContext } from './context-choices.js';
 import { currentEditorCaret } from './editor-selection.js';
 import { formatCount } from '../i18n/locale.js';
@@ -207,8 +208,7 @@ export abstract class AgentCommands extends AgentTurns {
     this.noted({ kind: 'info', title: staysInForeground(), lines: [] }, undefined);
     void this.submit(t`Run the selected connected-server prompt.`, {
       command: prompt.command, hiddenFromPlanner: true,
-      ...(prompt.contextOverrides === undefined ? {} : { contextOverrides: prompt.contextOverrides }),
-      ...(prompt.attachments === undefined ? {} : { attachments: prompt.attachments }),
+      ...definedFields({ contextOverrides: prompt.contextOverrides, attachments: prompt.attachments }),
       outsidePrompt: { serverName: prompt.serverName, name: prompt.name, text: prompt.text },
     });
   }
@@ -250,11 +250,9 @@ export abstract class AgentCommands extends AgentTurns {
     if (profile === undefined) return null;
     return this.sessionFor('chat', loop).previewRequest(intent, {
       contextOverrides,
-      ...(options.attachments === undefined ? {} : { attachments: options.attachments }),
       preload: loop.preloadFor(this.activeNode()),
       profileId: profile.id,
-      ...(pinned?.model === undefined ? {} : { model: pinned.model }),
-      ...(pinned?.thinking === undefined ? {} : { thinking: pinned.thinking }),
+      ...definedFields({ attachments: options.attachments, model: pinned?.model, thinking: pinned?.thinking }),
     });
   }
 
