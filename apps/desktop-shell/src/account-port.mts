@@ -133,10 +133,12 @@ export function createAccountPort({ vault, openBrowser, call = fetch }: {
     return send(address, CONNECT + route, 'POST', new Headers({ 'Content-Type': 'application/json' }), JSON.stringify(data));
   }
 
-  async function forget(address: string): Promise<void> {
-    const id = vaultId(address);
-    if (vault.originOf(id) === address) await vault.remove(id);
+  /** Removes what the vault holds under `id`, only when it was stored for `origin`. */
+  async function forget(origin: string, id: string): Promise<void> {
+    if (vault.originOf(id) === origin) await vault.remove(id);
   }
+
+  const cookie = (token: string): Headers => new Headers({ Cookie: `${COOKIE_NAME}=${token}` });
 
   function waitState(pending: Waiting): AccountState {
     return { kind: 'waiting', code: pending.code, expires: pending.expires };
@@ -155,11 +157,11 @@ export function createAccountPort({ vault, openBrowser, call = fetch }: {
         const saved = (await vault.readFor(address, [id]))?.get(id)?.apiKey;
         signal.throwIfAborted();
         if (!isSession(saved)) return signedOut;
-        const response = await send(address, '/v1/session', 'GET', new Headers({ Cookie: `${COOKIE_NAME}=${saved}` }));
+        const response = await send(address, '/v1/session', 'GET', cookie(saved));
         await response.body?.cancel();
         signal.throwIfAborted();
         if (response.status === 401) {
-          await forget(address);
+          await forget(address, id);
           return signedOut;
         }
         if (response.status !== 200) return refused('unavailable');
@@ -247,7 +249,7 @@ export function createAccountPort({ vault, openBrowser, call = fetch }: {
         if (current.kind !== 'none') {
           for (const id of vault.keysFor(current.origin)) await vault.remove(id);
           if (current.kind === 'signed-in') {
-            const ended = await send(current.origin, '/v1/auth/logout', 'POST', new Headers({ Cookie: `${COOKIE_NAME}=${current.token}` })).catch(() => undefined);
+            const ended = await send(current.origin, '/v1/auth/logout', 'POST', cookie(current.token)).catch(() => undefined);
             await ended?.body?.cancel();
             revoked = ended !== undefined && (ended.ok || ended.status === 401);
           }
@@ -271,9 +273,7 @@ export function createAccountPort({ vault, openBrowser, call = fetch }: {
       return saved !== undefined && REMEMBERED.test(saved) ? saved : null;
     },
     async forgetKey(account: unknown): Promise<void> {
-      if (session.kind === 'none' || !isAccountId(account)) return;
-      const id = keyId(session.origin, account);
-      if (vault.originOf(id) === session.origin) await vault.remove(id);
+      if (session.kind !== 'none' && isAccountId(account)) await forget(session.origin, keyId(session.origin, account));
     },
     keychain,
     abort(id: unknown): void {
@@ -294,7 +294,7 @@ export function createAccountPort({ vault, openBrowser, call = fetch }: {
         (body !== undefined && (!(body instanceof Uint8Array) || body.byteLength > LIMIT || method !== 'PUT'))) {
         throw new TypeError('Invalid account route.');
       }
-      const safe = new Headers({ Cookie: `${COOKIE_NAME}=${current.token}` });
+      const safe = cookie(current.token);
       for (const header of headers) {
         if (!Array.isArray(header) || header.length !== 2 || typeof header[0] !== 'string' || typeof header[1] !== 'string' ||
           !ALLOWED_HEADERS.has(header[0].toLowerCase()) || header[1].length > 1024) throw new TypeError('Invalid account header.');
