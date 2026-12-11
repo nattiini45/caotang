@@ -16,9 +16,8 @@ import { readProject, writeProject } from '@caotang/store';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { FolderChangedError, MCP_VOICE, NodeArtifactFs, openFolder, type OpenFolder } from '../src/folder-api.js';
-import { LANDING, OPENED, STORM, seedProject, removeDir, tempDir } from './fixture.js';
+import { LANDING, LANDING_BODY, OPENED, STORM, seedProject, removeDir, tempDir } from './fixture.js';
 
-const LANDING_BODY = 'The ferry was late, as always.';
 const APP_SAVED_LANDING = 'The ferry was early, for once.';
 const APP_SAVED_STORM = 'Rain.\n\n***\n\nThe lamp held.';
 
@@ -35,11 +34,11 @@ afterEach(() => {
 });
 
 /** A project open through the folder session the MCP server and the SDK share, with the model-free harness over it. */
-async function opened(label = 'sdk-reload'): Promise<Opened> {
+async function opened(label = 'sdk-reload', report: (line: string) => void = () => {}): Promise<Opened> {
   const root = tempDir(label);
   made.push(root);
   await seedProject(root);
-  const folder = await openFolder({ root, voice: MCP_VOICE, writeCoherence: true, report: () => {} });
+  const folder = await openFolder({ root, voice: MCP_VOICE, writeCoherence: true, report });
   const harness = createProductHarness({ state: folder.state, registry: folder.registry, externalWrites: true, ports: 'external' });
   return { folder, harness, root };
 }
@@ -109,11 +108,8 @@ describe('reading the folder again after another program saved it', () => {
   });
 
   it('leaves the session as it was when the folder can no longer be read, and says so', async () => {
-    const root = tempDir('sdk-reload-unreadable');
-    made.push(root);
-    await seedProject(root);
     const reports: string[] = [];
-    const folder = await openFolder({ root, voice: MCP_VOICE, writeCoherence: true, report: (line) => reports.push(line) });
+    const { folder, root } = await opened('sdk-reload-unreadable', (line) => reports.push(line));
     writeFileSync(join(root, 'caotang.json'), '{"app":"caotang","tree":');
 
     expect(await folder.reload()).toBe(false);

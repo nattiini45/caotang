@@ -199,12 +199,14 @@ describe("approval: 'approve-all'", () => {
 });
 
 describe('a cut draft is never approved by approve-all', () => {
+  /** A provider that stages a draft of The Friend, then cuts the draft at its output limit. */
+  const cutDraft = (): Partial<OpenOptions> => ({
+    provider: { profile: TEST_PROFILE, apiKey: 'sk-cut-draft-123456' },
+    fetch: endpoint((_request, kind) => (kind === 'planner' ? DRAFT_THE_FRIEND : { kind: 'text', text: 'The friend arrives by boat, soaked, and the', finish: 'length' })).fetch,
+  });
+
   it('ends the turn needing input, with the document unchanged', async () => {
-    const scripted = endpoint((_request, kind) => {
-      if (kind === 'planner') return DRAFT_THE_FRIEND;
-      return { kind: 'text', text: 'The friend arrives by boat, soaked, and the', finish: 'length' };
-    });
-    const project = await open({ provider: { profile: TEST_PROFILE, apiKey: 'sk-cut-draft-123456' }, fetch: scripted.fetch, approval: 'approve-all', write: true });
+    const project = await open({ ...cutDraft(), approval: 'approve-all', write: true });
     const report = await project.run('Draft the opening scene of The Friend.').report;
     await project.close();
 
@@ -216,15 +218,12 @@ describe('a cut draft is never approved by approve-all', () => {
   });
 
   it('is the caller’s to decide with a policy function, which can accept the cut text knowingly', async () => {
-    const scripted = endpoint((_request, kind) =>
-      kind === 'planner' ? DRAFT_THE_FRIEND : { kind: 'text', text: 'The friend arrives by boat, soaked, and the', finish: 'length' },
-    );
     const seen: boolean[] = [];
     const approval: ApprovalPolicy = (pending) => {
       seen.push(pending.card.cut);
       return pending.card.canAcceptCut ? { action: 'approve', acceptTruncated: true } : { action: 'cancel' };
     };
-    await using project = await open({ provider: { profile: TEST_PROFILE, apiKey: 'sk-cut-draft-123456' }, fetch: scripted.fetch, approval });
+    await using project = await open({ ...cutDraft(), approval });
     const report = await project.run('Draft the opening scene of The Friend.').report;
     expect(seen).toContain(true);
     expect(report.status).toBe('applied');
