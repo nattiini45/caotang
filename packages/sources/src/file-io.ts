@@ -262,9 +262,11 @@ async function rotateSources(fs: SourcesArtifactFs, next: string, now: Date): Pr
 /** Write the shelf atomically after rotating its previous readable generation. */
 export async function saveSources(fs: SourcesArtifactFs, load: LoadSourcesResult, file: SourcesFileData, options: { now?: Date } = {}): Promise<void> {
   if (!load.writable) {
-    const readOnly = load.notices.find((notice) => Object.hasOwn(READ_ONLY_AT_SAVE, notice.code));
-    const unsaved = load.notices.some((notice) => notice.code === 'unpreservable-field');
-    throw new SourceStorageError(unsaved ? 'unpreservable' : 'read-only', readOnly ? READ_ONLY_AT_SAVE[readOnly.code]! : unpreservableMessage(load.notices));
+    const codes = new Set(load.notices.map((notice) => notice.code));
+    // The table's order is the precedence: a foreign file's sentence wins over a newer format's.
+    const readOnly = Object.keys(READ_ONLY_AT_SAVE).find((code) => codes.has(code));
+    const message = readOnly === undefined ? unpreservableMessage(load.notices) : READ_ONLY_AT_SAVE[readOnly]!;
+    throw new SourceStorageError(codes.has('unpreservable-field') ? 'unpreservable' : 'read-only', message);
   }
   const text = serializeSourcesData(load, file);
   await rotateSources(fs, text, options.now ?? new Date());
