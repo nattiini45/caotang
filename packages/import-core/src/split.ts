@@ -7,11 +7,11 @@
  */
 import { factsOf, runningHeaders, type Fact } from './facts.js';
 import type { ImportBlock, ImportDocument, InjectionHit, LossWarning } from './model.js';
-import { decide, type Roles } from './roles.js';
-import type { ChapterRule, ChunkDestination, PatternFamily, SplitLabels } from './rules.js';
+import { decide, type Decisions, type Roles } from './roles.js';
+import type { ChapterRule, ChunkDestination, PatternFamily, SplitLabels, SplitRules } from './rules.js';
 import { DEFAULT_LABELS, resolveRules } from './rules.js';
 import { firstWords, matchFamily, numberValue, PART_FAMILIES, specialOf, stripChapterNumber } from './text.js';
-import { buildTree, validIndex } from './tree.js';
+import { buildTree, validIndex, type Built } from './tree.js';
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // Result types
@@ -185,66 +185,109 @@ export interface SplitOptions {
 export function splitImport(doc: ImportDocument, ruleInput?: SplitRuleInput, options?: SplitOptions): SplitResult {
   const rules = resolveRules(ruleInput);
   const labels: SplitLabels = { ...DEFAULT_LABELS, ...(options?.labels ?? {}) };
-  const blocks = doc.blocks;
-  const n = blocks.length;
+  const { blocks } = doc;
   const facts = factsOf(blocks);
-  const { survey, roles, chapterRule, parts, sceneLevel, markerCount, emptyRuns } = decide(blocks, facts, rules, labels);
-  const { titleIndex, toc: tocSet, totalWords } = survey;
-  const notices: SplitNotice[] = [];
-  const flags: SanityFlag[] = [];
+  const decisions = decide(blocks, facts, rules, labels);
+  const { survey, roles } = decisions;
   const built = buildTree(doc, survey, roles, labels);
+  const chapters = nameChapters(built.tree, (scene) => sceneFirstText(blocks, facts, roles, scene), rules, labels);
+  const emptyRunsOffered = decisions.emptyRuns >= 5 && decisions.markerCount.size === 0;
+  const { titleIndex, toc } = survey;
+  const { orphans } = built;
 
-  // --- Step E: titles. ---
-  const allChapters: { folder: ProposedFolder; firstInPart: boolean }[] = [];
-  const visitChapters = (nodes: ProposedNode[], inPart: boolean): void => {
+  let title: SplitResult['title'];
+  if (titleIndex >= 0) title = { text: (facts[titleIndex] as Fact).text, blockIndex: titleIndex, source: survey.titleSource };
+  else if (doc.metadata?.title?.trim()) title = { text: doc.metadata.title.trim(), source: 'metadata' };
+  const tocIndices = [...toc].sort((a, b) => a - b);
+  let scenes = 0;
+  for (const { folder } of chapters) for (const child of folder.children) if (child.kind === 'doc') scenes++;
+
+  return {
+    ...(title ? { title } : {}),
+    tree: built.tree,
+    ...(built.front ? { frontMatter: built.front } : {}),
+    backMatter: built.back,
+    ...(toc.size > 0 ? { toc: { blockIndices: tocIndices, lines: tocIndices.map((i) => (facts[i] as Fact).text).filter(Boolean) } } : {}),
+    splits: roles.flatMap((r, i): SplitMarker[] => (r && built.reached.has(i) ? [{ blockIndex: i, kind: r.type === 'back' ? 'back-matter' : r.type, reason: r.reason }] : [])),
+    detected: detectedOf(decisions, emptyRunsOffered),
+    flags: [...sanityFlags(chapters), ...runningHeaders(blocks, facts).map((h): SanityFlag => ({ code: 'running-header', ...h }))],
+    notices: noticesOf(decisions, built, rules, chapters.length, emptyRunsOffered),
+    losses: lossesOf(doc, orphans),
+    injection: (doc.injection ?? []).map((h) => {
+      const nodeId = validIndex(h.blockIndex, built.owner.length) ? built.owner[h.blockIndex] : undefined;
+      return nodeId ? { ...h, nodeId } : { ...h };
+    }),
+    stats: {
+      words: survey.totalWords,
+      parts: built.partCount,
+      chapters: chapters.length,
+      scenes,
+      images: blocks.filter((b) => b.kind === 'image').length,
+      footnotes: built.placed.footnotes,
+      comments: built.placed.comments,
+      deletions: built.placed.deletions,
+      unreferencedFootnotes: orphans.footnotes.length,
+      unreferencedComments: orphans.comments.length,
+      unreferencedDeletions: orphans.deletions.length,
+    },
+  };
+}
+
+/** A chapter folder in reading order, with the title its block gave before numbers were removed. */
+interface Chapter {
+  readonly folder: ProposedFolder;
+  /** The first chapter of a Part, where numbering may start again. */
+  readonly firstInPart: boolean;
+  readonly rawTitle: string;
+}
+
+/** Step E: every chapter and scene gets a title, and a prologue or epilogue its story part. */
+function nameChapters(tree: ProposedNode[], firstText: (scene: ProposedDoc) => string, rules: SplitRules, labels: SplitLabels): Chapter[] {
+  const found: { folder: ProposedFolder; firstInPart: boolean }[] = [];
+  const visit = (nodes: ProposedNode[], inPart: boolean): void => {
     let first = true;
     for (const node of nodes) {
       if (node.kind !== 'folder') continue;
-      if (node.role === 'part') visitChapters(node.children, true);
+      if (node.role === 'part') visit(node.children, true);
       else {
-        allChapters.push({ folder: node, firstInPart: inPart && first });
+        found.push({ folder: node, firstInPart: inPart && first });
         first = false;
       }
     }
   };
-  visitChapters(built.tree, false);
-  allChapters.forEach(({ folder }, k) => {
+  visit(tree, false);
+  return found.map(({ folder, firstInPart }, k) => {
     if (!folder.title) folder.title = labels.chapter(k + 1);
-  });
-  for (const { folder } of allChapters) {
     const special = specialOf(folder.title);
     if (special === 'prologue' || special === 'epilogue') folder.storyPart = special;
-  }
-  const rawTitles = new Map(allChapters.map(({ folder }) => [folder.id, folder.title]));
-  if (rules.removeChapterNumbers) for (const { folder } of allChapters) folder.title = stripChapterNumber(folder.title);
-  const titleScenes = (folder: ProposedFolder): void => {
-    let k = 0;
+    const rawTitle = folder.title;
+    if (rules.removeChapterNumbers) folder.title = stripChapterNumber(folder.title);
+    let n = 0;
     for (const child of folder.children) {
       if (child.kind !== 'doc') continue;
-      k++;
+      n++;
       if (child.title) continue;
-      const fw = rules.sceneTitles === 'firstWords' ? firstWords(sceneFirstText(blocks, facts, roles, child)) : '';
-      child.title = fw || labels.scene(folder.title, k);
+      const fw = rules.sceneTitles === 'firstWords' ? firstWords(firstText(child)) : '';
+      child.title = fw || labels.scene(folder.title, n);
     }
-  };
-  for (const { folder } of allChapters) titleScenes(folder);
+    return { folder, firstInPart, rawTitle };
+  });
+}
 
-  // --- Step F: sanity flags. ---
-  let sceneTotal = 0;
-  for (const { folder } of allChapters) {
+/** Step F: chapters and scenes of an unlikely length, gaps and repeats in chapter numbers, and chapter lines of mixed families. */
+function sanityFlags(chapters: readonly Chapter[]): SanityFlag[] {
+  const flags: SanityFlag[] = [];
+  for (const { folder } of chapters) {
     if (folder.words < 100) flags.push({ code: 'chapter-short', nodeId: folder.id, words: folder.words });
     else if (folder.words > 25_000) flags.push({ code: 'chapter-long', nodeId: folder.id, words: folder.words });
     for (const child of folder.children) {
-      if (child.kind !== 'doc') continue;
-      sceneTotal++;
-      if (child.words > 10_000) flags.push({ code: 'scene-long', nodeId: child.id, words: child.words });
+      if (child.kind === 'doc' && child.words > 10_000) flags.push({ code: 'scene-long', nodeId: child.id, words: child.words });
     }
   }
   const families = new Set<PatternFamily>();
   let prevNum: number | null = null;
-  for (const { folder, firstInPart } of allChapters) {
-    const raw = rawTitles.get(folder.id) ?? folder.title;
-    const m = matchFamily(raw);
+  for (const { folder, firstInPart, rawTitle } of chapters) {
+    const m = matchFamily(rawTitle);
     if (!m || PART_FAMILIES.has(m.family)) continue;
     families.add(m.family);
     const value = m.num ? numberValue(m.num) : null;
@@ -256,61 +299,43 @@ export function splitImport(doc: ImportDocument, ruleInput?: SplitRuleInput, opt
     prevNum = value;
   }
   if (families.size > 1) flags.push({ code: 'mixed-families', families: [...families].sort() });
-  for (const h of runningHeaders(blocks, facts)) flags.push({ code: 'running-header', ...h });
+  return flags;
+}
 
-  // --- Notices. ---
-  if (titleIndex >= 0) notices.push({ code: 'title-detected', blockIndex: titleIndex });
-  if (tocSet.size > 0 && rules.skipToc) notices.push({ code: 'toc-skipped', lines: tocSet.size });
+function noticesOf({ survey, roles, emptyRuns }: Decisions, built: Built, rules: SplitRules, chapters: number, emptyRunsOffered: boolean): SplitNotice[] {
+  const notices: SplitNotice[] = [];
+  if (survey.titleIndex >= 0) notices.push({ code: 'title-detected', blockIndex: survey.titleIndex });
+  if (survey.toc.size > 0 && rules.skipToc) notices.push({ code: 'toc-skipped', lines: survey.toc.size });
   if (built.front) notices.push({ code: 'front-matter', destination: built.front.destination, words: built.front.words });
   for (const b of built.back) notices.push({ code: 'back-matter', destination: b.destination, words: b.words, title: b.title });
-  const emptyRunsOffered = emptyRuns >= 5 && markerCount.size === 0;
   if (emptyRunsOffered && !rules.scenes.emptyRuns) notices.push({ code: 'empty-runs-offered', count: emptyRuns });
-  if (allChapters.length <= 1 && !roles.some((r) => r?.type === 'chapter')) notices.push({ code: 'no-chapters' });
+  if (chapters <= 1 && !roles.some((r) => r?.type === 'chapter')) notices.push({ code: 'no-chapters' });
   if (rules.parts === 'flatten' && built.partCount > 0) notices.push({ code: 'parts-flattened', parts: built.partCount });
-  const orphans = built.orphans;
-  if (orphans.footnotes.length > 0 || orphans.comments.length > 0 || orphans.deletions.length > 0) {
-    notices.push({
-      code: 'unreferenced-notes',
-      ...(orphans.nodeId ? { nodeId: orphans.nodeId } : {}),
-      footnotes: orphans.footnotes,
-      comments: orphans.comments,
-      deletions: orphans.deletions,
-    });
+  const { nodeId, footnotes, comments, deletions } = built.orphans;
+  if (footnotes.length > 0 || comments.length > 0 || deletions.length > 0) {
+    notices.push({ code: 'unreferenced-notes', ...(nodeId ? { nodeId } : {}), footnotes, comments, deletions });
   }
+  return notices;
+}
 
-  // --- Splits list. ---
-  const splits: SplitMarker[] = [];
-  for (let i = 0; i < n; i++) {
-    const r = roles[i];
-    if (!r) continue;
-    if (!built.reached.has(i)) continue;
-    splits.push({ blockIndex: i, kind: r.type === 'back' ? 'back-matter' : r.type, reason: r.reason });
-  }
-
-  // --- Title. ---
-  let title: SplitResult['title'];
-  if (titleIndex >= 0) title = { text: (facts[titleIndex] as Fact).text, blockIndex: titleIndex, source: survey.titleSource };
-  else if (doc.metadata?.title?.trim()) title = { text: doc.metadata.title.trim(), source: 'metadata' };
-
-  const toc =
-    tocSet.size > 0
-      ? { blockIndices: [...tocSet].sort((a, b) => a - b), lines: [...tocSet].sort((a, b) => a - b).map((i) => (facts[i] as Fact).text).filter(Boolean) }
-      : undefined;
-
+/** The reader's losses, each degraded block's own loss once, and unreferenced notes that had nowhere to go. */
+function lossesOf(doc: ImportDocument, orphans: Built['orphans']): LossWarning[] {
   const losses: LossWarning[] = [...(doc.losses ?? [])];
-  for (let i = 0; i < n; i++) {
-    const b = blocks[i] as ImportBlock;
+  doc.blocks.forEach((b, i) => {
     if (b.kind === 'other' && b.loss && !losses.some((l) => l.blockIndex === i && l.code === b.loss)) losses.push({ code: b.loss, blockIndex: i });
-  }
+  });
   // Nowhere to keep them (no chunk at all): the only case an unreferenced note leaves the import, and it is reported, not silent.
   if (!orphans.nodeId) {
     if (orphans.footnotes.length) losses.push({ code: 'footnote', message: 'Footnotes with no reference and no scene to keep them in.', count: orphans.footnotes.length });
     if (orphans.comments.length) losses.push({ code: 'comment', message: 'Comments anchored to no text and no scene to keep them in.', count: orphans.comments.length });
     if (orphans.deletions.length) losses.push({ code: 'tracked-change', message: 'Deleted text with no scene to keep it in.', count: orphans.deletions.length });
   }
+  return losses;
+}
 
-  const detected: Detected = {
-    words: totalWords,
+function detectedOf({ survey, chapterRule, parts, sceneLevel, markerCount, emptyRuns }: Decisions, emptyRunsOffered: boolean): Detected {
+  return {
+    words: survey.totalWords,
     headingLevels: survey.usedLevels.map((level) => ({ level, count: survey.levelCount.get(level) ?? 0 })),
     styles: survey.styles,
     families: [...survey.familyCount]
@@ -325,39 +350,6 @@ export function splitImport(doc: ImportDocument, ruleInput?: SplitRuleInput, opt
     sceneHeadingLevel: sceneLevel,
     parts,
   };
-
-  let images = 0;
-  for (const b of blocks) if (b.kind === 'image') images++;
-
-  return {
-    ...(title ? { title } : {}),
-    tree: built.tree,
-    ...(built.front ? { frontMatter: built.front } : {}),
-    backMatter: built.back,
-    ...(toc ? { toc } : {}),
-    splits,
-    detected,
-    flags,
-    notices,
-    losses,
-    injection: (doc.injection ?? []).map((h) => {
-      const nodeId = ownerAt(built.owner, h.blockIndex);
-      return nodeId ? { ...h, nodeId } : { ...h };
-    }),
-    stats: {
-      words: totalWords,
-      parts: built.partCount,
-      chapters: allChapters.length,
-      scenes: sceneTotal,
-      images,
-      footnotes: built.placed.footnotes,
-      comments: built.placed.comments,
-      deletions: built.placed.deletions,
-      unreferencedFootnotes: orphans.footnotes.length,
-      unreferencedComments: orphans.comments.length,
-      unreferencedDeletions: orphans.deletions.length,
-    },
-  };
 }
 
 function sceneFirstText(blocks: ImportBlock[], facts: Fact[], roles: Roles, doc: ProposedDoc): string {
@@ -366,8 +358,4 @@ function sceneFirstText(blocks: ImportBlock[], facts: Fact[], roles: Roles, doc:
     if (!roles[i]?.consume && (blocks[i] as ImportBlock).kind === 'para' && f.marker === null && f.text) return f.text;
   }
   return '';
-}
-
-function ownerAt(owner: (string | undefined)[], i: number): string | undefined {
-  return validIndex(i, owner.length) ? owner[i] : undefined;
 }
