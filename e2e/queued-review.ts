@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import type * as TaskStoreModule from '../apps/desktop/src/app/task-store.js';
 
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint as configureFakeEndpoint, type FakeReply, type FakeRequest } from './endpoint.js';
-import { createProject, firstChapter, waitForSaved } from './support.js';
+import { createProject, firstChapter, newScene, openSettings } from './support.js';
 
 export const REVIEW_SCENES = [
   { title: 'East ferry', body: 'The ferry left at noon.' },
@@ -40,9 +40,7 @@ export async function queuedReviewProject(page: Page, plan?: unknown): Promise<{
     return reply;
   });
   await configureFakeEndpoint(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="providers"]').click();
+  const settings = await openSettings(page, { tab: 'providers' });
   await settings.getByLabel('Background profile').selectOption({ label: 'Fake endpoint' });
   await settings.getByLabel('Background model', { exact: true }).fill('other-model');
   await settings.getByRole('button', { name: 'Save task roles' }).click();
@@ -55,13 +53,7 @@ export async function queuedReviewProject(page: Page, plan?: unknown): Promise<{
     await expect(page.getByTestId('modern-binder')).toHaveAttribute('data-state', 'open');
   }
   await firstChapter(page);
-  for (const scene of REVIEW_SCENES) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene.title);
-    await page.keyboard.press('Enter');
-    await page.getByRole('textbox', { name: 'Document text' }).fill(scene.body);
-    await waitForSaved(page);
-  }
+  for (const scene of REVIEW_SCENES) await newScene(page, scene.title, { text: scene.body });
   if (modern) {
     await page.mouse.move(700, 450);
     await expect(page.getByTestId('modern-binder')).toHaveAttribute('data-state', 'closed');

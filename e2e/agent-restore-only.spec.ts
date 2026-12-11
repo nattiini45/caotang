@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
+import { agent } from './agent-page.js';
+import { sampleWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
 import { bodyOf, idOf, waitForSaved } from './support.js';
 
 /**
@@ -20,15 +22,8 @@ const PLAN = {
 };
 
 test.beforeEach(async ({ page }) => {
-  await fakeEndpoint(page, planThenAnswer(PLAN, 'The scenes are marked.'));
-  await useFakeEndpoint(page);
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(INTENT);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await page.getByTestId('plan-card').getByRole('button', { name: 'Approve plan', exact: true }).click();
+  await sampleWith(page, planThenAnswer(PLAN, 'The scenes are marked.'), INTENT);
+  await agent(page).approve('plan');
   await expect(page.locator('.agent-turn', { hasText: INTENT }).getByTestId('checkpoint')).toBeVisible();
   await expect(page.getByRole('treeitem', { name: /The Storm/ })).toContainText(/revised/i);
 });

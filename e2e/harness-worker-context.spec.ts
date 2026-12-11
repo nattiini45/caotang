@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { agent } from './agent-page.js';
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
 import { holdHarnessWorker, scanProject } from './harness-worker-flow.js';
 import { binderTitle, projectTrace } from './support.js';
 
 async function sendPlan(page: Page): Promise<void> {
-  await page.getByRole('combobox', { name: 'Intent' }).fill('Draft five fictional openings.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await agent(page).send('Draft five fictional openings.');
   await expect(page.getByTestId('plan-offer')).toBeVisible();
 }
 
@@ -27,7 +27,7 @@ for (const outcome of ['complete', 'cancel', 'read-change', 'worker-unavailable'
       await binderTitle(page, 'Research').click({ button: 'right' });
       await page.getByRole('menu', { name: 'Actions for Research' }).getByRole('menuitemradio', { name: 'Agent: may not read' }).click();
       await binderTitle(page, 'The lamp').click();
-      await page.getByRole('button', { name: 'Agent', exact: true }).click();
+      await agent(page).open();
       if (outcome === 'worker-unavailable') {
         await page.evaluate(() => Object.defineProperty(window, 'Worker', { configurable: true, value: undefined }));
         await sendPlan(page);

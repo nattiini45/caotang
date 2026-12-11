@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
+import { agent } from './agent-page.js';
+import { sampleWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
 
 /**
  * Restoring the project to before one step of a turn (agent-harness §5, command-bus §5). A plan sets three statuses; the second
@@ -19,18 +21,12 @@ const PLAN = {
 };
 
 test.beforeEach(async ({ page }) => {
-  await fakeEndpoint(page, planThenAnswer(PLAN, 'Three statuses are set.'));
-  await useFakeEndpoint(page);
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await sampleWith(page, planThenAnswer(PLAN, 'Three statuses are set.'));
 });
 
 async function runTurn(page: Page): Promise<void> {
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(INTENT);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-  await page.getByTestId('plan-card').getByRole('button', { name: 'Approve plan', exact: true }).click();
+  await agent(page).send(INTENT);
+  await agent(page).approve('plan');
   await expect(page.locator('.agent-turn', { hasText: INTENT }).getByTestId('checkpoint')).toBeVisible();
   await expect(page.getByRole('treeitem', { name: /The Friend/ })).toContainText(/final/i);
 }
