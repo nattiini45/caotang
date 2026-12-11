@@ -32,10 +32,9 @@ import {
 } from '../src/index.js';
 import { base64, png } from './pictures-support.js';
 import { loadedWith } from './fixtures.js';
-import { connectApproved, serverFor, startInProcessServer, wireClient, type FixtureState, type InProcessServer } from './support.js';
+import { SERVER_KEY as KEY, connectApproved, serverFor, startInProcessServer, wireClient, type FixtureState, type InProcessServer } from './support.js';
 
 const NOW = new Date('2026-10-09T09:00:00.000Z');
-const KEY = 's_AAAAAAAAAA';
 const LANDING = 'n_7K2QX9M4A1';
 const clock = { now: () => 1_000 };
 
