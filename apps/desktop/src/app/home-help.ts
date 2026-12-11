@@ -19,16 +19,18 @@ interface Section {
 
 const MAX_PIECE_CHARS = 1200;
 
+/** Where a long piece may break, best first; a break earlier than 45% of a piece is not taken. */
+const BREAKS = ['. ', '; ', ', ', ' '];
+
+/** The words of a text, lower-cased, longer than one letter. */
+const wordsOf = (text: string): string[] => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 1);
+
 function chunksOf(text: string): readonly string[] {
   const pieces: string[] = [];
   let rest = text.trim();
   while (rest.length > MAX_PIECE_CHARS) {
     const window = rest.slice(0, MAX_PIECE_CHARS + 1);
-    let cut = window.lastIndexOf('. ');
-    if (cut < MAX_PIECE_CHARS * 0.45) cut = window.lastIndexOf('; ');
-    if (cut < MAX_PIECE_CHARS * 0.45) cut = window.lastIndexOf(', ');
-    if (cut < MAX_PIECE_CHARS * 0.45) cut = window.lastIndexOf(' ');
-    if (cut < MAX_PIECE_CHARS * 0.45) cut = MAX_PIECE_CHARS;
+    const cut = BREAKS.map((mark) => window.lastIndexOf(mark)).find((at) => at >= MAX_PIECE_CHARS * 0.45) ?? MAX_PIECE_CHARS;
     const end = cut === MAX_PIECE_CHARS ? cut : cut + 1;
     pieces.push(rest.slice(0, end).trimEnd());
     rest = rest.slice(end).trimStart();
@@ -46,11 +48,7 @@ function piecesOf(text: string): readonly string[] {
       continue;
     }
     const lines = block.split('\n').map((line) => line.trim()).filter((line) => line !== '');
-    if (lines.length > 1) {
-      for (const line of lines) pieces.push(...chunksOf(line));
-    } else {
-      pieces.push(...chunksOf(block));
-    }
+    for (const line of lines.length > 1 ? lines : [block]) pieces.push(...chunksOf(line));
   }
   return pieces;
 }
@@ -64,8 +62,7 @@ function sectionsOf(markdown: string): readonly Section[] {
     const text = lines.join('\n').trim();
     if (text === '') return;
     for (const piece of piecesOf(text)) {
-      const words = new Set(`${heading}\n${piece}`.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 1));
-      rows.push({ heading, text: piece, words });
+      rows.push({ heading, text: piece, words: new Set(wordsOf(`${heading}\n${piece}`)) });
     }
   };
   for (const line of markdown.split('\n')) {
@@ -125,7 +122,7 @@ async function sections(loadGuide: GuideLoader): Promise<readonly Section[]> {
  * The loader is a seam for tests; the app uses the emitted guide asset.
  */
 export async function searchHomeHelp(query: string, limit = 3, loadGuide: GuideLoader = bundledGuide): Promise<readonly HelpAnswer[]> {
-  const words = [...new Set(query.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 1))];
+  const words = [...new Set(wordsOf(query))];
   if (words.length === 0) return [];
   const scored = (await sections(loadGuide)).map((section) => {
     let score = 0;
@@ -139,12 +136,7 @@ export async function searchHomeHelp(query: string, limit = 3, loadGuide: GuideL
     return { heading: section.heading, text: section.text, score };
   }).filter((section) => section.score > 0);
   scored.sort((a, b) => b.score - a.score || a.heading.localeCompare(b.heading));
-  const distinct: HelpAnswer[] = [];
   const headings = new Set<string>();
-  for (const answer of scored) {
-    if (headings.has(answer.heading)) continue;
-    headings.add(answer.heading);
-    distinct.push(answer);
-  }
+  const distinct = scored.filter((answer) => !headings.has(answer.heading) && headings.add(answer.heading));
   return distinct.slice(0, Math.max(1, Math.min(5, Math.trunc(limit))));
 }
