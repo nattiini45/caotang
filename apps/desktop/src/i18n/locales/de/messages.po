@@ -473,7 +473,7 @@ msgid "“{title}” is longer than one scene can hold; the text after one milli
 msgstr "„{title}“ ist länger als eine Szene fassen kann; der Text nach einer Million Zeichen wird weggelassen."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-routes.ts
 msgid "\"{title}\" is no longer in the binder."
 msgstr "„{title}“ ist nicht mehr im Binder."
 
@@ -5687,7 +5687,7 @@ msgstr "Britische Rechtschreibung. Präteritum, nahe dritte Person auf Mara. Kei
 #. Interpolated values: storageSentence.
 #: apps/desktop/src/components/BrowserStorageBanner.tsx
 #: apps/desktop/src/components/PictureNotices.tsx
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "Browser storage"
 msgstr "Browser-Speicher"
 
@@ -7636,7 +7636,7 @@ msgid "Deleted"
 msgstr "Gelöscht"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-delete.ts
 msgid "Deleted “{title}”. Ctrl+Z restores it right after."
 msgstr "„{title}“ gelöscht. Strg+Z macht das sofort rückgängig."
 
@@ -7844,7 +7844,7 @@ msgid "Discard run from {at}"
 msgstr "Lauf von {at} verwerfen"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/use-workspace-center.tsx
 msgid "Discard the changes and leave"
 msgstr "Die Änderungen verwerfen und gehen"
 
@@ -7901,7 +7901,7 @@ msgstr "Auswahl besprechen"
 #: apps/desktop/src/components/editor-parts.tsx
 #: apps/desktop/src/components/Home.tsx
 #: apps/desktop/src/components/PictureNotices.tsx
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 #: apps/desktop/src/media/picture-hooks.tsx
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Dismiss"
@@ -8945,7 +8945,7 @@ msgid "Exported {at}."
 msgstr "Um {at} exportiert."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-export.tsx
 msgid "Exported {file}."
 msgstr "{file} exportiert."
 
@@ -8957,7 +8957,7 @@ msgid "Exported files and folder copies are not deleted."
 msgstr "Exportierte Dateien und Ordnerkopien werden nicht gelöscht."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-export.tsx
 msgid "Exported the activity log as {file}."
 msgstr "Das Aktivitätsprotokoll wurde als {file} exportiert."
 
@@ -11266,7 +11266,7 @@ msgid "Leave out optional context"
 msgstr "Optionalen Kontext weglassen"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/use-workspace-center.tsx
 msgid "Leave with proposed timeline changes?"
 msgstr "Mit vorgeschlagenen Änderungen an der Zeitachse verlassen?"
 
@@ -16699,7 +16699,7 @@ msgid "harness.progress.memoryWrite.active"
 msgstr "Die Gedächtnisnotiz „{title}“ wird gespeichert"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "Saving to the folder…"
 msgstr "Das Projekt wird im Ordner gespeichert…"
 
@@ -17511,7 +17511,7 @@ msgid "Show on timeline"
 msgstr "Auf der Zeitachse anzeigen"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "Show review"
 msgstr "Prüfung anzeigen"
 
@@ -17718,12 +17718,12 @@ msgid "Some call outcomes were not saved before the interruption. Their allowanc
 msgstr "Die Ergebnisse einiger Aufrufe wurden vor der Unterbrechung nicht gespeichert. Ihr Aufrufkontingent bleibt reserviert und wird nicht als tatsächlicher Verbrauch ausgewiesen."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/use-workspace-center.tsx
 msgid "Some changes have not reached browser storage yet, so the project stays open. Export a bundle to keep a copy, then leave."
 msgstr "Einige Änderungen sind noch nicht im Browser-Speicher angekommen, daher bleibt das Projekt geöffnet. Exportieren Sie ein Bundle, um eine Kopie zu sichern, und verlassen Sie dann die Seite."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/use-workspace-center.tsx
 msgid "Some changes have not reached the project folder, so the project stays open. Export a bundle to keep a copy."
 msgstr "Einige Änderungen sind noch nicht im Projektordner gespeichert, daher bleibt das Projekt geöffnet. Exportiere ein Paket, um eine Kopie zu behalten."
 
@@ -18175,7 +18175,7 @@ msgstr "{title} nicht mehr folgen"
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/FindingsPanel.tsx
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "Stop the review"
 msgstr "Prüfung stoppen"
 
@@ -18874,7 +18874,7 @@ msgid "The agent has kept no notes yet."
 msgstr "Der Agent hat noch keine Notizen behalten."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-views.tsx
 msgid "the agent instructions"
 msgstr "die Anweisungen an den Agenten"
 
@@ -19048,7 +19048,7 @@ msgid "the binder"
 msgstr "Der Binder"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-routes.ts
 msgid "The binder filter hides \"{title}\". Clear the filter to see it."
 msgstr "Der Binder-Filter blendet „{title}“ aus. Löschen Sie den Filter, um es zu sehen."
 
@@ -19120,7 +19120,7 @@ msgid "The browser would not let the canvas be read."
 msgstr "Der Browser ließ das Lesen der Leinwand nicht zu."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-export.tsx
 msgid "The bundle could not be made: {error}"
 msgstr "Das Bundle konnte nicht erstellt werden: {error}"
 
@@ -19795,7 +19795,7 @@ msgid "The interface language could not be loaded, so nothing changed. Check you
 msgstr "Die Sprache der Oberfläche konnte nicht geladen werden, daher hat sich nichts geändert. Prüfen Sie Ihre Verbindung und wählen Sie die Sprache erneut."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-delete.ts
 msgid "the item"
 msgstr "der Eintrag"
 
@@ -19912,7 +19912,7 @@ msgid "The model review is partial."
 msgstr "Die Modellprüfung ist unvollständig."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "The model review is running."
 msgstr "Die Modellprüfung läuft."
 
@@ -20321,7 +20321,7 @@ msgid "The project no longer has this term, so this filter matches nothing."
 msgstr "Das Projekt hat diesen Begriff nicht mehr, daher liefert dieser Filter keine Treffer."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-views.tsx
 msgid "the project panel"
 msgstr "das Projekt-Panel"
 
@@ -20438,7 +20438,7 @@ msgid "The replay’s prompt did not match the recording, so there is no recorde
 msgstr "Der Prompt der Wiederholung passte nicht zur Aufzeichnung, es gibt also keine aufgezeichnete Antwort zum Vergleichen. {detail}"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/use-panel-requests.ts
 msgid "The report’s read marker could not be saved. It may appear unread after reload."
 msgstr "Die Lesemarkierung des Berichts konnte nicht gespeichert werden. Er könnte nach dem Neuladen als ungelesen erscheinen."
 
@@ -20640,7 +20640,7 @@ msgid "the scene heading “{name}”"
 msgstr "die Szenenüberschrift „{name}“"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-routes.ts
 msgid "The scene’s synopsis is not showing, so the chord could not open it."
 msgstr "Die Synopsis der Szene wird nicht angezeigt, daher konnte die Tastenfolge sie nicht öffnen."
 
@@ -20845,7 +20845,7 @@ msgid "The skill could not be read: {reason}"
 msgstr "Der Skill konnte nicht gelesen werden: {reason}"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-views.tsx
 msgid "the Skills panel"
 msgstr "das Skills-Panel"
 
@@ -21031,7 +21031,7 @@ msgid "the timeline"
 msgstr "Die Zeitachse"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/use-workspace-center.tsx
 msgid "The timeline has proposed changes that are not applied. Nothing has been written to the project. Cancel keeps them in the tray; leaving discards them."
 msgstr "Die Zeitachse hat vorgeschlagene Änderungen, die nicht angewendet sind. Es wurde nichts ins Projekt geschrieben. „Abbrechen“ bewahrt sie in der Ablage auf; beim Verlassen werden sie verworfen."
 
@@ -21081,7 +21081,7 @@ msgid "The unreadable caotang.json is kept in the folder, under a name with the 
 msgstr "Die unlesbare caotang.json bleibt im Ordner unter einem Namen mit dem Datum erhalten, sodass nichts verloren geht."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "The unsaved text is too large to keep a spare copy in this browser, so a reload in the next moment could lose it."
 msgstr "Der ungespeicherte Text ist zu groß, um eine Ersatzkopie in diesem Browser zu behalten, daher könnte ein erneutes Laden im nächsten Moment ihn verlieren."
 
@@ -21123,7 +21123,7 @@ msgid "The visible text is the same; only the file bytes or line endings differ.
 msgstr "Der sichtbare Text ist gleich; nur die Dateibytes oder Zeilenenden unterscheiden sich."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-views.tsx
 msgid "the vocabulary editor"
 msgstr "der Vokabular-Editor"
 
@@ -21368,7 +21368,7 @@ msgid "This browser will not keep the allowance on this machine, so the task sta
 msgstr "Dieser Browser speichert die Erlaubnis auf diesem Gerät nicht. Die Aufgabe wird deshalb weiterhin angeboten, wenn sie fällig ist."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "This browser would not keep a spare copy of the unsaved text, so a reload in the next moment could lose it."
 msgstr "Dieser Browser würde keine Ersatzkopie des ungespeicherten Textes aufbewahren, daher könnte ein erneutes Laden im nächsten Moment ihn verlieren."
 
@@ -21880,7 +21880,7 @@ msgid "This scene is empty. Switch to Source and write its heading, which starts
 msgstr "Diese Szene ist leer. Wechseln Sie zu „Source“ und schreiben Sie ihre Überschrift, die mit INT. oder EXT. beginnt."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-routes.ts
 msgid "This scene is in no folder, so it has no section. Make a folder in the binder and move the scene into it."
 msgstr "Diese Szene liegt in keinem Ordner und hat daher keinen Abschnitt. Legen Sie im Binder einen Ordner an und verschieben Sie die Szene hinein."
 
@@ -21977,7 +21977,7 @@ msgid "This summary is not sent to the model because the read rules changed. Sta
 msgstr "Diese Zusammenfassung wird nicht an das Modell gesendet, weil sich die Leseregeln geändert haben. Beginnen Sie eine neue Sitzung, um ohne dieses frühere Gedächtnis fortzufahren."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/use-workspace-center.tsx
 msgid "This tab cannot save: another tab has newer text for this project. Export a backup to keep the words in this tab."
 msgstr "Dieser Tab kann nicht speichern: Ein anderer Tab hat neueren Text für dieses Projekt. Exportieren Sie ein Backup, um die Wörter in diesem Tab zu behalten."
 
@@ -22228,7 +22228,7 @@ msgid "Today"
 msgstr "Heute"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "Today’s target is met."
 msgstr "Das heutige Ziel ist erreicht."
 

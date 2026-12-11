@@ -52,6 +52,22 @@ export function lazyView<C extends ComponentType<never>>(load: () => Promise<{ r
   return LazyView as unknown as C;
 }
 
+/**
+ * {@link lazyView} for a named export. With `ready`, the view also waits for its own catalogue (i18n.md §3.3), so it never draws in
+ * English first and then in the writer's language.
+ */
+export function lazyNamed<M extends Record<K, ComponentType<never>>, K extends keyof M>(
+  load: () => Promise<M>,
+  name: K,
+  ready?: (module: M) => Promise<unknown>,
+): M[K] {
+  return lazyView(async () => {
+    const module = await load();
+    if (ready !== undefined) await ready(module);
+    return { default: module[name] };
+  });
+}
+
 export interface LazyBoundaryProps {
   /** What is loading, in the words a sentence about it uses. Null leaves recovery to a primary boundary. */
   readonly label: string | null;

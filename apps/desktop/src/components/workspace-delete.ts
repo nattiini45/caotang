@@ -4,9 +4,61 @@
  * removed node's place, else its parent, on the surface the request came from.
  */
 
+/* lingui-set comment="Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words" */
+
+import { useRef } from 'react';
+import { t } from '@lingui/core/macro';
+import { isolate } from '@caotang/i18n';
 import type { ProjectState } from '@caotang/store';
 
-import { childrenOf, nodeById } from '../app/binder-model.js';
+import { childrenOf, nodeById, summarizeSubtree, type SubtreeSummary } from '../app/binder-model.js';
+import type { ProjectSession } from '../app/session.js';
+import { clearSelection, deleteNode, liveSelection, succeeded } from './actions.js';
+import { useModalValue } from './modal.js';
+import type { Report } from './report.js';
+
+export interface DeleteQuestion {
+  /** What the asked delete removes, while the question is open. */
+  readonly doomed: SubtreeSummary | undefined;
+  readonly ask: (nodeId: string) => void;
+  readonly confirm: () => void;
+  readonly cancel: () => void;
+}
+
+/**
+ * A delete asked from the binder or the corkboard, and confirmed in the workspace's question. The dialog returns focus to what opened
+ * it, and that row or card is the one the delete removes, so focus would fall to the page: the place to go is taken as the delete is
+ * asked, and handed to `onDeleted` once it is done.
+ */
+export function useDeleteQuestion(session: ProjectSession, report: Report, onDeleted: (place: DeletePlace | null) => void): DeleteQuestion {
+  const [asking, setAsking] = useModalValue<string>('delete');
+  /** Where focus goes once the asked delete is confirmed. Read only from the handlers, never rendered. */
+  const deletePlace = useRef<DeletePlace | null>(null);
+  const doomed = asking === null ? undefined : summarizeSubtree(session.state, asking);
+  const confirm = (): void => {
+    if (asking === null) return;
+    const title = doomed?.title ?? t`the item`;
+    const selected = liveSelection(session.state, session.view.selection);
+    const place = deletePlace.current;
+    deletePlace.current = null;
+    const outcome = deleteNode(session, asking);
+    setAsking(null);
+    if (!succeeded(outcome, report)) return;
+    // A selection that pointed into the removed subtree is cleared rather than left dangling.
+    if (selected !== null && nodeById(session.state, selected) === undefined) clearSelection(session);
+    onDeleted(place);
+    report({ text: t`Deleted “${{ title: isolate(title) }}”. Ctrl+Z restores it right after.`, tone: 'info' });
+  };
+  return {
+    doomed,
+    ask: (nodeId) => {
+      deletePlace.current = deletePlaceOf(session.state, nodeId);
+      setAsking(nodeId);
+    },
+    confirm,
+    cancel: () => setAsking(null),
+  };
+}
 
 /** The surface a delete was asked from: the binder's rows, or the corkboard's cards. */
 type DeleteSurface = 'binder' | 'corkboard';
@@ -18,7 +70,7 @@ export interface DeletePlace {
 }
 
 /** The place for a delete asked now: the surface holding the focus, and the removed node's successor. */
-export function deletePlaceOf(state: ProjectState, nodeId: string): DeletePlace {
+function deletePlaceOf(state: ProjectState, nodeId: string): DeletePlace {
   const surface: DeleteSurface = document.activeElement?.closest('.corkboard') ? 'corkboard' : 'binder';
   return { surface, successor: successorOf(state, nodeId) };
 }

@@ -10,7 +10,7 @@
 import type { CodexUpsertOp, CommandError, CommandParams, ExecutionOutcome, Result, VocabularyKind } from '@caotang/bus';
 import type { ProjectState } from '@caotang/store';
 
-import { dropRefusalText, nodeById, planKeyboardMove, type DropPlan, type KeyboardStep } from '../app/binder-model.js';
+import { dropRefusalText, newDocumentRefusalText, nodeById, planKeyboardMove, type DropPlan, type KeyboardStep } from '../app/binder-model.js';
 import type { ProjectSession } from '../app/session.js';
 import type { MediaCreateSpec } from '../media/create-menu.js';
 import { defaultTitleOf } from '@caotang/i18n';
@@ -65,6 +65,23 @@ export function createFromSpec(session: ProjectSession, parentId: string, spec: 
   return spec.kind === 'comic'
     ? session.dispatch('comic.createBook', { parentId, title: spec.title, pages: 1 })
     : session.dispatch('binder.create', { parentId, type: spec.type, title: spec.title, ...(spec.kind === undefined ? {} : { kind: spec.kind }) });
+}
+
+/** The new node's id, or `undefined` when the create was refused, which is said in the status line. */
+export function createdId(outcome: Outcome, report: Report): string | undefined {
+  const id = createdNodeId(outcome);
+  return succeeded(outcome, report) ? id : undefined;
+}
+
+/**
+ * A folder or document from a New button or menu. The manuscript takes chapters only, so a document there is refused first, in words
+ * that say what to do instead.
+ */
+export function newNode(session: ProjectSession, report: Report, parentId: string, type: 'folder' | 'document', title?: string): string | undefined {
+  const refused = type === 'document' ? newDocumentRefusalText(parentId) : undefined;
+  if (refused === undefined) return createdId(createNode(session, parentId, type, title), report);
+  report({ text: refused, tone: 'error' });
+  return undefined;
 }
 
 export function renameNode(session: ProjectSession, nodeId: string, title: string): Outcome {
