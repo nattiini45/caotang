@@ -509,22 +509,14 @@ function readsItem(list: TaskList, key: string, items: readonly TaskItem[]): rea
     : [...items, { key, ...words, state }];
 }
 
-/** What a status card moves its item to. `pending-approval` leaves the item as the plan card put it. */
+/** The state each status card moves its item to. `pending-approval` leaves the item as the plan card put it. */
+const CARD_STATES: Readonly<Record<StatusState, TaskState | undefined>> = { 'pending-approval': undefined, running: 'in_progress', done: 'done', failed: 'failed', cancelled: 'skipped' };
+
 function cardState(card: StatusCard, item: TaskItem): TaskItem {
-  switch (card.status) {
-    case 'running':
-      return { ...item, state: 'in_progress', callId: card.callId };
-    case 'done':
-      return { ...item, state: 'done', callId: card.callId };
-    case 'failed': {
-      const reason = card.error === undefined ? '' : firstSentence(card.error);
-      return { ...item, state: 'failed', callId: card.callId, ...(reason === '' ? {} : { reason }) };
-    }
-    case 'cancelled':
-      return { ...item, state: 'skipped', callId: card.callId };
-    default:
-      return item;
-  }
+  const state = CARD_STATES[card.status];
+  if (state === undefined) return item;
+  const reason = card.status === 'failed' && card.error !== undefined ? firstSentence(card.error) : '';
+  return { ...item, state, callId: card.callId, ...(reason === '' ? {} : { reason }) };
 }
 
 function onCard(list: TaskList, card: StatusCard, nameOf?: NameOf): TaskList {
@@ -548,8 +540,8 @@ function onCard(list: TaskList, card: StatusCard, nameOf?: NameOf): TaskList {
     }
   }
   const next: TaskList = { ...list, items, track };
-  if (key.startsWith('reads:')) return finish({ ...next, items: readsItem(next, key, items) }, card.status === 'running' || card.status === 'done');
-  return finish({ ...next, items: replaceItem(items, key, (item) => cardState(card, item)) }, card.status === 'running' || card.status === 'done');
+  const shown = key.startsWith('reads:') ? readsItem(next, key, items) : replaceItem(items, key, (item) => cardState(card, item));
+  return finish({ ...next, items: shown }, card.status === 'running' || card.status === 'done');
 }
 
 function onPlan(list: TaskList, card: PlanCardView, nameOf?: NameOf): TaskList {
