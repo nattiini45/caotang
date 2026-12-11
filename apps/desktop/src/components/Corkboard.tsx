@@ -38,10 +38,10 @@ import { altOf, dragKindOf, PICTURE_DRAG_TYPE } from '../media/picture-board-mod
 import { placePicture, removePlacement } from '../media/picture-actions.js';
 import { usePictureImage, usePictureImporter } from '../media/picture-hooks.js';
 import '../media/pictures.css';
-import { LazyBoundary, lazyView } from './lazy-view.js';
+import { LazyBoundary, lazyNamed } from './lazy-view.js';
 import { SynopsisField } from './SynopsisField.js';
 import { ZoomControl } from './ZoomControl.js';
-import { commitTitle, createNode, createdNodeId, dropMove, keyboardMove, selectNode, succeeded } from './actions.js';
+import { commitTitle, createNode, createdId, dropMove, keyboardMove, selectNode } from './actions.js';
 import { useDropHover } from './use-drop-hover.js';
 import {
   EmptyState,
@@ -79,7 +79,7 @@ interface Hover {
 }
 
 /** The card's picture picker, read when a card asks for one: the first paint draws cards, never the picker. */
-const CardPictureDialog = lazyView(() => import('./CardPictureDialog.js').then((module) => ({ default: module.CardPictureDialog })));
+const CardPictureDialog = lazyNamed(() => import('./CardPictureDialog.js'), 'CardPictureDialog');
 
 export function Corkboard(props: CorkboardProps): ReactNode {
   const { session, zoom, onZoom, renaming, onRename, onAskDelete, folderId } = props;
@@ -110,9 +110,8 @@ export function Corkboard(props: CorkboardProps): ReactNode {
   // made there would sit directly under the manuscript, with no chapter for it to belong to. A part's board shows its chapters
   // (project-format §2), so a card made there is a chapter too.
   const create = (): void => {
-    const outcome = createNode(session, scope.id, scope.id === 'manuscript' || isPart(state, scope.id) ? 'folder' : 'document');
-    const id = createdNodeId(outcome);
-    if (!succeeded(outcome, report) || id === undefined) return;
+    const id = createdId(createNode(session, scope.id, scope.id === 'manuscript' || isPart(state, scope.id) ? 'folder' : 'document'), report);
+    if (id === undefined) return;
     selectNode(session, id);
     onRename(id);
   };

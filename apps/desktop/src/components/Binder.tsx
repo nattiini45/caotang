@@ -30,7 +30,6 @@ import {
   dropRefusalText,
   isContainer,
   isMovable,
-  newDocumentRefusalText,
   newFolderParent,
   newItemParent,
   nodeById,
@@ -64,11 +63,11 @@ import { ScriptImportActions } from './ScriptImport.js';
 import {
   commitTitle,
   createFromSpec,
-  createNode,
-  createdNodeId,
+  createdId,
   dropMove,
   keyboardMove as moveByKey,
   liveSelection,
+  newNode,
   selectNode,
   setExpanded,
   setLabel,
@@ -159,23 +158,16 @@ export function Binder(props: BinderProps): ReactNode {
    */
   const create = (parentId: string, type: 'folder' | 'document', named?: string): void => {
     const title = named ?? defaultTitleOf('document', session.state.manifest.project.language);
-    const refused = type === 'document' ? newDocumentRefusalText(parentId) : undefined;
-    if (refused !== undefined) {
-      report({ text: refused, tone: 'error' });
-      return;
-    }
-    const outcome = createNode(session, parentId, type, title);
-    const id = createdNodeId(outcome);
-    if (!succeeded(outcome, report) || id === undefined) return;
+    const id = newNode(session, report, parentId, type, title);
+    if (id === undefined) return;
     choose(id);
     if (named === undefined) onRename(id);
   };
 
   /** A media node (screenplay, dialogue and storyboard; media-track.md): the bus checks the kind and the parent, and the new node is renamed like any other. */
   const createMedia = (parentId: string, spec: MediaCreateSpec): void => {
-    const outcome = createFromSpec(session, parentId, spec);
-    const id = createdNodeId(outcome);
-    if (!succeeded(outcome, report) || id === undefined) return;
+    const id = createdId(createFromSpec(session, parentId, spec), report);
+    if (id === undefined) return;
     choose(id);
     onRename(id);
   };
