@@ -37,9 +37,6 @@ import { wordsOfDocument } from '../tools/common.js';
 import { canonicalJson } from '../util.js';
 import type { TurnReport } from './events.js';
 
-// The scan's own exclusion (archived or withheld), so a goal's coherence.clean check and the agent's scan leave out the same documents.
-export { excludedBy };
-
 export type CheckSpec =
   /** No open finding at or above `minSeverity` from the named checks (default: all of them) in the scope. A dismissed finding is clean. */
   | { readonly kind: 'coherence.clean'; readonly scope: ScopeSpec; readonly checks?: readonly DeterministicCheckId[]; readonly minSeverity?: FindingSeverity }
@@ -111,23 +108,7 @@ function scopeWords(scope: ScopeSpec | undefined): string {
 
 /** Defensive: a spec arrives from a model or a saved file, so a malformed one still gets a label (an unmet result must be buildable for it). */
 export function checkLabel(spec: CheckSpec): string {
-  const where = scopeWords((spec as Partial<CheckSpec> | null | undefined)?.scope);
-  switch (spec?.kind) {
-    case 'coherence.clean':
-      return `no open continuity findings in ${where}`;
-    case 'words.between':
-      return spec.min !== undefined && spec.max !== undefined
-        ? `${spec.min} to ${spec.max} words per document in ${where}`
-        : spec.min !== undefined
-          ? `at least ${spec.min} words per document in ${where}`
-          : `at most ${spec.max} words per document in ${where}`;
-    case 'status.all':
-      return `every document in ${where} has status "${spec.status}"`;
-    case 'synopsis.filled':
-      return `every document in ${where} has a synopsis${spec.maxWords === undefined ? '' : ` of at most ${spec.maxWords} words`}`;
-    default:
-      return 'a check it cannot name';
-  }
+  return kindOf(spec)?.label(spec, scopeWords((spec as Partial<CheckSpec> | null | undefined)?.scope)) ?? 'a check it cannot name';
 }
 
 /** The identity of a spec, for comparing results across evaluations. */
@@ -141,22 +122,10 @@ export function checkSpecProblem(spec: CheckSpec): string | undefined {
   const scope = spec.scope as ScopeSpec | undefined;
   if (scope === undefined || (scope.mode !== 'full' && scope.mode !== 'changed' && scope.mode !== 'doc')) return 'it names no scope';
   if (scope.mode === 'doc' && (!Array.isArray(scope.docIds) || scope.docIds.length === 0)) return 'its document scope names no document';
-  if (spec.kind === 'coherence.clean') {
-    if (scope.mode === 'doc' && scope.docIds.length !== 1) return 'a coherence scope over documents names exactly one document';
-    if (spec.checks !== undefined && spec.checks.length === 0) return 'it names no checks';
-    if (spec.checks !== undefined && spec.checks.some((id) => !(DETERMINISTIC_CHECK_IDS as readonly string[]).includes(id))) return 'it names a check that does not exist';
-    if (spec.minSeverity !== undefined && SEVERITY_RANK[spec.minSeverity] === undefined) return 'its minimum severity is not error, warning or info';
-    return undefined;
-  }
-  if (spec.kind === 'words.between') {
-    if (spec.min === undefined && spec.max === undefined) return 'it gives neither a minimum nor a maximum';
-    if ((spec.min !== undefined && !isCount(spec.min)) || (spec.max !== undefined && !isCount(spec.max))) return 'its limits are not whole numbers of words';
-    if (spec.min !== undefined && spec.max !== undefined && spec.min > spec.max) return 'its minimum is above its maximum';
-    return undefined;
-  }
-  if (spec.kind === 'status.all') return typeof spec.status === 'string' && spec.status.trim() !== '' ? undefined : 'it names no status';
-  if (spec.kind === 'synopsis.filled') return spec.maxWords === undefined || (isCount(spec.maxWords) && spec.maxWords > 0) ? undefined : 'its word limit is not a positive whole number';
-  return 'its kind is not one of coherence.clean, words.between, status.all and synopsis.filled';
+  const kind = kindOf(spec);
+  if (kind !== undefined) return kind.problem(spec, scope);
+  const names = Object.keys(KINDS);
+  return `its kind is not one of ${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 }
 
 /** A result whose distance is its number of failures, so it passes exactly when nothing fails. */
@@ -180,6 +149,12 @@ const resultOf = (
 
 const unmet = (spec: CheckSpec, detail: string, skipped: readonly DeterministicCheckId[] = [], unmeetable = false): CheckResult =>
   resultOf(spec, [{ title: 'This check', detail, weight: 1 }], skipped, [], unmeetable);
+
+/** The scan's own exclusion (archived or withheld) as scan options, so a goal check and the agent's scan leave out the same documents. */
+function exclusionOf(withheld: ReadonlySet<string> | undefined): { readonly isExcluded?: NonNullable<ReturnType<typeof excludedBy>> } {
+  const isExcluded = excludedBy(withheld);
+  return isExcluded === undefined ? {} : { isExcluded };
+}
 
 /** The binder's order of every node, depth first, so a result lists documents as the writer sees them. */
 function binderOrder(state: ProjectState): ReadonlyMap<string, number> {
@@ -225,8 +200,7 @@ export function documentsInScope(
     for (const id of picked) if (hidden.has(id)) dropped.add(id);
     ids = [...picked];
   } else {
-    const excluded = excludedBy(hidden);
-    const snapshot = snapshotManuscript(state, file, excluded === undefined ? {} : { isExcluded: excluded });
+    const snapshot = snapshotManuscript(state, file, exclusionOf(hidden));
     ids = [...snapshot.scanned.map((scene) => scene.docId), ...snapshot.emptyDocIds];
     const inScope = (id: string): boolean => scope.mode !== 'changed' || file.reviewState[id]?.lastReviewedRevision !== getRevision(state, id);
     ids = ids.filter(inScope);
@@ -244,9 +218,8 @@ export function documentsInScope(
 /** How many documents a coherence scope reads: what the large-scope guard counts. Zero for a scope that names nothing it can read. */
 export function coherenceScopeSize(state: ProjectState, scope: ScopeSpec, withheld?: ReadonlySet<string>): number {
   const file = heldFile(state);
-  const excluded = excludedBy(withheld);
   try {
-    return resolveScope(snapshotManuscript(state, file, excluded === undefined ? {} : { isExcluded: excluded }), file, scope).length;
+    return resolveScope(snapshotManuscript(state, file, exclusionOf(withheld)), file, scope).length;
   } catch {
     return 0;
   }
@@ -295,7 +268,6 @@ export function agentScan(
   const projected = withheld === undefined ? undefined : projectScanInput(state, held, withheld, scope);
   const view = projected?.state ?? state;
   const dialogue = dialogueOf?.(view);
-  const excluded = excludedBy(withheld);
   return {
     dialogue,
     run: (checks, now) =>
@@ -306,7 +278,7 @@ export function agentScan(
         now,
         detector: countIn,
         ...(dialogue === undefined ? {} : { dialogue }),
-        ...(excluded === undefined ? {} : { isExcluded: excluded }),
+        ...exclusionOf(withheld),
       }),
   };
 }
@@ -378,31 +350,78 @@ function coherenceClean(spec: Extract<CheckSpec, { kind: 'coherence.clean' }>, s
   ]);
 }
 
-/** Evaluates one check over the project. Pure for every kind: the same project gives the same result, and nothing is written. */
-export function evaluateCheck(spec: CheckSpec, state: ProjectState, options: CheckOptions): CheckResult {
-  const problem = checkSpecProblem(spec);
-  if (problem !== undefined) return unmet(spec, `this check cannot run: ${problem}`);
-  switch (spec.kind) {
-    case 'coherence.clean':
-      return coherenceClean(spec, state, options);
-    case 'words.between':
-      return perDocument(spec, state, options.withheld, (node) => {
+/** What each kind of check is: its label, what makes a spec of it unusable, and how it is evaluated. */
+interface CheckKindRow<S extends CheckSpec> {
+  label(spec: S, where: string): string;
+  /** Called once the spec's scope is known to be well formed. */
+  problem(spec: S, scope: ScopeSpec): string | undefined;
+  evaluate(spec: S, state: ProjectState, options: CheckOptions): CheckResult;
+}
+
+const KINDS: { readonly [K in CheckKind]: CheckKindRow<Extract<CheckSpec, { kind: K }>> } = {
+  'coherence.clean': {
+    label: (_spec, where) => `no open continuity findings in ${where}`,
+    problem: (spec, scope) => {
+      if (scope.mode === 'doc' && scope.docIds.length !== 1) return 'a coherence scope over documents names exactly one document';
+      if (spec.checks !== undefined && spec.checks.length === 0) return 'it names no checks';
+      if (spec.checks !== undefined && spec.checks.some((id) => !(DETERMINISTIC_CHECK_IDS as readonly string[]).includes(id))) return 'it names a check that does not exist';
+      if (spec.minSeverity !== undefined && SEVERITY_RANK[spec.minSeverity] === undefined) return 'its minimum severity is not error, warning or info';
+      return undefined;
+    },
+    evaluate: coherenceClean,
+  },
+  'words.between': {
+    label: (spec, where) =>
+      spec.min !== undefined && spec.max !== undefined
+        ? `${spec.min} to ${spec.max} words per document in ${where}`
+        : spec.min !== undefined
+          ? `at least ${spec.min} words per document in ${where}`
+          : `at most ${spec.max} words per document in ${where}`,
+    problem: (spec) => {
+      if (spec.min === undefined && spec.max === undefined) return 'it gives neither a minimum nor a maximum';
+      if ((spec.min !== undefined && !isCount(spec.min)) || (spec.max !== undefined && !isCount(spec.max))) return 'its limits are not whole numbers of words';
+      if (spec.min !== undefined && spec.max !== undefined && spec.min > spec.max) return 'its minimum is above its maximum';
+      return undefined;
+    },
+    evaluate: (spec, state, options) =>
+      perDocument(spec, state, options.withheld, (node) => {
         const words = wordsOfDocument(state, node.id);
         if (spec.min !== undefined && words < spec.min) return { detail: `has ${words} words, ${spec.min - words} short of ${spec.min}`, weight: spec.min - words };
         if (spec.max !== undefined && words > spec.max) return { detail: `has ${words} words, ${words - spec.max} over ${spec.max}`, weight: words - spec.max };
         return undefined;
-      });
-    case 'status.all':
-      return perDocument(spec, state, options.withheld, (node) =>
+      }),
+  },
+  'status.all': {
+    label: (spec, where) => `every document in ${where} has status "${spec.status}"`,
+    problem: (spec) => (typeof spec.status === 'string' && spec.status.trim() !== '' ? undefined : 'it names no status'),
+    evaluate: (spec, state, options) =>
+      perDocument(spec, state, options.withheld, (node) =>
         node.status === spec.status ? undefined : { detail: node.status === null ? `has no status, not "${spec.status}"` : `has status "${node.status}", not "${spec.status}"`, weight: 1 },
-      );
-    case 'synopsis.filled':
-      return perDocument(spec, state, options.withheld, (node) => {
+      ),
+  },
+  'synopsis.filled': {
+    label: (spec, where) => `every document in ${where} has a synopsis${spec.maxWords === undefined ? '' : ` of at most ${spec.maxWords} words`}`,
+    problem: (spec) => (spec.maxWords === undefined || (isCount(spec.maxWords) && spec.maxWords > 0) ? undefined : 'its word limit is not a positive whole number'),
+    evaluate: (spec, state, options) =>
+      perDocument(spec, state, options.withheld, (node) => {
         if (node.synopsis.trim() === '') return { detail: 'has no synopsis', weight: 1 };
         const words = countBody(node.synopsis).words;
         return spec.maxWords !== undefined && words > spec.maxWords ? { detail: `has a synopsis of ${words} words, over ${spec.maxWords}`, weight: words - spec.maxWords } : undefined;
-      });
-  }
+      }),
+  },
+};
+
+/** The row of a spec's kind, or undefined for a malformed spec or an unknown kind. */
+function kindOf(spec: CheckSpec | null | undefined): CheckKindRow<CheckSpec> | undefined {
+  const kind = (spec as { readonly kind?: unknown } | null | undefined)?.kind;
+  return typeof kind === 'string' && Object.hasOwn(KINDS, kind) ? (KINDS[kind as CheckKind] as CheckKindRow<CheckSpec>) : undefined;
+}
+
+/** Evaluates one check over the project. Pure for every kind: the same project gives the same result, and nothing is written. */
+export function evaluateCheck(spec: CheckSpec, state: ProjectState, options: CheckOptions): CheckResult {
+  const problem = checkSpecProblem(spec);
+  const kind = kindOf(spec);
+  return problem !== undefined || kind === undefined ? unmet(spec, `this check cannot run: ${problem}`) : kind.evaluate(spec, state, options);
 }
 
 export function evaluateChecks(specs: readonly CheckSpec[], state: ProjectState, options: CheckOptions): readonly CheckResult[] {
