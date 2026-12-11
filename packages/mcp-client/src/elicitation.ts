@@ -11,6 +11,8 @@
  * form the writer may fill in: the elicitation is declined before any card opens.
  */
 
+import { defined } from './util.js';
+
 /** The primitive field shapes the spec allows in a form schema: a flat object of string, number, boolean and enum fields. */
 export type ElicitationFieldType = 'string' | 'number' | 'integer' | 'boolean';
 
@@ -130,11 +132,9 @@ export function checkFormSchema(raw: unknown): { readonly ok: true; readonly sch
     fields.push({
       name,
       type: field.shape,
-      ...(field.title === undefined ? {} : { title: field.title }),
-      ...(field.description === undefined ? {} : { description: field.description }),
+      ...defined({ title: field.title, description: field.description }),
       required: required.has(name),
-      ...(field.choices === undefined ? {} : { choices: field.choices }),
-      ...(field.default === undefined ? {} : { default: field.default }),
+      ...defined({ choices: field.choices, default: field.default }),
     });
   }
   const schema: ElicitationFormSchema = { fields };

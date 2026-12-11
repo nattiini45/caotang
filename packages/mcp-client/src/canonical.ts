@@ -11,15 +11,16 @@
  * browser build and must not import a Node module.
  */
 
-import { canonicalJson } from '@caotang/ids';
+import { canonicalJson, toHex } from '@caotang/ids';
+
+import { defined } from './util.js';
 
 /** The canonical text itself lives in `@caotang/ids`, shared with the skill pins; it is re-exported so this package's callers keep one import. */
 export { canonicalJson };
 
 /** SHA-256 of a string, as lowercase hex. */
 export async function sha256Hex(text: string): Promise<string> {
-  const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return toHex(new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))));
 }
 
 /**
@@ -102,8 +103,7 @@ export function subjectHash(subject: PinSubject): Promise<string> {
         toolName: subject.toolName,
         description: subject.description ?? '',
         inputSchema: subject.inputSchema ?? { type: 'object' },
-        ...(subject.annotations === undefined ? {} : { annotations: subject.annotations }),
-        ...(subject.outputSchema === undefined ? {} : { outputSchema: subject.outputSchema }),
+        ...defined({ annotations: subject.annotations, outputSchema: subject.outputSchema }),
       });
     case 'prompt':
       return sha256Hex(

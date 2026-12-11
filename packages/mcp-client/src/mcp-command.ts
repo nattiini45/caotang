@@ -10,11 +10,12 @@ import { isRecord } from '@caotang/ids';
 import type { McpClient } from './client-types.js';
 import type { McpServerConfig } from './config.js';
 import { McpFailure, serverErrorText, toCommandError, unreachableText, type McpError } from './errors.js';
+import { defined } from './util.js';
 
 export type Outcome<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: CommandError };
 
 export function refuse(code: CommandError['code'], message: string, target: string | undefined, correctiveHint: string): Result<never, CommandError> {
-  return err({ code, message, ...(target === undefined ? {} : { target }), correctiveHint });
+  return err({ code, message, ...defined({ target }), correctiveHint });
 }
 
 /** Writes the activity row of an outcome that refused or failed, and returns that outcome. */
