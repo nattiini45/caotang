@@ -192,12 +192,9 @@ function reviewCheckpointOk(value: unknown): boolean {
   if (!Array.isArray(value['verdicts']) || !value['verdicts'].every(verdictOk)) return false;
   const usage = value['usageByPair'];
   if (!isObject(usage) || !Object.values(usage).every((entry) => isObject(entry) && isCount(entry['promptTokens']) && isCount(entry['completionTokens']))) return false;
-  const hasCalls = value['modelCalls'] !== undefined;
-  const hasSource = value['usageSource'] !== undefined;
-  if (hasCalls !== hasSource) return false;
-  if (hasCalls && !isCount(value['modelCalls'])) return false;
-  if (hasSource && !isUsageSource(value['usageSource'])) return false;
-  return true;
+  // The call count and its source are stored together or not at all.
+  if (value['modelCalls'] === undefined) return value['usageSource'] === undefined;
+  return isCount(value['modelCalls']) && isUsageSource(value['usageSource']);
 }
 
 function reviewReportOk(value: unknown): boolean {
@@ -352,12 +349,7 @@ export class TaskStore {
   async list(projectId: string): Promise<TaskRecord[]> {
     if (this.db === null) return [];
     const rows = await this.db.list<unknown>(taskPrefix(projectId));
-    const tasks: TaskRecord[] = [];
-    for (const row of rows) {
-      const task = asTaskRecord(row.value, projectId);
-      if (task !== undefined) tasks.push(task);
-    }
-    return tasks.sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
+    return rows.flatMap((row) => asTaskRecord(row.value, projectId) ?? []).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
   }
 
   async save(task: TaskRecord): Promise<void> {
