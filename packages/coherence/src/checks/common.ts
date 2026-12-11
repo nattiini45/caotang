@@ -109,6 +109,12 @@ export interface CheckOutput {
   readonly notes: string[];
 }
 
+/** A draft's English `message` and its `messageRef` from one ref: the message is the template with each `{value}` put in. */
+export function stated(ref: MessageRef): Pick<DraftFinding, 'message' | 'messageRef'> {
+  const values = ref.values ?? {};
+  return { message: ref.message.replace(/\{(\w+)\}/g, (slot, key: string) => String(values[key] ?? slot)), messageRef: ref };
+}
+
 /**
  * §4.2: `factGroup = lower(entity + '|' + attribute)`. The formula is applied to
  * the whole key, so an entry id comes out lowercase. The spec's own example

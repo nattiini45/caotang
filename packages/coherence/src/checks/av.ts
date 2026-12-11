@@ -15,7 +15,7 @@ import { roundSeconds, segmentHasEstimate, type ScriptSegment } from '@caotang/s
 import { EVIDENCE_QUOTE_LIMIT, type Evidence } from '../model.js';
 import { codePointPrefix } from '../text.js';
 
-import { groupKey, type AvScriptFact, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
+import { groupKey, stated, type AvScriptFact, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
 
 const UNTIMED = 'av.untimed-segment';
 const SPEAKER = 'av.speaker-unknown';
@@ -73,38 +73,34 @@ function untimedDraft(episode: AvScriptFact, segment: ScriptSegment): DraftFindi
   const title = episodeTitle(episode);
   const opening = openingSegment(segment);
   const unnamed = !opening && segment.title === '';
-  const message = opening
-    ? `The opening segment of the episode "${title}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.`
-    : unnamed
-      ? `The untitled segment at line ${segment.line} of the episode "${title}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.`
-      : `The segment "${segment.title}" in the episode "${title}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.`;
   return {
     checkId: UNTIMED,
     type: 'untimed-segment',
     severity: 'info',
     factGroup: groupKey(episode.docId, `untimed-segment:${segmentKey(segment)}`),
     evidence: [lineEvidence(episode, segment.line)],
-    message,
-    messageRef: opening
-      ? {
-          id: 'coherence.av.untimedOpeningSegment',
-          message:
-            'The opening segment of the episode "{episodeTitle}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.',
-          values: { episodeTitle: title },
-        }
-      : unnamed
+    ...stated(
+      opening
         ? {
-            id: 'coherence.av.untimedUnnamedSegment',
+            id: 'coherence.av.untimedOpeningSegment',
             message:
-              'The untitled segment at line {line} of the episode "{episodeTitle}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.',
-            values: { episodeTitle: title, line: segment.line },
+              'The opening segment of the episode "{episodeTitle}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.',
+            values: { episodeTitle: title },
           }
-        : {
-            id: 'coherence.av.untimedSegment',
-            message:
-              'The segment "{segmentTitle}" in the episode "{episodeTitle}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.',
-            values: { episodeTitle: title, segmentTitle: segment.title },
-          },
+        : unnamed
+          ? {
+              id: 'coherence.av.untimedUnnamedSegment',
+              message:
+                'The untitled segment at line {line} of the episode "{episodeTitle}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.',
+              values: { episodeTitle: title, line: segment.line },
+            }
+          : {
+              id: 'coherence.av.untimedSegment',
+              message:
+                'The segment "{segmentTitle}" in the episode "{episodeTitle}" is untimed, so it is left out of the episode total. Add a duration to a line or cue, or write speech the speech-rate estimate can time.',
+              values: { episodeTitle: title, segmentTitle: segment.title },
+            },
+    ),
     expected: 'a timed line, or a cue with a declared duration',
   };
 }
@@ -146,13 +142,12 @@ export function checkAvSpeakerUnknown(input: CheckInput): CheckOutput {
         severity: 'warning',
         factGroup: groupKey(episode.docId, `speaker:${key}`),
         evidence: found.lines.map((line) => lineEvidence(episode, line)),
-        message: `The speaker "${speaker}" in the episode "${title}" matches no codex character. Add ${speaker} to the codex, or add the label to the show's cue vocabulary if it was meant as a cue.`,
-        messageRef: {
+        ...stated({
           id: 'coherence.av.unknownSpeaker',
           message:
             'The speaker "{speaker}" in the episode "{episodeTitle}" matches no codex character. Add {speaker} to the codex, or add the label to the show\'s cue vocabulary if it was meant as a cue.',
           values: { episodeTitle: title, speaker },
-        },
+        }),
         expected: 'a codex character for this speaker, or a cue vocabulary label',
       });
     }

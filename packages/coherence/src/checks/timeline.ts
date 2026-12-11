@@ -12,7 +12,7 @@
 import { GAP_THRESHOLD_DAYS, treatmentOf, windowInside, windowOf, windowsOverlap, type DayWindow } from '../timeline.js';
 import { headEvidence, type ScannedScene } from '../scope.js';
 import { effectiveStoryPart, type EffectiveStoryPart } from '../scene-meta.js';
-import { groupKey, modeOf, pairKey, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
+import { groupKey, modeOf, pairKey, stated, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
 
 function dayOf(scene: ScannedScene): number | undefined {
   return scene.meta.dayOffset;
@@ -47,11 +47,7 @@ function compareDayOrder(list: readonly ScannedScene[], type: string, strand: st
       severity: 'info',
       factGroup: groupKey(pairKey(early.docId, late.docId), 'order-drift'),
       evidence: [headEvidence(late), headEvidence(early)],
-      message:
-        strand === undefined
-          ? `"${late.title}" comes before "${early.title}" in the binder, but happens after it (day ${lateDay} against day ${earlyDay})`
-          : `"${late.title}" comes before "${early.title}" in the binder, within the ${strand} strand, but happens after it (day ${lateDay} against day ${earlyDay})`,
-      messageRef:
+      ...stated(
         strand === undefined
           ? {
               id: 'coherence.timeline.orderDrift',
@@ -65,6 +61,7 @@ function compareDayOrder(list: readonly ScannedScene[], type: string, strand: st
                 '"{lateTitle}" comes before "{earlyTitle}" in the binder, within the {strand} strand, but happens after it (day {lateDay} against day {earlyDay})',
               values: { ...values, strand: strand as string },
             },
+      ),
       expected: `"${early.title}" before "${late.title}", as the days say`,
     });
   }
@@ -114,8 +111,7 @@ function gapsIn(list: readonly ScannedScene[], strand: string | undefined): Draf
       severity: 'info',
       factGroup: groupKey(pairKey(early.docId, late.docId), 'gap'),
       evidence: [headEvidence(early), headEvidence(late)],
-      message: `"${late.title}" happens ${days} days after "${early.title}"${strand === undefined ? '' : `, within the ${strand} strand`}`,
-      messageRef:
+      ...stated(
         strand === undefined
           ? {
               id: 'coherence.timeline.gap',
@@ -127,6 +123,7 @@ function gapsIn(list: readonly ScannedScene[], strand: string | undefined): Draf
               message: '"{lateTitle}" happens {days} days after "{earlyTitle}", within the {strand} strand',
               values: { lateTitle: late.title, earlyTitle: early.title, days, strand: strand as string },
             },
+      ),
       expected: 'declare a time skip on one of the scenes if the jump is intended, or accept the gap',
     });
   }
@@ -205,13 +202,12 @@ export function checkRelation(input: CheckInput): CheckOutput {
         severity: 'error',
         factGroup: groupKey(scene.docId, `after:${dependency.docId}`),
         evidence: [headEvidence(scene), headEvidence(dependency)],
-        message: `"${scene.title}" is declared to follow "${dependency.title}", but it happens on day ${day}, before day ${required}`,
-        messageRef: {
+        ...stated({
           id: 'coherence.timeline.relation',
           message:
             '"{sceneTitle}" is declared to follow "{dependencyTitle}", but it happens on day {day}, before day {required}',
           values: { sceneTitle: scene.title, dependencyTitle: dependency.title, day, required },
-        },
+        }),
         expected: `day ${required} or later`,
       });
     }
@@ -245,12 +241,11 @@ export function checkWindow(input: CheckInput): CheckOutput {
         severity: 'warning',
         factGroup: groupKey(scene.docId, `within:${folder.id}`),
         evidence: [headEvidence(scene)],
-        message: `"${scene.title}" falls outside "${folder.title}", which spans days ${start} to ${end}`,
-        messageRef: {
+        ...stated({
           id: 'coherence.timeline.window',
           message: '"{sceneTitle}" falls outside "{folderTitle}", which spans days {start} to {end}',
           values: { sceneTitle: scene.title, folderTitle: folder.title, start, end },
-        },
+        }),
         expected: `days ${start} to ${end}`,
       });
     }
@@ -291,8 +286,7 @@ export function checkOverlap(input: CheckInput): CheckOutput {
           severity: 'info',
           factGroup: groupKey(pairKey(a.docId, b.docId), 'overlap'),
           evidence: [headEvidence(a), headEvidence(b)],
-          message: `"${a.title}" and "${b.title}" share day${first === last ? '' : 's'} ${first === last ? first : `${first} to ${last}`}`,
-          messageRef:
+          ...stated(
             first === last
               ? {
                   id: 'coherence.timeline.overlapDay',
@@ -304,6 +298,7 @@ export function checkOverlap(input: CheckInput): CheckOutput {
                   message: '"{aTitle}" and "{bTitle}" share days {first} to {last}',
                   values: { aTitle: a.title, bTitle: b.title, first, last },
                 },
+          ),
           expected: 'separate days, or declare the scene simultaneous if the overlap is intended',
         });
       }

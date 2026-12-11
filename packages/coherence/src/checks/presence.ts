@@ -8,7 +8,7 @@
  */
 
 import { headEvidence } from '../scope.js';
-import { groupKey, labelOf, resolveEntry, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
+import { groupKey, labelOf, resolveEntry, stated, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
 
 /**
  * §5.1 `pov.coverage`: a scene's declared POV must be named in its text. Information
@@ -29,12 +29,11 @@ export function checkPovCoverage(input: CheckInput): CheckOutput {
         severity: 'info',
         factGroup: groupKey(pov.trim().toLowerCase(), 'pov-unresolved'),
         evidence: [headEvidence(scene)],
-        message: `POV "${pov}" is not a codex entry, so its coverage cannot be checked; create the entry to check it`,
-        messageRef: {
+        ...stated({
           id: 'coherence.pov.unresolved',
           message: 'POV "{pov}" is not a codex entry, so its coverage cannot be checked; create the entry to check it',
           values: { pov },
-        },
+        }),
         expected: 'a codex entry for the point-of-view character',
       });
       continue;
@@ -48,12 +47,11 @@ export function checkPovCoverage(input: CheckInput): CheckOutput {
       severity: 'info',
       factGroup: groupKey(entry.id, 'pov-coverage'),
       evidence: [headEvidence(scene)],
-      message: `POV "${labelOf(entry)}" is never named in "${scene.title}"`,
-      messageRef: {
+      ...stated({
         id: 'coherence.pov.notNamed',
         message: 'POV "{entry}" is never named in "{sceneTitle}"',
         values: { entry: labelOf(entry), sceneTitle: scene.title },
-      },
+      }),
       expected: `"${labelOf(entry)}" named in the scene, or dismiss as deep POV`,
     });
   }
@@ -86,12 +84,11 @@ export function checkPresenceExpected(input: CheckInput): CheckOutput {
         severity: 'error',
         factGroup: groupKey(entry.id, 'expected-present'),
         evidence: [headEvidence(scene)],
-        message: `"${labelOf(entry)}" is expected in "${scene.title}" but is never named there`,
-        messageRef: {
+        ...stated({
           id: 'coherence.presence.expectedAbsent',
           message: '"{entry}" is expected in "{sceneTitle}" but is never named there',
           values: { entry: labelOf(entry), sceneTitle: scene.title },
-        },
+        }),
         expected: `"${labelOf(entry)}" named in the scene`,
       });
     }
