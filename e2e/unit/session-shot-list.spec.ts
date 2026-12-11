@@ -31,7 +31,6 @@ function board(): ProjectState {
   return state;
 }
 
-
 test('a shot-list compile names the image a shot holds by its file in assets/, and writes no note that the file is missing', async () => {
   const session = await sessionFor(board());
   await session.assets.writeBytes(`assets/${ASSET}.png`, PNG);

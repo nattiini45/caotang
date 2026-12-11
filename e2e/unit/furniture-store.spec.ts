@@ -29,7 +29,6 @@ test('a saved filter names the vocabulary terms the project no longer holds, and
   expect(unknownTermsOf({}, vocabulary)).toEqual([]);
 });
 
-
 /** The part of a session the furniture store reads, over the real bus (bus-session.ts). */
 const sessionOver = (state: ProjectState): ProjectSession => busSession(state, { projectId: PROJECT_ID, now: NOW });
 
