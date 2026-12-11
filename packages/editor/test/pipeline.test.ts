@@ -43,13 +43,17 @@ const mdastOf = (pm: PmNode) => {
   });
 };
 
-const marksOf = (pm: PmNode): Set<string> => {
-  const marks = new Set<string>();
+/** The node and mark names a document holds; `descendants` skips the node itself, so `doc` is added by hand. */
+const namesIn = (pm: PmNode, nodes = new Set<string>(), marks = new Set<string>()) => {
+  nodes.add(pm.type.name);
   pm.descendants((node) => {
+    nodes.add(node.type.name);
     for (const mark of node.marks) marks.add(mark.type.name);
   });
-  return marks;
+  return { nodes, marks };
 };
+
+const docOf = (...blocks: PmNode[]): PmNode => caotangSchema.nodes.doc!.create(null, blocks);
 
 /**
  * Group 1 — every §3.1 node and §3.2 mark, in §5's canonical spelling.
@@ -111,36 +115,24 @@ const RESPELLED: ReadonlyArray<{ name: string; body: string; expected: string }>
 ];
 
 describe('§5 · the exact class round-trips byte-identically', () => {
-  for (const { name, body } of EXACT) {
-    it(name, async () => {
-      expect(await roundTrip(body)).toBe(body);
-    });
-  }
+  it.each(EXACT)('$name', async ({ body }) => {
+    expect(await roundTrip(body)).toBe(body);
+  });
 
   it('the subset covers every §3.1 node and every §3.2 mark — measured on the docs it produces', async () => {
     // Measured on the documents group 1 produces, so a node §3.1 gains shows up as a missing name.
     const nodes = new Set<string>();
     const marks = new Set<string>();
-    for (const { body } of EXACT) {
-      const pm = await parse(body);
-      // `descendants` skips the node itself, so `doc` is added by hand.
-      nodes.add(pm.type.name);
-      pm.descendants((node) => {
-        nodes.add(node.type.name);
-        for (const mark of node.marks) marks.add(mark.type.name);
-      });
-    }
+    for (const { body } of EXACT) namesIn(await parse(body), nodes, marks);
     expect([...nodes].sort()).toEqual(Object.keys(caotangSchema.nodes).sort());
     expect([...marks].sort()).toEqual(Object.keys(caotangSchema.marks).sort());
   });
 });
 
 describe('§5 · syntax normalization, which is the other half of §3.3', () => {
-  for (const { name, body, expected } of RESPELLED) {
-    it(name, async () => {
-      expect(await roundTrip(body)).toBe(expected);
-    });
-  }
+  it.each(RESPELLED)('$name', async ({ body, expected }) => {
+    expect(await roundTrip(body)).toBe(expected);
+  });
 
   it('the whole subset is deterministic — same input, same bytes, twice', async () => {
     for (const { name, body } of [...EXACT, ...RESPELLED]) {
@@ -179,11 +171,11 @@ describe('§5 · remark-gfm is on both chains, and the failure is reachable', ()
 
   it('CONTROL: without gfm on the serialize chain the same document throws', () => {
     // Built here rather than by mutating `serialize`, so the control is a fact about the library.
-    const pm = caotangSchema.nodes.doc!.create(null, [
+    const pm = docOf(
       caotangSchema.nodes.paragraph!.create(null, [
         caotangSchema.text('struck', [caotangSchema.marks.strike!.create()]),
       ]),
-    ]);
+    );
     const tree = mdastOf(pm);
     expect(() =>
       unified().use(remarkStringify, { ...CANONICAL_STRINGIFY_OPTIONS }).stringify(tree),
@@ -202,21 +194,17 @@ describe('§5 · remark-gfm is on both chains, and the failure is reachable', ()
       });
     const tree = (await load.run(load.parse('~~struck~~\n'))) as MdastRoot;
     const pm = load.stringify(tree) as unknown as PmNode;
-    const marks = marksOf(pm);
+    const { marks } = namesIn(pm);
     expect([...marks]).not.toContain('strike');
     expect([...marks]).not.toContain('em');
     // With gfm the same input produces the mark, so the difference above is the plugin.
-    const marks2 = marksOf(await parse('~~struck~~\n'));
-    expect([...marks2]).toContain('strike');
+    expect([...namesIn(await parse('~~struck~~\n')).marks]).toContain('strike');
   });
 });
 
 describe('§5 · the dialect options, including the two §5 spells that are not legal inputs', () => {
   it("§5's literal `rule`/`fence` spellings throw — kept verbatim so they stay checkable", () => {
-    const pm = caotangSchema.nodes.doc!.create(null, [
-      caotangSchema.nodes.horizontal_rule!.create(),
-    ]);
-    const tree = mdastOf(pm);
+    const tree = mdastOf(docOf(caotangSchema.nodes.horizontal_rule!.create()));
     // Not legal `Options` by design, so typed loosely and cast at the call.
     const illegal: Record<string, unknown> = { ...SPEC_STRINGIFY_OPTIONS };
     expect(() =>
@@ -233,14 +221,9 @@ describe('§5 · the dialect options, including the two §5 spells that are not 
     expect(CANONICAL_STRINGIFY_OPTIONS.listItemIndent).toBe('one');
     // The two expansions §5 writes in prose, checked through the pipeline rather
     // than through the options object, so a library change cannot pass this.
-    expect(serialize(caotangSchema.nodes.doc!.create(null, [caotangSchema.nodes.horizontal_rule!.create()]))).toBe('***\n');
-    expect(
-      serialize(
-        caotangSchema.nodes.doc!.create(null, [
-          caotangSchema.nodes.code_block!.create({ language: null }, caotangSchema.text('plain')),
-        ]),
-      ),
-    ).toBe('```\nplain\n```\n');
+    expect(serialize(docOf(caotangSchema.nodes.horizontal_rule!.create()))).toBe('***\n');
+    const codeBlock = caotangSchema.nodes.code_block!.create({ language: null }, caotangSchema.text('plain'));
+    expect(serialize(docOf(codeBlock))).toBe('```\nplain\n```\n');
   });
 });
 
@@ -278,14 +261,7 @@ describe('§3.3 · the handler table registers every exact-class mdast type', ()
     // handler fails here rather than at the first save.
     const serialize_ = createSerializeHandlers() as Record<string, unknown>;
     const produced = new Set<string>();
-    for (const { body } of EXACT) {
-      const pm = await parse(body);
-      produced.add(pm.type.name);
-      pm.descendants((node) => {
-        produced.add(node.type.name);
-        for (const mark of node.marks) produced.add(mark.type.name);
-      });
-    }
+    for (const { body } of EXACT) namesIn(await parse(body), produced, produced);
     const missing = [...produced].filter((name) => serialize_[name] === undefined);
     // `text` (the library reads `node.text`) and `doc` (the root `fromProseMirror` returns) need none.
     expect(missing.sort()).toEqual(['doc', 'text']);
