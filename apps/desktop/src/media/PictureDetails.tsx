@@ -10,7 +10,7 @@ import { isolate } from '@caotang/i18n';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { PICTURE_LIMITS, type AssetTarget } from '@caotang/pictures';
+import { PICTURE_LIMITS, type AssetTarget, type PictureUse } from '@caotang/pictures';
 import { useId, useState, type ReactNode } from 'react';
 
 import { isImeEnter } from '../app/keymap.js';
@@ -45,6 +45,19 @@ export interface PictureDetailsProps {
   readonly onOpenNode?: (nodeId: string) => void;
 }
 
+/** The writer's text, or `null` when it is blank, which clears the field. */
+const orNull = (text: string): string | null => (text.trim() === '' ? null : text);
+
+/** One term of the facts list and its value. */
+function Fact({ term, children }: { readonly term: ReactNode; readonly children: ReactNode }): ReactNode {
+  return (
+    <>
+      <dt>{term}</dt>
+      <dd>{children}</dd>
+    </>
+  );
+}
+
 export function PictureDetails({ session, entry, onClose, onAskDelete, onEnlarge, onOpenNode }: PictureDetailsProps): ReactNode {
   useLingui();
   useSession(session);
@@ -62,10 +75,8 @@ export function PictureDetails({ session, entry, onClose, onAskDelete, onEnlarge
   const [tagNote, setTagNote] = useState<string | null>(null);
   const size = pixelsText(record);
 
-  const caption = useDebouncedText(record.caption ?? '', (text) =>
-    setPictureMeta(session, report, record.id, { caption: text.trim() === '' ? null : text }),
-  );
-  const alt = useDebouncedText(record.alt ?? '', (text) => setPictureMeta(session, report, record.id, { alt: text.trim() === '' ? null : text }));
+  const caption = useDebouncedText(record.caption ?? '', (text) => setPictureMeta(session, report, record.id, { caption: orNull(text) }));
+  const alt = useDebouncedText(record.alt ?? '', (text) => setPictureMeta(session, report, record.id, { alt: orNull(text) }));
 
   const addTags = (): void => {
     const planned = withTags(record.tags, parseTags(tagLine));
@@ -88,6 +99,15 @@ export function PictureDetails({ session, entry, onClose, onAskDelete, onEnlarge
     if (placePicture(session, report, record.id, target)) setPlaceTarget('');
   };
   const title = accessibleText(t`Details of ${{ title: isolate(entry.label) }}`);
+  const listOfUses = (uses: readonly PictureUse[]): ReactNode => (
+    <ul className="pb-uses">
+      {usedInLines(state, uses).map((line) => (
+        <li key={line.key} lang={contentLang} dir="auto">
+          {line.text}
+        </li>
+      ))}
+    </ul>
+  );
 
   return (
     <aside className="pb-details" aria-label={title}>
@@ -225,45 +245,25 @@ export function PictureDetails({ session, entry, onClose, onAskDelete, onEnlarge
       </div>
 
       <dl className="pb-facts">
-        <dt>
-          <Trans>Size on disk</Trans>
-        </dt>
-        <dd>{bytesText(record.bytes)}</dd>
-        {size === undefined ? null : (
-          <>
-            <dt>
-              <Trans>Pixels</Trans>
-            </dt>
-            <dd>{size}</dd>
-          </>
-        )}
+        <Fact term={<Trans>Size on disk</Trans>}>{bytesText(record.bytes)}</Fact>
+        {size === undefined ? null : <Fact term={<Trans>Pixels</Trans>}>{size}</Fact>}
         {record.workingCopy === undefined ? null : (
-          <>
-            <dt>
-              <Trans>Working copy</Trans>
-            </dt>
-            <dd>
-              {t({ message: `The original was ${{ width: record.workingCopy.fromWidth }} × ${{ height: record.workingCopy.fromHeight }} px and ${{ size: bytesText(record.workingCopy.fromBytes) }}.`, comment: "Sizes of the original file before it was stored as a working copy; width and height are pixel counts, size is a formatted byte count." })}
-            </dd>
-          </>
+          <Fact term={<Trans>Working copy</Trans>}>
+            {t({ message: `The original was ${{ width: record.workingCopy.fromWidth }} × ${{ height: record.workingCopy.fromHeight }} px and ${{ size: bytesText(record.workingCopy.fromBytes) }}.`, comment: "Sizes of the original file before it was stored as a working copy; width and height are pixel counts, size is a formatted byte count." })}
+          </Fact>
         )}
         {record.source === undefined ? null : (
-          <>
-            <dt>
-              <Trans>Source</Trans>
-            </dt>
-            <dd>
-              {sourceLabelOf(record.source.kind)}
-              {record.source.label === undefined ? null : (
-                <>
-                  {': '}
-                  <span lang={contentLang} dir="auto">
-                    {record.source.label}
-                  </span>
-                </>
-              )}
-            </dd>
-          </>
+          <Fact term={<Trans>Source</Trans>}>
+            {sourceLabelOf(record.source.kind)}
+            {record.source.label === undefined ? null : (
+              <>
+                {': '}
+                <span lang={contentLang} dir="auto">
+                  {record.source.label}
+                </span>
+              </>
+            )}
+          </Fact>
         )}
       </dl>
 
@@ -276,13 +276,7 @@ export function PictureDetails({ session, entry, onClose, onAskDelete, onEnlarge
             <Trans>Nothing uses this picture yet. Place it on a binder item, or use it as a cover or a shot’s picture.</Trans>
           </p>
         ) : (
-          <ul className="pb-uses">
-            {usedInLines(state, typedUses).map((line) => (
-              <li key={line.key} lang={contentLang} dir="auto">
-                {line.text}
-              </li>
-            ))}
-          </ul>
+          listOfUses(typedUses)
         )}
       </section>
 
@@ -321,7 +315,7 @@ export function PictureDetails({ session, entry, onClose, onAskDelete, onEnlarge
                       key={`${link.id}-${link.note ?? ''}`}
                       initial={link.note ?? ''}
                       label={t`Note for this placement`}
-                      onCommit={(text) => setPlacementNote(session, report, link.id, text.trim() === '' ? null : text)}
+                      onCommit={(text) => setPlacementNote(session, report, link.id, orNull(text))}
                     />
                   )}
                   <div className="pb-inline">
@@ -369,13 +363,7 @@ export function PictureDetails({ session, entry, onClose, onAskDelete, onEnlarge
             <p className="field-note" role="status">
               <Trans>This picture is still used, so it cannot be deleted:</Trans>
             </p>
-            <ul className="pb-uses">
-              {usedInLines(state, blockers).map((line) => (
-                <li key={line.key} lang={contentLang} dir="auto">
-                  {line.text}
-                </li>
-              ))}
-            </ul>
+            {listOfUses(blockers)}
             <p className="field-help">
               <Trans>Take it off those uses first, then delete it.</Trans>
             </p>

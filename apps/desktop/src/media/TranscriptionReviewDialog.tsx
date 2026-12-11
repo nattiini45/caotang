@@ -42,10 +42,6 @@ export interface TranscriptionReviewDialogProps {
   readonly broker: TranscriptionReviewBroker;
 }
 
-/**
- * The review gate itself: a native `<dialog>` (focus trapped, Escape cancels) that is open exactly while the
- * broker holds a proposal. Mounted by AgentPanel; renders nothing of its own when closed.
- */
 /** A serial per proposal object, so each held review mounts its body fresh with the default edits. */
 const serials = new WeakMap<PictureTranscriptionProposal, number>();
 let nextSerial = 0;
@@ -58,6 +54,10 @@ function serialOf(proposal: PictureTranscriptionProposal): number {
   return serial;
 }
 
+/**
+ * The review gate itself: a native `<dialog>` (focus trapped, Escape cancels) that is open exactly while the
+ * broker holds a proposal. Mounted by AgentPanel; renders nothing of its own when closed.
+ */
 export function TranscriptionReviewDialog({ session, broker }: TranscriptionReviewDialogProps): ReactNode {
   useLingui();
   const subscribe = useCallback((onChange: () => void) => broker.subscribe(() => onChange()), [broker]);
