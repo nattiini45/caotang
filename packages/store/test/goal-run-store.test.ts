@@ -225,6 +225,23 @@ describe('a durable goal record', () => {
     await expect(openGoalRecovery(store, 'g_0000000000')).resolves.toEqual({ kind: 'none' });
   });
 
+  it('moves no row whose status this build does not know, and still saves a checkpoint over it', async () => {
+    const store = await openTestStore(new MemoryIndexedDb(), 'goal-unknown-status');
+    await createGoal(store);
+    const newer = { ...(await readGoalRun(store, GOAL)), status: 'paused' };
+    await new Promise<void>((resolve, reject) => {
+      const tx = store.db.transaction('goalRuns', 'readwrite');
+      tx.objectStore('goalRuns').put(newer);
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error);
+    });
+    expect(await markGoalsInterrupted(store, PROJECT, 2)).toBe(0);
+    await expect(recordGoalIteration(store, GOAL, 'turn-unknown', 3)).rejects.toThrow('is not running');
+    await expect(resumeGoalRun(store, GOAL, 4)).rejects.toThrow('is paused, so there is nothing to resume');
+    await appendGoalCheckpoint(store, GOAL, { checkpoint: checkpoint(), at: 5 });
+    expect(await readGoalRun(store, GOAL)).toMatchObject({ status: 'running', updatedAt: 5 });
+  });
+
   it('keeps an interrupted goal past the settled retention window and deletes it with its project', async () => {
     const store = await openTestStore(new MemoryIndexedDb(), 'goal-retention');
     await createGoal(store, checkpoint(), 1);

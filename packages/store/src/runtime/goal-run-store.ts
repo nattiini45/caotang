@@ -64,8 +64,6 @@ export const goalRunMachine: Machine<GoalRunState, GoalRunEvent> = {
   step: (state, event) => canMove(goalRunTable, state.kind, event.type) ? { kind: goalRunTable.on[state.kind][event.type]![0]! } : state,
 };
 
-const goalMoves = (status: GoalRunStatus, event: GoalRunEvent['type']): boolean => canMove(goalRunTable, status, event);
-
 export interface GoalRunResult {
   readonly status: string;
   readonly reason: string;
@@ -78,6 +76,9 @@ export type GoalRecovery =
   | { readonly kind: 'unreadable'; readonly row: GoalRunRow };
 
 const isStatus = (value: unknown): value is GoalRunStatus => typeof value === 'string' && Object.hasOwn(goalRunTable.on, value);
+
+/** Whether a stored status takes `event`. A status this build does not know takes none, so a row from a newer build is never moved. */
+const goalMoves = (status: string, event: GoalRunEvent['type']): boolean => isStatus(status) && canMove(goalRunTable, status, event);
 
 /**
  * Whether a stored checkpoint is one this build can read. The harness owns the checkpoint's contents; what the store can say is that
@@ -180,7 +181,7 @@ export function appendGoalCheckpoint(
   change: { readonly checkpoint: unknown; readonly at: number; readonly runId?: string },
 ): Promise<void> {
   return updateGoal(store, goalId, (row) => {
-    if (!goalMoves(row.status, 'checkpoint')) throw new Error(`goal "${goalId}" is ${row.status} and runs no further iteration`);
+    if (isStatus(row.status) && !goalMoves(row.status, 'checkpoint')) throw new Error(`goal "${goalId}" is ${row.status} and runs no further iteration`);
     if (!checkpointReadable(change.checkpoint, goalId)) throw new Error('the goal checkpoint cannot be read');
     if (row.schema !== (hasGoalVerifierData(change.checkpoint) ? 2 : 1)) throw new Error('the goal checkpoint does not match its record version');
     return { ...row, status: 'running', updatedAt: change.at, checkpoint: change.checkpoint,
