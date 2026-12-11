@@ -1,10 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { focusDom, mountInto, textNodeWith, tiptapOf } from './tiptap-harness.js';
+import { focusDom, mountInto, textNodeWith } from './tiptap-harness.js';
 
 afterEach(() => {
   vi.useRealTimers();
 });
+
+/** The one-line scene mounted, with scrolling the selection into view turned off. */
+const mountFerry = async () => {
+  const { host, editor } = await mountInto('The ferry was late.\n');
+  editor.view.setProps({ handleScrollToSelection: () => true });
+  return { root: focusDom(host), editor };
+};
 
 describe('document-boundary navigation during initial focus (#569)', () => {
   it.each([
@@ -12,10 +19,7 @@ describe('document-boundary navigation during initial focus (#569)', () => {
     { key: 'End', initial: 0, target: 'The ferry was late.'.length },
   ])('keeps Ctrl+$key after the delayed focus reconciliation', async ({ key, initial, target }) => {
     vi.useFakeTimers();
-    const { host } = await mountInto('The ferry was late.\n');
-    const root = focusDom(host);
-    const editor = tiptapOf(root);
-    editor.view.setProps({ handleScrollToSelection: () => true });
+    const { root, editor } = await mountFerry();
     editor.commands.setTextSelection(initial + 1);
     root.focus();
     const text = textNodeWith(root, 'The ferry was late.');
@@ -29,10 +33,7 @@ describe('document-boundary navigation during initial focus (#569)', () => {
   });
 
   it('moves the DOM caret when the model already sits at the boundary (#665)', async () => {
-    const { host } = await mountInto('The ferry was late.\n');
-    const root = focusDom(host);
-    const editor = tiptapOf(root);
-    editor.view.setProps({ handleScrollToSelection: () => true });
+    const { root, editor } = await mountFerry();
     root.focus();
     // A click at the end of the text leaves the DOM caret there before the library has read it, so the model is still
     // at the boundary the key asks for.
@@ -47,10 +48,7 @@ describe('document-boundary navigation during initial focus (#569)', () => {
   });
 
   it('extends the existing anchor with Shift and leaves unrelated or composing keys native', async () => {
-    const { host } = await mountInto('The ferry was late.\n');
-    const root = focusDom(host);
-    const editor = tiptapOf(root);
-    editor.view.setProps({ handleScrollToSelection: () => true });
+    const { root, editor } = await mountFerry();
     editor.commands.setTextSelection(10);
     root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
     expect(editor.state.selection).toMatchObject({ anchor: 10, head: 1 });

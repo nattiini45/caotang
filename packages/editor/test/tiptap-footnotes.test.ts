@@ -14,7 +14,7 @@ import type { Editor } from '@tiptap/core';
 
 import { DEFAULT_EDITOR_LABELS } from '../src/tiptap/index.js';
 import type { FootnoteOrphan, TiptapEditorInstance } from '../src/tiptap/index.js';
-import { focusDom, mountInto, pressUndo, tiptapOf } from './tiptap-harness.js';
+import { focusDom, mountInto, pressUndo } from './tiptap-harness.js';
 
 /** Ctrl+Shift+6, with the `key` a US layout reports (`^`) and the key code the keymap falls back to. */
 const pressChord = (host: HTMLElement): void => {
@@ -49,13 +49,13 @@ const deleteMarkerAfter = (editor: Editor, needle: string): void => {
 const mountWithOrphans = async (body: string) => {
   const reports: Array<readonly FootnoteOrphan[]> = [];
   const orphans: FootnoteOrphan[] = [];
-  const { host, instance } = await mountInto(body, {
+  const mounted = await mountInto(body, {
     onFootnoteOrphaned: (found) => {
       reports.push(found);
       orphans.push(...found);
     },
   });
-  return { host, instance, editor: tiptapOf(focusDom(host)), reports, orphans };
+  return { ...mounted, reports, orphans };
 };
 
 /** An agent (Lane 2, which asks nothing) replaces the first `exact` in the body with `text`. */
@@ -74,8 +74,7 @@ const caretIn = (editor: Editor): string[] => {
 
 describe('§3.4 · keyboard only', () => {
   it('Ctrl+Shift+6 inserts a marker, adds its note at the end and puts the caret in it; typing writes the note', async () => {
-    const { host, instance } = await mountInto('The ferry was late. She counted the boats.\n');
-    const editor = tiptapOf(focusDom(host));
+    const { host, instance, editor } = await mountInto('The ferry was late. She counted the boats.\n');
     caretAfter(editor, 'late');
     pressChord(host);
     expect(caretIn(editor)).toEqual(['paragraph', 'footnote_definition']);
@@ -84,8 +83,7 @@ describe('§3.4 · keyboard only', () => {
   });
 
   it('a footnote inserted before another takes number 1, and both renumber in one step', async () => {
-    const { host, instance } = await mountInto('Early, later[^1].\n\n[^1]: The old note.\n');
-    const editor = tiptapOf(focusDom(host));
+    const { host, instance, editor } = await mountInto('Early, later[^1].\n\n[^1]: The old note.\n');
     caretAfter(editor, 'Early');
     pressChord(host);
     editor.view.dispatch(editor.state.tr.insertText('The new note.'));
@@ -93,8 +91,7 @@ describe('§3.4 · keyboard only', () => {
   });
 
   it('the chord in a note goes back to the text, after the marker; with the marker selected it goes to the note', async () => {
-    const { host } = await mountInto('One[^1] two.\n\n[^1]: Note.\n');
-    const editor = tiptapOf(focusDom(host));
+    const { host, editor } = await mountInto('One[^1] two.\n\n[^1]: Note.\n');
     caretAfter(editor, 'Note');
     pressChord(host);
     const back = editor.state.selection.from;
@@ -218,16 +215,14 @@ describe('§3.4 · keyboard only', () => {
   });
 
   it('a note whose text is deleted with a selection across it comes back empty, so the marker survives the save', async () => {
-    const { host, instance } = await mountInto('A[^1].\n\n[^1]: One.\n');
-    const editor = tiptapOf(focusDom(host));
+    const { instance, editor } = await mountInto('A[^1].\n\n[^1]: One.\n');
     const tail = editor.state.doc.content.size - editor.state.doc.lastChild!.nodeSize;
     editor.view.dispatch(editor.state.tr.delete(tail, editor.state.doc.content.size));
     expect(instance.getContent()).toBe('A[^1].\n\n[^1]:\n');
   });
 
   it('the editor’s own command is the button’s, and refuses inside a note', async () => {
-    const { host, instance } = await mountInto('Text.\n\n[^1]: Unreferenced.\n');
-    const editor = tiptapOf(focusDom(host));
+    const { instance, editor } = await mountInto('Text.\n\n[^1]: Unreferenced.\n');
     caretAfter(editor, 'Unreferenced');
     expect(instance.insertFootnote()).toBe(false);
     caretAfter(editor, 'Text');
@@ -253,8 +248,7 @@ describe('§3.4 · what assistive technology and a pointer are given', () => {
   });
 
   it('a click on a marker puts the caret in its note', async () => {
-    const { host } = await mountInto('A[^1] and B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n');
-    const editor = tiptapOf(focusDom(host));
+    const { editor } = await mountInto('A[^1] and B[^2].\n\n[^1]: One.\n\n[^2]: Two.\n');
     let marker = -1;
     editor.state.doc.descendants((node, pos) => {
       if (marker < 0 && node.type.name === 'footnote_reference' && node.attrs.label === '2') marker = pos;
@@ -310,9 +304,8 @@ describe('§3.4 · what assistive technology and a pointer are given', () => {
   });
 
   it('a scene without footnotes takes new labels, and a footnote added afterwards carries them', async () => {
-    const { host, instance } = await mountInto('The ferry was late.\n');
+    const { host, instance, editor } = await mountInto('The ferry was late.\n');
     instance.setLabels({ footnoteReference: (label) => `Fußnote ${label}`, footnoteNote: (label) => `Anmerkung ${label}` });
-    const editor = tiptapOf(focusDom(host));
     editor.commands.setTextSelection(5);
     expect(instance.insertFootnote()).toBe(true);
     expect(focusDom(host).querySelector('sup')!.getAttribute('aria-label')).toBe('Fußnote 1');

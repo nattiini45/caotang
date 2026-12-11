@@ -14,7 +14,7 @@ import {
   type HistoryPort,
   type TiptapEditorInstance,
 } from '../src/tiptap/index.js';
-import { focusDom, mountInto, pressUndo, tiptapOf, typeAtStart } from './tiptap-harness.js';
+import { mountInto, pressUndo, typeAtStart } from './tiptap-harness.js';
 
 /** What the app does with a journal: kept as text, read back as a new object. */
 const persisted = (journal: HistoryJournal | null): HistoryJournal => {
@@ -230,8 +230,7 @@ describe('an agent apply starts a new ring (§7: Lane 2 never enters Lane 1)', (
 
 describe('the ring is bounded', () => {
   it('past its bound the oldest entries are folded into the base, and the history still rebuilds to the same document', async () => {
-    const { host, instance } = await mountInto('Hello.\n');
-    const editor = tiptapOf(focusDom(host));
+    const { instance, editor } = await mountInto('Hello.\n');
     const typed = HISTORY_MAX_ENTRIES + 100;
     for (let i = 0; i < typed; i += 1) {
       editor.view.dispatch(editor.state.tr.insertText('x', 1 + i));
