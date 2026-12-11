@@ -1,9 +1,10 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { PRESETS, presetFor, resolveRoute } from '../packages/gateway/src/index.js';
 import { adapterFor } from '../packages/gateway/src/adapters/index.js';
 import { startLocalStub, type LocalStub, type StubConfig } from './local-stub.js';
 import { openProviderSetup, pickModels } from './provider-setup-support.js';
+import { openSettings } from './support.js';
 
 /**
  * The CORS support sweep (provider-gateway §9, providers-browser-cors.md §2). For every shipped preset this asks the
@@ -210,10 +211,8 @@ const LOCAL_PRODUCTS: readonly LocalProduct[] = [
 ];
 
 /** Opens Custom endpoint, picks the product, types its address and presses Connect and list models. */
-async function connectLocal(page: Page, product: LocalProduct, address: string): Promise<ReturnType<Page['getByTestId']>> {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
+async function connectLocal(page: Page, product: LocalProduct, address: string): Promise<Locator> {
+  const settings = await openSettings(page, { goto: true });
   const form = await openProviderSetup(settings);
   await form.getByRole('button', { name: 'Custom endpoint' }).click();
   const custom = settings.getByRole('form', { name: 'Custom endpoint' });
