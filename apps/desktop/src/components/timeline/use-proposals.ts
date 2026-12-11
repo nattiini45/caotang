@@ -11,7 +11,7 @@ import { emptyCoherenceFile } from '@caotang/coherence';
 import type { TimelineProjection } from '@caotang/bus';
 
 import type { ProjectSession } from '../../app/session.js';
-import { buildBatch, proposeMeta, proposeMove, proposePin, proposeShift, rebaseRow, removeRow, setShiftDelta, type Built, type MetaIntent, type MoveTarget, type PinWhen, type ProposalSet, type RowOrigin } from '../../app/timeline-proposals.js';
+import { buildBatch, proposeMeta, proposeMove, proposePin, proposeShift, rebaseRow, removeRow, setShiftDelta, type MetaIntent, type MoveTarget, type PinWhen, type ProposalSet, type RowOrigin } from '../../app/timeline-proposals.js';
 import { clearTray, inAll, isTicked, useTray, type TrayState } from '../../app/timeline-tray.js';
 import { updateTray } from '../../app/timeline-tray-update.js';
 import { baselineKeys, whatIf, type WhatIfDelta } from '../../app/timeline-what-if.js';
@@ -21,41 +21,15 @@ import { useSession } from '../shared.js';
 /** The pause between the last change to the tray and the what-if run (timeline.md §4.4). */
 export const WHAT_IF_DEBOUNCE_MS = 150;
 
-export interface Analysis {
-  readonly built: Built;
-  readonly delta: WhatIfDelta | undefined;
-}
-
 export interface ApplyResult {
   readonly ok: boolean;
   readonly count: number;
   readonly message?: string;
 }
 
-export interface Proposals {
-  readonly tray: TrayState;
-  /** What the primary Apply would do: every ordinary row and the suggestions that are ticked. */
-  readonly all: Analysis;
-  /** What Apply selected would do: the ticked rows. */
-  readonly selected: Analysis;
-  /** The milliseconds the last what-if took; absent until one has run. */
-  readonly whatIfMs: number | undefined;
-  readonly meta: (nodeId: string, intent: MetaIntent, origin?: RowOrigin) => void;
-  readonly move: (nodeId: string, to: MoveTarget, origin?: RowOrigin) => void;
-  readonly shift: (delta: number, nodeIds: readonly string[], origin?: RowOrigin) => void;
-  /** Moves a picture's day pin (timeline.md §9.1): one row, like every other gesture. `null` clears the pin. */
-  readonly pin: (linkId: string, to: PinWhen, origin?: RowOrigin) => void;
-  readonly remove: (rowId: string) => void;
-  readonly rebase: (rowId: string) => void;
-  readonly setDelta: (rowId: string, delta: number) => void;
-  readonly tick: (rowId: string, on: boolean) => void;
-  readonly tickSuggestions: (on: boolean) => void;
-  readonly showSuggestions: (on: boolean) => void;
-  readonly discard: () => void;
-  readonly apply: (only: 'all' | 'selected') => ApplyResult;
-}
+export type Proposals = ReturnType<typeof useProposals>;
 
-export function useProposals(session: ProjectSession): Proposals {
+export function useProposals(session: ProjectSession) {
   const version = useSession(session);
   const projectId = session.projectId;
   const tray = useTray(projectId);
@@ -97,6 +71,7 @@ export function useProposals(session: ProjectSession): Proposals {
       meta: (nodeId: string, intent: MetaIntent, origin: RowOrigin = 'gesture') => editRows((set) => proposeMeta(set, session.state, nodeId, intent, origin)),
       move: (nodeId: string, to: MoveTarget, origin: RowOrigin = 'gesture') => editRows((set) => proposeMove(set, session.state, nodeId, to, origin)),
       shift: (delta: number, nodeIds: readonly string[], origin: RowOrigin = 'menu') => editRows((set) => proposeShift(set, session.state, delta, nodeIds, origin)),
+      /** Moves a picture's day pin (timeline.md §9.1): one row, like every other gesture. `null` clears the pin. */
       pin: (linkId: string, to: PinWhen, origin: RowOrigin = 'gesture') => editRows((set) => proposePin(set, session.state, linkId, to, origin)),
       remove: (rowId: string) => editRows((set) => removeRow(set, rowId)),
       rebase: (rowId: string) => editRows((set) => rebaseRow(set, session.state, rowId)),
@@ -129,8 +104,11 @@ export function useProposals(session: ProjectSession): Proposals {
 
   return {
     tray,
+    /** What the primary Apply would do: every ordinary row and the suggestions that are ticked. */
     all: { built: builtAll, delta: builtAll.projection === undefined ? undefined : deltas.all },
+    /** What Apply selected would do: the ticked rows. */
     selected: { built: builtSelected, delta: builtSelected.projection === undefined ? undefined : deltas.selected },
+    /** The milliseconds the last what-if took; absent until one has run. */
     whatIfMs: deltas.ms,
     ...edits,
     apply,
