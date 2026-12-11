@@ -7,24 +7,15 @@ import { openProviderSetup, pickModels } from './provider-setup-support.js';
 import { openSettings } from './support.js';
 
 /**
- * The CORS support sweep (provider-gateway §9, providers-browser-cors.md §2). For every shipped preset this asks the
- * *browser* — not a stub — whether a page fetch may reach the provider, for each request the app makes from a page:
+ * The CORS support sweep (provider-gateway §9, providers-browser-cors.md §2). For every shipped preset this asks the *browser*, not a
+ * stub, whether a page fetch may reach the provider on the two routes the app calls from a page: the chat POST (the adapter's complete
+ * path, its auth-shaped headers and a JSON body, so a real preflight) and, unless the preset has `noModelsRoute`, the model-list GET
+ * Settings makes on save. A placeholder credential is enough: a blocked preflight fails before auth, and a passing one reads its 401
+ * or 200. The two routes are judged apart, since a provider can allow the preflight and still leave one route's 401 unreadable.
  *
- *  - the **chat route**: the POST the agent sends (the adapter's complete path, its auth-shaped headers and a JSON body), which
- *    runs a real preflight. This is the route a `cors` flag speaks for: a preset the writer can chat with is a preset that works.
- *  - the **models route**: the GET Settings makes when a profile is saved (the listing and its verification), with the same
- *    headers. A preset with no listing route (`noModelsRoute`) is not asked.
- *
- * No keys are needed: a blocked preflight fails before auth is consulted, and a passing one answers 401/200 either way. The
- * request carries a placeholder credential, so the provider rejects it; the question is only whether the *page* may read that
- * answer. A provider can allow the preflight and still leave its 401 without `Access-Control-Allow-Origin` on one route, so the
- * two routes are judged apart and each result is recorded.
- *
- * The result per preset is attached to the test run as JSON (`cors-sweep` attachment). The registry's `cors` field is checked
- * against the chat route: a preset flagged 'ok' whose chat route the browser cannot reach is a stale row and fails; 'blocked' rows
- * are asserted to actually fail on the chat route, so the disabled badge the UI shows is the truth. A preset whose
- * chat route is readable but whose models route is not stays 'ok' and is reported honestly: the test records a `cors-models-route`
- * annotation, and the attachment holds both routes' results. The app says so too when it meets that case (gateway `modelListUnreadable`).
+ * Each preset's result is attached as JSON (`cors-sweep`). The chat route decides the registry's `cors` flag: an 'ok' row the browser
+ * cannot reach is stale and fails, and a 'blocked' row must really fail, so the disabled badge is the truth. An 'ok' preset whose model
+ * list is unreadable stays 'ok' and is recorded as a `cors-models-route` annotation (the app says so too: gateway `modelListUnreadable`).
  */
 
 type Outcome = 'ok' | 'blocked' | 'http-error' | 'error';
