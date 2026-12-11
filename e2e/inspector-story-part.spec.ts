@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { openDeclarations } from './scene-declarations.js';
-import { binderRow, binderTitle, createProject, traceNames, waitForSaved, writerText } from './support.js';
+import { chapterWithScenes, openDeclarations } from './scene-declarations.js';
+import { binderTitle, traceNames, waitForSaved, writerText } from './support.js';
 
 /**
  * Negative days and story parts in the Inspector (coherence.md §5.2.2, §8; timeline.md §2.2–§2.3): the day field takes a minus
@@ -9,16 +9,9 @@ import { binderRow, binderTitle, createProject, traceNames, waitForSaved, writer
  */
 
 test('a scene takes a day before day 0, and a folder’s epilogue covers its scene until the scene declares its own part', async ({ page }) => {
-  await createProject(page, 'Parts Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await expect(binderRow(page, 'Chapter 1')).toBeVisible();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Years later');
-  await page.keyboard.press('Enter');
-  await expect(binderRow(page, 'Years later')).toBeVisible();
+  await chapterWithScenes(page, 'Parts Book', ['Years later']);
 
-  await binderTitle(page, 'Years later').click();
-  await openDeclarations(page);
+  await openDeclarations(page, 'Years later');
   const day = page.getByRole('spinbutton', { name: 'Day offset' });
   await day.fill('-14');
   await day.press('Enter');
@@ -36,8 +29,7 @@ test('a scene takes a day before day 0, and a folder’s epilogue covers its sce
   await folderPart.selectOption('epilogue');
   await expect(folderPart).toHaveValue('epilogue');
 
-  await binderTitle(page, 'Years later').click();
-  await openDeclarations(page);
+  await openDeclarations(page, 'Years later');
   await expect(page.getByTestId('story-part-note')).toHaveText(new RegExp(`^Covered by the folder “${writerText('Chapter 1')}”, which is declared epilogue\\.$`));
   const scenePart = page.getByTestId('scene-meta').getByRole('combobox', { name: 'Story part' });
   await expect(scenePart).toHaveValue('');

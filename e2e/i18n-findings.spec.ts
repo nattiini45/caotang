@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { chapterWithScenes, declareDay } from './scene-declarations.js';
+import { chapterWithScenes, declareDay, scanManuscript } from './scene-declarations.js';
 import { chooseInterfaceLanguage } from './support.js';
 
 /**
@@ -22,8 +22,7 @@ async function scannedDrift(page: Page): Promise<void> {
   await declareDay(page, 'Opening', '5', 'The ferry was late, as always.');
   await declareDay(page, 'Prologue', '1', 'Long before, the island sank.');
 
-  await page.getByRole('tab', { name: 'Findings' }).click();
-  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
+  await scanManuscript(page);
   await expect(page.locator('.finding-message').first()).toContainText('comes before');
 }
 

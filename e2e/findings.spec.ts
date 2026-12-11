@@ -1,7 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test';
 
-import { newEntry } from './codex-support.js';
-import { chapterWithScenes, declareDay, declaredAndScanned, openDeclarations } from './scene-declarations.js';
+import { codexEntry } from './codex-support.js';
+import { chapterWithScenes, declareDay, declaredAndScanned, openDeclarations, scanManuscript } from './scene-declarations.js';
 import { binderTitle, bodyOf, countOf, idOf, reopenProject, selectionOf, traceNames, waitForSaved } from './support.js';
 
 /**
@@ -136,13 +136,10 @@ test('the scene declarations: point of view, duration, timeline mode and an expe
   await chapterWithScenes(page, 'Findings Book');
 
   // An entry in the codex, to be the scene's point of view and an entry expected in it.
-  await page.getByRole('tab', { name: 'Codex' }).click();
-  await newEntry(page, 'Elena');
-  await page.getByRole('button', { name: '← All entries' }).click();
+  await codexEntry(page, 'Elena');
 
   await page.getByRole('tab', { name: 'Binder' }).click();
-  await binderTitle(page, 'Scene A').click();
-  await openDeclarations(page);
+  await openDeclarations(page, 'Scene A');
   await page.getByRole('combobox', { name: 'Point of view' }).selectOption({ label: 'Elena' });
   await page.getByRole('spinbutton', { name: 'Duration in days' }).fill('3');
   await page.getByRole('spinbutton', { name: 'Duration in days' }).press('Enter');
@@ -154,8 +151,7 @@ test('the scene declarations: point of view, duration, timeline mode and an expe
 
   // After a reload, every declaration reads back in its control.
   await reopenProject(page, 'Findings Book');
-  await binderTitle(page, 'Scene A').click();
-  await openDeclarations(page);
+  await openDeclarations(page, 'Scene A');
   await expect(page.getByRole('combobox', { name: 'Point of view' }).locator('option:checked')).toHaveText('Elena');
   await expect(page.getByRole('spinbutton', { name: 'Duration in days' })).toHaveValue('3');
   await expect(page.getByRole('combobox', { name: 'Timeline mode' })).toHaveValue('flashback');
@@ -179,8 +175,7 @@ test('two scenes a week or more apart raise a gap finding whose dismissal points
     await declareDay(page, scene, day, `The ferry on day ${day}.`);
   }
 
-  await page.getByRole('tab', { name: 'Findings' }).click();
-  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
+  await scanManuscript(page);
   const notes = page.getByRole('region', { name: 'Notes' });
   const gap = notes.locator('article.finding').filter({ hasText: '12 days after' });
   await expect(gap).toHaveCount(1);
@@ -196,13 +191,11 @@ test('two scenes a week or more apart raise a gap finding whose dismissal points
 
   // The mode the line points at is in the Inspector's dropdown, and it is kept.
   await page.getByRole('tab', { name: 'Binder' }).click();
-  await binderTitle(page, 'Scene B').click();
-  await openDeclarations(page);
+  await openDeclarations(page, 'Scene B');
   await page.getByRole('combobox', { name: 'Timeline mode' }).selectOption({ label: 'Time skip' });
   await expect.poll(() => traceNames(page)).toContain('coherence.setSceneMeta');
   await waitForSaved(page);
   await reopenProject(page, 'Findings Book');
-  await binderTitle(page, 'Scene B').click();
-  await openDeclarations(page);
+  await openDeclarations(page, 'Scene B');
   await expect(page.getByRole('combobox', { name: 'Timeline mode' })).toHaveValue('time-skip');
 });

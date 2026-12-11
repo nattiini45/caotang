@@ -51,9 +51,14 @@ export async function startHeldReview(page: Page): Promise<void> {
   await expect(page.getByTestId('findings-panel')).toHaveAttribute('data-state', 'running');
 }
 
-export async function stopHeldReview(page: Page) {
-  await startHeldReview(page);
+/** Stops the running review from its panel, and waits for the panel to say it was cancelled. */
+export async function stopReview(page: Page): Promise<void> {
   await page.getByTestId('review-running').getByRole('button', { name: 'Stop the review' }).click();
   await expect(page.getByTestId('findings-panel')).toHaveAttribute('data-state', 'cancelled');
+}
+
+export async function stopHeldReview(page: Page) {
+  await startHeldReview(page);
+  await stopReview(page);
   return page.getByTestId('review-outcome');
 }

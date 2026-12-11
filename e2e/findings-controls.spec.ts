@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { declaredAndScanned } from './scene-declarations.js';
-import { binderRow, binderTitle, createProject, waitForSaved } from './support.js';
+import { chapterWithScenes, declaredAndScanned } from './scene-declarations.js';
+import { binderTitle, waitForSaved } from './support.js';
 
 /**
  * The Findings tab's controls (coherence.md §6.2, §6.3, §8): the names a screen reader reads on a quoted passage and a run's
@@ -74,18 +74,13 @@ test('a run over the document guard asks for approval again when it is run again
   // Twenty-one scenes is one over the guard (coherence.md §6.2): the first scan asks, and so does Run again on its run.
   // Each scene holds a line of text, since an empty document is skipped and does not count toward the guard.
   test.setTimeout(240_000);
-  await createProject(page, 'Guard Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await expect(binderRow(page, 'Chapter 1')).toBeVisible();
+  const scenes = Array.from({ length: 21 }, (_, index) => `Scene ${index + 1}`);
+  await chapterWithScenes(page, 'Guard Book', scenes);
   const surface = page.getByRole('textbox', { name: 'Document text' });
-  for (let index = 1; index <= 21; index += 1) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(`Scene ${index}`);
-    await page.keyboard.press('Enter');
-    await expect(binderRow(page, `Scene ${index}`)).toBeVisible();
-    await binderTitle(page, `Scene ${index}`).click();
+  for (const [index, scene] of scenes.entries()) {
+    await binderTitle(page, scene).click();
     await surface.click();
-    await page.keyboard.type(`The bell rang ${index} times.`);
+    await page.keyboard.type(`The bell rang ${index + 1} times.`);
     await waitForSaved(page);
   }
 

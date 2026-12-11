@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
-import { planHeldReview, startHeldReview, stopHeldReview, type ReviewWindow } from './findings-review.js';
+import { planHeldReview, startHeldReview, stopHeldReview, stopReview, type ReviewWindow } from './findings-review.js';
 import { holdFolderSave, releaseFolderPicker, releaseFolderWrite } from './folder-save-support.js';
 import { chooseInterfaceLanguage, FOLDER_ACCESS_ONLY, openSettings } from './support.js';
 
@@ -27,8 +27,7 @@ test('two synchronous Start clicks start only one model review', async ({ page }
   await planHeldReview(page);
   await page.getByRole('button', { name: 'Start the review' }).evaluate((button) => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click(); });
   await expect.poll(() => reviewCalls(page)).toBe(1);
-  await page.getByTestId('review-running').getByRole('button', { name: 'Stop the review' }).click();
-  await expect(page.getByTestId('findings-panel')).toHaveAttribute('data-state', 'cancelled');
+  await stopReview(page);
 });
 
 test('the review keeps its progress after leaving Findings, stays visible, and stops on return', async ({ page }) => {
@@ -43,8 +42,7 @@ test('the review keeps its progress after leaving Findings, stays visible, and s
   await expect(page.getByTestId('findings-panel')).toHaveAttribute('data-state', 'running');
   await expect(page.getByTestId('review-running')).toBeInViewport();
   await expect(page.getByTestId('review-running')).toContainText('1 model call completed.');
-  await page.getByTestId('review-running').getByRole('button', { name: 'Stop the review' }).click();
-  await expect(page.getByTestId('findings-panel')).toHaveAttribute('data-state', 'cancelled');
+  await stopReview(page);
   await expect(page.getByTestId('review-status')).toHaveCount(0);
   await expect(page.getByTestId('review-outcome')).toContainText('The model review was stopped.');
   await expect(page.getByTestId('review-outcome')).toBeInViewport();
@@ -76,8 +74,7 @@ test('Modern keeps review controls visible with the sidebar closed, including in
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByTestId('review-status').getByRole('button', { name: 'Show review' }).click();
   await expect(page.getByTestId('findings-panel')).toHaveAttribute('data-state', 'running');
-  await page.getByTestId('review-running').getByRole('button', { name: 'Stop the review' }).click();
-  await expect(page.getByTestId('findings-panel')).toHaveAttribute('data-state', 'cancelled');
+  await stopReview(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -111,8 +108,7 @@ for (const width of [1280, 390]) {
     await expect(notices).toHaveCSS('opacity', '1');
     await review.getByRole('button', { name: 'Show review' }).click();
     await expect(page.getByTestId('review-running')).toContainText('1 model call completed.');
-    await page.getByTestId('review-running').getByRole('button', { name: 'Stop the review' }).click();
-    await expect(page.getByTestId('findings-panel')).toHaveAttribute('data-state', 'cancelled');
+    await stopReview(page);
     await expect(review).toHaveCount(0);
     await expect(page.getByTestId('review-outcome')).toContainText('The model review was stopped.');
   });

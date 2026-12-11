@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { chapterWithScenes, openDeclarations } from './scene-declarations.js';
-import { binderTitle, countOf, traceNames, waitForSaved, withoutIsolates } from './support.js';
+import { chapterWithScenes, openDeclarations, scanManuscript } from './scene-declarations.js';
+import { binderTitle, countOf, reopenProject, traceNames, waitForSaved, withoutIsolates } from './support.js';
 
 /**
  * Threads on a scene (coherence.md §5.5): a writer declares that Scene A plants a thread and Scene B pays it off, edits and
@@ -19,8 +19,7 @@ test('a thread is declared, edited and removed in the inspector, and the scan na
   await chapterWithScenes(page, 'Threads Book');
   await typeInto(page, 'Scene A', 'A lamp stood on the sill.');
 
-  await binderTitle(page, 'Scene A').click();
-  await openDeclarations(page);
+  await openDeclarations(page, 'Scene A');
   const threads = page.getByTestId('scene-threads');
   const add = threads.getByRole('button', { name: 'Add thread' });
 
@@ -35,8 +34,7 @@ test('a thread is declared, edited and removed in the inspector, and the scan na
   await expect.poll(() => countOf(page, 'coherence.setSceneMeta')).toBe(1);
 
   // Scene B has no text, so the scan cannot read the payoff: it says so, and does not call the thread unresolved.
-  await page.getByRole('tab', { name: 'Findings' }).click();
-  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
+  await scanManuscript(page);
   const notes = page.getByTestId('findings-panel').getByRole('region', { name: 'Notes' });
   await expect
     .poll(async () => withoutIsolates(await notes.textContent()))
@@ -46,14 +44,12 @@ test('a thread is declared, edited and removed in the inspector, and the scan na
   // Once Scene B has text, the payoff is there and the next scan raises nothing.
   await page.getByRole('tab', { name: 'Binder' }).click();
   await typeInto(page, 'Scene B', 'The lamp was lit again.');
-  await page.getByRole('tab', { name: 'Findings' }).click();
-  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
+  await scanManuscript(page);
   await expect(page.getByTestId('findings-open')).toHaveText('0 open');
 
   // Editing a thread is one command, and survives a reload.
   await page.getByRole('tab', { name: 'Binder' }).click();
-  await binderTitle(page, 'Scene A').click();
-  await openDeclarations(page);
+  await openDeclarations(page, 'Scene A');
   await threads.getByRole('button', { name: 'Edit the thread the lamp' }).click();
   await expect(threads.getByRole('textbox', { name: 'Thread name' })).toHaveValue('the lamp');
   await threads.getByRole('textbox', { name: 'Thread name' }).fill('the lantern');
@@ -63,10 +59,8 @@ test('a thread is declared, edited and removed in the inspector, and the scan na
   await expect.poll(() => countOf(page, 'coherence.setSceneMeta')).toBe(2);
   await waitForSaved(page);
 
-  await page.reload();
-  await page.locator('.project-row', { hasText: 'Threads Book' }).getByRole('button', { name: 'Open' }).click();
-  await binderTitle(page, 'Scene A').click();
-  await openDeclarations(page);
+  await reopenProject(page, 'Threads Book');
+  await openDeclarations(page, 'Scene A');
   await expect(threads.getByRole('list', { name: 'Threads' })).toContainText('the lantern is paid off in Scene B');
 
   // Removing it leaves the scene with none, and undo brings it back.

@@ -16,8 +16,7 @@ function inspector(page: Page) {
 /** A chapter with one scene in it, the scene selected, and its scene declarations open. */
 async function selectedScene(page: Page): Promise<void> {
   await projectWithScene(page, 'Scene Draft Book');
-  await binderTitle(page, 'The Landing').click();
-  await openDeclarations(page);
+  await openDeclarations(page, 'The Landing');
   await expect(inspector(page).getByRole('spinbutton', { name: 'Day offset' })).toBeVisible();
 }
 

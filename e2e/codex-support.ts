@@ -10,6 +10,13 @@ export async function newEntry(page: Page, name: string): Promise<void> {
   await field.press('Enter');
 }
 
+/** Makes the codex entry `name` from the Codex tab, and goes back to the list of entries. */
+export async function codexEntry(page: Page, name: string): Promise<void> {
+  await page.getByRole('tab', { name: 'Codex' }).click();
+  await newEntry(page, name);
+  await page.getByRole('button', { name: '← All entries' }).click();
+}
+
 /** A chapter with one scene in it, made from the Binder tab, named and holding `text`, saved. */
 export async function sceneWithText(page: Page, title: string, text: string): Promise<void> {
   await page.getByRole('tab', { name: 'Binder' }).click();
