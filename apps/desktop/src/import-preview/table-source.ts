@@ -31,7 +31,7 @@ import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewChip, PreviewCodexRow, PreviewLoss, PreviewNode, PreviewPlan, PreviewSettings } from './model.js';
 import { flattenTree } from './shape.js';
 import { ReaderHost } from './reader-host.js';
-import { EMPTY_COUNTS, NO_SETTINGS, emptyPlan } from './source-factory.js';
+import { EMPTY_COUNTS, NO_SETTINGS, emptyPlan, wordsIn } from './source-factory.js';
 import { encodingChip, encodingLabel, isEncoding } from './text-source.js';
 
 export type TableImportOpening = { readonly ok: true; readonly source: ImportPreviewSource } | { readonly ok: false; readonly message: string };
@@ -135,10 +135,27 @@ function storageKey(mode: 'codex' | 'timeline', columns: readonly string[]): str
   return `${STORAGE_PREFIX}${mode}:${columns.map((column) => column.trim().toLowerCase()).join('\u001f')}`;
 }
 
-function storedRoles(mode: 'codex' | 'timeline', columns: readonly string[]): ColumnRole[] {
+/** A remembered value, or undefined when there is none or the store cannot be read. */
+function remembered(key: string): string | undefined {
   try {
-    const raw = globalThis.localStorage?.getItem(storageKey(mode, columns));
-    if (raw === null || raw === undefined) return [];
+    return globalThis.localStorage?.getItem(key) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function remember(key: string, value: string): void {
+  try {
+    globalThis.localStorage?.setItem(key, value);
+  } catch {
+    // A full or unavailable store must never block an import.
+  }
+}
+
+function storedRoles(mode: 'codex' | 'timeline', columns: readonly string[]): ColumnRole[] {
+  const raw = remembered(storageKey(mode, columns));
+  if (raw === undefined) return [];
+  try {
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.map((value) => validRole(mode, typeof value === 'string' ? value : undefined) ?? 'ignore') : [];
   } catch {
@@ -146,32 +163,25 @@ function storedRoles(mode: 'codex' | 'timeline', columns: readonly string[]): Co
   }
 }
 
-function saveRoles(mode: 'codex' | 'timeline', columns: readonly string[], roles: readonly ColumnRole[]): void {
-  try {
-    globalThis.localStorage?.setItem(storageKey(mode, columns), JSON.stringify(roles));
-  } catch {
-    // A full or unavailable store must never block an import.
-  }
-}
-
+const saveRoles = (mode: 'codex' | 'timeline', columns: readonly string[], roles: readonly ColumnRole[]): void => remember(storageKey(mode, columns), JSON.stringify(roles));
 
 const typeStorageKey = (value: string): string => `${STORAGE_PREFIX}type:${value.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ')}`;
+const storedType = (value: string): string | undefined => remembered(typeStorageKey(value));
+const saveType = (value: string, mapped: string): void => remember(typeStorageKey(value), mapped);
 
-function storedType(value: string): string | undefined {
-  try {
-    return globalThis.localStorage?.getItem(typeStorageKey(value)) ?? undefined;
-  } catch {
-    return undefined;
+/** The codex entities a timeline's rows name, each with its type: a POV or participant is a character, a location a location. */
+function timelineEntities(rows: readonly MappedTimelineRow[]): Map<string, string> {
+  const entities = new Map<string, string>();
+  for (const row of rows) {
+    if (row.pov !== undefined && row.pov !== '') entities.set(row.pov, 'character');
+    for (const name of row.participants) entities.set(name, 'character');
+    for (const name of row.locations) entities.set(name, 'location');
   }
+  return entities;
 }
 
-function saveType(value: string, mapped: string): void {
-  try {
-    globalThis.localStorage?.setItem(typeStorageKey(value), mapped);
-  } catch {
-    // A full or unavailable store must never block an import.
-  }
-}
+/** An encoding and the other candidates the detection offered, each once. */
+const encodingChoices = (encoding: DecodableEncoding, candidates: readonly { readonly encoding: DecodableEncoding }[]): DecodableEncoding[] => [...new Set([encoding, ...candidates.map((candidate) => candidate.encoding)])];
 
 /** Each mapping loss code's sentence, from the row, the cell's value and the column's name. */
 const MAPPING_LOSSES: Readonly<Record<string, (line: number, value: string, column: string | undefined) => string>> = {
@@ -220,18 +230,17 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
 
   const keyOf = (settings: PreviewSettings): string => workbook ? `sheet|${settings.chips[SHEET] ?? 'first'}` : `${encodingOf(settings, first) ?? 'auto'}|${delimiterOf(settings) ?? 'auto'}`;
   const noRows = (): string => t`${{ file: fileName }} holds no readable table rows.`;
-  const tooMany = (kind: string, limit: number): string | undefined =>
-    kind === 'too-many-rows'
-      ? t`${{ file: fileName }} has more rows than one table import reads: at most ${{ limit: formatCount(limit) }}.`
-      : kind === 'too-many-columns'
-        ? t`${{ file: fileName }} has more columns than one table import reads: at most ${{ limit: formatCount(limit) }}.`
-        : undefined;
-  const parseFailure = (kind: string, limit?: number): Error => new Error(tooMany(kind, limit ?? 0) ?? noRows());
+  /** A refusal for a table past a cap, by its kind, from the cap. */
+  const TOO_MANY: Readonly<Record<string, (limit: number) => string>> = {
+    'too-many-rows': (limit) => t`${{ file: fileName }} has more rows than one table import reads: at most ${{ limit: formatCount(limit) }}.`,
+    'too-many-columns': (limit) => t`${{ file: fileName }} has more columns than one table import reads: at most ${{ limit: formatCount(limit) }}.`,
+  };
+  const parseFailure = (kind: string, limit?: number): Error => new Error(TOO_MANY[kind]?.(limit ?? 0) ?? noRows());
   const unreadableWorkbook = (): string => t`${{ file: fileName }} could not be read as an Excel workbook.`;
   /** A workbook refusal's sentence by its kind; any other kind holds no readable rows. */
   const WORKBOOK_FAILURES: Readonly<Record<string, (value: string) => string>> = {
-    'too-many-rows': () => tooMany('too-many-rows', MAX_TABLE_ROWS) ?? '',
-    'too-many-columns': () => tooMany('too-many-columns', MAX_TABLE_COLUMNS) ?? '',
+    'too-many-rows': () => TOO_MANY['too-many-rows']?.(MAX_TABLE_ROWS) ?? '',
+    'too-many-columns': () => TOO_MANY['too-many-columns']?.(MAX_TABLE_COLUMNS) ?? '',
     'too-many-cells': () => t`${{ file: fileName }} has more cells than one workbook import reads: at most ${{ limit: formatCount(2_000_000) }}.`,
     'unknown-sheet': (value) => t`${{ file: fileName }} has no worksheet named ${{ value }}.`,
     'no-sheets': () => t`${{ file: fileName }} holds no readable worksheets.`,
@@ -260,7 +269,6 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
     return value;
   };
 
-
   const load = async (progress: (text: string) => void, signal: AbortSignal): Promise<void> => {
     progress(t`Reading ${{ file: fileName }}…`);
     const initial = NO_SETTINGS;
@@ -281,16 +289,12 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
       const settings: PreviewSettings = { chips: { [ENCODING]: suggested }, options: {} };
       const second = await host.read({ kind: 'read', reader: 'table', encoding: suggested }, signal);
       const cached = cacheCsvReply(second, settings);
-      first = { suggested, guessed: true, choices: [...new Set([suggested, ...decode.detection.candidates.map((candidate) => candidate.encoding)])] };
+      first = { suggested, guessed: true, choices: encodingChoices(suggested, decode.detection.candidates) };
       cache.set(keyOf(initial), cached);
       return;
     }
     const cached = cacheCsvReply(reply, initial);
-    first = {
-      suggested: cached.encoding,
-      guessed: cached.guessed,
-      choices: cached.guessed ? [...new Set([cached.encoding, ...cached.candidates.map((candidate) => candidate.encoding)])] : [],
-    };
+    first = { suggested: cached.encoding, guessed: cached.guessed, choices: cached.guessed ? encodingChoices(cached.encoding, cached.candidates) : [] };
     cache.set(keyOf(initial), cached);
   };
 
@@ -335,6 +339,8 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
     return [...new Set(shape.data.map((row) => tableCellText(row.cells[index] ?? '')).filter((value) => value !== ''))];
   };
   const typeId = (index: number): string => `${TYPE_PREFIX}${index}`;
+  /** The type the writer, the store or the value's own word gives a type value. */
+  const typeChoice = (settings: PreviewSettings, value: string, index: number): string => settings.chips[typeId(index)] ?? storedType(value) ?? typeWord(value) ?? 'other';
   const typeOptions = (): { value: string; label: string }[] => [
     { value: 'character', label: t`Character` },
     { value: 'location', label: t`Location` },
@@ -361,7 +367,7 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
         { id: DAY_ZERO, label: t`Day zero`, value: settings.chips[DAY_ZERO] ?? 'earliest', options: [{ value: 'earliest', label: t`The earliest dated row` }, ...anchored.slice(0, 30).map((row) => ({ value: `row:${row.row}`, label: t`Row ${{ line: row.row }} — ${{ row: row.title }}` }))] },
       ] : []),
       ...(mode === 'codex' ? typeValuesOf(settings).map((value, index) => {
-        return { id: typeId(index), label: t`Type “${{ value }}” becomes`, value: settings.chips[typeId(index)] ?? storedType(value) ?? typeWord(value) ?? 'other', options: typeOptions() };
+        return { id: typeId(index), label: t`Type “${{ value }}” becomes`, value: typeChoice(settings, value, index), options: typeOptions() };
       }) : []),
     ];
   };
@@ -370,14 +376,7 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
     const shape = shapeFor(settings);
     if (shape === undefined || commitRefusal(settings) !== undefined) return [];
     if (shape.mode === 'timeline') {
-      const mapped = timelineRowsFor(settings);
-      const people = new Map<string, string>();
-      for (const row of mapped.rows) {
-        if (row.pov !== undefined && row.pov !== '') people.set(row.pov, 'character');
-        for (const name of row.participants) people.set(name, 'character');
-        for (const name of row.locations) people.set(name, 'location');
-      }
-      return [...people.entries()].map(([name, type], index) => ({
+      return [...timelineEntities(timelineRowsFor(settings).rows).entries()].map(([name, type], index) => ({
         id: `timeline-codex-${index}`,
         name,
         type,
@@ -449,8 +448,9 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
 
     for (const [index, row] of ordered.entries()) {
       const body = row.body || row.summary;
+      const bodyWords = wordsIn(body);
       const start = row.start === undefined ? undefined : row.start - (row.startAbsolute === true ? anchor : 0);
-      words += body.split(/\s+/).filter(Boolean).length;
+      words += bodyWords;
       const sceneMeta: NonNullable<PreviewNode['sceneMeta']> = {
         ...(row.pov === undefined ? {} : { pov: row.pov }),
         ...(start === undefined ? {} : { dayOffset: start }),
@@ -465,7 +465,7 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
         title: row.title,
         startBlock: index,
         endBlock: index,
-        words: body.split(/\s+/).filter(Boolean).length,
+        words: bodyWords,
         body,
         synopsis: row.summary,
         ...(Object.keys(sceneMeta).length === 0 ? {} : { sceneMeta }),
@@ -480,13 +480,12 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
 
     // Import arcs as Caotang threads. The format carries no payoff scene, so the last scene in reading order is the fallback payoff;
     // a one-scene import cannot use itself as payoff and names the loss instead.
-    const documents = scenes;
-    const fallback = documents[documents.length - 1] as MutablePreviewNode | undefined;
+    const fallback = scenes[scenes.length - 1];
     const missingArcs = new Set<string>();
     for (const row of ordered) {
       if (row.arcs.length === 0) continue;
       const scene = scenes[ordered.indexOf(row)] as MutablePreviewNode;
-      const payoff = fallback === scene && documents.length > 1 ? documents[0] : fallback;
+      const payoff = fallback === scene && scenes.length > 1 ? scenes[0] : fallback;
       if (payoff === undefined || payoff === scene) {
         for (const arc of row.arcs) missingArcs.add(arc);
         continue;
@@ -504,12 +503,7 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
     const built = timelineTree(mapped.rows, settings);
     const nodes = flattenTree(built.tree).length;
     if (nodes > IMPORT_TREE_NODES_MAX) return t`This selection makes ${{ count: formatCount(nodes) }} binder nodes, over one import's limit of ${{ limit: formatCount(IMPORT_TREE_NODES_MAX) }}. Use a smaller file.`;
-    const entities = new Set<string>();
-    for (const row of mapped.rows) {
-      if (row.pov !== undefined && row.pov !== '') entities.add(row.pov);
-      for (const name of row.participants) entities.add(name);
-      for (const name of row.locations) entities.add(name);
-    }
+    const entities = timelineEntities(mapped.rows);
     if (entities.size > codexImportCommands.CODEX_IMPORT_BATCH_MAX) return t`This table makes ${{ count: formatCount(entities.size) }} codex entries, above one import's limit of ${{ limit: formatCount(codexImportCommands.CODEX_IMPORT_BATCH_MAX) }}. Split the table or import fewer rows at a time.`;
     return undefined;
   };
@@ -520,7 +514,7 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
     if (shape === undefined) return emptyPlan();
     saveRoles(shape.mode, shape.columns, shape.roles);
     if (shape.mode === 'codex') {
-      for (const [index, value] of typeValuesOf(settings).entries()) saveType(value, settings.chips[typeId(index)] ?? storedType(value) ?? typeWord(value) ?? 'other');
+      for (const [index, value] of typeValuesOf(settings).entries()) saveType(value, typeChoice(settings, value, index));
     }
     const tableLosses = shape.cached.kind === 'csv' ? parseLosses(shape.cached.parse) : workbookLosses(shape.cached);
     const refusal = commitRefusal(settings);
