@@ -359,61 +359,64 @@ const HALVES: readonly SnapZone[] = ['start-half', 'end-half'];
 const THIRDS: readonly SnapZone[] = ['start-third', 'middle-third', 'end-third'];
 const QUARTERS: readonly SnapZone[] = ['top-start', 'top-end', 'bottom-start', 'bottom-end'];
 
-function applyPreset(layout: Layout, preset: PresetId, desktop: Size): Layout {
-  const arrange = (pairs: [WindowRecord, SnapZone][]): Layout => {
+/** Snaps each window into its zone and raises them so the first ends on top. */
+function arrange(layout: Layout, pairs: [WindowRecord, SnapZone][], desktop: Size): Layout {
+  let next = layout;
+  for (const [w, zone] of pairs) next = snapWindow(next, next.windows.find((x) => x.id === w.id)!, zone, desktop);
+  for (const [w] of [...pairs].reverse()) next = raise(next, w.id);
+  return raise(next, pairs[0]![0].id);
+}
+
+/** The most recent windows into `zones`; undefined with fewer than `min` of them. */
+function tile(layout: Layout, zones: readonly SnapZone[], min: number, desktop: Size): Layout | undefined {
+  const ws = pick(layout, zones.length);
+  return ws.length < min ? undefined : arrange(layout, ws.map((w, i) => [w, zones[i]!]), desktop);
+}
+
+/** The document a binder open would land in, beside the most recent window `side` takes, when both exist. */
+function mainAndSide(layout: Layout, desktop: Size, side: (w: WindowRecord, doc: WindowRecord) => boolean): Layout | undefined {
+  const doc = documentTarget(layout);
+  const other = doc && byZ(layout.windows.filter((w) => side(w, doc)))[0];
+  return doc && other ? arrange(layout, [[doc, 'start-main'], [other, 'end-side']], desktop) : undefined;
+}
+
+/** How each preset arranges the desktop; undefined leaves the layout as it was. */
+const PRESET_LAYOUTS: { readonly [P in PresetId]: (layout: Layout, desktop: Size) => Layout | undefined } = {
+  'side-by-side': (layout, desktop) => tile(layout, HALVES, 2, desktop),
+  'three-columns': (layout, desktop) => (desktop.w >= THREE_COLUMN_MIN ? tile(layout, THIRDS, 3, desktop) : undefined),
+  grid: (layout, desktop) => tile(layout, QUARTERS, 2, desktop),
+  'write-agent': (layout, desktop) => mainAndSide(layout, desktop, (w) => w.kind === 'agent'),
+  'write-reference': (layout, desktop) => mainAndSide(layout, desktop, (w, doc) => w.id !== doc.id && (w.kind === 'codex' || w.kind === 'document')),
+  cascade: (layout, desktop) => {
+    const ws = [...layout.windows].sort((a, b) => a.z - b.z).filter((w) => w.state !== 'minimised');
+    if (ws.length === 0) return undefined;
     let next = layout;
-    for (const [w, zone] of pairs) next = snapWindow(next, next.windows.find((x) => x.id === w.id)!, zone, desktop);
-    for (const [w] of [...pairs].reverse()) next = raise(next, w.id);
-    return { ...raise(next, pairs[0]![0].id), preset };
-  };
-  /** The most recent windows into `zones`; undefined with fewer than `min` of them. */
-  const tile = (zones: readonly SnapZone[], min: number): Layout | undefined => {
-    const ws = pick(layout, zones.length);
-    return ws.length < min ? undefined : arrange(ws.map((w, i) => [w, zones[i]!]));
-  };
-  /** A document beside a side window, when both exist. */
-  const mainAndSide = (side: (doc: WindowRecord) => boolean): Layout => {
-    const doc = documentTarget(layout);
-    const other = doc && byZ(layout.windows.filter(side))[0];
-    return doc && other ? arrange([[doc, 'start-main'], [other, 'end-side']]) : layout;
-  };
-  switch (preset) {
-    case 'side-by-side':
-      return tile(HALVES, 2) ?? layout;
-    case 'three-columns':
-      return (desktop.w >= THREE_COLUMN_MIN ? tile(THIRDS, 3) : undefined) ?? applyPreset(layout, 'side-by-side', desktop);
-    case 'grid':
-      return tile(QUARTERS, 2) ?? layout;
-    case 'write-agent':
-      return mainAndSide((w) => w.kind === 'agent');
-    case 'write-reference': {
-      const doc = documentTarget(layout);
-      return mainAndSide((w) => w.id !== doc?.id && (w.kind === 'codex' || w.kind === 'document'));
+    ws.forEach((w, i) => {
+      const rect = clampRect(
+        { x: CASCADE * (i + 1), y: CASCADE * (i + 1), w: Math.round(desktop.w * 0.6), h: Math.round(desktop.h * 0.7) },
+        w.kind,
+        desktop,
+      );
+      next = update(next, w.id, { state: 'normal', snap: undefined, restoreRect: undefined, rect });
+    });
+    return raise(next, ws[ws.length - 1]!.id);
+  },
+  single: (layout, desktop) => {
+    const focused = layout.windows.find((w) => w.id === layout.focused) ?? byZ(layout.windows)[0];
+    if (!focused) return undefined;
+    let next = layout;
+    for (const w of layout.windows) {
+      if (w.id !== focused.id && w.state !== 'minimised') next = update(next, w.id, { state: 'minimised', minimisedFrom: w.state });
     }
-    case 'cascade': {
-      const ws = [...layout.windows].sort((a, b) => a.z - b.z).filter((w) => w.state !== 'minimised');
-      if (ws.length === 0) return layout;
-      let next = layout;
-      ws.forEach((w, i) => {
-        const rect = clampRect(
-          { x: CASCADE * (i + 1), y: CASCADE * (i + 1), w: Math.round(desktop.w * 0.6), h: Math.round(desktop.h * 0.7) },
-          w.kind,
-          desktop,
-        );
-        next = update(next, w.id, { state: 'normal', snap: undefined, restoreRect: undefined, rect });
-      });
-      return { ...raise(next, ws[ws.length - 1]!.id), preset };
-    }
-    case 'single': {
-      const focused = layout.windows.find((w) => w.id === layout.focused) ?? byZ(layout.windows)[0];
-      if (!focused) return layout;
-      let next = layout;
-      for (const w of layout.windows) {
-        if (w.id !== focused.id && w.state !== 'minimised') next = update(next, w.id, { state: 'minimised', minimisedFrom: w.state });
-      }
-      return { ...reduceLayout(next, { type: 'maximise', id: focused.id }, { desktop }), preset };
-    }
-  }
+    return reduceLayout(next, { type: 'maximise', id: focused.id }, { desktop });
+  },
+};
+
+/** Three columns on a desktop too narrow for them, or with too few windows, falls back to side by side. */
+function applyPreset(layout: Layout, preset: PresetId, desktop: Size): Layout {
+  const next = PRESET_LAYOUTS[preset](layout, desktop);
+  if (next !== undefined) return { ...next, preset };
+  return preset === 'three-columns' ? applyPreset(layout, 'side-by-side', desktop) : layout;
 }
 
 /** Refits every window after the desktop changed size (§8): zones and maximised windows recompute, free windows scale and clamp. */

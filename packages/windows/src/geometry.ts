@@ -48,35 +48,16 @@ export const CORNER = 96;
  * maximise, corners → quarters. `null` means no zone. Zones are logical, so the left edge of a right-to-left desktop is `end`.
  */
 export function zoneAt(px: number, py: number, desktop: Size, dir: Direction): SnapZone | 'maximise' | null {
-  const atLeft = px <= EDGE;
-  const atRight = px >= desktop.w - EDGE;
-  const atTop = py <= EDGE;
-  const atBottom = py >= desktop.h - EDGE;
-  const nearLeft = px <= CORNER;
-  const nearRight = px >= desktop.w - CORNER;
-  const nearTop = py <= CORNER;
-  const nearBottom = py >= desktop.h - CORNER;
-  let side: 'left' | 'right' | null = null;
-  let vertical: 'top' | 'bottom' | null = null;
-  if (atLeft || atRight) {
-    side = atLeft ? 'left' : 'right';
-    vertical = nearTop ? 'top' : nearBottom ? 'bottom' : null;
-  } else if (atTop || atBottom) {
-    if (nearLeft || nearRight) {
-      side = nearLeft ? 'left' : 'right';
-      vertical = atTop ? 'top' : 'bottom';
-    } else if (atTop) {
-      return 'maximise';
-    } else {
-      return null;
-    }
-  } else {
-    return null;
-  }
-  const start = (side === 'left') === (dir === 'ltr');
-  if (vertical === null) return start ? 'start-half' : 'end-half';
-  if (vertical === 'top') return start ? 'top-start' : 'top-end';
-  return start ? 'bottom-start' : 'bottom-end';
+  const sideWithin = (reach: number): 'left' | 'right' | null => (px <= reach ? 'left' : px >= desktop.w - reach ? 'right' : null);
+  const edgeWithin = (reach: number): 'top' | 'bottom' | null => (py <= reach ? 'top' : py >= desktop.h - reach ? 'bottom' : null);
+  const atSide = sideWithin(EDGE);
+  const atEdge = edgeWithin(EDGE);
+  const nearSide = sideWithin(CORNER);
+  // On a side edge a corner's reach picks a quarter; on the top or bottom edge only a corner snaps, and the rest of the top maximises.
+  const [side, vertical]: [typeof atSide, typeof atEdge] = atSide !== null ? [atSide, edgeWithin(CORNER)] : atEdge !== null && nearSide !== null ? [nearSide, atEdge] : [null, null];
+  if (side === null) return atEdge === 'top' ? 'maximise' : null;
+  const start = (side === 'left') === (dir === 'ltr') ? 'start' : 'end';
+  return vertical === null ? `${start}-half` : `${vertical}-${start}`;
 }
 
 /** Snap threshold for edges while dragging (§5.2). */
