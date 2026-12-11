@@ -3,7 +3,7 @@
  * projects screen or the writing shell for the one project that is open.
  *
  * Switching projects settles the one being left before it closes, so no keystroke is lost on the way out. Leaving the shell
- * is gated on the same check (see `Workspace`). Opening a project asks the browser to keep its storage (ui-modules §5.3).
+ * is gated on the same check (see `Workspace`).
  */
 
 import { t } from '@lingui/core/macro';
@@ -59,10 +59,8 @@ export function App(): ReactNode {
   // The session in view, mirrored in a ref so the test hook and the switch logic read the current one without re-rendering for it.
   const current = useRef<ProjectSession | null>(null);
   const serial = useRef(0);
-  // A switch activates in place; re-rendering the tree keeps the editor, its journal and every open
-  // card exactly where they are (i18n.md §3.3: no reload).
-  // The menu and the tray are worded by this render, so a language switched in place has to reach them: the value is read here and
-  // named in the publish effect below, which is what republishes when it changes.
+  // A language switch re-renders the tree in place (i18n.md §3.3: no reload). The menu and the tray are worded by this render, so the
+  // publish effect below names the revision and republishes when it changes.
   const language = useSyncExternalStore(subscribeLanguage, languageRevision);
 
   useEffect(() => {
@@ -123,7 +121,7 @@ export function App(): ReactNode {
         show(opened);
       }, reread);
     }).catch((error: unknown) => {
-      if (token === serial.current) setNotice(couldNotOpen(error));
+      if (token === serial.current) setNotice(t`The project could not be opened: ${{ error: messageOf(error) }}`);
     });
   };
 
@@ -272,11 +270,6 @@ export function App(): ReactNode {
   const notices = [...services.notices, ...(shownNotice === null ? [] : [shownNotice])];
   const home = <Home store={store} services={services} onOpened={show} onRunDemo={runDemo} demoOpening={demoState.kind === 'opening'} notices={notices} />;
   return <NoProject home={home} store={store} services={services} onOpened={show} />;
-}
-
-/** The sentence a hosted opening that failed is said with: one place, so its translator comment stays one place too. */
-function couldNotOpen(error: unknown): string {
-  return t`The project could not be opened: ${{ error: messageOf(error) }}`;
 }
 
 /** A hosted project's target stops following this browser's saves. */

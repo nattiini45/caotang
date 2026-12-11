@@ -193,8 +193,8 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
       if (localStorage.getItem(ADDRESS) === null) setAddress(origin);
       setBusy(true);
       try {
-        const restored = await native.restore(origin);
-        if (!stopped && restored.kind === 'signed-in') await settle(restored, origin);
+        const result = await native.restore(origin);
+        if (!stopped && result.kind === 'signed-in') await settle(result, origin);
       } finally {
         if (!stopped) {
           setBusy(false);
@@ -276,11 +276,7 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
       setActive(null);
       setBlocked(null);
       if (previous) {
-        const timeout = AbortSignal.timeout(2000);
-        await Promise.race([
-          previous.release().catch(() => undefined),
-          new Promise<void>((resolve) => timeout.addEventListener('abort', () => resolve(), { once: true })),
-        ]);
+        await Promise.race([previous.release().catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 2000))]);
       }
       return true;
     })();
