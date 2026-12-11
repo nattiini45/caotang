@@ -7,6 +7,7 @@ import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
 
 import { SCENE, type Route, type Setup, type Step, type Target } from './modern-routes.js';
 import { binderMenu, binderTitle, createProject, idbGet, idbPut, idOf, newScene, openSettings, projectIdOf, waitForSaved, waitForShell } from './support.js';
+import { fromStart } from './windows/windows-support.js';
 
 /**
  * The walker for MODERN_HOMES (e2e/modern-homes.ts) and the surfaces of the Modern gate (e2e/modern-gate.spec.ts): it sets a
@@ -232,7 +233,7 @@ async function closeBinder(page: Page): Promise<void> {
   }).toPass({ intervals: [100, 250, 500], timeout: 6_000 });
 }
 
-/** **⋯**: the top ornament's More (M4's provisional one, or #306's). */
+/** **⋯**: the top ornament's More. */
 async function openMore(page: Page): Promise<Locator> {
   await page.getByTestId('modern-top-ornament').getByRole('button', { name: 'More', exact: true }).click();
   const menu = page.getByRole('menu', { name: 'More' });
@@ -374,12 +375,7 @@ const STEPS: { readonly [K in StepKind]: (page: Page, step: StepOf<K>) => Promis
   },
   click: (page, step) => locate(page, step.click).click(step.right === true ? { button: 'right' } : {}),
   type: (page, step) => page.keyboard.type(step.type),
-  start: async (page, step) => {
-    await page.getByTestId('wm-start').click();
-    const menu = page.getByRole('menu', { name: 'Start' });
-    await expect(menu).toBeVisible();
-    await menu.getByRole('menuitem', { name: step.start, exact: true }).click();
-  },
+  start: (page, step) => fromStart(page, step.start),
   binder: (page) => showBinder(page),
   provoke: (page, step) => PROVOKE[step.provoke](page),
   viewport: async (page, step) => {
