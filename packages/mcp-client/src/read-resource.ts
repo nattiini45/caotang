@@ -30,7 +30,8 @@ import { ApplyRefusal, ok } from '@caotang/bus';
 import type { McpClient, McpTransport } from './client-types.js';
 import { toCommandError } from './errors.js';
 import { EXTERNAL_RESULT_TOKEN_CAP, resultTokens } from './invoke.js';
-import { asyncRegistration, closedParams, liveServer, mcpErrorOf, refuse, type Outcome } from './mcp-command.js';
+import { asyncRegistration, closedParams, failed, isFilled, liveServer, mcpErrorOf, refuse, type Outcome } from './mcp-command.js';
+import { defined } from './util.js';
 import type { WireResourceContents } from './wire.js';
 
 export const MCP_READ_RESOURCE_NAME = 'mcp.readResource' as const;
@@ -140,7 +141,7 @@ export function prepareReadResource(deps: ReadResourceValidateDeps, params: unkn
     }
   }
 
-  return ok({ serverKey, uri, pickedBy: 'writer', ...(viaTemplate === undefined ? {} : { viaTemplate }), serverName: server.name });
+  return ok({ serverKey, uri, pickedBy: 'writer', ...defined({ viaTemplate }), serverName: server.name });
 }
 
 /**
@@ -157,30 +158,18 @@ export async function applyMcpReadResource(
   // The validation was made on a snapshot that may be old: the writer's click and this read are not the same moment. The catalog is
   // listed again (the wire keeps a list for the server's own ttl, so this is not a request every time) and the call is checked again.
   await deps.transport.refreshCatalog(serverKey);
-  const recheck = prepareReadResource(deps, {
-    serverKey,
-    uri,
-    pickedBy: params.pickedBy,
-    ...(params.viaTemplate === undefined ? {} : { viaTemplate: params.viaTemplate }),
-  });
-  if (!recheck.ok) {
-    context.report({ affected: [], summary: `refused ${serverName} › ${uri} (external resource): ${recheck.error.message}` });
-    return { ok: false, error: recheck.error };
-  }
+  const recheck = prepareReadResource(deps, { serverKey, uri, pickedBy: params.pickedBy, ...defined({ viaTemplate: params.viaTemplate }) });
+  if (!recheck.ok) return failed(context, `refused ${serverName} › ${uri} (external resource): ${recheck.error.message}`, recheck.error);
 
   let contents: readonly WireResourceContents[];
   try {
     contents = await deps.transport.readResource(serverKey, uri);
   } catch (error) {
     const mcp = mcpErrorOf(error, serverName, uri);
-    context.report({ affected: [], summary: `read ${serverName} › ${uri} (external resource) — failed: ${mcp.code}` });
-    return { ok: false, error: toCommandError(mcp, serverName, uri) };
+    return failed(context, `read ${serverName} › ${uri} (external resource) — failed: ${mcp.code}`, toCommandError(mcp, serverName, uri));
   }
 
-  const refused = (summary: string, error: CommandError): McpReadResourceOutcome => {
-    context.report({ affected: [], summary: `read ${serverName} › ${uri} (external resource) — ${summary}` });
-    return { ok: false, error };
-  };
+  const refused = (summary: string, error: CommandError): McpReadResourceOutcome => failed(context, `read ${serverName} › ${uri} (external resource) — ${summary}`, error);
 
   if (contents.length === 0) {
     return refused('the server returned nothing', {
@@ -248,11 +237,11 @@ function parseReadParams(raw: unknown): Result<McpReadResourceParams, CommandErr
   if (!closed.ok) return closed;
   const params = closed.value;
   const serverKey = params['serverKey'];
-  if (typeof serverKey !== 'string' || serverKey === '') {
+  if (!isFilled(serverKey)) {
     return refuse('invalid-params', '"serverKey" is required and must be the server key', undefined, 'use the key of the server the resource was listed on');
   }
   const uri = params['uri'];
-  if (typeof uri !== 'string' || uri === '') {
+  if (!isFilled(uri)) {
     return refuse('invalid-params', '"uri" is required and must be the resource URI', undefined, 'use the URI the server listed');
   }
   if (params['pickedBy'] !== 'writer') {
@@ -264,8 +253,8 @@ function parseReadParams(raw: unknown): Result<McpReadResourceParams, CommandErr
     );
   }
   const viaTemplate = params['viaTemplate'];
-  if (viaTemplate !== undefined && (typeof viaTemplate !== 'string' || viaTemplate === '')) {
+  if (viaTemplate !== undefined && !isFilled(viaTemplate)) {
     return refuse('invalid-params', '"viaTemplate" must be a listed resource template', undefined, 'omit it, or name the template the URI comes through');
   }
-  return ok({ serverKey, uri, pickedBy: 'writer', ...(viaTemplate === undefined ? {} : { viaTemplate }) });
+  return ok({ serverKey, uri, pickedBy: 'writer', ...defined({ viaTemplate }) });
 }

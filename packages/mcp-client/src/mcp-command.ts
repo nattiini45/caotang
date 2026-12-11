@@ -17,6 +17,17 @@ export function refuse(code: CommandError['code'], message: string, target: stri
   return err({ code, message, ...(target === undefined ? {} : { target }), correctiveHint });
 }
 
+/** Writes the activity row of an outcome that refused or failed, and returns that outcome. */
+export function failed(context: Pick<ApplyContext, 'report'>, summary: string, error: CommandError): { readonly ok: false; readonly error: CommandError } {
+  context.report({ affected: [], summary });
+  return { ok: false, error };
+}
+
+/** A string that is present and not empty: what every required name and key in these commands' params must be. */
+export function isFilled(value: unknown): value is string {
+  return typeof value === 'string' && value !== '';
+}
+
 export function fromMcpError(error: McpError, serverName: string, target: string): Result<never, CommandError> {
   return err(toCommandError(error, serverName, target));
 }
