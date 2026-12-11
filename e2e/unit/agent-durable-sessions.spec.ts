@@ -33,16 +33,26 @@ async function fixture() {
     sessions.push(session);
     return new AgentController(session, providers);
   };
-  return { state, store, factory, seen, sessions, profiles, keys, profile, controller, close: async () => { for (const session of sessions) await session.close(); store.close(); } };
+  const runs = () => readRuns(store, state.manifest.project.id);
+  const conversations = () => readAgentSessions(store, state.manifest.project.id);
+  return { state, store, factory, seen, sessions, keys, profile, controller, runs, conversations, close: async () => { for (const session of sessions) await session.close(); store.close(); } };
 }
 
-function refuseSessionWrites(store: RuntimeStore, reason: string): () => void {
+/** Calls `onWrite` before each transaction that would write the saved conversations, and lets it through when `onWrite` returns. */
+function onSessionWrites(store: RuntimeStore, onWrite: () => void): void {
   const transaction = store.db.transaction.bind(store.db);
-  let refuse = true;
   store.db.transaction = (names, mode, options) => {
-    if (refuse && mode === 'readwrite' && (typeof names === 'string' ? names === AGENT_SESSION_STORE : Array.from(names).includes(AGENT_SESSION_STORE))) throw new Error(reason);
+    if (mode === 'readwrite' && (typeof names === 'string' ? names === AGENT_SESSION_STORE : Array.from(names).includes(AGENT_SESSION_STORE))) onWrite();
     return transaction(names, mode, options);
   };
+}
+
+/** Refuses every write of the saved conversations with `reason` until the returned function is called. */
+function refuseSessionWrites(store: RuntimeStore, reason: string): () => void {
+  let refuse = true;
+  onSessionWrites(store, () => {
+    if (refuse) throw new Error(reason);
+  });
   return () => { refuse = false; };
 }
 
@@ -69,11 +79,7 @@ test('a reload projects the settled reply and continues its session with increas
 test('an empty project loads its conversation without retention or metadata writes', async ({ track }) => {
   const f = track(await fixture());
   let writes = 0;
-  const transact = f.store.db.transaction.bind(f.store.db);
-  f.store.db.transaction = (names, mode, options) => {
-    if (mode === 'readwrite' && (typeof names === 'string' ? names === AGENT_SESSION_STORE : Array.from(names).includes(AGENT_SESSION_STORE))) writes++;
-    return transact(names, mode, options);
-  };
+  onSessionWrites(f.store, () => void (writes += 1));
   const agent = f.controller();
   expect(await agent.loadSessions()).toBe(true);
   expect(agent.snapshot().turns).toEqual([]);
@@ -109,7 +115,7 @@ test('a turn submitted during hydration waits and continues the saved active ses
     expect(report?.turnId).toBe(`${original}.turn-2`);
     expect(reopened.snapshot().sessionId).toBe(original);
     expect(reopened.snapshot().turns.map((turn) => turn.intent)).toEqual(['The original conversation.', 'Submitted while history is loading.']);
-    const sessions = await readAgentSessions(f.store, f.state.manifest.project.id);
+    const sessions = await f.conversations();
     expect(sessions.find((row) => row.sessionId === original)?.turns).toHaveLength(2);
     expect(sessions.find((row) => row.sessionId === other)?.turns).toHaveLength(1);
     expect(f.seen).toHaveLength(3);
@@ -129,7 +135,7 @@ test('new, switch and fork keep separate conversations without manuscript writes
   expect(agent.snapshot().conversationSessions.find((row) => row.sessionId === fork)?.title).toBe('Remember the lighthouse. · fork 1');
   expect(agent.snapshot().turns.map((turn) => turn.turnId)).toEqual([first!.turnId]);
   expect(agent.snapshot().conversationSessions.find((row) => row.sessionId === fork)?.forkedFrom).toEqual({ sessionId: original, turnSeq: 1 });
-  expect(await readRuns(f.store, f.state.manifest.project.id)).toHaveLength(2);
+  expect(await f.runs()).toHaveLength(2);
   expect(JSON.stringify([...f.state.documents])).toBe(before);
   await agent.newSession();
   const empty = agent.snapshot().sessionId;
@@ -139,9 +145,9 @@ test('new, switch and fork keep separate conversations without manuscript writes
   await agent.openSession(fork);
   expect(agent.snapshot().turns).toHaveLength(1);
   await agent.deleteSession(original);
-  expect(await readRuns(f.store, f.state.manifest.project.id)).toHaveLength(1);
+  expect(await f.runs()).toHaveLength(1);
   expect(agent.snapshot().turns).toHaveLength(1);
-  expect((await readAgentSessions(f.store, f.state.manifest.project.id)).map((row) => row.sessionId)).toContain(empty);
+  expect((await f.conversations()).map((row) => row.sessionId)).toContain(empty);
 });
 
 test('forks of the same parent keep distinct saved default labels', async ({ track }) => {
@@ -173,7 +179,7 @@ test('rewind markers survive reload independently of a fork and exports round-tr
   expect(agent.snapshot().turns[0]?.rewound).toBe(false);
   await agent.openSession(fork);
   expect(agent.snapshot().turns[0]?.rewound).toBe(true);
-  const rows = await readAgentSessions(f.store, f.state.manifest.project.id);
+  const rows = await f.conversations();
   const row = rows.find((item) => item.sessionId === fork)!;
   const markdown = sessionMarkdown(row, agent.snapshot().turns);
   const head = JSON.parse(markdown.slice(4, markdown.indexOf('\n---\n', 4)));
@@ -190,14 +196,14 @@ test('discard requires the shared-session count and removes the turn from every 
   const turn = await agent.submit('Remember the letter.');
   await agent.forkSession(turn!.turnId);
   await agent.loadInterrupted();
-  const run = (await readRuns(f.store, f.state.manifest.project.id))[0]!;
+  const run = (await f.runs())[0]!;
   expect(agent.sessionReferenceCount(run.runId)).toBe(2);
   await agent.discardRun(run.runId);
-  expect(await readRuns(f.store, f.state.manifest.project.id)).toHaveLength(1);
+  expect(await f.runs()).toHaveLength(1);
   await agent.discardRun(run.runId, 2);
-  expect(await readRuns(f.store, f.state.manifest.project.id)).toHaveLength(0);
+  expect(await f.runs()).toHaveLength(0);
   expect(agent.snapshot().turns).toHaveLength(0);
-  expect((await readAgentSessions(f.store, f.state.manifest.project.id)).every((row) => row.turns.length === 0)).toBe(true);
+  expect((await f.conversations()).every((row) => row.turns.length === 0)).toBe(true);
 });
 
 test('settled presentation omits reasoning, ghost, stream and preview payloads and keeps run events v3', async ({ track }) => {
@@ -205,14 +211,14 @@ test('settled presentation omits reasoning, ghost, stream and preview payloads a
   await f.keys.putPayload(f.profile.id, { apiKey: 'fake-session-api-key-sentinel', customHeaders: { 'x-test-header': 'fake-session-header-sentinel' } }, originOf(f.profile.baseUrl));
   const agent = f.controller();
   await agent.submit('Tell me about the lighthouse.');
-  const run = (await readRuns(f.store, f.state.manifest.project.id))[0]!;
+  const run = (await f.runs())[0]!;
   const presentation = run.presentation as { turn: { reasoning: string; ghost: unknown; streamed: string; requestContext?: unknown } };
   expect(presentation.turn.reasoning).toBe('');
   expect(presentation.turn.ghost).toBeNull();
   expect(presentation.turn.streamed).toBe('');
   expect(presentation.turn.requestContext).toBeUndefined();
   expect((await readRunEvents(f.store, run.runId))[0]).toMatchObject({ t: 'turn.start', v: 3 });
-  const serialized = JSON.stringify({ runs: await readRuns(f.store, f.state.manifest.project.id), events: await readRunEvents(f.store, run.runId), sessions: await readAgentSessions(f.store, f.state.manifest.project.id) });
+  const serialized = JSON.stringify({ runs: await f.runs(), events: await readRunEvents(f.store, run.runId), sessions: await f.conversations() });
   expect(serialized).not.toContain('fake-session-api-key-sentinel');
   expect(serialized).not.toContain('fake-session-header-sentinel');
 });
@@ -246,7 +252,7 @@ test('a failed conversation save is explicit, blocks switching and can be retrie
   retryWrites();
   await agent.retrySessionSave();
   expect(agent.snapshot().sessionSave).toEqual({ kind: 'idle', failure: null });
-  expect((await readAgentSessions(f.store, f.state.manifest.project.id))[0]?.turns).toHaveLength(1);
+  expect((await f.conversations())[0]?.turns).toHaveLength(1);
   expect(f.seen).toHaveLength(1);
 });
 
@@ -307,13 +313,13 @@ test('discarding the latest turn never reuses its id or ledger rows, even after 
   const second = await agent.submit('Discard turn two.');
   const id = agent.snapshot().sessionId;
   await agent.loadInterrupted();
-  const run = (await readRuns(f.store, f.state.manifest.project.id)).find((row) => row.intent === 'Discard turn two.')!;
+  const run = (await f.runs()).find((row) => row.intent === 'Discard turn two.')!;
   await agent.discardRun(run.runId, 1);
   const third = await agent.submit('This must be turn three.');
   expect(third?.turnId).toBe(`${id}.turn-3`);
   expect(third?.tokens.requests).toBe(1);
   await agent.loadInterrupted();
-  const latest = (await readRuns(f.store, f.state.manifest.project.id)).find((row) => row.intent === 'This must be turn three.')!;
+  const latest = (await f.runs()).find((row) => row.intent === 'This must be turn three.')!;
   await agent.discardRun(latest.runId, 1);
   const reopened = f.controller();
   const fourth = await reopened.submit('This must be turn four.');
@@ -321,7 +327,7 @@ test('discarding the latest turn never reuses its id or ledger rows, even after 
   expect(fourth?.tokens.requests).toBe(1);
   expect(fourth?.turnId).not.toBe(first?.turnId);
   expect(fourth?.turnId).not.toBe(second?.turnId);
-  expect((await readAgentSessions(f.store, f.state.manifest.project.id))[0]?.nextTurn?.chat).toBe(5);
+  expect((await f.conversations())[0]?.nextTurn?.chat).toBe(5);
 });
 
 test('presentation-less v3 runs are grouped in order and recover their durable usage', async ({ track }) => {
@@ -330,7 +336,7 @@ test('presentation-less v3 runs are grouped in order and recover their durable u
   const first = await agent.submit('Legacy first request.');
   const second = await agent.submit('Legacy second request.');
   const id = agent.snapshot().sessionId;
-  const runs = await readRuns(f.store, f.state.manifest.project.id);
+  const runs = await f.runs();
   await transact<void>(f.store.db, [AGENT_SESSION_STORE, RUN_STORE], 'readwrite', (tx, done) => {
     tx.objectStore(AGENT_SESSION_STORE).delete([f.state.manifest.project.id, id]);
     for (const { presentation: _presentation, ...run } of runs) tx.objectStore(RUN_STORE).put(run);
@@ -367,11 +373,11 @@ for (const existing of [false, true]) test(`legacy migration preserves every rol
   expect(agent.snapshot().sessionId).toBe(sessionId);
   expect(agent.snapshot().sessionUsage.totals.requests).toBe(0);
   const counters = existing ? { chat: 20, drafting: 8, background: 12 } : { chat: 10, drafting: 8, background: 6 };
-  expect((await readAgentSessions(f.store, projectId))[0]?.nextTurn).toEqual(counters);
+  expect((await f.conversations())[0]?.nextTurn).toEqual(counters);
   await agent.loadInterrupted();
   for (const role of ['chat', 'drafting', 'background']) await agent.discardRun(role, 1);
-  expect(await readRuns(f.store, projectId)).toEqual([]);
-  expect((await readAgentSessions(f.store, projectId))[0]?.nextTurn).toEqual(counters);
+  expect(await f.runs()).toEqual([]);
+  expect((await f.conversations())[0]?.nextTurn).toEqual(counters);
   const reopened = f.controller();
   const report = await reopened.submit('Continue after discarding imported logs.');
   expect(report?.turnId).toBe(`${sessionId}.turn-${counters.chat}`);
@@ -384,7 +390,7 @@ test('simultaneous session actions cannot persist one active row while showing a
   await agent.submit('Original session.');
   const original = agent.snapshot().sessionId;
   await Promise.all([agent.newSession(), agent.openSession(original)]);
-  const active = (await readAgentSessions(f.store, f.state.manifest.project.id)).filter((row) => row.active);
+  const active = (await f.conversations()).filter((row) => row.active);
   expect(active).toHaveLength(1);
   expect(active[0]?.sessionId).toBe(agent.snapshot().sessionId);
   expect(agent.snapshot().sessionId).not.toBe(original);
