@@ -408,18 +408,23 @@ export function moveFocus(grid: Grid, from: string | undefined, move: FocusMove)
       const target = grid.rows[r];
       if (target === undefined) return from;
       const here = grid.at.get(from as string) ?? 0;
-      let best = target.keys[0] as string;
-      let gap = Number.POSITIVE_INFINITY;
-      for (const key of target.keys) {
-        const d = Math.abs((grid.at.get(key) ?? 0) - here);
-        if (d < gap) {
-          gap = d;
-          best = key;
-        }
-      }
-      return best;
+      return nearestBy(target.keys, (key) => Math.abs((grid.at.get(key) ?? 0) - here));
     }
   }
+}
+
+/** The candidate `distance` puts nearest; the first of equals wins, and none for an empty list. */
+export function nearestBy<T>(candidates: readonly T[], distance: (candidate: T) => number): T | undefined {
+  let best: T | undefined;
+  let gap = Number.POSITIVE_INFINITY;
+  for (const candidate of candidates) {
+    const d = distance(candidate);
+    if (d < gap) {
+      gap = d;
+      best = candidate;
+    }
+  }
+  return best;
 }
 
 export const PART_RANK: Readonly<Record<StoryPart, number>> = { prologue: 0, main: 1, epilogue: 2 };

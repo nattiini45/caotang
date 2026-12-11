@@ -14,7 +14,7 @@ import type { StoryPart, TimelineModel } from '@caotang/timeline';
 
 import { altOf, pictureLabelOf } from '../media/picture-board-model.js';
 
-import { dayAtX, daysOfMove, mirroredX, xOfDay, type DayFrame } from './timeline-edit-model.js';
+import { dayAtX, daysOfMove, daysOutside, mirroredX, xOfDay, type DayFrame } from './timeline-edit-model.js';
 import { PART_RANK, moveOfKey, type Rect } from './timeline-model.js';
 
 /** The most thumbnails one bar carries; the rest are counted as "+N" (timeline.md §9.1). */
@@ -135,7 +135,7 @@ export function partForDay(model: Pick<TimelineModel, 'items'>, day: number, pre
   let best: { part: StoryPart; distance: number; preferred: boolean } | undefined;
   for (const item of model.items) {
     if (item.start === undefined || item.end === undefined) continue;
-    const distance = day < item.start ? item.start - day : day >= item.end ? day - item.end + 1 : 0;
+    const distance = daysOutside(item.start, item.end, day);
     const preferred = item.nodeId === preferNodeId;
     const better =
       best === undefined ||

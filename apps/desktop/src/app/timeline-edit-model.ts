@@ -13,7 +13,7 @@ import type { ProjectState } from '@caotang/store';
 import type { StoryPart, TimelineItem, TimelineModel } from '@caotang/timeline';
 
 import { planDrop, planKeyboardMove } from './binder-model.js';
-import { moveOfKey, type FocusMove, type Rect } from './timeline-model.js';
+import { moveOfKey, nearestBy, type FocusMove, type Rect } from './timeline-model.js';
 import { treeWithMoves, type MetaIntent, type ProposalPart, type MetaRow, type MoveRow, type MoveTarget, type Row, type ShiftRow } from './timeline-proposals.js';
 
 /** `projectTimeline`'s own defaults for the fixed-width separators; `projectTimeline` is given no other. A test pins them against the drawn boxes. */
@@ -49,22 +49,11 @@ export function dayFrames(model: TimelineModel): DayFrame[] {
 
 const clampDay = (day: number): number => clamp(Math.round(day), -DAY_OFFSET_LIMIT, DAY_OFFSET_LIMIT);
 
+/** How many days `day` lies outside the run `[from, to)`: zero inside it. */
+export const daysOutside = (from: number, to: number, day: number): number => (day < from ? from - day : day >= to ? day - to + 1 : 0);
+
 /** How far `x` is from the span `[low, high]`: zero inside it. */
 const gapTo = (low: number, high: number, x: number): number => (x < low ? low - x : x > high ? x - high : 0);
-
-/** The candidate `distance` puts nearest; the first of equals wins, and none for an empty list. */
-function nearestBy<T>(candidates: readonly T[], distance: (candidate: T) => number): T | undefined {
-  let best: T | undefined;
-  let gap = Number.POSITIVE_INFINITY;
-  for (const candidate of candidates) {
-    const d = distance(candidate);
-    if (d < gap) {
-      gap = d;
-      best = candidate;
-    }
-  }
-  return best;
-}
 
 /**
  * The unmirrored x of a day in a part. A day inside a run is where the run puts it; a day outside every run of the part is placed by
@@ -75,7 +64,7 @@ export function xOfDay(frames: readonly DayFrame[], part: StoryPart, day: number
   if (frames.length === 0) return undefined;
   const mine = frames.filter((frame) => frame.part === part);
   const pool = mine.length > 0 ? mine : part === 'prologue' ? [frames[0] as DayFrame] : part === 'epilogue' ? [frames[frames.length - 1] as DayFrame] : frames;
-  const best = nearestBy(pool, (frame) => (day < frame.from ? frame.from - day : day >= frame.to ? day - frame.to + 1 : 0)) as DayFrame;
+  const best = nearestBy(pool, (frame) => daysOutside(frame.from, frame.to, day)) as DayFrame;
   return best.x + (day - best.from) * ppd;
 }
 
