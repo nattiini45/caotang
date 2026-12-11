@@ -58,6 +58,22 @@ async function pair(h: Harness): Promise<{ primary: string; fallback: string }> 
   return { primary: primary.id, fallback: fallback.id };
 }
 
+type Pair = Awaited<ReturnType<typeof pair>>;
+
+/** A {@link fallbackHarness} over {@link pair}: the chat role sends to the primary with `model-x`, then to the listed fallback. */
+async function routedPair(
+  options: { net?: ScriptedFetch; observe?: (event: GatewayTraceEvent) => void; allowed?: (ids: Pair) => readonly string[] } = {},
+): Promise<{ h: Harness; ids: Pair }> {
+  const { allowed, ...rest } = options;
+  let ids: Pair = { primary: '', fallback: '' };
+  const h = fallbackHarness(
+    () => (ids.primary === '' || ids.fallback === '' ? undefined : { profileId: ids.primary, model: 'model-x', fallbacks: [{ profileId: ids.fallback }] }),
+    { ...rest, ...(allowed === undefined ? {} : { allowed: () => allowed(ids) }) },
+  );
+  ids = await pair(h);
+  return { h, ids };
+}
+
 const hostsOf = (net: ScriptedFetch): string[] => net.calls.map((call) => new URL(call.url).host);
 
 describe('complete() — ordered role fallbacks (provider-gateway §6)', () => {
@@ -66,11 +82,7 @@ describe('complete() — ordered role fallbacks (provider-gateway §6)', () => {
       .push(() => jsonResponse(429, { error: { message: 'slow down' } }))
       .push(() => sseResponse([delta('from the fallback'), finish('stop'), '[DONE]']));
     const events: GatewayTraceEvent[] = [];
-    let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
-    const routes = (): { profileId: string; model?: string; fallbacks?: readonly RoleTarget[] } | undefined =>
-      ids.primary === '' || ids.fallback === '' ? undefined : { profileId: ids.primary, model: 'model-x', fallbacks: [{ profileId: ids.fallback }] };
-    const h = fallbackHarness(routes, { net, observe: (event) => events.push(event) });
-    ids = await pair(h);
+    const { h, ids } = await routedPair({ net, observe: (event) => events.push(event) });
 
     const { chunks, error } = await collect(h.gateway.complete({ ...userMessage('one request'), role: 'chat' }));
     expect(error).toBeUndefined();
@@ -94,9 +106,7 @@ describe('complete() — ordered role fallbacks (provider-gateway §6)', () => {
     const net = new ScriptedFetch()
       .push(() => jsonResponse(529, { error: { message: 'overloaded' } }))
       .push(() => sseResponse([delta('ok'), finish('stop'), '[DONE]']));
-    let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
-    const h = fallbackHarness(() => (ids.primary === '' ? undefined : { profileId: ids.primary, model: 'model-x', fallbacks: [{ profileId: ids.fallback }] }), { net });
-    ids = await pair(h);
+    const { h, ids } = await routedPair({ net });
 
     await collect(h.gateway.complete({ ...userMessage('one request'), role: 'chat' }));
     const logged = h.gateway.requestLog.entries().map((entry) => entry.profileId);
@@ -106,9 +116,7 @@ describe('complete() — ordered role fallbacks (provider-gateway §6)', () => {
 
   it('does not fall back when the primary refuses the credentials', async () => {
     const net = new ScriptedFetch().push(() => jsonResponse(401, { error: { message: 'bad key' } }));
-    let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
-    const h = fallbackHarness(() => (ids.primary === '' ? undefined : { profileId: ids.primary, model: 'model-x', fallbacks: [{ profileId: ids.fallback }] }), { net });
-    ids = await pair(h);
+    const { h } = await routedPair({ net });
 
     const { error } = await collect(h.gateway.complete({ ...userMessage('one request'), role: 'chat' }));
     expect(error).toBeDefined();
@@ -124,9 +132,7 @@ describe('complete() — ordered role fallbacks (provider-gateway §6)', () => {
         setTimeout(() => controller.error(new Error('the body broke')), 20);
       },
     }), { status: 200, headers: { 'content-type': 'text/event-stream' } }));
-    let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
-    const h = fallbackHarness(() => (ids.primary === '' || ids.fallback === '' ? undefined : { profileId: ids.primary, model: 'model-x', fallbacks: [{ profileId: ids.fallback }] }), { net });
-    ids = await pair(h);
+    const { h } = await routedPair({ net });
 
     const { chunks } = await collect(h.gateway.complete({ ...userMessage('one request'), role: 'chat' }));
     expect(deltasOf(chunks)).toBe('partial');
@@ -134,12 +140,10 @@ describe('complete() — ordered role fallbacks (provider-gateway §6)', () => {
   });
 
   it('refuses a fallback the role no longer allows, before its key is revealed', async () => {
-    let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
-    const h = fallbackHarness(() => (ids.primary === '' ? undefined : { profileId: ids.primary, model: 'model-x', fallbacks: [{ profileId: ids.fallback }] }), {
+    const { h, ids } = await routedPair({
       net: new ScriptedFetch().push(() => jsonResponse(429, { error: { message: 'slow down' } })),
-      allowed: () => (ids.primary === '' ? [] : [ids.primary]),
+      allowed: (ids) => (ids.primary === '' ? [] : [ids.primary]),
     });
-    ids = await pair(h);
     const revealed: string[] = [];
     const spy = vi.spyOn(h.keys, 'revealPayload').mockImplementation(async (id) => {
       revealed.push(id);
@@ -155,9 +159,7 @@ describe('complete() — ordered role fallbacks (provider-gateway §6)', () => {
 
   it('keeps a request that pins its own profile on that profile alone', async () => {
     const net = new ScriptedFetch().push(() => sseResponse([delta('pinned'), finish('stop'), '[DONE]']));
-    let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
-    const h = fallbackHarness(() => (ids.primary === '' ? undefined : { profileId: ids.primary, model: 'model-x', fallbacks: [{ profileId: ids.fallback }] }), { net });
-    ids = await pair(h);
+    const { h, ids } = await routedPair({ net });
 
     const { chunks } = await collect(h.gateway.complete({ ...userMessage('pinned'), role: 'chat', profileId: ids.fallback }));
     expect(deltasOf(chunks)).toBe('pinned');
@@ -205,9 +207,7 @@ describe('complete() — ordered role fallbacks (provider-gateway §6)', () => {
     // A model hook names its route with `expectedRoute`: it is pinned to that profile, so the role's list never applies, and the
     // provider's own fault reaches the caller instead of an admission refusal for a destination it never asked for.
     const net = new ScriptedFetch().push(() => jsonResponse(429, { error: { message: 'slow down' } }));
-    let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
-    const h = fallbackHarness(() => (ids.primary === '' ? undefined : { profileId: ids.primary, model: 'model-x', fallbacks: [{ profileId: ids.fallback }] }), { net });
-    ids = await pair(h);
+    const { h, ids } = await routedPair({ net });
 
     const { error } = await collect(h.gateway.complete({
       ...userMessage('a hook request'),
@@ -219,23 +219,16 @@ describe('complete() — ordered role fallbacks (provider-gateway §6)', () => {
   });
 
   it('reports the route a role resolves right now, fallbacks included', async () => {
-    let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
-    const h = fallbackHarness(() => (ids.primary === '' ? undefined : { profileId: ids.primary, model: 'model-x', fallbacks: [{ profileId: ids.fallback }] }));
-    ids = await pair(h);
+    const { h, ids } = await routedPair();
     expect(h.gateway.resolveRoleRoute?.('chat')).toMatchObject({ profileId: ids.primary, fallbacks: [{ profileId: ids.fallback }] });
     expect(h.gateway.resolveRoleRoute?.('drafting')).toBeUndefined();
   });
 });
 
 describe('complete() — a fallback that answered starts the turn’s next request (provider-gateway §6)', () => {
-  const routes = (ids: () => { primary: string; fallback: string }) => () =>
-    (ids().primary === '' ? undefined : { profileId: ids().primary, model: 'model-x', fallbacks: [{ profileId: ids().fallback }] });
-
   it('sends a request that names a remembered target there first, and nowhere else', async () => {
     const net = new ScriptedFetch().push(() => sseResponse([delta('still the fallback'), finish('stop'), '[DONE]']));
-    let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
-    const h = fallbackHarness(routes(() => ids), { net });
-    ids = await pair(h);
+    const { h, ids } = await routedPair({ net });
     const answered: unknown[] = [];
 
     const { chunks, error } = await collect(h.gateway.complete(
@@ -256,9 +249,7 @@ describe('complete() — a fallback that answered starts the turn’s next reque
     const net = new ScriptedFetch()
       .push(() => jsonResponse(429, { error: { message: 'slow down' } }))
       .push(() => sseResponse([delta('the primary answers'), finish('stop'), '[DONE]']));
-    let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
-    const h = fallbackHarness(routes(() => ids), { net });
-    ids = await pair(h);
+    const { h, ids } = await routedPair({ net });
     const admitted: unknown[] = [];
     const answered: unknown[] = [];
 
@@ -277,9 +268,7 @@ describe('complete() — a fallback that answered starts the turn’s next reque
 
   it('starts at the role’s primary again when the remembered target is gone from the route', async () => {
     const net = new ScriptedFetch().push(() => sseResponse([delta('from the primary'), finish('stop'), '[DONE]']));
-    let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
-    const h = fallbackHarness(routes(() => ids), { net });
-    ids = await pair(h);
+    const { h } = await routedPair({ net });
 
     const { chunks, error } = await collect(h.gateway.complete(
       { ...userMessage('after the writer edited the list'), role: 'chat' },
@@ -295,9 +284,7 @@ describe('complete() — a fallback that answered starts the turn’s next reque
   it('never sends to a remembered target the role may no longer use', async () => {
     // A stale memory cannot widen what a role may reach: the route starts at its primary, and nothing is sent to the other profile.
     const net = new ScriptedFetch().push(() => sseResponse([delta('from the primary'), finish('stop'), '[DONE]']));
-    let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
-    const h = fallbackHarness(routes(() => ids), { net, allowed: () => [ids.primary] });
-    ids = await pair(h);
+    const { h, ids } = await routedPair({ net, allowed: (ids) => [ids.primary] });
 
     const { chunks, error } = await collect(h.gateway.complete(
       { ...userMessage('after the writer withdrew it'), role: 'chat' },
@@ -313,9 +300,7 @@ describe('complete() — a fallback that answered starts the turn’s next reque
   it('does not remember a destination whose stream ended on a fault', async () => {
     // A filtered reply is a finished stream with no answer in it: the caller must not start its next request there.
     const net = new ScriptedFetch().push(() => sseResponse([delta('part'), finish('content_filter'), '[DONE]']));
-    let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
-    const h = fallbackHarness(routes(() => ids), { net });
-    ids = await pair(h);
+    const { h, ids } = await routedPair({ net });
     const answered: unknown[] = [];
 
     const { chunks } = await collect(h.gateway.complete(
@@ -332,9 +317,7 @@ describe('complete() — a fallback that answered starts the turn’s next reque
   it('ignores a remembered target on a request that is pinned to its own destination', async () => {
     // A stamped request names its route, so the turn’s memory has nothing to say about it.
     const net = new ScriptedFetch().push(() => sseResponse([delta('the pinned answer'), finish('stop'), '[DONE]']));
-    let ids: { primary: string; fallback: string } = { primary: '', fallback: '' };
-    const h = fallbackHarness(routes(() => ids), { net });
-    ids = await pair(h);
+    const { h, ids } = await routedPair({ net });
     const answered: unknown[] = [];
 
     const { chunks, error } = await collect(h.gateway.complete(
