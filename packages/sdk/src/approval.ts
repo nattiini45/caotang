@@ -59,11 +59,6 @@ export function explainDecision(policy: NamedPolicy, pending: PendingCard): { re
   return { decision: APPROVE, reason: `every step is in the approved tools (${policy.approveTools.join(', ')})` };
 }
 
-/** The decision a built-in policy gives a card (see `explainDecision`). */
-export function decisionFor(policy: NamedPolicy, pending: PendingCard): Decision {
-  return explainDecision(policy, pending).decision;
-}
-
 /** The built-in policies, by name. */
 export type NamedPolicy = Exclude<ApprovalPolicy, (pending: PendingCard) => unknown>;
 
