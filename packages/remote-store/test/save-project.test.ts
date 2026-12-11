@@ -1,22 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { generateProjectKey, type SecretKey } from '@caotang/crypto';
-import { addDocument, createEmptyManifest, createProjectState, DOCS_DIR, MANIFEST_FILE, type ProjectState } from '@caotang/store';
-import { EncryptedRemoteArtifactFs, RemoteUnavailableError, saveProjectToAccount } from '../src/index.js';
+import { generateProjectKey } from '@caotang/crypto';
+import { DOCS_DIR, MANIFEST_FILE, type ProjectState } from '@caotang/store';
+import { projectWith } from '@caotang/store/testing';
+import { RemoteUnavailableError, saveProjectToAccount } from '../src/index.js';
 import { FakeBlobServer } from './fake-blob-server.js';
-
-const PROJECT_ID = 'p_LIGHTHOUSE';
-
-async function device(server: FakeBlobServer, key: SecretKey): Promise<EncryptedRemoteArtifactFs> {
-  return EncryptedRemoteArtifactFs.open({ store: server.client(), projectId: PROJECT_ID, projectKey: key });
-}
+import { device } from './devices.js';
 
 const T0 = new Date('2026-11-24T09:00:00.000Z');
 
 /** A project of one document, and the state a save writes from it. */
 function project(body: string): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse', T0));
-  addDocument(state, { parentId: 'manuscript', title: 'The Landing', body, now: T0, id: 'n_3W8RN2TQ6C' });
-  return state;
+  return projectWith({ title: 'The Lighthouse', now: T0, nodes: [{ title: 'The Landing', body, id: 'n_3W8RN2TQ6C' }] });
 }
 
 describe('a project save into the account', () => {
