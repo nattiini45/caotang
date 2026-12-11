@@ -92,8 +92,7 @@ export function registerEgressIpc(entryUrl: string, vault: KeyReader): void {
     // A body that broke because the page stopped the call is not one to finish: `abort` has already said how it ended.
     const finished = outcome !== 'unavailable' || !stream.controller.signal.aborted;
     if (finished) scrubber.end();
-    // A call the page stopped ends through `abort`, which has already said so; a page that went hears nothing at all. Sending an end
-    // for either would be a message about a request nobody is listening for.
+    // A page that went, or a call it stopped, is told nothing more: nobody is listening for that request.
     if (!alive()) return;
     streams.delete(id);
     if (outcome === 'too-large') stream.controller.abort();
