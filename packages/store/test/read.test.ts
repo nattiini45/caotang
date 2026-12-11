@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { MemoryArtifactFs, RECOVERED_TITLE, addNode, readProject, serializeCodexFile, writeProject, type ProjectState } from '../src/index.js';
+import { MemoryArtifactFs, RECOVERED_TITLE, addNode, readProject, serializeCodexFile, writeProject, type LoadResult, type ProjectState } from '../src/index.js';
 import { codexEntry, projectWith } from '../src/testing.js';
 
 const T0 = new Date('2026-09-29T02:00:00.000Z');
@@ -15,6 +15,13 @@ async function seeded(): Promise<{ fs: MemoryArtifactFs; state: ProjectState }> 
   const fs = new MemoryArtifactFs();
   await writeProject(fs, state, { now: T0 });
   return { fs, state };
+}
+
+/** The seeded folder with these files added, and its load. */
+async function loadWith(files: Record<string, string>): Promise<{ fs: MemoryArtifactFs; loaded: LoadResult }> {
+  const { fs } = await seeded();
+  for (const [path, text] of Object.entries(files)) fs.putFile(path, text);
+  return { fs, loaded: await readProject(fs, { now: T1 }) };
 }
 
 function docFile(id: string, title: string, body: string): string {
@@ -40,10 +47,7 @@ const recoveredFolderOf = (state: ProjectState): string => {
 
 describe('orphan docs/*.md import (§2 step 4)', () => {
   it('imports an orphan as a document under a Recovered folder and keeps the file', async () => {
-    const { fs } = await seeded();
-    fs.putFile('docs/n_ZZPHAN0001.md', docFile('n_ZZPHAN0001', 'The Return', 'She came back.'));
-
-    const loaded = await readProject(fs, { now: T1 });
+    const { fs, loaded } = await loadWith({ 'docs/n_ZZPHAN0001.md': docFile('n_ZZPHAN0001', 'The Return', 'She came back.') });
 
     expect(loaded.orphans).toEqual(['n_ZZPHAN0001.md']);
     const node = loaded.state.manifest.tree.find((n) => n.id === 'n_ZZPHAN0001');
@@ -58,13 +62,12 @@ describe('orphan docs/*.md import (§2 step 4)', () => {
   });
 
   it('puts every orphan in one Recovered folder, in filename order', async () => {
-    const { fs } = await seeded();
     // Front matter holds no structure, so the filename decides, not the order the files were written in.
-    fs.putFile('docs/n_QQQQQQQQQQ.md', docFile('n_QQQQQQQQQQ', 'Third', 'c'));
-    fs.putFile('docs/n_MMMMMMMMMM.md', docFile('n_MMMMMMMMMM', 'Second', 'b'));
-    fs.putFile('docs/n_KKKKKKKKKK.md', docFile('n_KKKKKKKKKK', 'First', 'a'));
-
-    const loaded = await readProject(fs, { now: T1 });
+    const { loaded } = await loadWith({
+      'docs/n_QQQQQQQQQQ.md': docFile('n_QQQQQQQQQQ', 'Third', 'c'),
+      'docs/n_MMMMMMMMMM.md': docFile('n_MMMMMMMMMM', 'Second', 'b'),
+      'docs/n_KKKKKKKKKK.md': docFile('n_KKKKKKKKKK', 'First', 'a'),
+    });
     const folder = recoveredFolderOf(loaded.state);
     const children = loaded.state.manifest.tree
       .filter((n) => n.parentId === folder)
@@ -109,10 +112,7 @@ describe('orphan docs/*.md import (§2 step 4)', () => {
   });
 
   it('leaves a file that is not `<node-id>.md` alone as an unknown file', async () => {
-    const { fs } = await seeded();
-    fs.putFile('docs/chapter-one.md', 'a file the author dropped in\n');
-
-    const loaded = await readProject(fs, { now: T1 });
+    const { fs, loaded } = await loadWith({ 'docs/chapter-one.md': 'a file the author dropped in\n' });
 
     expect(loaded.orphans).toEqual(['chapter-one.md']);
     // Minting an id for it would make the tree point at a file that cannot exist.
@@ -122,11 +122,8 @@ describe('orphan docs/*.md import (§2 step 4)', () => {
   });
 
   it('imports a file with no readable front matter, keeping the body whole', async () => {
-    const { fs } = await seeded();
     const raw = 'Just prose, no fence at all.\n\nSecond paragraph.\n';
-    fs.putFile('docs/n_ZZPHAN0001.md', raw);
-
-    const loaded = await readProject(fs, { now: T1 });
+    const { loaded } = await loadWith({ 'docs/n_ZZPHAN0001.md': raw });
     const node = loaded.state.manifest.tree.find((n) => n.id === 'n_ZZPHAN0001');
 
     expect(node?.title).toBe('n_ZZPHAN0001');
@@ -193,10 +190,7 @@ describe('orphan codex/*.md import (codex.md §3)', () => {
   });
 
   it('imports a codex file with no manifest entry, dropping dangling attachments', async () => {
-    const { fs } = await seeded();
-    fs.putFile('codex/c_5H8QK2M9RT.md', elenaFile);
-
-    const loaded = await readProject(fs, { now: T1 });
+    const { loaded } = await loadWith({ 'codex/c_5H8QK2M9RT.md': elenaFile });
 
     expect(loaded.orphanCodex).toEqual(['c_5H8QK2M9RT.md']);
     const entry = loaded.state.manifest.codex?.find((c) => c.id === 'c_5H8QK2M9RT');
@@ -246,11 +240,10 @@ describe('orphan codex/*.md import (codex.md §3)', () => {
   });
 
   it('imports two orphan files that name one id once, and keeps the second', async () => {
-    const { fs } = await seeded();
-    fs.putFile('codex/c_AAAAAAAAAA.md', elenaFile);
-    fs.putFile('codex/c_BBBBBBBBBB.md', elenaFile);
-
-    const loaded = await readProject(fs, { now: T1 });
+    const { loaded } = await loadWith({
+      'codex/c_AAAAAAAAAA.md': elenaFile,
+      'codex/c_BBBBBBBBBB.md': elenaFile,
+    });
 
     expect(loaded.state.manifest.codex?.filter((c) => c.id === 'c_5H8QK2M9RT')).toHaveLength(1);
     expect(loaded.orphanCodex).toHaveLength(1);
@@ -259,10 +252,7 @@ describe('orphan codex/*.md import (codex.md §3)', () => {
 
   // codex.md §2: an unknown `includePolicy` is coerced with a warning on the redundancy-file path as on the manifest path.
   it('warns on an unknown includePolicy in an orphan codex file, as the manifest path does', async () => {
-    const { fs } = await seeded();
-    fs.putFile('codex/c_5H8QK2M9RT.md', elenaFile.replace('includePolicy: detected', 'includePolicy: sometimes'));
-
-    const loaded = await readProject(fs, { now: T1 });
+    const { loaded } = await loadWith({ 'codex/c_5H8QK2M9RT.md': elenaFile.replace('includePolicy: detected', 'includePolicy: sometimes') });
 
     expect(loaded.state.manifest.codex?.[0]?.includePolicy).toBe('detected');
     const note = loaded.notices.find((n) => n.path === 'codex/c_5H8QK2M9RT.md' && n.message.includes('includePolicy'));
@@ -271,10 +261,7 @@ describe('orphan codex/*.md import (codex.md §3)', () => {
   });
 
   it('reports an unreadable codex file and leaves it on disk — the load path only', async () => {
-    const { fs } = await seeded();
-    fs.putFile('codex/c_5H8QK2M9RT.md', 'not a codex file at all\n');
-
-    const loaded = await readProject(fs, { now: T1 });
+    const { fs, loaded } = await loadWith({ 'codex/c_5H8QK2M9RT.md': 'not a codex file at all\n' });
 
     expect(loaded.orphanCodex).toEqual([]);
     expect(await fs.exists('codex/c_5H8QK2M9RT.md')).toBe(true);

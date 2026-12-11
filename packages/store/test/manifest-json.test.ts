@@ -271,10 +271,13 @@ describe('manifest serializer', () => {
     expect(keys).toEqual(['app', 'formatVersion', 'project', 'vocabulary', 'tree', 'derived', 'codex', 'recipes']);
   });
 
-  it('uses 2-space indentation throughout', () => {
+  it.each<[string, string[]]>([
+    ['uses 2-space indentation throughout', ['\n  "formatVersion": 1,', '\n    "id": "p_']],
+    ['keeps scalar arrays inline and object arrays expanded', ['"keywords": []', '"statuses": [']],
+    ['emits an empty wordCounts map as {} rather than a blank block', ['"wordCounts": {}']],
+  ])('%s', (_, expected) => {
     const text = serializeManifest(createEmptyManifest('K', T));
-    expect(text).toContain('\n  "formatVersion": 1,');
-    expect(text).toContain('\n    "id": "p_');
+    for (const part of expected) expect(text).toContain(part);
     expect(text).not.toMatch(/^\t/m);
   });
 
@@ -289,12 +292,6 @@ describe('manifest serializer', () => {
     }
   });
 
-  it('keeps scalar arrays inline and object arrays expanded', () => {
-    const text = serializeManifest(createEmptyManifest('K', T));
-    expect(text).toContain('"keywords": []');
-    expect(text).toContain('"statuses": [');
-  });
-
   it('sorts derived.wordCounts so a reorg cannot churn the derived block', () => {
     const m = createEmptyManifest('K', T);
     m.derived = {
@@ -304,10 +301,6 @@ describe('manifest serializer', () => {
     const text = serializeManifest(m);
     const order = [...text.matchAll(/"(n_[A-Z0-9]{10})": (\d+)/g)].map((mt) => mt[1]);
     expect(order).toEqual(['n_3W8RN2TQ6C', 'n_7K2QX9M4A1', 'n_ZZZZZZZZZZ']);
-  });
-
-  it('emits an empty wordCounts map as {} rather than a blank block', () => {
-    expect(serializeManifest(createEmptyManifest('K', T))).toContain('"wordCounts": {}');
   });
 
   it('omits additive arrays that were never set, rather than inventing entries', () => {
@@ -397,71 +390,76 @@ describe('manifest serializer', () => {
 // A refusal with no path to recovery makes a project unsaveable, so every value the writer refuses is normalized on load: dropped
 // with a warning, or given its documented meaning when absent. What the load keeps, the writer can write.
 describe('what the loader accepts, the writer can write back', () => {
-  it('drops a node stamp that is not an ISO date, rather than keeping a value every save would refuse', () => {
+  const raw = (value: object): Record<string, unknown> => value as unknown as Record<string, unknown>;
+
+  it.each<[string, (m: Manifest) => void, string[], (kept: Manifest) => void]>([
+    [
+      'a node stamp that is not an ISO date, rather than keeping a value every save would refuse',
+      (m) => {
+        raw(m.tree[1]!)['createdAt'] = 123;
+        raw(m.tree[2]!)['updatedAt'] = null;
+      },
+      ['tree[1].createdAt', 'tree[2].updatedAt'],
+      (kept) => {
+        expect(kept.tree[1]).not.toHaveProperty('createdAt');
+        expect(kept.tree[2]).not.toHaveProperty('updatedAt');
+      },
+    ],
+    [
+      'a codex stamp that is null or malformed — null included, which the writer cannot write either',
+      (m) => {
+        raw(m.codex![0]!)['createdAt'] = null;
+        raw(m.codex![0]!)['updatedAt'] = 'yesterday';
+      },
+      ['codex[0].createdAt', 'codex[0].updatedAt'],
+      (kept) => {
+        expect(kept.codex?.[0]).not.toHaveProperty('createdAt');
+        expect(kept.codex?.[0]).not.toHaveProperty('updatedAt');
+      },
+    ],
+    // The node named the dropped term, so the unknown-chip path runs: the value is kept, and the load says the vocabulary does not know it.
+    [
+      'a vocabulary term whose name or color is not a string, and the nodes that named it keep their value as an unknown chip',
+      (m) => {
+        raw(m.vocabulary.statuses[0]!)['color'] = 123;
+        raw(m.tree[1]!)['status'] = 'draft';
+      },
+      ['vocabulary.statuses[0]', 'tree[1].status'],
+      (kept) => {
+        expect(kept.vocabulary.statuses.map((term) => term.id)).toEqual(['revised', 'final']);
+        expect(kept.tree[1]?.status).toBe('draft');
+      },
+    ],
+    // An empty id makes `''` a 'known' status id the bus refuses, and a repeated id makes `vocabulary.upsert` edit only the first match.
+    [
+      'a vocabulary term with an empty or repeated id',
+      (m) => {
+        raw(m.vocabulary.statuses[0]!)['id'] = '';
+        m.vocabulary.labels.push({ id: 'act-1', name: 'Act 1 again', color: '#d9a44a' });
+      },
+      ['vocabulary.statuses[0].id', 'vocabulary.labels[1].id'],
+      (kept) => {
+        expect(kept.vocabulary.statuses.map((term) => term.id)).toEqual(['revised', 'final']);
+        expect(kept.vocabulary.labels.map((term) => term.id)).toEqual(['act-1']);
+      },
+    ],
+    [
+      'a vocabulary that is not an object, replacing it with an empty one, so the project still opens and still saves',
+      (m) => {
+        raw(m)['vocabulary'] = 'none';
+      },
+      ['vocabulary'],
+      (kept) => expect(kept.vocabulary).toEqual({ statuses: [], labels: [] }),
+    ],
+  ])('drops %s', (_, damage, warned, check) => {
     const m = rich();
-    (m.tree[1] as unknown as Record<string, unknown>)['createdAt'] = 123;
-    (m.tree[2] as unknown as Record<string, unknown>)['updatedAt'] = null;
+    damage(m);
 
     const r = validateManifest(m, { docFiles: [] });
 
     expect(r.ok).toBe(true);
-    expect(r.warnings.map((w) => w.path)).toEqual(
-      expect.arrayContaining(['tree[1].createdAt', 'tree[2].updatedAt']),
-    );
-    expect(r.manifest?.tree[1]).not.toHaveProperty('createdAt');
-    expect(r.manifest?.tree[2]).not.toHaveProperty('updatedAt');
-    expect(() => serializeManifest(r.manifest as Manifest)).not.toThrow();
-  });
-
-  it('drops a codex stamp that is null or malformed — null included, which the writer cannot write either', () => {
-    const m = rich();
-    (m.codex![0] as unknown as Record<string, unknown>)['createdAt'] = null;
-    (m.codex![0] as unknown as Record<string, unknown>)['updatedAt'] = 'yesterday';
-
-    const r = validateManifest(m, { docFiles: [] });
-
-    expect(r.ok).toBe(true);
-    expect(r.warnings.map((w) => w.path)).toEqual(
-      expect.arrayContaining(['codex[0].createdAt', 'codex[0].updatedAt']),
-    );
-    expect(r.manifest?.codex?.[0]).not.toHaveProperty('createdAt');
-    expect(r.manifest?.codex?.[0]).not.toHaveProperty('updatedAt');
-    expect(() => serializeManifest(r.manifest as Manifest)).not.toThrow();
-  });
-
-  it('drops a vocabulary term whose name or color is not a string, and the nodes that named it keep their value as an unknown chip', () => {
-    const m = rich();
-    (m.vocabulary.statuses[0] as unknown as Record<string, unknown>)['color'] = 123;
-    // The node named the term that is dropped, so the unknown-chip path runs: the
-    // value is kept, and the load says the vocabulary does not know it.
-    (m.tree[1] as unknown as Record<string, unknown>)['status'] = 'draft';
-
-    const r = validateManifest(m, { docFiles: [] });
-
-    expect(r.ok).toBe(true);
-    expect(r.warnings.map((w) => w.path)).toContain('vocabulary.statuses[0]');
-    expect(r.warnings.map((w) => w.path)).toContain('tree[1].status');
-    expect(r.manifest?.vocabulary.statuses.map((term) => term.id)).toEqual(['revised', 'final']);
-    expect(r.manifest?.tree[1]?.status).toBe('draft');
-    expect(() => serializeManifest(r.manifest as Manifest)).not.toThrow();
-  });
-
-  // A term id the bus could not use is a term the writer writes happily and the
-  // app cannot: an empty id makes `''` a 'known' status id the bus refuses, and
-  // a repeated id makes `vocabulary.upsert` edit only the first match.
-  it('drops a vocabulary term with an empty or repeated id', () => {
-    const m = rich();
-    (m.vocabulary.statuses[0] as unknown as Record<string, unknown>)['id'] = '';
-    m.vocabulary.labels.push({ id: 'act-1', name: 'Act 1 again', color: '#d9a44a' });
-
-    const r = validateManifest(m, { docFiles: [] });
-
-    expect(r.ok).toBe(true);
-    expect(r.warnings.map((w) => w.path)).toEqual(
-      expect.arrayContaining(['vocabulary.statuses[0].id', 'vocabulary.labels[1].id']),
-    );
-    expect(r.manifest?.vocabulary.statuses.map((term) => term.id)).toEqual(['revised', 'final']);
-    expect(r.manifest?.vocabulary.labels.map((term) => term.id)).toEqual(['act-1']);
+    expect(r.warnings.map((w) => w.path)).toEqual(expect.arrayContaining(warned));
+    check(r.manifest as Manifest);
     expect(() => serializeManifest(r.manifest as Manifest)).not.toThrow();
   });
 
@@ -472,7 +470,7 @@ describe('what the loader accepts, the writer can write back', () => {
     ['a Map', { tags: new Map([['wide', 1]]) }, 'tree[1].shot.tags', /node\.shot\.tags/],
   ])('drops media metadata holding %s, and the writer refuses it by name', (_, shot, warned, refused) => {
     const m = rich();
-    (m.tree[1] as unknown as Record<string, unknown>)['shot'] = shot;
+    raw(m.tree[1]!)['shot'] = shot;
 
     const r = validateManifest(m, { docFiles: [] });
 
@@ -482,99 +480,70 @@ describe('what the loader accepts, the writer can write back', () => {
     expect(() => serializeManifest(r.manifest as Manifest)).not.toThrow();
 
     const hand = rich();
-    (hand.tree[1] as unknown as Record<string, unknown>)['shot'] = shot;
+    raw(hand.tree[1]!)['shot'] = shot;
     expect(() => serializeManifest(hand)).toThrow(refused);
   });
 
-  // The counts are a cache the writer writes as JSON numbers, so a count that
-  // is not a number is dropped on load: the writer would write it as a quoted
-  // string (`n_x: "abc"`, through `scalar`), which is valid JSON and a count
-  // the next load drops again.
-  it('drops a word count that is not a number, and the writer refuses one by name', () => {
+  // The counts are a cache the writer writes as JSON numbers: a count that is not one would be written as a quoted string the next
+  // load drops again, and JSON parses `1e400` to Infinity, so a file can carry a count that is not finite. The writer is the second guard.
+  it.each<[string, unknown]>([
+    ['not a number', 'lots'],
+    ['not finite', Number.POSITIVE_INFINITY],
+  ])('drops a word count that is %s, and the writer refuses one by name', (_, count) => {
     const m = rich();
-    (m.derived as unknown as Record<string, unknown>)['wordCounts'] = { n_3W8RN2TQ6C: 'lots' };
+    raw(m.derived)['wordCounts'] = { n_3W8RN2TQ6C: count };
 
     const r = validateManifest(m, { docFiles: [] });
 
     expect(r.ok).toBe(true);
     expect(r.warnings.map((w) => w.path)).toContain('derived.wordCounts.n_3W8RN2TQ6C');
     expect(r.manifest?.derived.wordCounts).toEqual({});
-    // `toEqual` cannot tell a deleted count from one set to `undefined`, and
-    // the writer maps `undefined ?? 0` to `0` — so a count left in place would
-    // be written back as a different number. The key has to be gone.
+    // `toEqual` cannot tell a deleted count from one set to `undefined`, which the writer would write back as `0`: the key has to be gone.
     expect(r.manifest?.derived.wordCounts).not.toHaveProperty('n_3W8RN2TQ6C');
-    const text = serializeManifest(r.manifest as Manifest);
-    expect(() => JSON.parse(text)).not.toThrow();
-
-    // The writer is the second guard: a count that is not finite refuses the
-    // save, naming the field.
-    const hand = rich();
-    (hand.derived as unknown as Record<string, unknown>)['wordCounts'] = { n_3W8RN2TQ6C: Number.POSITIVE_INFINITY };
-    expect(() => serializeManifest(hand)).toThrow(/derived\.wordCounts/);
-  });
-
-  // The case the finite-number guard is there for: JSON parses `1e400` to
-  // Infinity, so a file can carry a count that is not finite. The load drops
-  // it, and the writer refuses one by name.
-  it('drops a word count that is not finite, and the writer refuses one by name', () => {
-    const m = rich();
-    (m.derived as unknown as Record<string, unknown>)['wordCounts'] = { n_3W8RN2TQ6C: Number.POSITIVE_INFINITY };
-
-    const r = validateManifest(m, { docFiles: [] });
-
-    expect(r.ok).toBe(true);
-    expect(r.warnings.map((w) => w.path)).toContain('derived.wordCounts.n_3W8RN2TQ6C');
-    expect(r.manifest?.derived.wordCounts).not.toHaveProperty('n_3W8RN2TQ6C');
-    // And a count that JSON itself parsed to Infinity is the same count.
+    expect(() => JSON.parse(serializeManifest(r.manifest as Manifest))).not.toThrow();
     expect(JSON.parse('{"n_x": 1e400}')['n_x']).toBe(Number.POSITIVE_INFINITY);
 
     const hand = rich();
-    (hand.derived as unknown as Record<string, unknown>)['wordCounts'] = { n_3W8RN2TQ6C: Number.POSITIVE_INFINITY };
+    raw(hand.derived)['wordCounts'] = { n_3W8RN2TQ6C: Number.POSITIVE_INFINITY };
     expect(() => serializeManifest(hand)).toThrow(/derived\.wordCounts/);
   });
 
-  it('gives an absent status or label the null the field table gives it, so the writer has a value to write', () => {
+  it.each<[string, (m: Manifest) => void, (kept: Manifest) => void]>([
+    [
+      'an absent status or label the null the field table gives it, so the writer has a value to write',
+      (m) => {
+        delete raw(m.tree[1]!)['status'];
+        delete raw(m.tree[1]!)['label'];
+      },
+      (kept) => {
+        expect(kept.tree[1]?.status).toBeNull();
+        expect(kept.tree[1]?.label).toBeNull();
+      },
+    ],
+    [
+      'an absent codex description, case flag and lists the empty values the spec gives them',
+      (m) => {
+        for (const key of ['description', 'caseSensitive', 'aliases', 'exclude', 'attachments', 'keywords', 'sources']) {
+          delete raw(m.codex![0]!)[key];
+        }
+      },
+      (kept) => {
+        const entry = raw(kept.codex![0]!);
+        expect(entry['description']).toBe('');
+        expect(entry['caseSensitive']).toBe(false);
+        expect(entry['aliases']).toEqual([]);
+        expect(entry['sources']).toEqual([]);
+      },
+    ],
+  ])('gives %s', (_, damage, check) => {
     const m = rich();
-    delete (m.tree[1] as unknown as Record<string, unknown>)['status'];
-    delete (m.tree[1] as unknown as Record<string, unknown>)['label'];
+    damage(m);
 
     const r = validateManifest(m, { docFiles: [] });
 
-    expect(r.manifest?.tree[1]?.status).toBeNull();
-    expect(r.manifest?.tree[1]?.label).toBeNull();
+    check(r.manifest as Manifest);
     const text = serializeManifest(r.manifest as Manifest);
     expect(() => JSON.parse(text)).not.toThrow();
     expect(text).not.toContain('undefined');
-  });
-
-  it('gives an absent codex description, case flag and lists the empty values the spec gives them', () => {
-    const m = rich();
-    const entry = m.codex![0] as unknown as Record<string, unknown>;
-    for (const key of ['description', 'caseSensitive', 'aliases', 'exclude', 'attachments', 'keywords', 'sources']) {
-      delete entry[key];
-    }
-
-    const r = validateManifest(m, { docFiles: [] });
-
-    const kept = r.manifest?.codex?.[0] as unknown as Record<string, unknown>;
-    expect(kept['description']).toBe('');
-    expect(kept['caseSensitive']).toBe(false);
-    expect(kept['aliases']).toEqual([]);
-    expect(kept['sources']).toEqual([]);
-    const text = serializeManifest(r.manifest as Manifest);
-    expect(() => JSON.parse(text)).not.toThrow();
-    expect(text).not.toContain('undefined');
-  });
-
-  it('replaces a vocabulary that is not an object with an empty one, so the project still opens and still saves', () => {
-    const m = rich();
-    (m as unknown as Record<string, unknown>)['vocabulary'] = 'none';
-
-    const r = validateManifest(m, { docFiles: [] });
-
-    expect(r.ok).toBe(true);
-    expect(r.warnings.map((w) => w.path)).toContain('vocabulary');
-    expect(r.manifest?.vocabulary).toEqual({ statuses: [], labels: [] });
-    expect(() => serializeManifest(r.manifest as Manifest)).not.toThrow();
   });
 });

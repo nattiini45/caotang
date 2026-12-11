@@ -63,24 +63,31 @@ function loadWith(key: 'filters' | 'goals', entries: unknown) {
   return { kept: r.manifest?.[key], warned: r.warnings.map((w) => w.path) };
 }
 
-describe('filters[] on load (binder-filters §4)', () => {
-  it('keeps a saved filter as it is, with no warning, and leaves the input untouched', () => {
-    const input = filter();
-    const { kept, warned } = loadWith('filters', [input]);
+describe('filters[] and goals[] as a whole', () => {
+  it.each<['filters' | 'goals', SavedFilter | ProjectGoal, SavedFilter | ProjectGoal]>([
+    ['filters', filter(), GOOD_FILTER],
+    ['goals', goal(), GOOD_GOAL],
+  ])('keeps a well-formed entry of %s as it is, with no warning, and leaves the input untouched', (key, input, good) => {
+    const { kept, warned } = loadWith(key, [input]);
     expect(warned).toEqual([]);
-    expect(kept).toEqual([filter()]);
-    expect(input).toEqual(GOOD_FILTER);
+    expect(kept).toEqual([structuredClone(good)]);
+    expect(input).toEqual(good);
   });
 
-  it('drops a filters value that is not an array, with a warning, and the project still opens', () => {
-    const m = base();
-    (m as unknown as Record<string, unknown>)['filters'] = {};
+  it.each<['filters' | 'goals', unknown]>([
+    ['filters', {}],
+    ['goals', { g_1: goal() }],
+  ])('drops a %s value that is not an array, with a warning, and the project still opens', (key, value) => {
+    const m = base() as unknown as Record<string, unknown>;
+    m[key] = value;
     const r = validateManifest(m, { docFiles: [] });
     expect(r.ok).toBe(true);
-    expect(r.warnings.map((w) => w.path)).toContain('filters');
-    expect(r.manifest).not.toHaveProperty('filters');
+    expect(r.warnings.map((w) => w.path)).toContain(key);
+    expect(r.manifest).not.toHaveProperty(key);
   });
+});
 
+describe('filters[] on load (binder-filters §4)', () => {
   it.each<[string, unknown[], string[], SavedFilter[]]>([
     ['drops a filter that is not a saved filter, and keeps the ones that are', [filter(), { id: 'q_02H2K3M4N5' }, 'not a filter'], ['filters[1]', 'filters[2]'], [filter()]],
     ['drops a filter whose criteria are not an object', [filter({ criteria: 'the sea' })], ['filters[0]'], []],
@@ -104,23 +111,6 @@ describe('filters[] on load (binder-filters §4)', () => {
 });
 
 describe('goals[] on load (goals-progress §2.2 and §3)', () => {
-  it('keeps a goal as it is, with no warning, and leaves the input untouched', () => {
-    const input = goal();
-    const { kept, warned } = loadWith('goals', [input]);
-    expect(warned).toEqual([]);
-    expect(kept).toEqual([goal()]);
-    expect(input).toEqual(GOOD_GOAL);
-  });
-
-  it('drops a goals value that is not an array, with a warning, and the project still opens', () => {
-    const m = base();
-    (m as unknown as Record<string, unknown>)['goals'] = { g_1: goal() };
-    const r = validateManifest(m, { docFiles: [] });
-    expect(r.ok).toBe(true);
-    expect(r.warnings.map((w) => w.path)).toContain('goals');
-    expect(r.manifest).not.toHaveProperty('goals');
-  });
-
   const session = { kind: 'weekly', resetDay: 1 };
   it.each<[string, unknown[], string[], ProjectGoal[]]>([
     [
