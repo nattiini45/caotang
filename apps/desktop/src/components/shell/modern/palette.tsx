@@ -34,7 +34,7 @@ import type { SettingsSection } from '../../Settings.js';
 import type { ShellRegions } from '../regions.js';
 import { Icon, type IconName } from './icons.js';
 import { paletteChannel } from './requests.js';
-import { chooseView, showSidebarTab } from './views.js';
+import { chooseView, showSidebarTab, viewOfCenter } from './views.js';
 import type { ModernSlotProps } from './slots.js';
 
 // Every Settings section is in the palette: a section added to the dialog and not to the model fails to compile here.
@@ -277,7 +277,7 @@ const RUNNERS: { readonly [K in PaletteTarget['kind']]: (target: Extract<Palette
   node: (target, { search }) => search.openNode(target.nodeId),
   codex: (target, { search }) => search.openCodexEntry(target.entryId),
   action: (target, { actions }) => actions.find((action) => action.id === target.actionId)?.run(),
-  view: (target, { view }) => chooseView(view, target.view === 'editor' ? 'write' : target.view === 'corkboard' ? 'board' : target.view),
+  view: (target, { view }) => chooseView(view, viewOfCenter(target.view)),
   tab: (target, { view }) => showSidebarTab(view, target.tab),
   'agent-logs': (_target, { view }) => showSidebarTab(view, 'agent'),
   'scene-info': (_target, { search }) => search.openSceneInfo(),
