@@ -235,16 +235,13 @@ function fail(error: unknown): void {
 }
 
 // Heard before the app is ready, which is when macOS delivers them: the window may not exist yet, and a command waits for the page.
-app.on('open-url', (event, url) => {
+const handedOn = (event: Electron.Event, argument: string): void => {
   event.preventDefault();
   showWindow();
-  deliverAll([url]);
-});
-app.on('open-file', (event, path) => {
-  event.preventDefault();
-  showWindow();
-  deliverAll([path]);
-});
+  deliverAll([argument]);
+};
+app.on('open-url', handedOn);
+app.on('open-file', handedOn);
 
 if (app.commandLine.hasSwitch('no-sandbox')) {
   console.error('Caotang for desktop requires the Chromium sandbox.');
