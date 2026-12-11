@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { transact } from '../src/runtime/store.js';
-import { closeOpenedStores, openTestStore } from '../src/testing.js';
+import { closeOpenedStores, openTestStore, projectWith } from '../src/testing.js';
 import {
   AGENT_SESSION_PROJECT_INDEX, AGENT_SESSION_STORE, DEFAULT_AGENT_SESSION_RETENTION,
   DOCUMENT_STORE, GOAL_RUN_STORE, PROJECT_STORE, RUNTIME_DB_VERSION, RUN_EVENT_STORE, RUN_STORE,
   SESSION_STORE, SNAPSHOT_STORE, MemoryIndexedDb, ProjectNotFoundError, HOME_AGENT_SESSION_PROJECT_ID,
-  agentSessionReferences, appendRunEvents, createEmptyManifest, createProjectState,
+  agentSessionReferences, appendRunEvents, createEmptyManifest,
   createRun, deleteProject, deleteRun, planAgentSessionEviction,
   pruneAgentSessions, pruneRuns, readAgentSessions, readRun, readRunBaseline,
   readRunEvents, readRuns, removeAgentSession, saveAgentSession, settleAgentSessionTurn,
@@ -31,11 +31,7 @@ const run = (runId: string, over: Partial<RunRow> = {}): RunRow => ({
 async function fixture() {
   const factory = new MemoryIndexedDb();
   const store = await openTestStore(factory, DB);
-  for (const id of [P, Q]) {
-    const manifest = createEmptyManifest('Project', new Date(0));
-    manifest.project.id = id;
-    await writeProjectState(store, createProjectState(manifest));
-  }
+  for (const projectId of [P, Q]) await writeProjectState(store, projectWith({ title: 'Project', now: new Date(0), projectId }));
   return { factory, store };
 }
 
