@@ -1,12 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './test.js';
-import { fileURLToPath } from 'node:url';
-import type * as UiAgentModule from '../apps/desktop/test/ui-agent-fixture.js';
-import { endpointRoute, FAKE_ENDPOINT, fakeEndpoint, useFakeEndpoint as configureFakeEndpoint, type FakeReply } from './endpoint.js';
+import { sdkAct, sdkApprove, sdkSnapshot, answerWith } from './agent-run-support.js';
+import { endpointRoute, FAKE_ENDPOINT, fakeEndpoint, type FakeReply } from './endpoint.js';
 import { createProject, idbGet, idbPut, openSettings, projectTrace, waitForSaved } from './support.js';
-
-const uiAgentUrl = `/@fs/${fileURLToPath(new URL('../apps/desktop/test/ui-agent-fixture.ts', import.meta.url)).replaceAll('\\', '/').replace(/^\/+/, '')}`;
-type UiAgent = typeof UiAgentModule;
 
 const WORDS = {
   en: {
@@ -55,13 +51,10 @@ test('UI SDK can inspect and operate memory without bypassing paid-request appro
   await openAgent(page, 'classic');
   const panel = page.getByTestId('agent-panel');
   for (const intent of ['Keep the storm.', 'Use the lighthouse.', 'Who knows about the letter?']) await sendAndSettle(panel, intent);
-  const act = async (ref: string, action: string, args: unknown[] = []) => page.evaluate(async ({ url, ref, action, args }) => {
-    const { agent } = await import(/* @vite-ignore */ url) as UiAgent;
-    return agent.act({ steps: [{ ref, action, args }] });
-  }, { url: uiAgentUrl, ref, action, args });
+  const act = (ref: string, action: string, args?: unknown[]) => sdkAct(page, ref, action, args);
   const opened = await act('Conversation memory', 'toggle');
   expect(opened.ok, JSON.stringify(opened)).toBe(true);
-  const entries = await page.evaluate(async (url) => (await import(/* @vite-ignore */ url) as UiAgent).agent.snapshot(), uiAgentUrl);
+  const entries = await sdkSnapshot(page);
   for (const entry of entries) expect(entry.label, `${entry.component} ${entry.ref} has no name`).toBeTruthy();
   for (const label of ['Conversation memory', 'Conversation role', 'Compaction focus (optional)', 'Compact']) {
     expect(entries.map((entry) => entry.label)).toContain(label);
@@ -76,7 +69,7 @@ test('UI SDK can inspect and operate memory without bypassing paid-request appro
   const beforeCompact = requests.length;
   expect((await act('Compact', 'press')).ok).toBe(false);
   expect(requests).toHaveLength(beforeCompact);
-  await page.evaluate(async (url) => (await import(/* @vite-ignore */ url) as UiAgent).approve(), uiAgentUrl);
+  await sdkApprove(page);
   expect((await act('Compact', 'press')).ok).toBe(true);
   const memory = panel.getByTestId('agent-memory');
   await expect(memory.locator('.agent-memory-text')).toContainText('Keep the storm.');
@@ -141,8 +134,7 @@ async function prepareProviderPreferences(page: Page, language: string): Promise
 
 test('settled sessions survive reload, continue their L6 and fork without a manuscript write', async ({ page }) => {
   const requests: string[] = [];
-  await fakeEndpoint(page, (request) => { requests.push(request.user); return 'The ferryman knows about the letter.'; });
-  await configureFakeEndpoint(page);
+  await answerWith(page, (request) => { requests.push(request.user); return 'The ferryman knows about the letter.'; });
   await createProject(page, 'Session Book');
   await openAgent(page, 'classic');
   const panel = page.getByTestId('agent-panel');

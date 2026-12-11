@@ -1,35 +1,22 @@
-import { fileURLToPath } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
-import type * as UiAgentModule from '../apps/desktop/test/ui-agent-fixture.js';
 import type * as TaskStoreModule from '../apps/desktop/src/app/task-store.js';
 import type * as AgentModule from '../apps/desktop/src/app/agent.js';
 import type { PlanStep } from '../packages/harness/src/index.js';
 
 import { agent } from './agent-page.js';
+import { pressThroughSdk } from './agent-run-support.js';
 import { holdCancellingTask, releaseTaskStartup } from './task-cancellation.js';
 import { openSaveSettings } from './save-channel-fixture.js';
 import { idOf, projectTrace, chooseInterfaceLanguage} from './support.js';
 import { openReviewInbox, queuedReviewProject, storedReviewTasks } from './queued-review.js';
 
-type UiAgent = typeof UiAgentModule;
 interface HeldQueueSave {
   started: boolean;
   release: () => void;
   restore: () => void;
 }
 type HeldSaveName = 'heldAcknowledgment' | 'heldReviewSave';
-const uiAgentUrl = `/@fs/${fileURLToPath(new URL('../apps/desktop/test/ui-agent-fixture.ts', import.meta.url)).replaceAll('\\', '/').replace(/^\/+/, '')}`;
-
-/** The UI SDK's entry labelled `label`, and what pressing it through the SDK returned. */
-async function pressThroughSdk(page: Page, label: string) {
-  const entries = await page.evaluate(async (url) => (await import(url) as UiAgent).agent.snapshot(), uiAgentUrl);
-  const entry = entries.find((candidate) => candidate.label === label);
-  expect(entry).toBeDefined();
-  const result = await page.evaluate(async ({ url, ref }) => (await import(url) as UiAgent).agent.act({ steps: [{ ref, action: 'press' }] }), { url: uiAgentUrl, ref: entry!.ref });
-  return { entry, result };
-}
-
 /**
  * Holds the first task save `name` stands for until it is released: `heldAcknowledgment` an acknowledged task's, `heldReviewSave` a
  * queued review's first. The handle reads whether it started, releases it, and restores the store's own save.
