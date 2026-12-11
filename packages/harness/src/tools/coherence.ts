@@ -49,16 +49,15 @@ import {
   type DialogueFacts,
   type ReviewContext,
   type ReviewPlan,
-  type ScanData,
   type ScopeSpec,
   type ToolFailure,
 } from '@caotang/coherence';
 import type { ProjectState, TreeNode } from '@caotang/store';
 
-import { refusal } from '../errors.js';
+import { failure, refusal } from '../errors.js';
 import { capOf } from '../metadata.js';
 import { fitsCap } from '../tokens.js';
-import type { AsyncToolPort, CallParams, PortToolName, ToolPort, ToolOutcome, ToolValue } from '../types.js';
+import type { AsyncToolPort, CallParams, PortToolName, ToolPort, ToolValue } from '../types.js';
 
 /**
  * What the app tells the coherence tools about its own settings and data, read at each call so a change in Settings applies to
@@ -172,11 +171,11 @@ function overGuard(name: PortToolName): CommandError {
 }
 
 /**
- * The scan's answer with as many finding groups as its cap admits, and the number left out. The groups
- * keep the order the engine gave them. The cut is found by bisection, because a longer prefix of the
+ * An answer with as many finding groups as its cap admits, and the number left out: the scan's, the review's and the external
+ * review's. The groups keep the order the engine gave them. The cut is found by bisection, because a longer prefix of the
  * groups never fits where a shorter one does not.
  */
-function fitGroups<T extends { readonly groups: ScanData['groups'] }>(data: T, cap: number): { readonly data: Record<string, unknown>; readonly omitted: number } {
+export function fitGroups<T extends { readonly groups: readonly unknown[] }>(data: T, cap: number): { readonly data: Record<string, unknown>; readonly omitted: number } {
   const fits = (count: number): boolean => fitsCap({ ...data, groups: data.groups.slice(0, count) }, cap);
   let low = 0;
   let high = data.groups.length;
@@ -321,6 +320,7 @@ export function coherenceAsyncPorts(clock: () => number, source: CoherenceSource
       );
     }
     const model = source.model?.();
+    const excluded = excludedBy(context.withheld);
     if (model === undefined) {
       return failure(refusal('invalid-params', 'No provider is active, so the review cannot run. Add a provider in Settings, then run the review again.', { target: 'coherence.review' }));
     }
@@ -332,7 +332,7 @@ export function coherenceAsyncPorts(clock: () => number, source: CoherenceSource
       now: new Date(clock()),
       model: { model: model.model, complete: (request) => model.complete({ ...request, turnId: context.turnId, ...(context.sessionId === undefined ? {} : { sessionId: context.sessionId }) }) },
       ...(source.review === undefined ? {} : { review: source.review(context.withheld === undefined ? context.state : withheldState(context.state, context.withheld), context.contextOverrides) }),
-      ...(excludedBy(context.withheld) === undefined ? {} : { isExcluded: excludedBy(context.withheld) }),
+      ...(excluded === undefined ? {} : { isExcluded: excluded }),
       currentFile: () => heldFile(context.state),
       ...(context.signal === undefined ? {} : { signal: context.signal }),
     });
@@ -353,9 +353,4 @@ export function coherenceAsyncPorts(clock: () => number, source: CoherenceSource
     return ok({ data: { ...fitted.data }, summary: result.summary, affected: [], ...(notes.length === 0 ? {} : { notes }) });
   };
   return { 'coherence.review': review };
-}
-
-/** A refusal as an outcome, for a port that has none to give. */
-function failure(error: CommandError): ToolOutcome {
-  return { ok: false, error };
 }
