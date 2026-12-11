@@ -26,6 +26,7 @@ import {
   type PendingCard,
   type PlanOffer,
   type PlanStep,
+  type StepRevisions,
 } from '../../src/index.js';
 import { MODEL_BACKED_TOOLS } from '../../src/agent/cards.js';
 import { MODEL_BACKED } from '../../src/agent/model-backed.js';
@@ -43,6 +44,12 @@ function withScenes(count: number): ProjectState {
 }
 
 const TITLES = ['The Landing', 'The Storm', 'The Friend', 'Scene 1', 'Scene 2'];
+
+/** The mock's answer to each synopsis draft. */
+const QUIET = prose('Document "', 'A quiet synopsis.');
+
+/** A native write that drafts nothing. */
+const LABEL: PlanStep = { tool: 'meta.set', params: { targets: [FRIEND], label: 'act-2' }, expect: 'a label' };
 
 const synopses = (docs: readonly string[] = TITLES): PlanStep => ({
   tool: 'synopsis.fill',
@@ -62,7 +69,7 @@ async function sessionOver(
   } = {},
 ) {
   const harness = createHarness({ state, ports: createAgentPorts() });
-  const gateway = await mockGateway(options.scripts ?? [prose('Document "', 'A quiet synopsis.')]);
+  const gateway = await mockGateway(options.scripts ?? [QUIET]);
   const cards: PendingCard[] = [];
   const offers: PlanOffer[] = [];
   const session: AgentSession = createAgentSession({
@@ -95,7 +102,7 @@ describe('what a plan costs and whether it may run unattended', () => {
       { tool: 'scene.draft', params: { doc: 'The Friend', instruction: 'Open.' }, expect: 'a draft' },
       { tool: 'prompt.draft', params: { shots: ['a', 'b', 'c'], vendor: 'runway-gen4' }, expect: 'prompts' },
       { tool: 'shots.derive', params: { doc: 'x' }, expect: 'shots' },
-      { tool: 'meta.set', params: { targets: [FRIEND], label: 'act-2' }, expect: 'a label' },
+      LABEL,
     ];
     expect(estimatedModelCalls(plan)).toBe(5 + 1 + 3 + 1);
     expect(BACKGROUND_OFFER_MIN_CALLS).toBe(5);
@@ -114,10 +121,9 @@ describe('what a plan costs and whether it may run unattended', () => {
 
   it('allowNoModelStep skips only the model-step requirement, keeping every other refusal', () => {
     const nativeRead: PlanStep = { tool: 'project.overview', params: {}, expect: 'an overview' };
-    const nativeWrite: PlanStep = { tool: 'meta.set', params: { targets: [FRIEND], label: 'act-2' }, expect: 'a label' };
     expect(backgroundEligibility([nativeRead]).eligible).toBe(false);
     expect(backgroundEligibility([nativeRead], undefined, { allowNoModelStep: true })).toEqual({ eligible: true });
-    expect(backgroundEligibility([nativeWrite], undefined, { allowNoModelStep: true })).toEqual({ eligible: true });
+    expect(backgroundEligibility([LABEL], undefined, { allowNoModelStep: true })).toEqual({ eligible: true });
     expect(backgroundEligibility([{ tool: 'skill.read', params: { name: 'style' }, expect: 'x' }], undefined, { allowNoModelStep: true }).eligible).toBe(false);
     expect(backgroundEligibility([{ tool: 'mcp__srv__read', params: {}, expect: 'x' }], undefined, { allowNoModelStep: true }).eligible).toBe(false);
     expect(backgroundEligibility([{ tool: 'coherence.review', params: {}, expect: 'x' }], undefined, { allowNoModelStep: true }).eligible).toBe(false);
@@ -131,7 +137,7 @@ describe('the offer before a big plan is staged', () => {
   it('asks about a plan of five calls, with the steps, the estimate and the turn cap, before any draft is made', async () => {
     const seen: PlanOffer[] = [];
     const { session, gateway } = await sessionOver(withScenes(2), {
-      scripts: [plan(TITLES), prose('Document "', 'A quiet synopsis.')],
+      scripts: [plan(TITLES), QUIET],
       offer: (offer) => {
         seen.push(offer);
         // Only the planner's call has been made when the writer is asked.
@@ -150,7 +156,7 @@ describe('the offer before a big plan is staged', () => {
 
   it('does not ask about a plan under the threshold', async () => {
     const { session, offers, cards } = await sessionOver(withScenes(2), {
-      scripts: [plan(TITLES.slice(0, 4)), prose('Document "', 'A quiet synopsis.')],
+      scripts: [plan(TITLES.slice(0, 4)), QUIET],
       offer: () => 'cancel',
     });
     const report = await session.submit(INTENT);
@@ -166,13 +172,13 @@ describe('the offer before a big plan is staged', () => {
         { tool: 'coherence.review', params: { scope: { mode: 'full' } }, expect: 'a review' },
       ),
     ]);
-    const { session, offers } = await sessionOver(withScenes(2), { scripts: [mixed, prose('Document "', 'A quiet synopsis.')], offer: () => 'cancel' });
+    const { session, offers } = await sessionOver(withScenes(2), { scripts: [mixed, QUIET], offer: () => 'cancel' });
     await session.submit(INTENT);
     expect(offers).toHaveLength(0);
   });
 
   it('stages and shows the usual card when the writer answers now', async () => {
-    const { session, cards, harness } = await sessionOver(withScenes(2), { scripts: [plan(TITLES), prose('Document "', 'A quiet synopsis.')], offer: () => 'now' });
+    const { session, cards, harness } = await sessionOver(withScenes(2), { scripts: [plan(TITLES), QUIET], offer: () => 'now' });
     const report = await session.submit(INTENT);
     expect(report.status).toBe('applied');
     expect(cards).toHaveLength(1);
@@ -180,7 +186,7 @@ describe('the offer before a big plan is staged', () => {
   });
 
   it('ends the turn with a queued report and makes no draft when the writer answers background', async () => {
-    const { session, cards, gateway } = await sessionOver(withScenes(2), { scripts: [plan(TITLES), prose('Document "', 'A quiet synopsis.')], offer: () => 'background' });
+    const { session, cards, gateway } = await sessionOver(withScenes(2), { scripts: [plan(TITLES), QUIET], offer: () => 'background' });
     const report = await session.submit(INTENT);
     expect(report.status).toBe('replied');
     expect(report.text).toBe('Queued in the background: 5 model calls. Results appear in Tasks when ready.');
@@ -264,7 +270,7 @@ describe('the review of a plan staged earlier (submitStaged)', () => {
 
   it.each([
     { kind: 'model-backed', step: synopses(['The Storm', 'The Friend']) },
-    { kind: 'native', step: { tool: 'meta.set', params: { targets: [FRIEND], label: 'act-2' }, expect: 'a label' } },
+    { kind: 'native', step: LABEL },
   ])('refuses a staged $kind write in Plan-only mode without a card or another model call', async ({ step }) => {
     const state = withScenes(2);
     const stager = await sessionOver(state);
@@ -359,17 +365,12 @@ describe('the review of a plan staged earlier (submitStaged)', () => {
     expect(state.manifest.tree.find((node) => node.id === STORM)?.synopsis).toBe('A fresh synopsis.');
   });
 
-  it('refuses a stored plan that could not have been queued', async () => {
-    const state = withScenes(2);
-    const reviewer = await sessionOver(state, { scripts: [] });
-    const report = await reviewer.session.submitStaged(INTENT, { steps: [{ tool: 'mcp__srv__write', params: {}, expect: 'x' }] }, [undefined], [{}]);
-    expect(report.status).toBe('failed');
-    expect(reviewer.cards).toHaveLength(0);
-  });
-
-  it('refuses a stored plan that does not parse', async () => {
+  it.each<[string, unknown, readonly unknown[], readonly StepRevisions[]]>([
+    ['could not have been queued', { steps: [{ tool: 'mcp__srv__write', params: {}, expect: 'x' }] }, [undefined], [{}]],
+    ['does not parse', { steps: 'nope' }, [], []],
+  ])('refuses a stored plan that %s', async (_case, stored, proposals, revisions) => {
     const reviewer = await sessionOver(withScenes(2), { scripts: [] });
-    const report = await reviewer.session.submitStaged(INTENT, { steps: 'nope' }, [], []);
+    const report = await reviewer.session.submitStaged(INTENT, stored, proposals, revisions);
     expect(report.status).toBe('failed');
     expect(reviewer.cards).toHaveLength(0);
   });
