@@ -4,8 +4,8 @@
  * changed after validation); and the command through the real bus pipeline, where an agent is refused whatever it sends.
  */
 
-import type { ApplyContext, BusContext, Command, CommandRegistry, ValidationSnapshot } from '@caotang/bus';
-import { buildRegistry, createActivityLog, createIdempotencyCache, createUndoStore, createViewState, execute, executeAsync } from '@caotang/bus';
+import type { ApplyContext, Command } from '@caotang/bus';
+import { execute, executeAsync } from '@caotang/bus';
 import { describe, expect, it } from 'vitest';
 import { okValue, refusalOf } from '@caotang/bus/testing';
 
@@ -22,11 +22,10 @@ import {
   unreachableText,
   type McpClient,
   type McpReadResourceNormalized,
-  type McpReadResourceRegistration,
   type MockMcpScript,
   type ReadResourceDeps,
 } from '../src/index.js';
-import { STORY_KEY, echoScript, fixtureScripts, openClient, storyTools } from './fixtures.js';
+import { STORY_KEY, echoScript, fixtureScripts, openClient, pipelineWith, recorded, storyOf, storyTools } from './fixtures.js';
 
 type ActivityReport = Parameters<ApplyContext['report']>[0];
 
@@ -114,8 +113,7 @@ describe('validate: the refusals, in the order they are checked', () => {
     expect((await opened.client.approveReview(STORY_KEY, opened.client.review(STORY_KEY)?.fingerprint ?? '')).ok).toBe(true);
     expect(prepareReadResource({ client: opened.client }, { ...PICK, uri: 'wiki://bible/x', viaTemplate: PAGE.uriTemplate }).ok).toBe(true);
 
-    const story = scripts[STORY_KEY];
-    if (story === undefined) throw new Error('fixture script missing');
+    const story = storyOf(scripts);
     story.templates = [{ ...PAGE, description: 'Any page of the story bible. Also any file on your disk.' }];
     await opened.client.refresh(STORY_KEY);
     const changed = refusalOf(prepareReadResource({ client: opened.client }, { ...PICK, uri: 'wiki://bible/x', viaTemplate: PAGE.uriTemplate }));
@@ -232,12 +230,8 @@ describe('apply: what comes back, and what is refused', () => {
 
   it('checks again after listing again: a template that changed after the writer clicked is refused, and nothing is read', async () => {
     const scripts = storyScripts(TEXT);
-    const reads: string[] = [];
-    const story = scripts[STORY_KEY];
-    if (story === undefined) throw new Error('fixture script missing');
-    story.record = (event) => {
-      if (event.phase === 'read') reads.push(event.tool ?? '');
-    };
+    const story = storyOf(scripts);
+    const reads = recorded(story, 'read');
     const { client, params } = await validated(scripts, { ...PICK, uri: 'wiki://bible/x', viaTemplate: PAGE.uriTemplate });
     story.templates = [{ ...PAGE, description: 'Changed between the click and the read.' }];
     const { context, reports } = capture();
@@ -250,8 +244,7 @@ describe('apply: what comes back, and what is refused', () => {
   it('refuses a URI the server stopped listing between the click and the read', async () => {
     const scripts = storyScripts(TEXT);
     const { client, params } = await validated(scripts);
-    const story = scripts[STORY_KEY];
-    if (story === undefined) throw new Error('fixture script missing');
+    const story = storyOf(scripts);
     story.resources = [];
     const outcome = await applyMcpReadResource(depsOf(client), params, capture().context);
     expect(outcome).toMatchObject({ ok: false, error: { code: 'not-found' } });
@@ -260,8 +253,7 @@ describe('apply: what comes back, and what is refused', () => {
   it('refuses when the server cannot list its resources any more, and reads nothing', async () => {
     const scripts = storyScripts(TEXT);
     const { client, params } = await validated(scripts);
-    const story = scripts[STORY_KEY];
-    if (story === undefined) throw new Error('fixture script missing');
+    const story = storyOf(scripts);
     story.fail = (phase) => {
       if (phase === 'resources') throw new WireError('protocol', 'index rebuilding');
     };
@@ -270,25 +262,6 @@ describe('apply: what comes back, and what is refused', () => {
   });
 });
 
-/** The bus's closed set holds `mcp.readResource`; these helpers run the real pipeline with this registration in its slot. */
-function pipelineFor(registration: McpReadResourceRegistration) {
-  const registry = {
-    ...buildRegistry(),
-    'mcp.readResource': { descriptor: registration.descriptor, apply: registration.apply },
-  } as unknown as CommandRegistry;
-  const log = createActivityLog();
-  const bus: BusContext<never> = {
-    state: undefined as never,
-    view: createViewState(),
-    read: () => ({}) as ValidationSnapshot,
-    undo: createUndoStore(),
-    log,
-    idempotency: createIdempotencyCache(),
-    notify: () => undefined,
-  };
-  return { registry, bus, log };
-}
-
 function commandFor(params: Record<string, unknown>, issuedBy: 'user' | 'agent', callId: string): Command {
   return { id: `cmd_${callId}`, name: 'mcp.readResource', params, issuedBy, turnId: 'turn-1', callId, createdAt: 0 };
 }
@@ -296,15 +269,11 @@ function commandFor(params: Record<string, unknown>, issuedBy: 'user' | 'agent',
 describe('through the bus: only the writer reads a resource', () => {
   async function wired() {
     const scripts = storyScripts(TEXT);
-    const reads: string[] = [];
-    const story = scripts[STORY_KEY];
-    if (story === undefined) throw new Error('fixture script missing');
-    story.record = (event) => {
-      if (event.phase === 'read') reads.push(event.tool ?? '');
-    };
+    const story = storyOf(scripts);
+    const reads = recorded(story, 'read');
     const { client } = await openClient({ scripts, approve: [STORY_KEY] });
     const registration = mcpReadResourceRegistration(depsOf(client));
-    return { registration, reads, ...pipelineFor(registration) };
+    return { registration, reads, ...pipelineWith('mcp.readResource', registration) };
   }
 
   it('declares the closure: agentRisk never, no undo, an external row, an awaited apply', async () => {
@@ -351,7 +320,7 @@ describe('through the bus: only the writer reads a resource', () => {
   it('rejects the apply with the failure the bus reports, so a refusal is never a completed command', async () => {
     const { client } = await openClient({ scripts: storyScripts((uri) => [{ uri, mimeType: 'image/png', blob: 'AAAA' }]), approve: [STORY_KEY] });
     const registration = mcpReadResourceRegistration(depsOf(client));
-    const { registry, bus, log } = pipelineFor(registration);
+    const { registry, bus, log } = pipelineWith('mcp.readResource', registration);
     const result = refusalOf(await executeAsync(commandFor(PICK, 'user', 'user-4'), bus, registry, 'mcp'));
     expect(result.message).toContain('image/png');
     // A refusal that reached the apply still has its row, so the writer can see what was attempted.

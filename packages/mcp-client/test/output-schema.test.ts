@@ -7,13 +7,11 @@
  */
 
 import type { ApplyContext } from '@caotang/bus';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { okValue, refusalOf } from '@caotang/bus/testing';
 
 import {
   applyMcpInvoke,
-  createLoadedTools,
-  createMcpClient,
   createMcpTransport,
   pinHash,
   prepareInvoke,
@@ -22,8 +20,8 @@ import {
   type MockMcpScript,
   type WireTool,
 } from '../src/index.js';
-import { SHELF_KEY, STORY_KEY, echoScript, openClient, qualified } from './fixtures.js';
-import { FIXED_NOW, serverFor, startInProcessServer, textResult, type FixtureTool, type InProcessServer } from './support.js';
+import { STORY_KEY, loadedWith, openClient, qualified, storyOnly } from './fixtures.js';
+import { SERVER_KEY as KEY, connectApproved, startInProcessServer, textResult, wireClient, type FixtureTool } from './support.js';
 
 const PAGES = {
   type: 'object',
@@ -47,14 +45,9 @@ type Answer = ReturnType<MockMcpScript['respond']>;
 
 /** A connected, approved story server whose one tool is declared and answered as the case says. */
 async function served(outputSchema: unknown, answer: Answer) {
-  const scripts: Record<string, MockMcpScript> = {
-    [STORY_KEY]: { listTools: [lookup(outputSchema)], respond: () => answer },
-    [SHELF_KEY]: echoScript([]),
-  };
+  const scripts = storyOnly({ listTools: [lookup(outputSchema)], respond: () => answer });
   const opened = await openClient({ approve: [STORY_KEY], scripts });
-  const loaded = createLoadedTools();
-  loaded.beginTurn('turn-1');
-  loaded.load([qualified(STORY_KEY, 'lore_lookup')]);
+  const loaded = loadedWith(qualified(STORY_KEY, 'lore_lookup'));
   const prepared = okValue(prepareInvoke({ client: opened.client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'Mara' } }));
   return { client: opened.client, params: prepared, deps: { client: opened.client, loaded, transport: createMcpTransport(opened.client) } satisfies InvokeDeps };
 }
@@ -86,7 +79,7 @@ describe('the listing reads and pins the output schema', () => {
   it('makes a change to the output schema a change to the tool: its pin is no longer verified until it is reviewed again', async () => {
     let schema: unknown = PAGES;
     const script: MockMcpScript = { listTools: [], respond: () => ({ content: IN_PROSE }) };
-    const scripts: Record<string, MockMcpScript> = { [STORY_KEY]: script, [SHELF_KEY]: echoScript([]) };
+    const scripts = storyOnly(script);
     script.listTools = [lookup(schema)];
     const opened = await openClient({ approve: [STORY_KEY], scripts });
     expect(opened.client.describe(STORY_KEY, 'lore_lookup')?.pinState).toBe('verified');
@@ -168,22 +161,15 @@ describe('mcp.invoke holds a non-error answer to the output schema its tool decl
   it('counts structured content toward the 8,000-token cap, and refuses an answer whose blocks alone would fit', async () => {
     const big = { pages: ['x'.repeat(1_000)], total: 1 };
     const { deps, params } = await served(PAGES, { content: [{ type: 'text', text: 'One page.' }], structuredContent: big });
-    const fits = await applyMcpInvoke({ ...deps, resultTokenCap: 200 }, params, report());
-    expect(fits.ok).toBe(false);
-    if (fits.ok) return;
-    expect(fits.error.code).toBe('limit-exceeded');
-    expect(fits.error.message).toContain('over the 200-token cap');
+    const fits = refusalOf(await applyMcpInvoke({ ...deps, resultTokenCap: 200 }, params, report()));
+    expect(fits.code).toBe('limit-exceeded');
+    expect(fits.message).toContain('over the 200-token cap');
     const roomy = await applyMcpInvoke({ ...deps, resultTokenCap: 1_000 }, params, report());
     expect(roomy.ok).toBe(true);
   });
 });
 
 describe('over the SDK’s own wire', () => {
-  const servers: InProcessServer[] = [];
-  afterEach(async () => {
-    while (servers.length > 0) await servers.pop()?.close();
-  });
-
   const TOOL: FixtureTool = {
     name: 'search_pages',
     description: 'Search the wiki.',
@@ -191,26 +177,13 @@ describe('over the SDK’s own wire', () => {
     outputSchema: PAGES,
     annotations: { readOnlyHint: true },
   };
-  const KEY = 's_AAAAAAAAAA';
 
   async function wired(structuredContent: unknown): Promise<{ client: McpClient; deps: InvokeDeps; params: Parameters<typeof applyMcpInvoke>[1] }> {
     const server = startInProcessServer({ tools: [{ ...TOOL }], respond: () => ({ ...textResult('Two pages match.'), structuredContent }) });
-    servers.push(server);
-    const client = createMcpClient({
-      settings: { enabled: true, servers: [serverFor(KEY)] },
-      fetch: server.fetch,
-      probe: async () => false,
-      now: () => FIXED_NOW,
-      listTimeoutMs: 2_000,
-      callTimeoutMs: 2_000,
-      onChange: () => undefined,
-    });
-    await client.connect(KEY);
-    const approved = await client.approveReview(KEY, client.review(KEY)?.fingerprint ?? '');
+    const client = wireClient(server, { listTimeoutMs: 2_000, callTimeoutMs: 2_000, onChange: () => undefined });
+    const approved = await connectApproved(client);
     if (!approved.ok) throw new Error(approved.error);
-    const loaded = createLoadedTools();
-    loaded.beginTurn('turn-1');
-    loaded.load([`mcp__${KEY}__search_pages`]);
+    const loaded = loadedWith(`mcp__${KEY}__search_pages`);
     const prepared = okValue(prepareInvoke({ client, loaded }, { serverKey: KEY, toolName: 'search_pages', args: { query: 'Mara' } }));
     return { client, deps: { client, loaded, transport: createMcpTransport(client) }, params: prepared };
   }

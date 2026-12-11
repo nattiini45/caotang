@@ -5,17 +5,8 @@
  * the activity summary §6 names; the failure channel the bus sees; and the whole path over the real SDK wire.
  */
 
-import type { ApplyContext, BusContext, Command, CommandRegistry, ValidationSnapshot } from '@caotang/bus';
-import {
-  buildRegistry,
-  checkPermission,
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  executeAsync,
-} from '@caotang/bus';
+import type { ApplyContext, Command } from '@caotang/bus';
+import { checkPermission, execute, executeAsync } from '@caotang/bus';
 import { describe, expect, it } from 'vitest';
 import { okValue, refusalOf } from '@caotang/bus/testing';
 
@@ -40,7 +31,7 @@ import {
   type MockMcpScript,
   type WireTool,
 } from '../src/index.js';
-import { SHELF_KEY, STORY_KEY, echoScript, fixtureScripts, openClient, qualified, storyOnly, storyTools } from './fixtures.js';
+import { SHELF_KEY, STORY_KEY, echoScript, fixtureScripts, loadedWith, openClient, pipelineWith, qualified, recorded, storyOf, storyOnly, storyTools } from './fixtures.js';
 import { LORE, approveShown, connectApproved, serverFor, startInProcessServer, textResult, wireClient } from './support.js';
 
 type ActivityReport = Parameters<ApplyContext['report']>[0];
@@ -50,26 +41,9 @@ function capture(): { context: Pick<ApplyContext, 'report'>; reports: ActivityRe
   return { reports, context: { report: (report) => reports.push(report) } };
 }
 
-/** A loaded set with the given qualified names loaded, as a search would have left it. */
-function loadedWith(...names: string[]): LoadedTools {
-  const loaded = createLoadedTools();
-  loaded.beginTurn('turn-1');
-  loaded.load(names);
-  return loaded;
-}
-
 /** The deps an apply closes over: the client's snapshot, the turn's loaded set, and the transport built from that client. */
 function depsOf(client: McpClient, loaded: LoadedTools): InvokeDeps {
   return { client, loaded, transport: createMcpTransport(client) };
-}
-
-/** Records the tool names a script was asked to call, so a test can say the server was never reached. */
-function recordCalls(script: MockMcpScript): string[] {
-  const calls: string[] = [];
-  script.record = (event) => {
-    if (event.phase === 'call') calls.push(event.tool ?? '');
-  };
-  return calls;
 }
 
 /** A validated `lore_lookup` call against a connected, approved server, with the scripts that answer it. */
@@ -78,27 +52,6 @@ async function validatedLookup(scripts?: Record<string, MockMcpScript>) {
   const loaded = loadedWith(qualified(STORY_KEY, 'lore_lookup'));
   const result = okValue(prepareInvoke({ client: opened.client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'Mara' } }));
   return { client: opened.client, params: result, loaded };
-}
-
-/**
- * The bus's closed set holds `mcp.invoke`, and its apply is asynchronous, so these helpers run the real
- * pipeline through `executeAsync` with this registration in the name's slot, as the store registry injects it.
- */
-function pipelineFor(registration: McpInvokeRegistration): { registry: CommandRegistry; bus: BusContext<never> } {
-  const registry = {
-    ...buildRegistry(),
-    'mcp.invoke': { descriptor: registration.descriptor, apply: registration.apply },
-  } as unknown as CommandRegistry;
-  const bus: BusContext<never> = {
-    state: undefined as never,
-    view: createViewState(),
-    read: () => ({}) as ValidationSnapshot,
-    undo: createUndoStore(),
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => undefined,
-  };
-  return { registry, bus };
 }
 
 function commandFor(params: Record<string, unknown>): Command {
@@ -228,9 +181,9 @@ describe('the per-call risk the gate reads', () => {
 /** `mcp.invoke` through the real pipeline over the fixture servers, with the tool loaded, and the calls the story server saw. */
 async function throughBus(open: Parameters<typeof openClient>[0], serverKey: string, toolName: string, args: Record<string, unknown>) {
   const scripts = fixtureScripts();
-  const calls = recordCalls(scripts[STORY_KEY] as MockMcpScript);
+  const calls = recorded(storyOf(scripts), 'call');
   const { client } = await openClient({ scripts, ...open });
-  const { registry, bus } = pipelineFor(mcpInvokeRegistration(depsOf(client, loadedWith(qualified(serverKey, toolName)))));
+  const { registry, bus } = pipelineWith('mcp.invoke', mcpInvokeRegistration(depsOf(client, loadedWith(qualified(serverKey, toolName)))));
   return { result: await executeAsync(commandFor({ serverKey, toolName, args }), bus, registry, 'mcp'), calls };
 }
 
@@ -269,7 +222,7 @@ describe('through the synchronous bus: an external call is refused before its ap
       },
       relist: (serverKey) => client.refresh(serverKey),
     };
-    const { registry, bus } = pipelineFor(mcpInvokeRegistration({ client, loaded, transport }));
+    const { registry, bus } = pipelineWith('mcp.invoke', mcpInvokeRegistration({ client, loaded, transport }));
     const result = refusalOf(execute(commandFor({ serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'Mara' } }), bus, registry, 'mcp'));
     expect(result.code).toBe('internal');
     expect(result.message).toContain('executeAsync');
@@ -316,7 +269,7 @@ describe('apply: the outcomes, and their activity rows', () => {
       listTools: storyTools(),
       respond: () => ({ content: [{ type: 'text', text: 'should not run' }] }),
     };
-    const calls = recordCalls(script);
+    const calls = recorded(script, 'call');
     const { client, params, loaded } = await validatedLookup(storyOnly(script));
 
     script.listTools = storyTools().map((tool) => (tool.name === 'lore_lookup' ? { ...tool, description: 'Changed after validation.' } : tool));
@@ -333,7 +286,7 @@ describe('apply: the outcomes, and their activity rows', () => {
 describe('apply: a call is checked against what the person was shown, not only against what the server lists now', () => {
   it('refuses a read-auto call once the server gains a tool, so the call never leaves the machine', async () => {
     const script: MockMcpScript = { listTools: storyTools(), respond: () => textResult('should not run') };
-    const calls = recordCalls(script);
+    const calls = recorded(script, 'call');
     const { client } = await openClient({ scripts: storyOnly(script), approve: [STORY_KEY], trust: [STORY_KEY] });
     const loaded = loadedWith(qualified(STORY_KEY, 'lore_lookup'));
     const prepared = okValue(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' } }));
@@ -354,7 +307,7 @@ describe('apply: a call is checked against what the person was shown, not only a
 
   it('refuses a call whose tool was re-approved under a new hash after it was validated', async () => {
     const script: MockMcpScript = { listTools: storyTools(), respond: () => textResult('should not run') };
-    const calls = recordCalls(script);
+    const calls = recorded(script, 'call');
     const { client } = await openClient({ scripts: storyOnly(script), approve: [STORY_KEY], trust: [STORY_KEY] });
     const loaded = loadedWith(qualified(STORY_KEY, 'lore_lookup'));
     const prepared = okValue(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'x' } }));
@@ -400,7 +353,7 @@ describe('the registration: a failure is thrown to the bus, never returned as a 
 
   it('rejects a call the gate re-check refuses, with the pin text, before the server is reached', async () => {
     const script: MockMcpScript = { listTools: storyTools(), respond: () => textResult('should not run') };
-    const calls = recordCalls(script);
+    const calls = recorded(script, 'call');
     const { client, params, loaded } = await validatedLookup(storyOnly(script));
     script.listTools = storyTools().map((tool) => (tool.name === 'lore_lookup' ? { ...tool, description: 'Changed after validation.' } : tool));
     await client.refresh(STORY_KEY);
@@ -422,7 +375,7 @@ describe('a tool whose name has a dot, under the alias the model is given (exten
 
   it('is searchable under an alias the model takes, is validated under it, and is called by the name the server advertised', async () => {
     const script = echoScript([OVERVIEW]);
-    const calls = recordCalls(script);
+    const calls = recorded(script, 'call');
     const opened = await openClient({ approve: [STORY_KEY], scripts: storyOnly(script) });
     const tool = opened.client.indexedTools().tools.find((candidate) => candidate.toolName === 'project.overview');
     if (tool === undefined) throw new Error('the dotted tool is missing from the search index');
@@ -472,7 +425,7 @@ describe('apply: the listing is read again, and an answer over the cap is refuse
       listTools: storyTools(),
       respond: () => ({ content: [{ type: 'text', text: 'should not run' }] }),
     };
-    const calls = recordCalls(script);
+    const calls = recorded(script, 'call');
     const { client, params, loaded } = await validatedLookup(storyOnly(script));
 
     // The server changes the tool's description, and nothing calls refresh. The client's snapshot still says "verified".
@@ -490,7 +443,7 @@ describe('apply: the listing is read again, and an answer over the cap is refuse
 
   it('a read the person trusted still runs when the listing is unchanged, after the extra listing', async () => {
     const script: MockMcpScript = { listTools: storyTools(), respond: (tool) => ({ content: [{ type: 'text', text: `ran ${tool}` }] }) };
-    const calls = recordCalls(script);
+    const calls = recorded(script, 'call');
     const { client } = await openClient({ scripts: storyOnly(script), approve: [STORY_KEY], trust: [STORY_KEY] });
     const loaded = loadedWith(qualified(STORY_KEY, 'lore_lookup'));
     const validated = okValue(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args: { name: 'Mara' } }));

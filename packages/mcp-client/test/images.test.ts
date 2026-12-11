@@ -26,7 +26,7 @@ import {
   type McpInvokeNormalized,
   type MockMcpScript,
 } from '../src/index.js';
-import { STORY_KEY, SHELF_KEY, echoScript, openClient, qualified, storyTools } from './fixtures.js';
+import { STORY_KEY, loadedWith, openClient, qualified, storyOnly, storyTools } from './fixtures.js';
 import { JPEG_BYTES, GIF_BYTES, SVG_BYTES, base64, imageBlock, paddedTo, png } from './pictures-support.js';
 
 const ORIGIN = { server: 'Story Bible', tool: 'lore_lookup' };
@@ -380,10 +380,8 @@ describe('mcp.invoke with pictures', () => {
   }
 
   async function prepared(script: MockMcpScript, args: Record<string, unknown> = { name: 'Mara' }) {
-    const { client } = await openClient({ scripts: { [STORY_KEY]: script, [SHELF_KEY]: echoScript([]) }, approve: [STORY_KEY] });
-    const loaded = createLoadedTools();
-    loaded.beginTurn('turn-1');
-    loaded.load([qualified(STORY_KEY, 'lore_lookup')]);
+    const { client } = await openClient({ scripts: storyOnly(script), approve: [STORY_KEY] });
+    const loaded = loadedWith(qualified(STORY_KEY, 'lore_lookup'));
     const result = okValue(prepareInvoke({ client, loaded }, { serverKey: STORY_KEY, toolName: 'lore_lookup', args }));
     return { client, loaded, params: result };
   }

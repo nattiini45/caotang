@@ -3,6 +3,7 @@ import { checkMachine } from '@caotang/machine/testing';
 import { healthMachine, type ConnectionHealth, type HealthEvent } from '../src/health.js';
 import { createLoadedTools, createMcpClient, createMcpTransport, createMockWire, prepareInvoke, prepareReadResource, unreachableText, WireError } from '../src/index.js';
 import type { LoadedTools, McpClient, McpClientOptions, McpServerConfig, McpWire } from '../src/index.js';
+import { loadedWith } from './fixtures.js';
 import { serverFor } from './support.js';
 
 const KEY = 's_AAAAAAAAAA';
@@ -113,9 +114,7 @@ describe('MCP connection health', () => {
     expect(client.listResources(KEY)).toHaveLength(1);
     await expect(createMcpTransport(client).callTool(KEY, 'known_tool', {})).rejects.toBeDefined();
     expect(client.healthOf(KEY)).toMatchObject({ state: 'failed', reason });
-    const loaded = createLoadedTools();
-    loaded.beginTurn('turn-1');
-    loaded.load([`mcp__${KEY}__known_tool`]);
+    const loaded = loadedWith(`mcp__${KEY}__known_tool`);
     expectUnreachable(client, loaded);
     await client.close();
   });

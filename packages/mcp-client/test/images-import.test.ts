@@ -4,19 +4,7 @@
  * is in the manifest, and a view or an export reads it back. A declined import writes nothing and leaves no staged bytes.
  */
 
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  executeAsync,
-  type BusContext,
-  type Command,
-  type CommandError,
-  type ExecutionOutcome,
-  type Result,
-} from '@caotang/bus';
+import type { CommandError, ExecutionOutcome, Result } from '@caotang/bus';
 import {
   addDocument,
   createAssetStaging,
@@ -30,32 +18,26 @@ import {
   type ProjectState,
   type RetryableAssetStaging,
 } from '@caotang/store';
-import { afterEach, describe, expect, it } from 'vitest';
-import { okValue, refusalOf } from '@caotang/bus/testing';
+import { describe, expect, it } from 'vitest';
+import { createTestBus, okValue, refusalOf } from '@caotang/bus/testing';
 
 import {
   STAGED_IMAGE_LIFETIME_MS,
   applyMcpInvoke,
   createImageStager,
-  createLoadedTools,
-  createMcpClient,
   createMcpTransport,
   prepareInvoke,
   type ImageStager,
   type McpClient,
 } from '../src/index.js';
 import { base64, png } from './pictures-support.js';
-import { FIXED_NOW, serverFor, startInProcessServer, type FixtureState, type InProcessServer } from './support.js';
+import { loadedWith } from './fixtures.js';
+import { connectApproved, serverFor, startInProcessServer, wireClient, type FixtureState, type InProcessServer } from './support.js';
 
 const NOW = new Date('2026-10-09T09:00:00.000Z');
 const KEY = 's_AAAAAAAAAA';
 const LANDING = 'n_7K2QX9M4A1';
 const clock = { now: () => 1_000 };
-
-const servers: InProcessServer[] = [];
-afterEach(async () => {
-  while (servers.length > 0) await servers.pop()?.close();
-});
 
 function project(uuid: string): ProjectState {
   const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW, { uuid: () => uuid, locale: 'en-US' }));
@@ -86,16 +68,7 @@ function host(uuid: string, staging?: RetryableAssetStaging): Host {
     list: async () => ({ authoritative: true, files: [...files.keys()].map((path) => path.slice('assets/'.length)) }),
     readBytes: async (path) => files.get(path),
   };
-  const registry = createProjectCommandRegistry({ clock, assets });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo: createUndoStore({ dispatch: (command) => execute(command, bus, registry) }),
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => undefined,
-  };
+  const bus = createTestBus(createProjectCommandRegistry({ clock, assets }), state);
   let ordinal = 0;
   return {
     state,
@@ -104,8 +77,7 @@ function host(uuid: string, staging?: RetryableAssetStaging): Host {
     writes,
     run: (params) => {
       ordinal += 1;
-      const command: Command = { id: `cmd_MCPIMAGE${String(ordinal).padStart(3, '0')}`, name: 'asset.import', params, issuedBy: 'user', createdAt: 1_000 };
-      return executeAsync(command, bus, registry);
+      return bus.executeAsync({ id: `cmd_MCPIMAGE${String(ordinal).padStart(3, '0')}`, name: 'asset.import', params, issuedBy: 'user', createdAt: 1_000 });
     },
   };
 }
@@ -124,24 +96,17 @@ async function connect(respond: FixtureState['respond']): Promise<Connected> {
     tools: [{ name: 'get_map', description: 'Draw the harbour.', inputSchema: { type: 'object', properties: { place: { type: 'string' } }, required: ['place'] } }],
     respond,
   });
-  servers.push(server);
-  const client = createMcpClient({
+  const client = wireClient(server, {
     settings: { enabled: true, servers: [serverFor(KEY, 'Map Maker', { url: 'https://maps.fixture.test/mcp' })] },
-    fetch: server.fetch,
-    probe: async () => false,
-    now: () => FIXED_NOW,
     listTimeoutMs: 2_000,
     callTimeoutMs: 2_000,
   });
-  await client.connect(KEY);
-  await client.approveReview(KEY, client.review(KEY)?.fingerprint ?? '');
+  await connectApproved(client, KEY);
   return { client, server };
 }
 
 async function callGetMap(client: McpClient, images: ImageStager) {
-  const loaded = createLoadedTools();
-  loaded.beginTurn('turn-1');
-  loaded.load([`mcp__${KEY}__get_map`]);
+  const loaded = loadedWith(`mcp__${KEY}__get_map`);
   const prepared = okValue(prepareInvoke({ client, loaded }, { serverKey: KEY, toolName: 'get_map', args: { place: 'the jetty' } }));
   return applyMcpInvoke({ client, loaded, transport: createMcpTransport(client), images }, prepared, { report: () => undefined });
 }

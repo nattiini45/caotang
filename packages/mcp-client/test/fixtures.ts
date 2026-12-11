@@ -5,6 +5,9 @@
  * risk badges and the excerpt tests say something.
  */
 
+import type { BusContext, CommandRegistry, ValidationSnapshot } from '@caotang/bus';
+import { buildRegistry, createActivityLog, createIdempotencyCache, createUndoStore, createViewState } from '@caotang/bus';
+
 import {
   createLoadedTools,
   createMcpClient,
@@ -77,6 +80,22 @@ export function storyOnly(script: MockMcpScript): Record<string, MockMcpScript> 
   return { [STORY_KEY]: script, [SHELF_KEY]: echoScript([]) };
 }
 
+/** The story server's script among `scripts`. */
+export function storyOf(scripts: Record<string, MockMcpScript>): MockMcpScript {
+  const story = scripts[STORY_KEY];
+  if (story === undefined) throw new Error('fixture script missing');
+  return story;
+}
+
+/** Records what a script was asked in one phase (the tool of a call, the URI of a read), so a test can say the server was never reached. */
+export function recorded(script: MockMcpScript, phase: 'call' | 'read'): string[] {
+  const seen: string[] = [];
+  script.record = (event) => {
+    if (event.phase === phase) seen.push(event.tool ?? '');
+  };
+  return seen;
+}
+
 export function fixtureServers(): McpServerConfig[] {
   return [serverFor(STORY_KEY, 'Story Bible', { url: 'https://story.fixture.test/mcp' }), serverFor(SHELF_KEY, 'Research Shelf', { url: 'https://shelf.fixture.test/mcp' })];
 }
@@ -122,6 +141,38 @@ export async function openClient(options: {
   return { client, loaded: createLoadedTools(), saved };
 }
 
+/** A loaded set with these qualified names loaded in `turn`, as a search would have left it. */
+export function loadedIn(turn: string, ...names: string[]): LoadedTools {
+  const loaded = createLoadedTools();
+  loaded.beginTurn(turn);
+  loaded.load(names);
+  return loaded;
+}
+
+/** {@link loadedIn} the first turn. */
+export function loadedWith(...names: string[]): LoadedTools {
+  return loadedIn('turn-1', ...names);
+}
+
 export function qualified(serverKey: string, toolName: string): string {
   return `mcp__${serverKey}__${toolName}`;
+}
+
+/**
+ * The bus's closed set holds the external commands, and their applies are asynchronous, so the real pipeline runs them
+ * through `executeAsync` with the registration in the name's slot, as the store registry injects it.
+ */
+export function pipelineWith(name: 'mcp.invoke' | 'mcp.readResource', registration: { readonly descriptor: unknown; readonly apply: unknown }) {
+  const registry = { ...buildRegistry(), [name]: { descriptor: registration.descriptor, apply: registration.apply } } as unknown as CommandRegistry;
+  const log = createActivityLog();
+  const bus: BusContext<never> = {
+    state: undefined as never,
+    view: createViewState(),
+    read: () => ({}) as ValidationSnapshot,
+    undo: createUndoStore(),
+    log,
+    idempotency: createIdempotencyCache(),
+    notify: () => undefined,
+  };
+  return { registry, bus, log };
 }

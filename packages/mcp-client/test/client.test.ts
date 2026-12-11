@@ -17,7 +17,6 @@ import {
   McpFailure,
   PIN_MISMATCH_TEXT,
   REVISION_REFUSAL,
-  createLoadedTools,
   createMcpTransport,
   loadMcpSettings,
   prepareInvoke,
@@ -44,6 +43,7 @@ import {
   type FixtureTool,
   type InProcessServer,
 } from './support.js';
+import { loadedIn } from './fixtures.js';
 
 /** A read-only tool the rug-pull tests leave unchanged: its own pin verifies, so only a delta elsewhere can demote it. */
 const SUMMARY: FixtureTool = {
@@ -62,9 +62,7 @@ function postedMethod(init: RequestInit | undefined): string {
 
 /** The risk the gate reads for a call to this tool right now, or undefined when the call would not validate. */
 function callRisk(client: McpClient, toolName: string, args: Record<string, unknown>): string | undefined {
-  const loaded = createLoadedTools();
-  loaded.beginTurn('turn-risk');
-  loaded.load([`mcp__${KEY}__${toolName}`]);
+  const loaded = loadedIn('turn-risk', `mcp__${KEY}__${toolName}`);
   const prepared = prepareInvoke({ client, loaded }, { serverKey: KEY, toolName, args });
   return prepared.ok ? prepared.value.risk : undefined;
 }
@@ -828,9 +826,7 @@ describe('tool names the model’s rule does not take, and a listing asked for a
   it('validates a call that names a dotted tool by its loaded alias, and the validated call carries the server’s name', async () => {
     const client = await approvedDotted([]);
     const qualifiedName = client.indexedTools().tools.find((tool) => tool.toolName === 'project.overview')?.qualifiedName ?? '';
-    const loaded = createLoadedTools();
-    loaded.beginTurn('turn-alias');
-    loaded.load([qualifiedName]);
+    const loaded = loadedIn('turn-alias', qualifiedName);
     const prepared = prepareInvoke({ client, loaded }, { serverKey: KEY, toolName: 'project.overview', args: {} });
     expect(prepared.ok).toBe(true);
     if (!prepared.ok) return;
