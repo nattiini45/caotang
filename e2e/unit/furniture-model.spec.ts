@@ -4,6 +4,7 @@ import { childrenOf, planKeyboardMove } from '../../apps/desktop/src/app/binder-
 import { resolveKey, shortcutLabel } from '../../apps/desktop/src/app/keymap.js';
 import { hasDivider, splitNotes } from '../../apps/desktop/src/app/notes-model.js';
 import { crossedTarget, ringOffset } from '../../apps/desktop/src/app/session-progress.js';
+import type { ProjectState } from '../../packages/store/src/index.js';
 import { IDS, project } from './fixtures.js';
 
 const BINDER = { inTextField: false, inBinder: true };
@@ -44,42 +45,34 @@ test.describe('the keymap for the filter and the reorder chords (binder-filters 
 });
 
 test.describe('the keyboard move plan (ui-modules §2.5): the drop index convention, and the refusals', () => {
+  /** The id of Chapter 1's child at `index` (a negative index counts from the end); fails when the fixture has none there. */
+  function childOfChapterOne(state: ProjectState, index: number): string {
+    const node = childrenOf(state, IDS.chapterOne).at(index);
+    if (node === undefined) throw new Error('the fixture chapter has no child there');
+    return node.id;
+  }
+
   test('a node at the top cannot move up, and a node at the bottom cannot move down', () => {
     const state = project();
-    const siblings = childrenOf(state, IDS.chapterOne);
-    const first = siblings[0];
-    const last = siblings[siblings.length - 1];
-    expect(first).toBeDefined();
-    expect(last).toBeDefined();
-    if (first === undefined || last === undefined) return;
-    expect(planKeyboardMove(state, first.id, 'up')).toEqual({ ok: false, reason: 'same-place' });
-    expect(planKeyboardMove(state, last.id, 'down')).toEqual({ ok: false, reason: 'same-place' });
+    expect(planKeyboardMove(state, childOfChapterOne(state, 0), 'up')).toEqual({ ok: false, reason: 'same-place' });
+    expect(planKeyboardMove(state, childOfChapterOne(state, -1), 'down')).toEqual({ ok: false, reason: 'same-place' });
   });
 
   test('moving a node up or down lands it beside its neighbour, under the same parent', () => {
     const state = project();
-    const siblings = childrenOf(state, IDS.chapterOne);
-    const second = siblings[1];
-    if (second === undefined) throw new Error('the fixture chapter needs two scenes');
-    expect(planKeyboardMove(state, second.id, 'up')).toEqual({ ok: true, newParentId: IDS.chapterOne, index: 0 });
-    const first = siblings[0];
-    if (first === undefined) throw new Error('the fixture chapter needs a scene');
-    expect(planKeyboardMove(state, first.id, 'down')).toEqual({ ok: true, newParentId: IDS.chapterOne, index: 1 });
+    expect(planKeyboardMove(state, childOfChapterOne(state, 1), 'up')).toEqual({ ok: true, newParentId: IDS.chapterOne, index: 0 });
+    expect(planKeyboardMove(state, childOfChapterOne(state, 0), 'down')).toEqual({ ok: true, newParentId: IDS.chapterOne, index: 1 });
   });
 
   test('a scene cannot leave its chapter for the manuscript, and a folder moves into the folder before it', () => {
     const state = project();
-    const siblings = childrenOf(state, IDS.chapterOne);
-    const scene = siblings[0];
-    if (scene === undefined) throw new Error('the fixture chapter needs a scene');
+    const scene = childOfChapterOne(state, 0);
     // Out of the chapter would leave the scene directly under the manuscript, which holds chapters only (ui-modules §2.4).
-    expect(planKeyboardMove(state, scene.id, 'out')).toEqual({ ok: false, reason: 'chapterless' });
+    expect(planKeyboardMove(state, scene, 'out')).toEqual({ ok: false, reason: 'chapterless' });
 
-    const second = siblings[1];
-    if (second === undefined) throw new Error('the fixture chapter needs two scenes');
     // The scene before the second one is the first scene, and a document holds nothing, so 'in' is refused there.
-    expect(planKeyboardMove(state, second.id, 'in')).toEqual({ ok: false, reason: 'not-a-container' });
-    expect(planKeyboardMove(state, scene.id, 'in')).toEqual({ ok: false, reason: 'no-target' });
+    expect(planKeyboardMove(state, childOfChapterOne(state, 1), 'in')).toEqual({ ok: false, reason: 'not-a-container' });
+    expect(planKeyboardMove(state, scene, 'in')).toEqual({ ok: false, reason: 'no-target' });
     // Chapter 2 follows Chapter 1, a folder, so 'in' puts it at the end of Chapter 1, which then holds a chapter: a part (#269).
     expect(planKeyboardMove(state, IDS.chapterTwo, 'in')).toEqual({ ok: true, newParentId: IDS.chapterOne, index: 4 });
   });
