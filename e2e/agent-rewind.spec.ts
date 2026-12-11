@@ -16,22 +16,14 @@ const FIRST = 'Mark The Landing as a draft.';
 const SECOND = 'Mark The Storm as final.';
 /** A three-step plan, which waits for the writer's approval: the turn stays running until it is answered. */
 const THIRD = 'Mark three scenes.';
-const LONG_PLAN = {
-  steps: [
-    { tool: 'meta.set', params: { targets: ['The Landing'], status: 'revised' }, expect: 'The Landing is revised' },
-    { tool: 'meta.set', params: { targets: ['The Storm'], status: 'revised' }, expect: 'The Storm is revised' },
-    { tool: 'meta.set', params: { targets: ['The Friend'], status: 'revised' }, expect: 'The Friend is revised' },
-  ],
-};
 
-const planFor = (doc: string, status: string) => ({
-  steps: [{ tool: 'meta.set', params: { targets: [doc], status }, expect: `${doc} is ${status}` }],
-});
+const markStep = (doc: string, status: string) => ({ tool: 'meta.set', params: { targets: [doc], status }, expect: `${doc} is ${status}` });
+const LONG_PLAN = { steps: ['The Landing', 'The Storm', 'The Friend'].map((doc) => markStep(doc, 'revised')) };
 
-/** The first intent gets its plan, the second gets its own: the fake picks by the request the planner was sent. */
+/** Each intent gets its own plan: the fake picks by the request the planner was sent. */
 const reply: FakeReply = (request) => {
-  if (request.user.includes(`Request: ${THIRD}`)) return planThenAnswer(LONG_PLAN, 'Marked.')(request);
-  const plan = request.user.includes(`Request: ${SECOND}`) ? planFor('The Storm', 'final') : planFor('The Landing', 'draft');
+  const sent = (intent: string) => request.user.includes(`Request: ${intent}`);
+  const plan = sent(THIRD) ? LONG_PLAN : { steps: [sent(SECOND) ? markStep('The Storm', 'final') : markStep('The Landing', 'draft')] };
   return planThenAnswer(plan, 'Marked.')(request);
 };
 
