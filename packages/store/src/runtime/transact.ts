@@ -6,7 +6,7 @@
  * `await writeDocumentBody(…)` mean *committed* rather than *issued*.
  */
 
-import { assertNever, defineMachine, type MachineTable } from '@caotang/machine';
+import { defineMachine, type MachineTable } from '@caotang/machine';
 import {
   MAX_RUNTIME_DB_VERSION,
   PROJECT_STORE,
@@ -72,33 +72,21 @@ export const runtimeConnectionTable: MachineTable<ConnectionState, ConnectionEve
   },
 };
 
+type ConnectionStep<T extends ConnectionEvent['type']> = (event: Extract<ConnectionEvent, { type: T }>) => ConnectionState;
+
+/** The moves {@link runtimeConnectionTable} allows, by state and event; any other event leaves the state as it is. */
+const CONNECTION_STEPS: { readonly [K in ConnectionState['kind']]?: { readonly [T in ConnectionEvent['type']]?: ConnectionStep<T> } } = {
+  opening: {
+    opened: (event) => ({ kind: 'open', db: event.db }),
+    blocked: () => ({ kind: 'blocked' }),
+    error: (event) => event.error.name === 'VersionError' ? { kind: 'newer' } : { kind: 'failed', error: event.error },
+  },
+  open: { versionchange: () => ({ kind: 'stale' }), close: () => ({ kind: 'closed' }) },
+};
+
 export const runtimeConnectionMachine = defineMachine<ConnectionState, ConnectionEvent>(runtimeConnectionTable, (state, event) => {
-  switch (state.kind) {
-    case 'opening':
-      switch (event.type) {
-        case 'opened': return { kind: 'open', db: event.db };
-        case 'blocked': return { kind: 'blocked' };
-        case 'error': return event.error.name === 'VersionError' ? { kind: 'newer' } : { kind: 'failed', error: event.error };
-        case 'versionchange':
-        case 'close': return state;
-        default: return assertNever(event);
-      }
-    case 'open':
-      switch (event.type) {
-        case 'versionchange': return { kind: 'stale' };
-        case 'close': return { kind: 'closed' };
-        case 'opened':
-        case 'blocked':
-        case 'error': return state;
-        default: return assertNever(event);
-      }
-    case 'stale':
-    case 'closed':
-    case 'blocked':
-    case 'newer':
-    case 'failed': return state;
-    default: return assertNever(state);
-  }
+  const step = CONNECTION_STEPS[state.kind]?.[event.type] as ConnectionStep<typeof event.type> | undefined;
+  return step?.(event) ?? state;
 });
 
 const connectionStates = new WeakMap<IDBDatabase, { state: ConnectionState }>();
@@ -272,17 +260,27 @@ export function readByKey<R>(store: RuntimeStore, storeName: string, key: IDBVal
   });
 }
 
-/** One project row, read in its own transaction and handed to `pick`; a project not in the store is {@link ProjectNotFoundError}. */
+/** {@link getOrFail} for a project row: a project not in the store is {@link ProjectNotFoundError}. */
+export function getProjectOrFail(
+  tx: IDBTransaction,
+  projectId: string,
+  fail: (error: unknown) => void,
+  found: (row: ProjectRow, projects: IDBObjectStore) => void,
+): void {
+  getOrFail<ProjectRow>(tx, PROJECT_STORE, projectId, fail, () => new ProjectNotFoundError(projectId), found);
+}
+
+/** One project row, read in its own transaction and handed to `pick`. */
 export function readProjectRow<T>(store: RuntimeStore, projectId: string, pick: (row: ProjectRow) => T): Promise<T> {
   return transact<T>(store.db, [PROJECT_STORE], 'readonly', (tx, done, fail) => {
-    getOrFail<ProjectRow>(tx, PROJECT_STORE, projectId, fail, () => new ProjectNotFoundError(projectId), (row) => done(pick(row)));
+    getProjectOrFail(tx, projectId, fail, (row) => done(pick(row)));
   });
 }
 
 /** Replaces one project row with `next(row)`, read and written in one transaction; the manifest and the bodies are untouched. */
 export function updateProjectRow(store: RuntimeStore, projectId: string, next: (row: ProjectRow) => ProjectRow): Promise<void> {
   return transact<void>(store.db, [PROJECT_STORE], 'readwrite', (tx, done, fail) => {
-    getOrFail<ProjectRow>(tx, PROJECT_STORE, projectId, fail, () => new ProjectNotFoundError(projectId), (row, projects) => {
+    getProjectOrFail(tx, projectId, fail, (row, projects) => {
       projects.put(next(row));
       done(undefined);
     });

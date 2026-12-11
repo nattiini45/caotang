@@ -56,6 +56,7 @@ import {
   after,
   deleteByIndex,
   getOrFail,
+  getProjectOrFail,
   guarded,
   runtimeHandles,
   transact,
@@ -155,7 +156,7 @@ export function listProjectIds(store: RuntimeStore): Promise<string[]> {
 /** Rebuild the in-memory project state from the project row and its document rows; revisions come back as stored. */
 function readProjectStateRows(store: RuntimeStore, projectId: string): Promise<ProjectState> {
   return transact<ProjectState>(store.db, [PROJECT_STORE, DOCUMENT_STORE], 'readonly', (tx, done, fail) => {
-    getOrFail<ProjectRow>(tx, PROJECT_STORE, projectId, fail, () => new ProjectNotFoundError(projectId), (row) => {
+    getProjectOrFail(tx, projectId, fail, (row) => {
       const documentsRequest = tx.objectStore(DOCUMENT_STORE).index(DOCUMENT_PROJECT_INDEX).getAll(projectId);
       documentsRequest.onsuccess = guarded(fail, () => {
         const state = createProjectState(row.manifest);
@@ -290,7 +291,7 @@ export function writeDocumentBody(store: RuntimeStore, options: WriteDocumentOpt
         done({ revision: row.revision, changed: false });
         return;
       }
-      getOrFail<ProjectRow>(tx, PROJECT_STORE, projectId, fail, () => new ProjectNotFoundError(projectId), (project, projects) => {
+      getProjectOrFail(tx, projectId, fail, (project, projects) => {
         const floor = project.revisionFloors?.[docId] ?? 0;
         const next: DocumentRow = { ...row, body: options.body, revision: Math.max(row.revision, floor) + 1 };
         documents.put(next);
