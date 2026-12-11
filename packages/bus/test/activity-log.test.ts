@@ -84,15 +84,13 @@ describe('§8 — a dispatch whose apply reported nothing', () => {
     const result = execute(cmd({ name: 'doc.write', params: { body: 'x' } }), bus, registry);
 
     const error = expectRefusal(result);
-    // Not a validation or a permission problem: the effect exists and the bus is
-    // reporting a defect in the apply, which is what `internal` is for.
+    // The effect exists and the bus reports a defect in the apply, which is what `internal` is for.
     expect(error.code).toBe('internal');
     expect(error.message).toContain('doc.write');
     expect(error.message).toContain('did not report');
     expect(error.message).toContain('activity log');
     expect(error.correctiveHint).toContain('context.report');
-    // The effect exists, so the executed command gets its row — marked as the bus can mark it, with no affected list
-    // and a digest that says nothing was reported.
+    // The effect exists, so the command gets its row, with no affected list and a digest that says so.
     expect(log.length).toBe(1);
     expect(log.entries()[0]?.affected).toEqual([]);
     expect(log.entries()[0]?.summary).toContain('did not report');
@@ -110,8 +108,7 @@ describe('§8 — a dispatch whose apply reported nothing', () => {
   });
 
   it('says plainly that there was no group to name, rather than implying one', () => {
-    // §5's registration refusal and this one are the two post-apply refusals with nothing to name, and each has to own
-    // that in its own message — a refusal that said "registered for undo as undefined" would be worse than either.
+    // A post-apply refusal with nothing to name says so in its own message.
     const { bus, log } = harness();
     const registry = registryWith(silent({}, wrote));
 
@@ -125,8 +122,7 @@ describe('§8 — a dispatch whose apply reported nothing', () => {
   });
 
   it('the same apply, reporting, succeeds — so the refusal is about the report and nothing else', () => {
-    // The control. Without it, the refusal tests above would pass against a bus
-    // that refuses every `doc.write` for some unrelated reason.
+    // The control for the refusal tests above.
     const { bus, log } = harness();
     const registry = registryWith(reporting({ undo: 'compensable' }, captured));
 
@@ -140,8 +136,7 @@ describe('§8 — a dispatch whose apply reported nothing', () => {
 
 describe('§8 — one report per dispatch', () => {
   it('refuses a second report, and the refusal is the apply-threw path with the group intact', () => {
-    // `undo.ts`'s scope keeps a single payload and a second `compensate()` overwrites the first — which is how the
-    // batch came to restore one entry out of five.
+    // `undo.ts`'s scope keeps a single payload, so a second `compensate()` would overwrite the first.
     const { bus, log } = harness();
     const registry = registryWith(
       selfReporting({ undo: 'compensable' }, (_s, _p, context) => {
@@ -157,8 +152,7 @@ describe('§8 — one report per dispatch', () => {
     const error = expectRefusal(result, 'internal');
     expect(error.message).toContain('twice');
     expect(error.details?.undoGroupId).toMatch(/^grp_/);
-    // One row, carrying the group the refusal names: the apply captured a compensation before its second report threw,
-    // so the effect is reversible and the log says where it is.
+    // One row, carrying the group the refusal names: the compensation was captured before the second report threw.
     expect(log.length).toBe(1);
     expect(log.entries()[0]?.undoGroupId).toBe(error.details?.undoGroupId);
     expect(log.entries()[0]?.summary).toBe('the first report');
@@ -181,9 +175,7 @@ describe('§8 — one report per dispatch', () => {
   });
 
   it('copies the affected list, so an apply that keeps editing it cannot rewrite the row', () => {
-    // **The escape this pins.** `createActivityScope.report()` copies the array for the reason its own comment gives,
-    // and with the copy removed **the whole suite is green** — 737 passing, measured against `vitest run` with no
-    // filter .
+    // `createActivityScope.report()` copies the array; nothing else in the suite pins that copy.
     const { bus, log } = harness();
     const shared: { nodeId: string; title: string }[] = [];
     const registry = registryWith(
@@ -198,8 +190,7 @@ describe('§8 — one report per dispatch', () => {
 
     expect(result.ok).toBe(true);
     expect(log.entries()[0]?.affected).toEqual([]);
-    // §3's second consumer reads the **same** array, so a copy made in the log alone
-    // would satisfy the assertion above and leave the notification lying.
+    // §3's second consumer reads the same array, so the notification is checked too.
     expect(result.ok ? result.value.affected : 'dispatch failed').toEqual([]);
   });
 });
@@ -251,8 +242,7 @@ describe('§8 — the log itself', () => {
   it('carries a copy per call, so a subscriber cannot rewrite history', () => {
     const log = createActivityLog();
     log.append({ at: TICK, command: 'doc.write', issuedBy: 'user', source: 'native', affected: [], summary: 'one' });
-    // The cast is the assertion: `entries()` is typed `readonly`, so reaching for `push` is the only way to *attempt*
-    // the mutation a caller must not be able to make.
+    // `entries()` is typed `readonly`, so the cast is the only way to attempt the mutation.
     const first = log.entries() as ActivityEntry[];
     first.push({ at: TICK, command: 'binder.rename', issuedBy: 'user', source: 'native', affected: [], summary: 'two' });
     expect(log.length).toBe(1);
@@ -260,11 +250,9 @@ describe('§8 — the log itself', () => {
   });
 
   it('entriesForGroup returns one group’s rows in append order, and no other group’s', () => {
-    // §5's checkpoint row reads this: "restore to before this turn" needs the
-    // turn's commands in the order they ran, and nothing from the next turn.
+    // §5's checkpoint row needs the turn's commands in order, and nothing from the next turn.
     const { bus, log } = harness();
-    // `compensable` and a capturing apply, because §5 makes one agent *turn* one undo group, and a group is what the
-    // checkpoint row's "restore to before this turn" reads.
+    // `compensable` and a capturing apply, because §5 makes one agent turn one undo group.
     const registry = registryWith(reporting({ undo: 'compensable' }, captured));
     const first = execute(
       cmd({ name: 'doc.write', params: { body: 'a' }, issuedBy: 'agent', turnId: 'turn_1' }),

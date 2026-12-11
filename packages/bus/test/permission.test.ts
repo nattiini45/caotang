@@ -71,8 +71,7 @@ function refused(name: CommandName, issuedBy: 'user' | 'agent', context: Permiss
 const NEVER_CLASS = COMMAND_NAMES.filter((n) => COMMAND_REGISTRY[n].descriptor.agentRisk === 'never');
 
 describe('§4 the hard-deny list is not approvable by any flow', () => {
-  // The test the build row names, and it pins one thing well: an approved plan cannot rescue a hard-denied class, which
-  // `agentRisk: 'never'` would otherwise carry to `ok` on the strength of §4's *other* bullet.
+  // An approved plan cannot rescue a hard-denied class.
   it('refuses project.deleteNode for an agent even inside an approved plan', () => {
     const error = refused('project.deleteNode', 'agent', { approvedPlan: true, confirmed: true });
     expect(error.code).toBe('hard-denied');
@@ -84,9 +83,7 @@ describe('§4 the hard-deny list is not approvable by any flow', () => {
   });
 
   it('refuses it under every flow the gate knows about, not just the approved one', () => {
-    // **This is the test that pins the ordering.** The mutant is moving hard-deny below the inherited-grant branch, and
-    // only the inherited flows reach it — the approved-plan flow is unchanged by it, which is why the test above cannot
-    // see it.
+    // Pins the ordering: hard-deny comes before the inherited-grant branch, which only the inherited flows reach.
     for (const [flow, context] of ALL_FLOWS) {
       const error = refused('project.deleteNode', 'agent', context);
       expect(error.code, `flow: ${flow}`).toBe('hard-denied');
@@ -100,8 +97,7 @@ describe('§4 the hard-deny list is not approvable by any flow', () => {
     // §4's example, in the gate's own words: deletion is UI-only and gets proposed in the report.
     expect(error.correctiveHint).toContain('propose it in your report');
     expect(error.correctiveHint).toContain('deletion is UI-only');
-    // And it says the class is unreachable rather than merely unapproved, so the
-    // model does not try to find a flow that would work.
+    // Unreachable rather than merely unapproved, so the model does not look for a flow that would work.
     expect(error.correctiveHint).toContain('no plan, card or mode approves it');
   });
 
@@ -141,8 +137,7 @@ describe('§4 issuedBy: \'user\' — a gesture is its own confirmation', () => {
 
 describe('§4 issuedBy: \'agent\' — the risk matrix', () => {
   it('refuses every never-class command for an agent (§10\'s first clause)', () => {
-    // Not a hand-written list: the names are read from the registry, so a command
-    // promoted to `never` later cannot slip past this matrix unasserted.
+    // Read from the registry, so a command promoted to `never` later cannot slip past.
     expect(NEVER_CLASS.length).toBeGreaterThan(0);
     for (const name of NEVER_CLASS) {
       const error = refused(name, 'agent');
@@ -257,8 +252,7 @@ describe('§4 issuedBy: \'agent\' — the risk matrix', () => {
 
 describe('the gate is a pure function of its three arguments', () => {
   it('never throws, for any name in the closed set in either direction', () => {
-    // A gate that throws on one path makes that refusal indistinguishable from a
-    // crash, which is exactly what `resolveCommand` had to be hardened against.
+    // A gate that throws would make a refusal indistinguishable from a crash.
     for (const name of COMMAND_NAMES) {
       for (const issuedBy of ['user', 'agent'] as const) {
         for (const [, context] of ALL_FLOWS) {
@@ -279,8 +273,7 @@ describe('the gate is a pure function of its three arguments', () => {
   });
 
   it('does not read the registry to decide — a descriptor passed by hand is enough', () => {
-    // Proves the gate is a function of what it is handed, not a lookup against COMMAND_REGISTRY: a hand-made descriptor
-    // object with the same risk answers the same way, so nothing can be smuggled in through the global table.
+    // The gate is a function of what it is handed, not a lookup against COMMAND_REGISTRY.
     const handMade = checkPermission(
       { agentRisk: 'write-confirm' },
       { name: 'doc.write', issuedBy: 'agent' },
@@ -325,8 +318,7 @@ describe('the gate\'s own lists are held against the spec, not against themselve
     const bullet = spec
       .split('\n')
       .find((line) => line.includes('non-approvable'));
-    // The control assertion: a bullet that stops existing must fail loudly rather
-    // than leave four classes matching nothing.
+    // The control: a bullet that stops existing fails loudly.
     expect(bullet, '§4 no longer contains a "non-approvable" bullet').toBeDefined();
     const anchors: ReadonlyArray<readonly [string, string]> = [
       ['network-egress', 'network egress beyond the configured provider endpoint'],
@@ -357,9 +349,7 @@ describe('the gate\'s own lists are held against the spec, not against themselve
       expect(COMMAND_REGISTRY[name].descriptor.agentRisk, name).toBe('never');
     }
     const inheritable = NEVER_CLASS.filter((n) => HARD_DENIED[n] === undefined);
-    // The four skill commands, the two macro commands, the two hook commands and the three extension commands are
-    // `never` too, and nothing composes them: the harness's allowlist of primitives excludes them (`NEVER_EXPOSED`), so
-    // an agent reaches a skill only through the user's own gesture.
+    // The skill, macro, hook and extension commands are `never` too, and the harness's allowlist excludes them.
     expect([...inheritable].sort()).toEqual(['asset.sweep', 'binder.importTree', 'codex.importBatch', 'editor.insert', 'editor.replaceRange', 'extension.install', 'extension.remove', 'extension.setEnabled', 'hall.apply', 'hall.clear', 'hook.delete', 'hook.save', 'macro.delete', 'macro.save', 'mcp.readResource', 'project.setCalendar', 'skill.delete', 'skill.import', 'skill.setEnabled', 'skill.write']);
     for (const name of inheritable) {
       expect(granted(name, 'agent', { inheritedGrant: 'write-confirm' }).via, name).toBe('inherited');
@@ -367,15 +357,13 @@ describe('the gate\'s own lists are held against the spec, not against themselve
   });
 
   it('agrees with the registry on every risk class the gate reads', () => {
-    // The matrix above is derived from the registry, so it is only a claim about §4 if §9's own column still says the
-    // same thing.
+    // The matrix above is derived from the registry, so §9's own column is checked too.
     const byRisk = new Map<AgentRisk, CommandName[]>();
     for (const name of COMMAND_NAMES) {
       const risk = COMMAND_REGISTRY[name].descriptor.agentRisk;
       byRisk.set(risk, [...(byRisk.get(risk) ?? []), name]);
     }
-    // The two binder/corkboard view names carry `read` too: they are ephemeral, so
-    // the gate has nothing to protect and an agent may move the binder's cursor.
+    // The binder/corkboard view names carry `read` too: they are ephemeral.
     expect(byRisk.get('read')).toEqual([
       'view.setSelection',
       'view.setActiveDoc',

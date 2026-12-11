@@ -175,8 +175,7 @@ describe('§6 — a stale expectedRevision is refused before any effect', () => 
     );
 
     const error = expectRefusal(result);
-    // §6 writes the code as 'conflict'; the bus's ten-code supersession refined
-    // that category to 'revision-conflict' and nothing had used it until now.
+    // §6 writes the code as 'conflict'; the bus refined it to 'revision-conflict'.
     expect(error.code).toBe('revision-conflict');
     expect(error.message).toBe(conflictMessage(4, REVISION));
     expect(error.target).toBe(THE_LANDING);
@@ -209,8 +208,6 @@ describe('§6 — a stale expectedRevision is refused before any effect', () => 
     const h = harness({ descriptor: COMMAND_REGISTRY['doc.write'].descriptor, permission: AGENT_PLAN });
     h.run(cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'x', expectedRevision: 4 } }));
 
-    // A second read would be indistinguishable from §3's post-apply read to a
-    // caller counting them, and the pipeline has no reason to take one.
     expect(h.reads()).toBe(1);
   });
 
@@ -233,8 +230,7 @@ describe('§6 — a stale expectedRevision is refused before any effect', () => 
   });
 
   it('guards all three of §9\'s expectedRevision rows, not just doc.write', () => {
-    // A guard scoped to one command would leave the two editor primitives — the
-    // ones an agent actually calls — completely unprotected.
+    // The editor primitives an agent actually calls are guarded too.
     for (const [name, params] of [
       ['doc.write', { docId: THE_LANDING, body: 'x', expectedRevision: 1 }],
       ['editor.insert', { docId: THE_LANDING, offset: 0, text: 'x', expectedRevision: 1 }],
@@ -268,15 +264,13 @@ describe('§6 — a stale expectedRevision is refused before any effect', () => 
     // scriptFromPages finds the document through the book, and derive/letter name it as `doc`.
     const customGuarded = new Set(['comic.scriptFromPages', 'comic.derive', 'comic.letter']);
     const specGuarded = specExpectedRevisionRows().filter((name) => !customGuarded.has(name));
-    // A broken parse must fail on its own count, not hand an empty expectation to
-    // the equality below — the failure mode registry.test.ts:78 names for §9.
+    // A broken parse fails on its own count rather than hand an empty expectation to the equality below.
     expect(specGuarded).toHaveLength(3);
     expect(guarded).toEqual(specGuarded);
   });
 
   it('runs after the gate, so a never-class command still asks for permission first', () => {
-    // Both orders are zero-partial-effects, so only the *code* can tell them
-    // apart — and the code is the thing a caller recovers from.
+    // Both orders are zero-partial-effects, so only the code tells them apart.
     const h = harness({ name: 'editor.insert', descriptor: COMMAND_REGISTRY['editor.insert'].descriptor });
     const result = h.run(
       cmd({
@@ -291,8 +285,6 @@ describe('§6 — a stale expectedRevision is refused before any effect', () => 
   });
 
   it('refuses loudly when the snapshot holds no revision to compare, rather than passing', () => {
-    // Comparing against `undefined` would pass every time and turn the backstop into a no-op that looks like a working
-    // guard.
     const h = harness({
       descriptor: descriptorWith({
         guardsRevision: true,
@@ -338,8 +330,7 @@ describe('§6 — a replayed callId returns the cached result without re-executi
     expect(second.ok).toBe(true);
     if (!first.ok || !second.ok) return;
     expect(h.applied).toHaveLength(1);
-    // A replay is not a second command: naming a fresh commandId would send a
-    // caller after an id that has no row anywhere.
+    // A replay is not a second command, so it names the original commandId.
     expect(second.value.commandId).toBe(first.value.commandId);
     expect(second.value.undoGroupId).toBe(first.value.undoGroupId);
     expect(h.log.length).toBe(1);
@@ -356,8 +347,7 @@ describe('§6 — a replayed callId returns the cached result without re-executi
   });
 
   it('treats the same call as the same call when its JSON keys arrive shuffled', () => {
-    // A model round trip does not promise a key order, and a mismatch refusal on
-    // a genuine replay would fail loudly on the correct path.
+    // A model round trip does not promise a key order.
     const h = harness();
     h.run(cmd({ name: 'doc.write', params: { docId: THE_LANDING, body: 'one' } }));
     const replay = h.run(cmd({ name: 'doc.write', params: { body: 'one', docId: THE_LANDING } }));
@@ -388,8 +378,7 @@ describe('§6 — a replayed callId returns the cached result without re-executi
   });
 
   it('keys on the id, not the issuer, so the field that matters is the one §6 names', () => {
-    // A *well-formed* user gesture carries neither field — §2 calls turnId "agent turn this command belongs to" and
-    // callId a "tool-call id" — and the test above covers that.
+    // A well-formed user gesture carries neither field (§2), which the test above covers.
     const h = harness();
     h.run(cmd({ name: 'doc.write', issuedBy: 'user', params: { docId: THE_LANDING, body: 'one' } }));
     const replay = h.run(cmd({ name: 'doc.write', issuedBy: 'user', params: { docId: THE_LANDING, body: 'one' } }));
@@ -530,8 +519,7 @@ describe('§6 — the cache boundary is the effect boundary', () => {
     const h = harness({
       idempotency,
       descriptor: descriptorWith({ undo: 'compensable' }),
-      // The one thing the shared fake never does, because every other test here
-      // wants §6 rather than §5's refusal: hand over no capture at all.
+      // Unlike the shared fake: hand over no capture at all.
       apply: (_state, _params, context) => {
         context.report({ affected: [], summary: 'the concurrency fake' });
         return { written: true };
@@ -546,8 +534,7 @@ describe('§6 — the cache boundary is the effect boundary', () => {
     if (first.ok || second.ok) return;
     expect(first.error.code).toBe('internal');
     expect(first.error.message).toContain("declares undo: 'compensable'");
-    // The apply ran once. That is the whole claim: a cache that held no entry here
-    // would apply the same unreversible effect twice under one callId.
+    // The apply ran once: no unreversible effect twice under one callId.
     expect(h.applied).toHaveLength(1);
     // And the replay answers with the identical text, which is *not* a contradiction of it.
     expect(second.error.message).toBe(first.error.message);

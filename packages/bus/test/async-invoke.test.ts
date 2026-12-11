@@ -22,7 +22,7 @@ import {
   type PermissionContext,
   type ValidationSnapshot,
 } from '../src/index.js';
-import { createTestBus, expectRefusal } from '../src/testing.js';
+import { createTestBus, expectRefusal, okValue } from '../src/testing.js';
 
 /** A stand-in external call: validates to its effective risk, applies asynchronously, and reports one row. */
 const descriptor: CommandDescriptor<unknown> = {
@@ -145,9 +145,7 @@ describe('executeAsync — the apply is awaited, and every other step is the syn
   it('runs an asynchronous apply to its result, and writes its row under the command’s own source', async () => {
     const { bus, log } = busFor();
     const result = await executeAsync(call({ toolName: 'search_lore', effectiveRisk: 'read-auto' }, 'c-read'), bus, registry, 'native');
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.result).toMatchObject({ isError: false });
+    expect(okValue(result).result).toMatchObject({ isError: false });
     expect(log.entries()).toHaveLength(1);
     // The caller said 'native'. The command is an external call by definition, so its row says 'mcp'.
     expect(log.entries()[0]).toMatchObject({ command: 'mcp.invoke', source: 'mcp', summary: 'called search_lore (external)' });
@@ -199,9 +197,7 @@ describe('the per-call risk (extensibility §4 rule 2, §6)', () => {
   it('lets a read the user has trusted run without an approval', async () => {
     const { bus } = busFor();
     const result = await executeAsync(call({ toolName: 'read_it', effectiveRisk: 'read-auto' }, 'c-trusted'), bus, registry);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.grant).toMatchObject({ risk: 'read', via: 'auto' });
+    expect(okValue(result).grant).toMatchObject({ risk: 'read', via: 'auto' });
   });
 
   it('refuses a write-confirm call without an approval, whatever the floor says', async () => {
@@ -215,9 +211,7 @@ describe('the per-call risk (extensibility §4 rule 2, §6)', () => {
   it('lets the same write-confirm call through once the turn carries a one-step confirmation', async () => {
     const { bus } = busFor({ confirmed: true });
     const result = await executeAsync(call({ toolName: 'write_it', effectiveRisk: 'write-confirm' }, 'c-confirmed'), bus, registry);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.grant).toMatchObject({ risk: 'write-confirm', via: 'confirm-card' });
+    expect(okValue(result).grant).toMatchObject({ risk: 'write-confirm', via: 'confirm-card' });
   });
 });
 

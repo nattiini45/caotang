@@ -68,8 +68,7 @@ function harness(overrides: Partial<BusContext> = {}, trace: string[] = []): Har
     },
     undo,
     log,
-    // §6's dedupe. A fresh cache per harness so two tests cannot see each other's
-    // ids; `overrides` can replace it to assert on the cache directly.
+    // §6's dedupe, fresh per harness; `overrides` can replace it.
     idempotency: createIdempotencyCache(),
     notify: (outcome) => {
       counts.notified += 1;
@@ -111,8 +110,7 @@ function fake(
 ): { descriptor: CommandDescriptor; apply: CommandApply<never, unknown> } {
   return entryFor(descriptor, ((state, params, context) => {
     const result = apply(state, params, context);
-    // After the call, not before: a fake that throws must throw without having
-    // reported, or the throw would read as a missing report rather than a throw.
+    // After the call, so a fake that throws has not reported.
     context.report({ affected: [], summary: `the fake apply for ${context.name}` });
     return result;
   }) as CommandApply<never, unknown>);
@@ -140,8 +138,7 @@ function compensableApply(calls: unknown[], label = 'restore the previous body')
 
 describe('§3 — execute() runs the seven steps in the order §3 fixes', () => {
   it('refuses a name with no implementation before it reads anything for a validator', () => {
-    // Step 0 is not one of §3's seven, and this is the test that says so: the refusal happens with zero reads, so an
-    // implementation that validated first and resolved second cannot pass it.
+    // Step 0 is not one of §3's seven: the refusal happens with zero reads.
     const { bus, counts, log } = harness();
     const result = execute(cmd({ name: 'binder.create', params: { parentId: 'root' } }), bus);
 
@@ -282,9 +279,7 @@ describe('§3 — execute() runs the seven steps in the order §3 fixes', () => 
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.postconditions).toEqual(['the body is longer than before']);
+    expect(okValue(result).postconditions).toEqual(['the body is longer than before']);
     // The second read — and therefore the postcondition — is after the apply.
     expect(seen[0]).toBe('read:1>apply>read:2');
   });
@@ -310,19 +305,16 @@ describe('§3 — execute() runs the seven steps in the order §3 fixes', () => 
       undoGroupId: undefined,
       // §8: the native source is stamped, not inferred from the absence of one.
       source: 'native',
-      // §8: `view.*` changes no node's rendered content, so this is empty — and
-      // empty is a real answer rather than a missing one.
+      // §8: `view.*` changes no node's rendered content, so this is empty.
       affected: [],
       // §8's digest, and the only place a view event is visible.
       summary: 'switched the active document',
-      // §8's `tokensSpent` has no envelope field to echo and the gateway owns it,
-      // so the key is absent rather than zero.
+      // §8's `tokensSpent` is the gateway's, so the key is absent rather than zero.
       tokensSpent: undefined,
     });
     expect(write?.command).toBe('doc.write');
     expect(write?.undoGroupId).toMatch(/^grp_/);
-    // A `toEqual` ignores `undefined` properties, which is exactly the hole the
-    // old version sat in — so the keys that must be *absent* are asserted too.
+    // A `toEqual` ignores `undefined` properties, so the keys that must be absent are asserted too.
     expect(Object.keys(view!).sort()).toEqual([
       'affected',
       'at',
@@ -465,8 +457,7 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
         })
       ),
     );
-    // The dispatcher closes over `h`, which is assigned on the next line and read only when an undo runs — so the store
-    // and the bus can be built in either order without a mutable holder.
+    // The dispatcher closes over `h`, read only when an undo runs.
     const undo = createUndoStore({ dispatch: (command) => execute(command, h.bus) });
     const h = harness({ undo });
 
@@ -477,8 +468,7 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
     expect(outcome.ok && outcome.value.undone).toHaveLength(1);
     // The inverse really ran: the view state it touches is the shipped apply's.
     expect(h.view.activeDocId).toBe(THE_LANDING);
-    // …and it is stamped with the group it belongs to, while the group itself is
-    // gone rather than holding a fresh entry.
+    // …stamped with its group, while the group itself is gone.
     expect(undo.groups()).toEqual([]);
     expect(h.log.entriesForGroup(id)).toHaveLength(2);
     expect(h.log.entries().map((entry) => entry.command)).toEqual(['doc.write', 'view.setActiveDoc']);
@@ -486,9 +476,7 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
   });
 
   it('treats an inverse that changes nothing as a no-op, not as a failed undo', () => {
-    // The store's `binder.setMeta` inverse is the same command with the previous values, and a change that wrote no
-    // field has no previous values to write back — so its inverse carries an empty patch, which the bus refuses as a
-    // request that changes nothing.
+    // A `binder.setMeta` that wrote no field has an inverse with an empty patch, which the bus refuses.
     const registry = {
       ...COMMAND_REGISTRY,
       'doc.write': fake(
@@ -527,11 +515,9 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
   });
 
   it('does not register the inverse it just dispatched, so an undo is not a toggle', () => {
-    // Redo is v0.2, so the inverse is dispatched through `execute()` — and if that dispatch registered an entry of its
-    // own, the group would grow a second entry and a second Ctrl+Z would re-apply the original.
+    // An inverse dispatched through `execute()` must not register an entry of its own in the group.
     const replaying: (string | undefined)[] = [];
-    // Two names, two fakes: `doc.write` captures an inverse; `notes.append` is the
-    // inverse and would capture a compensation if the pipeline let it.
+    // `doc.write` captures an inverse; `notes.append` is the inverse and tries to capture too.
     const registry = {
       ...COMMAND_REGISTRY,
       'doc.write': {
@@ -544,8 +530,7 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
               params: { nodeId: THE_LANDING, text: 'Elena returns.' },
             }),
           );
-          // §8: hand-rolled registries do not get `fake()`'s wrapper, so the two
-          // applies in this object report for themselves.
+          // §8: hand-rolled registries report for themselves.
           context.report({ affected: [], summary: 'the doc.write fake' });
           return null;
         })
@@ -564,8 +549,7 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
         },
       },
     } as CommandRegistry;
-    // `observed` is read in the dispatch wrapper *after* the replayed command has run step 5 — the only moment the
-    // difference exists.
+    // `observed` is read after the replayed command has run step 5, the only moment the difference exists.
     const observed: (number | undefined)[] = [];
     let groupId = '';
     const undo = createUndoStore({
@@ -605,9 +589,7 @@ describe('§5 — one gesture is one group, one agent turn is one group', () => 
       inverse: cmd({ name: 'view.setActiveDoc', params: { docId: THE_LANDING } }),
     });
 
-    const outcome = undo.undo(target.id);
-
-    const outcomeValue = okValue(outcome);
+    const outcomeValue = okValue(undo.undo(target.id));
     expect(outcomeValue.undone).toEqual([]);
     expect(outcomeValue.failures[0]?.message).toContain('no dispatcher is attached');
     expect(undo.groups()).toHaveLength(1); // still retryable
@@ -638,12 +620,10 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
     expect(error.message).toContain('already run');
     expect(error.message).toContain('still in place');
     expect(error.message).toContain('no undo group that reverses it');
-    // The effect is in place, no group exists to reverse it, and — being a
-    // post-apply refusal with nothing captured — no group id is named.
+    // The effect is in place and, with nothing captured, no group id is named.
     expect(docs.get(THE_LANDING)).toBe('what the apply wrote');
     expect(error.details?.undoGroupId).toBeUndefined();
-    // The apply ran and its effect is in place, so the log records it: a row with no undo group on it, because the
-    // refusal is exactly that nothing could be registered.
+    // The log records the effect with no undo group on the row.
     expect(log.length).toBe(1);
     expect(log.entries()[0]?.undoGroupId).toBeUndefined();
     expect(undo.groups()).toEqual([]);
@@ -669,9 +649,7 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
   });
 
   it('throws when an apply captures a second undo payload, instead of keeping only the last one', () => {
-    // The trap this closes: a batch apply that captures per-op compensations the obvious way handed the pipeline one
-    // payload, so the group it registered reversed only the last effect — and the pipeline could not tell, because it
-    // saw a capture of the right kind.
+    // A batch apply capturing per-op compensations would otherwise register a group that reverses only the last effect.
     const { bus, undo } = harness();
     const registry = registryWith(
       fake(
@@ -688,18 +666,14 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
 
     const error = expectRefusal(result, 'internal');
     expect(error.message).toContain('doc.write');
-    // The scope's own message does not repeat the command name: the pipeline's
-    // apply-threw prefix already names it, and a second naming would stutter.
     expect(error.message).toContain('a second undo payload was captured');
-    // The first capture is kept, so what the apply already changed is still reversible: the group holds the first
-    // compensation, not the second.
+    // The first capture is kept, so what the apply already changed is still reversible.
     expect(undo.groups()).toHaveLength(1);
     expect(undo.groups()[0]!.entries[0]).toMatchObject({ kind: 'compensable', label: 'restore the first' });
   });
 
   it('reports a capture that arrives after the dispatch settled, instead of throwing where nobody catches it', () => {
-    // An apply that stashed the scope and captures from a timer, an event or a floating continuation fires after the
-    // pipeline read the payload and returned the outcome.
+    // An apply that stashed the scope captures from a timer after the pipeline returned the outcome.
     const { bus, log, undo } = harness();
     let stashed: ApplyContext['undo'] | undefined;
     const registry = registryWith(
@@ -723,8 +697,7 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
     expect(undo.groups()).toHaveLength(1);
     expect(undo.groups()[0]!.entries).toHaveLength(1);
     expect(undo.groups()[0]!.entries[0]).toMatchObject({ kind: 'compensable', label: 'the one that counts' });
-    // …and the log says the late ones arrived and were dropped: the row for the dispatch, then **one defect row for the
-    // dispatch** — §8 caps them, so a scope stashed on a timer cannot write a row per capture.
+    // …and the log adds one defect row for the dispatch: §8 caps them at one, not a row per capture.
     const rows = log.entries();
     expect(rows).toHaveLength(2);
     expect(rows[1]?.summary).toContain('after its dispatch settled');
@@ -732,19 +705,15 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
     // The defect marker is what tells a defect row from an execution of the command it names.
     expect(rows[1]?.defect).toBe('late-undo-capture');
     expect(rows[0]?.defect).toBeUndefined();
-    // **The first late capture is the one reported.** The two late captures above are of different kinds, and the row
-    // names the kind it carries — so an implementation that reported the *last* capture would pass every assertion
-    // above and fail this one.
+    // The first late capture is the one reported; the two are of different kinds.
     expect(rows[1]?.summary).toContain('kind "compensable"');
     expect(rows[1]?.summary).not.toContain('kind "inverse"');
-    // A defect row belongs to no group: the dispatch's registration is closed,
-    // so the payload it carried was dropped rather than registered.
+    // A defect row belongs to no group.
     expect(rows[1]?.undoGroupId).toBeUndefined();
   });
 
   it('reports a late capture on the async path too, and caps it at one row per dispatch', async () => {
-    // `executeAsync` wires the same reporter as `execute` (pipeline.ts), so the defect row an async apply's late
-    // capture leaves is the same row.
+    // `executeAsync` wires the same reporter as `execute`.
     const { bus, log, undo } = harness();
     let stashed: ApplyContext['undo'] | undefined;
     const registry = registryWith(
@@ -763,9 +732,7 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
     expect(undo.groups()).toHaveLength(1);
 
     expect(() => stashed!.compensate('too late', () => {})).not.toThrow();
-    // **Two late captures, so the cap is actually exercised.** One capture passes for an implementation that writes a
-    // row *per* capture — the very divergence this test exists to catch, because the async path has to wire the same
-    // capped reporter the sync path does (pipeline.ts).
+    // Two late captures, so the cap is actually exercised.
     expect(() => stashed!.inverse(cmd({ name: 'view.setActiveDoc' }))).not.toThrow();
     const rows = log.entries();
     expect(rows).toHaveLength(2);
@@ -801,8 +768,7 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
       fake(
         { agentRisk: 'write-auto', undo: 'none' },
         ((_s: unknown, _p: unknown, context: ApplyContext) => {
-          // Capturing anyway must not create a group: the descriptor's `undo` is
-          // the contract, and a capture the bus did not ask for is not registered.
+          // Capturing anyway must not create a group: the descriptor's `undo` is the contract.
           context.undo.compensate('ignored', () => undefined);
           return null;
         })
@@ -811,9 +777,7 @@ describe('§5 — registration is a pipeline step, not an apply courtesy', () =>
 
     const result = execute(cmd({ name: 'doc.write' }), bus, registry);
 
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.undoGroupId).toBeUndefined();
+    expect(okValue(result).undoGroupId).toBeUndefined();
     expect(undo.groups()).toEqual([]);
   });
 });
@@ -877,9 +841,7 @@ describe('after apply — the bus leaves the command reversible, or says so', ()
   });
 
   it('registers what a throwing apply captured, and names the group instead of throwing out', () => {
-    // §7's "errors are data" (result.ts) and §3's zero-partial-effects cannot both hold after an apply has written half
-    // its effect — so the bus keeps the compensation and reports, rather than letting an exception reach a caller that
-    // would read it as a crash and retry.
+    // After an apply has written half its effect, the bus keeps the compensation and reports rather than throwing.
     const restored: string[] = [];
     const undo = createUndoStore();
     const { bus, log } = harness({ undo });
@@ -894,8 +856,7 @@ describe('after apply — the bus leaves the command reversible, or says so', ()
 
     const error = expectRefusal(result, 'internal');
     expect(error.message).toContain('the store transaction refused the second write');
-    // The first write was captured before the throw, so the effect is reversible
-    // and the log records it under that group.
+    // The first write was captured before the throw, so the log records it under that group.
     expect(log.length).toBe(1);
     expect(log.entries()[0]?.undoGroupId).toBe(error.details?.undoGroupId);
     const groupId = error.details?.undoGroupId ?? '';
@@ -928,8 +889,7 @@ describe('after apply — the bus leaves the command reversible, or says so', ()
     expect(error.details?.undoGroupId).toBe(groupId);
     expect(log.length).toBe(1);
 
-    const undone = undo.undo(groupId);
-    const undoneValue = okValue(undone);
+    const undoneValue = okValue(undo.undo(groupId));
     expect(restored).toEqual([]);
     expect(undoneValue.undone).toHaveLength(1);
   });
@@ -994,12 +954,9 @@ describe('the three view commands, through the shipped registry with no fakes', 
 
     const withApply = COMMAND_NAMES.filter((name) => COMMAND_REGISTRY[name].apply !== undefined);
     expect(new Set(withApply)).toEqual(new Set(VIEW_COMMAND_NAMES));
-    // And the control: every other name has no bus-side apply (its apply is the store's, or the MCP client's), so the
-    // set above is not "everything that happens to have a descriptor".
+    // The control: every other name has no bus-side apply.
     expect(withApply.length).toBe(5);
-    // The count itself is `test/registry.test.ts`'s job: it reads §9's 89 rows back out of the spec (91 names, because
-    // the view row names three) and holds `COMMAND_NAMES` to them, so a name added without its row fails there rather
-    // than here.
+    // registry.test.ts holds `COMMAND_NAMES` to §9's rows.
     expect(COMMAND_NAMES.length).toBe(100);
   });
 
@@ -1009,9 +966,7 @@ describe('the three view commands, through the shipped registry with no fakes', 
       cmd({ name: 'view.setActiveDoc', params: { docId: THE_LANDING }, issuedBy: 'agent', turnId: 't' }),
       bus,
     );
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.grant.via).toBe('auto');
+    expect(okValue(result).grant.via).toBe('auto');
     expect(view.activeDocId).toBe(THE_LANDING);
   });
 
