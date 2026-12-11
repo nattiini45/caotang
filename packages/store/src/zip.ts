@@ -62,47 +62,27 @@ export const ZIP_ENGINE = {
 /** The bundle's file extension, §7: `<project-name>.caotang` (docs/decisions.md). */
 export const BUNDLE_EXTENSION = '.caotang';
 
-/** coherence.md §3's file name, at the bundle root. The coherence module's own constant has the same value (model.ts). */
+/** coherence.md §3's and agent-harness.md §12's root file names; their own modules hold the same values. */
 const COHERENCE_FILE_NAME = 'coherence.json';
-
-/** agent-harness.md §12's file name, at the bundle root. The tasks module's own constant has the same value. */
 const TASKS_FILE_NAME = 'tasks.json';
 
 /** §7: "export is lossless both ways" — the round-trip the module exists for. */
 export interface ExportZipOptions {
   /** Stamped on `project.modifiedAt` and on every zip entry's mtime. */
   now?: Date;
-  /**
-   * The session log to carry, in full (`readSessions(store, projectId)`): never a tail, because §4's append-only history
-   * must survive a bundle. `writeSessionsFile`'s `SessionsShrinkError` propagates rather than truncate.
-   */
+  /** The whole session log (never a tail: §4's history must survive a bundle); a shrink throws `SessionsShrinkError`. */
   sessions?: readonly SessionRecord[];
   /**
-   * The project's coherence file, as text (coherence.md §3): `coherence.json` at the zip root, beside `caotang.json`. It
-   * is the live file only; its `.bak.N` generations are recovery copies and stay out of the bundle, as the manifest's do.
-   * Absent means the project has no findings file, and the bundle carries none.
+   * The live root files as text, each written at the zip root when present: `coherence.json` (coherence.md §3), `tasks.json`
+   * (agent-harness.md §12, definitions only) and `sources.json` (sources-and-evidence.md §2.2). Their `.bak.N` generations
+   * and corrupt copies are recovery files and stay out of the bundle, as the manifest's do.
    */
   coherence?: string;
-  /**
-   * The project's recurring tasks, as text (agent-harness.md §12): `tasks.json` at the zip root, beside `caotang.json`. Definitions only,
-   * so a bundle carries what to do and when, and never when a task last ran or whether the writer let it start by itself. Its `.bak.N`
-   * generations stay out, as the findings file's do. Absent means the project has none.
-   */
   tasks?: string;
-  /**
-   * The project's source shelf, as text (sources-and-evidence.md §2.2): `sources.json` at the zip root. Its `.bak.N`
-   * generations and kept corrupt copies are recovery files and stay out of the bundle, as the findings file's do.
-   */
   sources?: string;
-  /**
-   * The source shelf's exact bytes when they are not text this build can decode. Mutually exclusive with `sources`;
-   * byte identity matters even for a damaged file, because the shelf recovery path decides what it is after import.
-   */
+  /** `sources.json`'s exact bytes when they are not text this build can decode; mutually exclusive with `sources`. */
   sourcesBytes?: Uint8Array;
-  /**
-   * The saved source originals and reading projections, keyed by their project-relative path under `sources/`, carried
-   * byte-for-byte. Only the flat opaque-id artifact names of §2.2 are accepted.
-   */
+  /** The source originals and reading projections by their flat `sources/` path (§2.2), byte-for-byte. */
   sourceFiles?: Readonly<Record<string, Uint8Array>>;
   /** Override the bundle filename stem. Defaults to `manifest.project.name`. */
   projectName?: string;
@@ -110,11 +90,7 @@ export interface ExportZipOptions {
   snapshotCount?: number;
   /** Line ending for files this writer creates. Bodies are never touched. */
   newline?: '\n' | '\r\n';
-  /**
-   * The project's image files, keyed by their project-relative path (`assets/a_XXXXXXXXXX.png`), carried into the bundle
-   * byte-for-byte. The folder write does not own them: they live beside the document files and the caller holds the bytes.
-   * A key outside `assets/` is refused, because an asset is the one binary file the bundle is defined to carry.
-   */
+  /** The project's image files by path (`assets/a_XXXXXXXXXX.png`), byte-for-byte; a key outside `assets/` is refused. */
   assets?: Readonly<Record<string, Uint8Array>>;
   /** Who this bundle is for, which decides what it does with a body the load declined as not UTF-8: `write.ts` `WriteOptions.copyFor`. */
   copyFor?: 'user' | 'internal';
@@ -253,17 +229,12 @@ export async function exportProjectZip(
   }
 
   // The root files are written as their modules serialised them, so a bundle round-trips the bytes a save would write.
-  if (options.coherence !== undefined) {
-    await fs.writeAtomic(COHERENCE_FILE_NAME, options.coherence);
-  }
-  if (options.tasks !== undefined) {
-    await fs.writeAtomic(TASKS_FILE_NAME, options.tasks);
-  }
   if (options.sources !== undefined && options.sourcesBytes !== undefined) {
     throw new Error('a bundle cannot carry sources.json as both text and bytes');
   }
-  if (options.sources !== undefined) {
-    await fs.writeAtomic(SOURCES_FILE_NAME, options.sources);
+  const rootFiles = { [COHERENCE_FILE_NAME]: options.coherence, [TASKS_FILE_NAME]: options.tasks, [SOURCES_FILE_NAME]: options.sources };
+  for (const [path, text] of Object.entries(rootFiles)) {
+    if (text !== undefined) await fs.writeAtomic(path, text);
   }
   if (options.sourcesBytes !== undefined) {
     await fs.writeBytesAtomic(SOURCES_FILE_NAME, new Uint8Array(options.sourcesBytes));
