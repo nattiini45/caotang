@@ -82,7 +82,13 @@ function zoomLabels(): Readonly<Record<ZoomLevel, string>> {
   };
 }
 
-
+/** The one modal the board has open: the lightbox, or the confirmation of a delete, a sweep, a re-link or the working copies. */
+type BoardDialog =
+  | { readonly kind: 'lightbox'; readonly id: string; readonly opener: HTMLElement | null }
+  | { readonly kind: 'delete'; readonly id: string }
+  | { readonly kind: 'sweep'; readonly files: readonly SweepCandidate[] }
+  | { readonly kind: 'relink' }
+  | { readonly kind: 'copies'; readonly ids: readonly string[] };
 
 export interface PictureBoardProps {
   readonly session: ProjectSession;
@@ -107,16 +113,12 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
   const [wanted, setFilters] = useState<BoardFilters>(NO_FILTERS);
   const [selection, setSelection] = useState<ReadonlySet<string>>(new Set());
   const [openId, setOpenId] = useState<string | null>(null);
-  const [lightbox, setLightbox] = useState<{ readonly id: string; readonly opener: HTMLElement | null } | null>(null);
-  const [askDelete, setAskDelete] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<BoardDialog | null>(null);
   const [last, setLast] = useState<ImportReport | null>(null);
   const [dragging, setDragging] = useState(false);
   const [batchTags, setBatchTags] = useState('');
   const [batchTarget, setBatchTarget] = useState('');
   const [tagNote, setTagNote] = useState<string | null>(null);
-  const [sweepFiles, setSweepFiles] = useState<readonly SweepCandidate[] | null>(null);
-  const [askRelink, setAskRelink] = useState(false);
-  const [askCopies, setAskCopies] = useState<readonly string[] | null>(null);
   const [storageBusy, setStorageBusy] = useState(false);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const root = useRef<HTMLElement | null>(null);
@@ -280,10 +282,13 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
     if (placed > 0) setBatchTarget('');
   };
 
+  const closeDialog = (): void => setDialog(null);
+  const doomed = dialog?.kind === 'delete' ? entries.find((entry) => entry.id === dialog.id) : undefined;
+
   const confirmDelete = (): void => {
-    const id = askDelete;
-    setAskDelete(null);
-    if (id === null) return;
+    closeDialog();
+    if (dialog?.kind !== 'delete') return;
+    const id = dialog.id;
     if (!deletePicture(session, report, id)) return;
     setSelection((now) => {
       const next = new Set(now);
@@ -309,28 +314,30 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
     }
   };
   const startSweep = (): void => {
-    void storageStep(async () => setSweepFiles(await beginSweep(session, report)));
+    void storageStep(async () => {
+      const files = await beginSweep(session, report);
+      if (files !== null) setDialog({ kind: 'sweep', files });
+    });
   };
   const runSweep = (): void => {
-    setSweepFiles(null);
+    closeDialog();
     void storageStep(() => confirmSweep(session, report));
   };
   const runRelink = (): void => {
     const pairs = renamed;
-    setAskRelink(false);
+    closeDialog();
     if (pairs === null) return;
     void storageStep(() => confirmRelink(session, report, pairs));
   };
   const runCopies = (): void => {
-    const wanted = askCopies;
-    setAskCopies(null);
-    if (wanted === null) return;
+    closeDialog();
+    if (dialog?.kind !== 'copies') return;
+    const wanted = dialog.ids;
     void storageStep(async () => {
       if (await confirmWorkingCopies(session, report, wanted)) setSelection(new Set());
     });
   };
 
-  const doomed = entries.find((entry) => entry.id === askDelete);
   const nodeChoices = nodeChoicesOf(state);
   const showFilters = choices.tags.length > 0 || choices.sources.length > 0 || choices.targets.length > 0 || choices.project || choices.transcriptions || entries.some((entry) => entry.orphaned) || entries.length > 1;
   const filtered = filtersActive(filters);
@@ -369,7 +376,7 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
         {importer.busy ? t`Importing…` : ''}
       </p>
       {last === null ? null : <ImportNotice report={last} onDismiss={() => setLast(null)} onRetry={retry} />}
-      {renamed === null ? null : <RelinkNotice pairs={renamed} busy={storageBusy} onOffer={() => setAskRelink(true)} />}
+      {renamed === null ? null : <RelinkNotice pairs={renamed} busy={storageBusy} onOffer={() => setDialog({ kind: 'relink' })} />}
 
       {listing.listing === 'failed' ? (
         <p className="field-note" role="status">
@@ -447,7 +454,7 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
                 </button>
               </div>
               <div className="pb-inline">
-                <button type="button" className="button" disabled={copyChoice.ids.length === 0 || storageBusy} onClick={() => setAskCopies(copyChoice.ids)}>
+                <button type="button" className="button" disabled={copyChoice.ids.length === 0 || storageBusy} onClick={() => setDialog({ kind: 'copies', ids: copyChoice.ids })}>
                   {workingCopyLabel(copyChoice.ids.length)}
                 </button>
                 {copyChoice.leftOut === null ? null : <span className="field-note">{copyChoice.leftOut}</span>}
@@ -497,7 +504,7 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
                       open={openId === entry.id}
                       onToggle={() => setSelection(toggledSelection(chosen, entry.id))}
                       onOpen={() => setOpenId(openId === entry.id ? null : entry.id)}
-                      onEnlarge={(opener) => setLightbox({ id: entry.id, opener })}
+                      onEnlarge={(opener) => setDialog({ kind: 'lightbox', id: entry.id, opener })}
                     />
                   ))}
                 </ul>
@@ -543,8 +550,8 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
                   setOpenId(null);
                   focusTile(open.id);
                 }}
-                onAskDelete={() => setAskDelete(open.id)}
-                onEnlarge={(opener) => setLightbox({ id: open.id, opener })}
+                onAskDelete={() => setDialog({ kind: 'delete', id: open.id })}
+                onEnlarge={(opener) => setDialog({ kind: 'lightbox', id: open.id, opener })}
                 onOpenNode={onOpenNode}
               />
             )}
@@ -556,13 +563,15 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
         {dragging ? t`Drop to add these pictures to the project.` : ''}
       </p>
 
-      {lightbox === null ? null : <Enlarged session={session} entry={entries.find((entry) => entry.id === lightbox.id)} version={version} opener={lightbox.opener} onClose={() => setLightbox(null)} />}
+      {dialog?.kind === 'lightbox' ? (
+        <Enlarged session={session} entry={entries.find((entry) => entry.id === dialog.id)} version={version} opener={dialog.opener} onClose={closeDialog} />
+      ) : null}
 
       <ConfirmDialog
         open={doomed !== undefined}
         title={doomed === undefined ? '' : t`Delete ${{ title: isolate(doomed.label) }}?`}
         confirmLabel={t`Delete picture`}
-        onCancel={() => setAskDelete(null)}
+        onCancel={closeDialog}
         onConfirm={confirmDelete}
       >
         {doomed === undefined ? null : (
@@ -587,9 +596,14 @@ export function PictureBoard({ session, focus, onFocusHandled, onOpenNode }: Pic
           </>
         )}
       </ConfirmDialog>
-      <SweepConfirm candidates={sweepFiles} onCancel={() => setSweepFiles(null)} onConfirm={runSweep} />
-      <RelinkConfirm state={state} pairs={askRelink ? renamed : null} onCancel={() => setAskRelink(false)} onConfirm={runRelink} />
-      <WorkingCopyConfirm ids={askCopies} confirmLabel={workingCopyLabel(askCopies?.length ?? 0)} onCancel={() => setAskCopies(null)} onConfirm={runCopies} />
+      <SweepConfirm candidates={dialog?.kind === 'sweep' ? dialog.files : null} onCancel={closeDialog} onConfirm={runSweep} />
+      <RelinkConfirm state={state} pairs={dialog?.kind === 'relink' ? renamed : null} onCancel={closeDialog} onConfirm={runRelink} />
+      <WorkingCopyConfirm
+        ids={dialog?.kind === 'copies' ? dialog.ids : null}
+        confirmLabel={workingCopyLabel(dialog?.kind === 'copies' ? dialog.ids.length : 0)}
+        onCancel={closeDialog}
+        onConfirm={runCopies}
+      />
       {importer.dialog}
     </section>
   );
