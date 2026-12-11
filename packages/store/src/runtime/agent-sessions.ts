@@ -46,17 +46,20 @@ export type AgentSessionRetention = LogRetention;
 
 export const DEFAULT_AGENT_SESSION_RETENTION: AgentSessionRetention = Object.freeze({ days: 30, count: 50 });
 
+const SUMMARY_ROLES: readonly string[] = ['chat', 'drafting', 'background'];
+const nonBlank = (value: unknown): boolean => typeof value === 'string' && value.trim() !== '';
+const absentOr = (value: unknown, check: (present: unknown) => boolean): boolean => value === undefined || check(value);
+
 function validSummary(summary: unknown): boolean {
   if (!isRecord(summary)) return false;
   const span = summary['covers'];
   if (!isRecord(span)) return false;
-  return summary['version'] === 1 && typeof summary['text'] === 'string' && summary['text'].trim() !== '' &&
+  return summary['version'] === 1 && nonBlank(summary['text']) &&
     (summary['origin'] === 'auto' || summary['origin'] === 'manual') && typeof summary['external'] === 'boolean' &&
-    (summary['focus'] === undefined || typeof summary['focus'] === 'string') &&
-    (summary['editedAt'] === undefined || (typeof summary['editedAt'] === 'number' && Number.isFinite(summary['editedAt']) && summary['editedAt'] >= 0)) &&
-    (summary['readPolicy'] === undefined || (typeof summary['readPolicy'] === 'string' && /^[a-f0-9]{64}$/.test(summary['readPolicy']))) &&
-    typeof span['from'] === 'string' && span['from'].trim() !== '' && typeof span['to'] === 'string' && span['to'].trim() !== '' &&
-    typeof span['turns'] === 'number' && Number.isSafeInteger(span['turns']) && span['turns'] > 0;
+    absentOr(summary['focus'], (focus) => typeof focus === 'string') &&
+    absentOr(summary['editedAt'], (at) => typeof at === 'number' && Number.isFinite(at) && at >= 0) &&
+    absentOr(summary['readPolicy'], (policy) => typeof policy === 'string' && /^[a-f0-9]{64}$/.test(policy)) &&
+    nonBlank(span['from']) && nonBlank(span['to']) && Number.isSafeInteger(span['turns']) && (span['turns'] as number) > 0;
 }
 
 const settled = (run: RunRow): boolean => runStatusTable.final.includes(run.status);
@@ -76,7 +79,7 @@ function persistSession(store: RuntimeStore, row: AgentSessionRow, turn?: { runI
       if (project.result === undefined && row.projectId !== HOME_AGENT_SESSION_PROJECT_ID) throw new ProjectNotFoundError(row.projectId);
       if (row.formatVersion !== 1) throw new Error('unsupported agent session version');
       if (row.nextTurn !== undefined && Object.values(row.nextTurn).some((value) => !Number.isSafeInteger(value) || value <= 0)) throw new Error('agent session counters need positive whole numbers');
-      if (row.summaries !== undefined && (typeof row.summaries !== 'object' || row.summaries === null || Object.entries(row.summaries).some(([role, summary]) => !['chat', 'drafting', 'background'].includes(role) || !validSummary(summary)))) throw new Error('invalid agent session summary');
+      if (row.summaries !== undefined && (typeof row.summaries !== 'object' || row.summaries === null || Object.entries(row.summaries).some(([role, summary]) => !SUMMARY_ROLES.includes(role) || !validSummary(summary)))) throw new Error('invalid agent session summary');
       if (turn !== undefined && !row.turns.some((ref) => ref.runId === turn.runId)) throw new Error('the settled turn must be referenced by its session');
       const runs = tx.objectStore(RUN_STORE);
       const ids = [...new Set(row.turns.map((ref) => ref.runId))];
