@@ -5,12 +5,18 @@
  * hears, as a writer on a keyboard would.
  */
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 import { binderRow, binderTitle, createProject, makeUnder } from './support.js';
 import { PNG, storyboardWithShot } from './storyboard-support.js';
 
 const PROJECT = 'Board Controls';
+
+/** Expects the mode switch's `radio` to be the chosen one and to hold the focus, as an arrow key leaves it. */
+async function expectChosen(radio: Locator): Promise<void> {
+  await expect(radio).toHaveAttribute('aria-checked', 'true');
+  await expect(radio).toBeFocused();
+}
 
 test('the card sizes show what storyboard.md 3.1 names: S the number and picture, M adds the title, one spec row and the coverage, L adds the action, status and label', async ({
   page,
@@ -108,13 +114,11 @@ test('the Board and Prompt pack switch take the arrow keys, and their names are 
   await expect(pack).toHaveAttribute('tabindex', '-1');
 
   await page.keyboard.press('ArrowRight');
-  await expect(pack).toHaveAttribute('aria-checked', 'true');
-  await expect(pack).toBeFocused();
+  await expectChosen(pack);
   await expect(page.getByRole('list', { name: /^Shots in/ })).toHaveCount(0);
 
   await page.keyboard.press('ArrowLeft');
-  await expect(board).toHaveAttribute('aria-checked', 'true');
-  await expect(board).toBeFocused();
+  await expectChosen(board);
 });
 
 test('the Script, Source and Pages switch of a screenplay scene takes the arrow keys, Home and End', async ({ page }) => {
@@ -126,14 +130,11 @@ test('the Script, Source and Pages switch of a screenplay scene takes the arrow 
   await script.focus();
 
   await page.keyboard.press('ArrowRight');
-  await expect(source).toHaveAttribute('aria-checked', 'true');
-  await expect(source).toBeFocused();
+  await expectChosen(source);
   await page.keyboard.press('End');
-  await expect(pages).toHaveAttribute('aria-checked', 'true');
-  await expect(pages).toBeFocused();
+  await expectChosen(pages);
   await page.keyboard.press('Home');
-  await expect(script).toHaveAttribute('aria-checked', 'true');
-  await expect(script).toBeFocused();
+  await expectChosen(script);
 });
 
 test('the shot editor names camera values in words, and keeps the stored value', async ({ page }) => {

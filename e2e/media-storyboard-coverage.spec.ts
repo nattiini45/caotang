@@ -6,17 +6,14 @@
 
 import { expect, test } from '@playwright/test';
 
-import { binderTitle, createProject, firstChapter, makeUnder, waitForSaved } from './support.js';
-import { reopenFirstShot, storyboardWithShot } from './storyboard-support.js';
+import { binderTitle, createProject, firstChapter, waitForSaved } from './support.js';
+import { reopenFirstShot, screenplaySource, storyboardWithShot } from './storyboard-support.js';
 
 const PROJECT = 'Cover Story';
 const SCENE_TEXT = 'INT. LIGHTHOUSE - NIGHT\n\nThe lamp turns.\n';
 
 test('the words a shot covers are selected in the script, kept across a reload, and can be removed', async ({ page }) => {
-  await createProject(page, PROJECT);
-  await makeUnder(page, 'Manuscript', 'New screenplay scene here');
-  await page.getByRole('radio', { name: 'Source', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Fountain source' }).fill(SCENE_TEXT);
+  await (await screenplaySource(page, PROJECT)).fill(SCENE_TEXT);
   await waitForSaved(page);
 
   await storyboardWithShot(page);

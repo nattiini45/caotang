@@ -4,9 +4,9 @@
  * Compile dialog. media/README.md says what each view does; these tests read the app through its gestures and the hook.
  */
 
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, bodyOf, createProject, idOf, makeUnder, reopenProject, showInkSource, trace, traceNames, waitForSaved } from './support.js';
+import { binderTitle, bodyOf, compile, createProject, idOf, makeUnder, reopenProject, showInkSource, trace, traceNames, waitForSaved } from './support.js';
 import { editFirstShot } from './storyboard-support.js';
 
 const SCENE_TEXT = 'INT. LIGHTHOUSE - NIGHT\n\nThe lamp turns.\n';
@@ -17,10 +17,17 @@ function escapeRegExp(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * Makes a node from the context menu of the row it goes under, and leaves it with the title the binder gave it. The
- * new node opens for renaming, and Escape keeps the default title (ui-modules §2.2).
- */
+/** A screenplay scene and a dialogue container made under the manuscript, each with its text typed into its source. */
+async function sceneAndDialogue(page: Page): Promise<void> {
+  await makeUnder(page, 'Manuscript', 'New screenplay scene here');
+  await page.getByRole('radio', { name: 'Source', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Fountain source' }).fill(SCENE_TEXT);
+
+  await makeUnder(page, 'Manuscript', 'New dialogue here');
+  await showInkSource(page);
+  await page.getByRole('textbox', { name: 'Ink source' }).fill(INK_TEXT);
+}
+
 test('each media node is made from the binder and opens in its own view', async ({ page }) => {
   await createProject(page, PROJECT);
 
@@ -36,14 +43,7 @@ test('each media node is made from the binder and opens in its own view', async 
 
 test('the text of a screenplay scene and of a dialogue container survives a reload', async ({ page }) => {
   await createProject(page, PROJECT);
-
-  await makeUnder(page, 'Manuscript', 'New screenplay scene here');
-  await page.getByRole('radio', { name: 'Source', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Fountain source' }).fill(SCENE_TEXT);
-
-  await makeUnder(page, 'Manuscript', 'New dialogue here');
-  await showInkSource(page);
-  await page.getByRole('textbox', { name: 'Ink source' }).fill(INK_TEXT);
+  await sceneAndDialogue(page);
   await waitForSaved(page);
 
   // The bodies reach the store under their kind's own names, so the hook reads them back by id.
@@ -111,13 +111,7 @@ test('a shot is made in a storyboard as a binder.create, and its fields survive 
 
 test('each media format compiles through the bus from the Compile dialog, and downloads', async ({ page }) => {
   await createProject(page, PROJECT);
-  await makeUnder(page, 'Manuscript', 'New screenplay scene here');
-  await page.getByRole('radio', { name: 'Source', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Fountain source' }).fill(SCENE_TEXT);
-
-  await makeUnder(page, 'Manuscript', 'New dialogue here');
-  await showInkSource(page);
-  await page.getByRole('textbox', { name: 'Ink source' }).fill(INK_TEXT);
+  await sceneAndDialogue(page);
   // The dialogue table refuses a spoken line with no id, so the writer adds them first, as the dialog says.
   await page.getByRole('button', { name: /^Add line ids to \d+ lines?$/ }).click();
   await page.getByRole('button', { name: /^Add \d+ line ids?$/ }).click();
@@ -141,16 +135,9 @@ test('each media format compiles through the bus from the Compile dialog, and do
   ];
   for (const item of cases) {
     await binderTitle(page, item.row).click();
-    await page.getByRole('button', { name: 'Compile…' }).click();
     // The dialog compiles the whole manuscript unless the writer picks the selected item, so the part is picked here.
-    const dialog = page.getByRole('dialog', { name: 'Export' });
-    await dialog.getByRole('radio', { name: new RegExp(`^Only “${item.row}”`) }).check();
-    await dialog.getByRole('radio', { name: new RegExp(`^${escapeRegExp(item.format)}`) }).check();
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      dialog.getByRole('button', { name: 'Compile', exact: true }).click(),
-    ]);
-    expect(download.suggestedFilename()).toMatch(/\.(fountain|fdx|pdf|json|csv|xlsx)$/);
+    const { name } = await compile(page, { part: new RegExp(`^Only “${item.row}”`), format: new RegExp(`^${escapeRegExp(item.format)}`) });
+    expect(name).toMatch(/\.(fountain|fdx|pdf|json|csv|xlsx)$/);
     await page.keyboard.press('Escape');
   }
 

@@ -47,6 +47,19 @@ async function standInFolderPicker(page: Page): Promise<void> {
   }, FOLDER);
 }
 
+/** A new project whose storyboard's shot has a picture, with the stand-in folder picker installed first. */
+async function pictureProjectWithPicker(page: Page): Promise<void> {
+  await standInFolderPicker(page);
+  await createProject(page, PROJECT);
+  await choosePicture(page, await storyboardWithShot(page));
+}
+
+/** Opens the storyboard and expects its shot to show its picture. */
+async function expectShotPicture(page: Page): Promise<void> {
+  await binderTitle(page, 'Storyboard').click();
+  await expect(page.getByRole('article', { name: 'Shot 1: New shot' }).locator('img')).toBeVisible();
+}
+
 /** Every file under the folder, by slash path, read back through the file API the app writes with. */
 async function filesInFolder(page: Page): Promise<string[]> {
   return page.evaluate(async (name: string) => {
@@ -72,9 +85,7 @@ test('a bundle made from the projects list after a reload carries the project’
   await panel.getByLabel('Cover image file').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: PNG });
   await expect(page.getByRole('status').filter({ hasText: 'The cover is set' })).toBeVisible();
   await panel.getByRole('button', { name: 'Done' }).click();
-
-  const card = await storyboardWithShot(page);
-  await choosePicture(page, card);
+  await choosePicture(page, await storyboardWithShot(page));
 
   // The projects list makes the bundle without opening the project, so the pictures must come from the browser's copy.
   await page.reload();
@@ -98,10 +109,7 @@ test('a bundle made from the projects list after a reload carries the project’
 
 test('a folder saved after a reload holds every picture of the project, not only the ones this page added', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', FOLDER_ACCESS_ONLY);
-  await standInFolderPicker(page);
-  await createProject(page, PROJECT);
-  const card = await storyboardWithShot(page);
-  await choosePicture(page, card);
+  await pictureProjectWithPicker(page);
 
   // After a reload the picture is in the browser's copy only, so the folder save is what has to put it in the folder.
   await reopenProject(page, PROJECT);
@@ -114,10 +122,7 @@ test('a folder saved after a reload holds every picture of the project, not only
 
 test('a project opened from a folder keeps its pictures when it is opened again from the projects list', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', FOLDER_ACCESS_ONLY);
-  await standInFolderPicker(page);
-  await createProject(page, PROJECT);
-  const card = await storyboardWithShot(page);
-  await choosePicture(page, card);
+  await pictureProjectWithPicker(page);
   await saveToFolder(page);
 
   // The project leaves this browser with its copy of the pictures, so the folder is the only place they are.
@@ -129,13 +134,11 @@ test('a project opened from a folder keeps its pictures when it is opened again 
 
   await page.getByRole('button', { name: 'Open a folder…' }).click();
   await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await binderTitle(page, 'Storyboard').click();
-  await expect(page.getByRole('article', { name: 'Shot 1: New shot' }).locator('img')).toBeVisible();
+  await expectShotPicture(page);
 
   // Opened again from the list with no folder attached, the board still has the picture: the browser's copy holds it.
   await reopenProject(page, PROJECT);
-  await binderTitle(page, 'Storyboard').click();
-  await expect(page.getByRole('article', { name: 'Shot 1: New shot' }).locator('img')).toBeVisible();
+  await expectShotPicture(page);
   await expect(page.getByText('was dropped when the project opened')).toHaveCount(0);
 });
 
@@ -159,10 +162,7 @@ async function writeFolderFile(page: Page, directory: string, name: string, text
 
 test('a folder whose attach is refused still lends its pictures: the browser’s version keeps the shot’s image', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', FOLDER_ACCESS_ONLY);
-  await standInFolderPicker(page);
-  await createProject(page, PROJECT);
-  const card = await storyboardWithShot(page);
-  await choosePicture(page, card);
+  await pictureProjectWithPicker(page);
   await saveToFolder(page);
 
   // The browser's version moves on, so it differs from the folder's; the picture is then in the folder only, and the folder's
@@ -180,8 +180,7 @@ test('a folder whose attach is refused still lends its pictures: the browser’s
   await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
   await expect(page.getByText('Exports are kept in this browser, not in the folder.')).toBeVisible();
 
-  await binderTitle(page, 'Storyboard').click();
-  await expect(page.getByRole('article', { name: 'Shot 1: New shot' }).locator('img')).toBeVisible();
+  await expectShotPicture(page);
   await expect(page.getByText('was dropped when the project opened')).toHaveCount(0);
   await expect(page.getByText('lost its picture')).toHaveCount(0);
 });

@@ -2,6 +2,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { chooseInterfaceLanguage, closeSettings, createProject, makeUnder, openSettings, showInkSource, waitForSaved } from './support.js';
 
+test.describe.configure({ timeout: 90_000 });
+
 /** Chooses the Modern interface in Settings › Appearance, and returns Settings, still open. */
 async function chooseModern(page: Page): Promise<Locator> {
   const settings = await openSettings(page, { tab: 'appearance' });
@@ -34,9 +36,18 @@ async function go(page: Page, query: string, option: string): Promise<void> {
   await expect(palette).toHaveCount(0);
 }
 
+/** Opens a sidebar from the palette. */
+async function sidebar(page: Page, name: 'Binder' | 'Findings' | 'Agent'): Promise<void> {
+  await go(page, `sidebar ${name}`, `${name} Sidebar`);
+}
+
+/** Expects the tab named `name` to be the selected one. */
+async function expectSelectedTab(page: Page, name: string): Promise<void> {
+  await expect(page.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true');
+}
+
 for (const shell of ['Classic', 'Modern'] as const) {
   test(`${shell}: screenplay modes edit one body in their own container`, async ({ page }) => {
-    test.setTimeout(90_000);
     await media(page, 'New screenplay scene here');
     if (shell === 'Modern') await modern(page);
     const container = shell === 'Modern' ? page.getByTestId('modern-top-ornament') : page.getByRole('region', { name: 'Screenplay: Untitled scene' });
@@ -72,7 +83,6 @@ for (const shell of ['Classic', 'Modern'] as const) {
   });
 
   test(`${shell}: dialogue keeps its Ink body when changing the presentation`, async ({ page }) => {
-    test.setTimeout(90_000);
     await media(page, 'New dialogue here');
     await showInkSource(page);
     const source = page.getByRole('textbox', { name: 'Ink source' });
@@ -108,52 +118,49 @@ for (const shell of ['Classic', 'Modern'] as const) {
 }
 
 test('the palette reaches every view and reopens Binder, Findings and the last Agent log', async ({ page }) => {
-  test.setTimeout(90_000);
   await createProject(page, 'Navigation book');
   await modern(page);
   for (const [label, value] of [['Board', 'board'], ['Timeline', 'timeline'], ['Codex', 'codex'], ['Pictures', 'pictures'], ['Sources', 'sources'], ['Write', 'write']] as const) {
     await go(page, label, `${label} View`);
     await expect(page.getByRole('main')).toHaveAttribute('data-view', value);
   }
-  await go(page, 'sidebar Binder', 'Binder Sidebar');
+  await sidebar(page, 'Binder');
   await expect(page.getByTestId('modern-binder')).toHaveAttribute('data-state', 'open');
   await page.keyboard.press('Escape');
-  await go(page, 'sidebar Binder', 'Binder Sidebar');
+  await sidebar(page, 'Binder');
   await expect(page.getByTestId('modern-binder')).toHaveAttribute('data-state', 'open');
-  await go(page, 'sidebar Findings', 'Findings Sidebar');
-  await expect(page.getByRole('tab', { name: 'Findings', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await go(page, 'sidebar Agent', 'Agent Sidebar');
-  await expect(page.getByRole('tab', { name: 'Activity', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await sidebar(page, 'Findings');
+  await expectSelectedTab(page, 'Findings');
+  await sidebar(page, 'Agent');
+  await expectSelectedTab(page, 'Activity');
   await page.getByRole('tab', { name: 'Trace', exact: true }).click();
-  await go(page, 'sidebar Binder', 'Binder Sidebar');
-  await go(page, 'sidebar Agent', 'Agent Sidebar');
-  await expect(page.getByRole('tab', { name: 'Trace', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await sidebar(page, 'Binder');
+  await sidebar(page, 'Agent');
+  await expectSelectedTab(page, 'Trace');
   await page.setViewportSize({ width: 390, height: 844 });
-  await go(page, 'sidebar Binder', 'Binder Sidebar');
+  await sidebar(page, 'Binder');
   await expect(page.getByTestId('modern-drawer')).toHaveAttribute('data-state', 'open');
 });
 
 test('the last Agent log survives resizing in both directions', async ({ page }) => {
-  test.setTimeout(90_000);
   await createProject(page, 'Navigation book');
   await modern(page);
-  await go(page, 'sidebar Agent', 'Agent Sidebar');
+  await sidebar(page, 'Agent');
   await page.getByRole('tab', { name: 'Trace', exact: true }).click();
-  await go(page, 'sidebar Binder', 'Binder Sidebar');
+  await sidebar(page, 'Binder');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId('modern-narrow-binder')).toBeVisible();
-  await go(page, 'sidebar Agent', 'Agent Sidebar');
-  await expect(page.getByRole('tab', { name: 'Trace', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await sidebar(page, 'Agent');
+  await expectSelectedTab(page, 'Trace');
   await page.getByRole('tab', { name: 'Activity', exact: true }).click();
-  await go(page, 'sidebar Binder', 'Binder Sidebar');
+  await sidebar(page, 'Binder');
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(page.locator('#modern-binder-agent')).toBeVisible();
-  await go(page, 'sidebar Agent', 'Agent Sidebar');
-  await expect(page.getByRole('tab', { name: 'Activity', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await sidebar(page, 'Agent');
+  await expectSelectedTab(page, 'Activity');
 });
 
 test('German document modes fit the narrow ornament and translate dialogue controls', async ({ page }) => {
-  test.setTimeout(90_000);
   await media(page, 'New screenplay scene here');
   const settings = await chooseModern(page);
   await chooseInterfaceLanguage(page, settings, 'de');

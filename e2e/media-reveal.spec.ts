@@ -6,7 +6,9 @@
 
 import { expect, test, type Locator } from '@playwright/test';
 
+import { scanManuscript } from './scene-declarations.js';
 import { createProject, makeUnder, showInkSource, waitForSaved } from './support.js';
+import { screenplaySource } from './storyboard-support.js';
 
 const PROJECT = 'Reveal Book';
 
@@ -32,8 +34,7 @@ test('a quote of a finding in a dialogue container selects that passage in its I
   await ink.fill(body);
   await waitForSaved(page);
 
-  await page.getByRole('tab', { name: 'Findings' }).click();
-  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
+  await scanManuscript(page);
   const quote = page.locator('.finding-quote', { hasText: 'Mara' }).first();
   await expect(quote).toBeVisible();
   const passage = await quotedText(quote);
@@ -45,16 +46,12 @@ test('a quote of a finding in a dialogue container selects that passage in its I
 });
 
 test('a quote of a finding in a screenplay scene opens the Source tab with that passage selected', async ({ page }) => {
-  await createProject(page, PROJECT);
-  await makeUnder(page, 'Manuscript', 'New screenplay scene here');
-  await page.getByRole('radio', { name: 'Source', exact: true }).click();
-  const field = page.getByRole('textbox', { name: 'Fountain source' });
+  const field = await screenplaySource(page, PROJECT);
   await field.fill('INT. LIGHTHOUSE - NIGHT\n\nELENA\nIs anyone there?\n');
   await waitForSaved(page);
 
   // The scene is on its Script tab when the quote is clicked, so the click has to bring the Source tab back.
-  await page.getByRole('tab', { name: 'Findings' }).click();
-  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
+  await scanManuscript(page);
   const quote = page.locator('.finding-quote', { hasText: 'ELENA' }).first();
   await expect(quote).toBeVisible();
   const passage = await quotedText(quote);

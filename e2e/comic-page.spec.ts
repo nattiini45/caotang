@@ -104,11 +104,17 @@ async function selectBalloon(page: Page, balloon: Locator, number: number): Prom
 
 const balloonText = (page: Page): Locator => page.getByRole('textbox', { name: 'Text' });
 
-/** Adds a balloon to the selected panel, selects it and letters it with `words`, written on Enter; returns the balloon. */
-async function letteredBalloon(page: Page, words: string): Promise<Locator> {
+/** Adds a balloon to the selected panel and selects it; returns the balloon. */
+async function addedBalloon(page: Page): Promise<Locator> {
   await page.getByRole('button', { name: 'Add balloon' }).click();
   const balloon = balloons(page).first();
   await selectBalloon(page, balloon, 1);
+  return balloon;
+}
+
+/** Adds a balloon to the selected panel, selects it and letters it with `words`, written on Enter; returns the balloon. */
+async function letteredBalloon(page: Page, words: string): Promise<Locator> {
+  const balloon = await addedBalloon(page);
   await balloonText(page).fill(words);
   await balloonText(page).press('Enter');
   await expect(balloon.locator('.comic-balloon-text')).toHaveText(words);
@@ -236,9 +242,7 @@ test.describe('the comic page editor', () => {
   test('a balloon tail is aimed with the keyboard as well as the pointer', async ({ page }) => {
     await newComicPage(page);
     await selectPanel(page, 2);
-    await page.getByRole('button', { name: 'Add balloon' }).click();
-    const balloon = balloons(page).first();
-    await selectBalloon(page, balloon, 1);
+    const balloon = await addedBalloon(page);
 
     await page.getByRole('button', { name: 'Aim the tail' }).click();
     const tail = balloon.locator('.comic-tail-handle');
@@ -282,16 +286,10 @@ test.describe('the comic page editor', () => {
   test('a balloon is added, selected, retyped, re-kinded, dragged and resized, and Undo takes each step back', async ({ page }) => {
     await newComicPage(page);
     await selectPanel(page, 2);
-    await page.getByRole('button', { name: 'Add balloon' }).click();
-    const balloon = balloons(page).first();
+    // Selecting the balloon opens its own inspector; the text is written on Enter.
+    const balloon = await letteredBalloon(page, 'Is anyone out there?');
     await expect(balloon).toHaveAttribute('aria-label', /^Balloon 1 of 1 on panel 2, Speech/);
     await expect(sheetOf(page)).toContainText('6 panels, 1 balloon, 0 pictures');
-
-    // Selecting the balloon opens its own inspector; the text is written on Enter.
-    await selectBalloon(page, balloon, 1);
-    await balloonText(page).fill('Is anyone out there?');
-    await balloonText(page).press('Enter');
-    await expect(balloon.locator('.comic-balloon-text')).toHaveText('Is anyone out there?');
 
     // The kind changes the outline and the label: a shout is no longer a speech balloon.
     await page.getByLabel('Balloon kind').selectOption('shout');
@@ -357,10 +355,7 @@ test.describe('the comic page editor', () => {
     await expect(balloons(page).first().locator('.comic-balloon-text')).toHaveText('Lights out at nine.');
     for (const [index, frame] of frames.entries()) {
       const again = await drawn(frameOf(page, index + 1));
-      expect(again.x).toBeCloseTo(frame.x, 2);
-      expect(again.y).toBeCloseTo(frame.y, 2);
-      expect(again.width).toBeCloseTo(frame.width, 2);
-      expect(again.height).toBeCloseTo(frame.height, 2);
+      for (const side of ['x', 'y', 'width', 'height'] as const) expect(again[side]).toBeCloseTo(frame[side], 2);
     }
     const balloonAgain = await drawn(balloons(page).first().locator('foreignObject'));
     expect(balloonAgain.width).toBeCloseTo(balloonBox.width, 2);
@@ -443,12 +438,8 @@ test.describe('the comic exports made in the browser', () => {
     expect(picture.cornerIsPaper).toBe(true);
 
     const info = textEntry(entries, 'ComicInfo.xml');
-    expect(info).toContain('<PageCount>1</PageCount>');
-    expect(info).toContain('Type="FrontCover"');
-    expect(info).toContain(`ImageWidth="${picture.width}"`);
-    expect(info).toContain('ImageHeight="1988"');
-    expect(info).not.toContain('<Manga>');
-    expect(info).not.toContain('The tide is coming in.');
+    for (const part of ['<PageCount>1</PageCount>', 'Type="FrontCover"', `ImageWidth="${picture.width}"`, 'ImageHeight="1988"']) expect(info).toContain(part);
+    for (const part of ['<Manga>', 'The tide is coming in.']) expect(info).not.toContain(part);
     expect(await countOf(page, 'export.compileSelection')).toBe(1);
   });
 
@@ -468,10 +459,9 @@ test.describe('the comic exports made in the browser', () => {
     expect(textEntry(entries, 'META-INF/container.xml')).toContain('OEBPS/content.opf');
 
     const opf = textEntry(entries, 'OEBPS/content.opf');
-    expect(opf).toContain('<meta property="rendition:layout">pre-paginated</meta>');
-    expect(opf).toContain('<spine page-progression-direction="rtl">');
-    expect(opf).toContain('properties="cover-image"');
-    expect(opf).toContain('properties="data-nav"');
+    for (const part of ['<meta property="rendition:layout">pre-paginated</meta>', '<spine page-progression-direction="rtl">', 'properties="cover-image"', 'properties="data-nav"']) {
+      expect(opf).toContain(part);
+    }
     expect(opf.match(/<itemref /g)).toHaveLength(1);
 
     const jpeg = entries.get('OEBPS/images/0001.jpg');
@@ -489,8 +479,7 @@ test.describe('the comic exports made in the browser', () => {
     expect(pageXhtml).not.toMatch(/aria-hidden|display:\s*none|visibility:\s*hidden/);
 
     const regions = textEntry(entries, 'OEBPS/region-nav.xhtml');
-    expect(regions).toContain('epub:type="region-based"');
-    expect(regions).toContain('page-0001.xhtml#p0001-panel-1');
+    for (const part of ['epub:type="region-based"', 'page-0001.xhtml#p0001-panel-1']) expect(regions).toContain(part);
     expect(textEntry(entries, 'OEBPS/nav.xhtml')).toContain('page-0001.xhtml');
     expect(await countOf(page, 'export.compileSelection')).toBe(1);
   });

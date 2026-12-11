@@ -26,6 +26,14 @@ function inkSource(page: Page) {
   return page.getByRole('textbox', { name: 'Ink source' });
 }
 
+/** A new project with one dialogue container, its Ink source showing `text`. */
+async function inkDialogue(page: Page, text: string): Promise<void> {
+  await createProject(page, PROJECT);
+  await makeDialogue(page);
+  await showInkSource(page);
+  await inkSource(page).fill(text);
+}
+
 /** Answers the Ink file input with one plain-text file. */
 async function importInk(page: Page, name: string, text: string): Promise<void> {
   await page.locator('input[type="file"][aria-label="Ink file"]').setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
@@ -40,10 +48,7 @@ async function caretOf(page: Page): Promise<number | null> {
 }
 
 test('the Ink source draws its knots and diverts, and Tab completes a knot name after a divert', async ({ page }) => {
-  await createProject(page, PROJECT);
-  await makeDialogue(page);
-  await showInkSource(page);
-  await inkSource(page).fill(`${INK}\n-> wa`);
+  await inkDialogue(page, `${INK}\n-> wa`);
 
   await expect(page.locator('.src-layer .tok-knot')).toHaveCount(2);
   await expect(page.locator('.src-layer .tok-divert').first()).toBeVisible();
@@ -54,10 +59,7 @@ test('the Ink source draws its knots and diverts, and Tab completes a knot name 
 });
 
 test('a graph card moves the caret to the header of its knot in the Ink text', async ({ page }) => {
-  await createProject(page, PROJECT);
-  await makeDialogue(page);
-  await showInkSource(page);
-  await inkSource(page).fill(INK);
+  await inkDialogue(page, INK);
   await page.locator('.dlg-edit-mode').getByRole('radio').nth(0).click();
   // The graph reads the text once the writer pauses, so the card appears a moment after the fill.
   const card = page.getByRole('button', { name: /^wave:/ });
@@ -69,10 +71,7 @@ test('a graph card moves the caret to the header of its knot in the Ink text', a
 });
 
 test('the line editor edits one spoken line and one choice without moving their ids', async ({ page }) => {
-  await createProject(page, PROJECT);
-  await makeDialogue(page);
-  await showInkSource(page);
-  await inkSource(page).fill(INK);
+  await inkDialogue(page, INK);
   await expect(page.getByRole('button', { name: /^wave:/ })).toBeVisible();
 
   await page.getByRole('button', { name: /^Add line ids to \d+ lines?$/ }).click();

@@ -1,4 +1,4 @@
-/** What the storyboard specs share: the smallest picture, and a board with one shot whose fields are open. */
+/** What the storyboard specs share: the smallest picture, a board with one shot whose fields are open, and a screenplay scene's source. */
 
 import type { Locator, Page } from '@playwright/test';
 
@@ -30,4 +30,12 @@ export async function reopenFirstShot(page: Page, project: string): Promise<Loca
   await reopenProject(page, project);
   await binderTitle(page, 'Storyboard').click();
   return editFirstShot(page);
+}
+
+/** A new project with one screenplay scene, its Source tab open; returns the Fountain source field. */
+export async function screenplaySource(page: Page, project: string): Promise<Locator> {
+  await createProject(page, project);
+  await makeUnder(page, 'Manuscript', 'New screenplay scene here');
+  await page.getByRole('radio', { name: 'Source', exact: true }).click();
+  return page.getByRole('textbox', { name: 'Fountain source' });
 }

@@ -8,7 +8,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
 import { binderTitle, createProject, dragShotCard, loose, makeUnder, trace, waitForSaved } from './support.js';
-import { editFirstShot } from './storyboard-support.js';
+import { editFirstShot, screenplaySource } from './storyboard-support.js';
 
 const PROJECT = 'Board Walk';
 
@@ -90,10 +90,7 @@ test('the derive the offer sends is planned, and Approve puts its shots in the s
   const answer = planThenAnswer(plan, 'The shots are ready.');
   await fakeEndpoint(page, (request) => (request.system.includes('Plan the shots of the screenplay scene') ? JSON.stringify(shotList) : answer(request)));
   await useFakeEndpoint(page);
-  await createProject(page, PROJECT);
-  await makeUnder(page, 'Manuscript', 'New screenplay scene here');
-  await page.getByRole('radio', { name: 'Source', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Fountain source' }).fill(DERIVE_SCENE);
+  await (await screenplaySource(page, PROJECT)).fill(DERIVE_SCENE);
   await waitForSaved(page);
   await makeUnder(page, 'Manuscript', 'New storyboard here');
 

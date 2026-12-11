@@ -21,6 +21,19 @@ async function dialogueWith(page: Page, ink: string): Promise<void> {
   await waitForSaved(page);
 }
 
+/** Makes the codex entry Elena Marsh from the Codex tab and gives it the alias Elena. */
+async function elenaWithAlias(page: Page): Promise<void> {
+  await page.getByRole('tab', { name: 'Codex' }).click();
+  await page.getByRole('button', { name: 'New entry' }).click();
+  const name = page.getByRole('textbox', { name: 'Name' });
+  await name.fill('Elena Marsh');
+  await name.press('Enter');
+  const alias = page.getByRole('textbox', { name: 'Add to aliases' });
+  await alias.fill('Elena');
+  await alias.press('Enter');
+  await expect(page.getByRole('list', { name: 'Aliases' })).toContainText('Elena');
+}
+
 test('a choice is drawn as a label on its arrow, and the choices list keeps the whole label', async ({ page }) => {
   await dialogueWith(
     page,
@@ -63,15 +76,7 @@ test('a codex alias clears the open container’s speaker finding at once, with 
   await expect(view.getByText('matches no codex character')).toBeVisible();
 
   // The codex panel is in the left rail, so the container stays open in the centre while the entry is made.
-  await page.getByRole('tab', { name: 'Codex' }).click();
-  await page.getByRole('button', { name: 'New entry' }).click();
-  const name = page.getByRole('textbox', { name: 'Name' });
-  await name.fill('Elena Marsh');
-  await name.press('Enter');
-  const alias = page.getByRole('textbox', { name: 'Add to aliases' });
-  await alias.fill('Elena');
-  await alias.press('Enter');
-  await expect(page.getByRole('list', { name: 'Aliases' })).toContainText('Elena');
+  await elenaWithAlias(page);
 
   // The container was not edited: its finding goes because the codex now names the speaker, the way the Findings scan reads it.
   await expect(view.getByText('matches no codex character')).toHaveCount(0);
@@ -89,15 +94,7 @@ test('the Inspector’s findings count of a container follows a codex alias at o
     .locator('dd');
   await expect(findings).toHaveText('1');
 
-  await page.getByRole('tab', { name: 'Codex' }).click();
-  await page.getByRole('button', { name: 'New entry' }).click();
-  const name = page.getByRole('textbox', { name: 'Name' });
-  await name.fill('Elena Marsh');
-  await name.press('Enter');
-  const alias = page.getByRole('textbox', { name: 'Add to aliases' });
-  await alias.fill('Elena');
-  await alias.press('Enter');
-  await expect(page.getByRole('list', { name: 'Aliases' })).toContainText('Elena');
+  await elenaWithAlias(page);
 
   await expect(findings).toHaveText('0');
 });

@@ -8,6 +8,7 @@
 import { expect, test } from '@playwright/test';
 
 import { binderTitle, bodyOf, createProject, idOf, makeUnder, reopenProject, showInkSource, waitForSaved } from './support.js';
+import { screenplaySource } from './storyboard-support.js';
 
 const PROJECT = 'Undo Lamp';
 const INK_FIRST = '=== start ===\nAlice: First.\n-> END\n';
@@ -42,10 +43,7 @@ test('a dialogue container keeps the text typed after an undo, across a reload',
 });
 
 test('a screenplay scene keeps the text typed after an undo, across a reload', async ({ page }) => {
-  await createProject(page, PROJECT);
-  await makeUnder(page, 'Manuscript', 'New screenplay scene here');
-  await page.getByRole('radio', { name: 'Source', exact: true }).click();
-  const source = page.getByRole('textbox', { name: 'Fountain source' });
+  const source = await screenplaySource(page, PROJECT);
 
   await source.fill(SCENE_FIRST);
   await waitForSaved(page);

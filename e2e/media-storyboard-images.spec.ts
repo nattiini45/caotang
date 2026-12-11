@@ -56,62 +56,41 @@ test('a picture dropped on a card is its image, and the lightbox shows it larger
   await expect(lightbox).toHaveCount(0);
 });
 
-test('a file dropped on a card outside its picture slot is the card’s picture, and the tab does not open the file', async ({ page }) => {
-  const card = await storyboardWithShot(page, PROJECT);
-  // The drop's default action is to open the file in this tab, so a drop the card does not cancel would replace the app.
-  const { cancelled } = await send(card.locator('.card-head'), 'drop', [FRAME_PNG]);
-  expect(cancelled).toBe(true);
-  await expect(card.locator('img')).toBeVisible();
-  expect(await countOf(page, 'shot.importImage')).toBe(1);
-});
+interface CardCase {
+  readonly title: string;
+  readonly gesture: 'drop' | 'paste';
+  /** Where on the card the files go, when not on the card itself. */
+  readonly on?: string;
+  readonly files: readonly Sent[];
+  /** Whether the handler cancels the event; a drop it does not cancel opens the file in the tab and replaces the app. */
+  readonly cancelled?: boolean;
+  readonly image: boolean;
+}
 
-test('a drop of a text file and a picture lands the picture, whichever comes first', async ({ page }) => {
-  const card = await storyboardWithShot(page, PROJECT);
-  const { cancelled } = await send(card, 'drop', [NOTES_TXT, FRAME_PNG]);
-  expect(cancelled).toBe(true);
-  await expect(card.locator('img')).toBeVisible();
-  expect(await countOf(page, 'shot.importImage')).toBe(1);
-});
+const CARD_CASES: readonly CardCase[] = [
+  { title: 'a file dropped on a card outside its picture slot is the card’s picture, and the tab does not open the file', gesture: 'drop', on: '.card-head', files: [FRAME_PNG], cancelled: true, image: true },
+  { title: 'a drop of a text file and a picture lands the picture, whichever comes first', gesture: 'drop', files: [NOTES_TXT, FRAME_PNG], cancelled: true, image: true },
+  { title: 'a drop that carries no picture changes nothing, and the tab still does not open the file', gesture: 'drop', files: [NOTES_TXT], cancelled: true, image: false },
+  { title: 'a picture pasted while a card is selected is its image', gesture: 'paste', files: [FRAME_PNG], cancelled: true, image: true },
+  { title: 'a JPEG pasted while a card is selected is its image', gesture: 'paste', files: [FRAME_JPG], image: true },
+  { title: 'a paste that carries no picture is left to the browser', gesture: 'paste', files: [NOTES_TXT], cancelled: false, image: false },
+];
 
-test('a drop that carries no picture changes nothing, and the tab still does not open the file', async ({ page }) => {
-  const card = await storyboardWithShot(page, PROJECT);
-  const { cancelled } = await send(card, 'drop', [NOTES_TXT]);
-  expect(cancelled).toBe(true);
-  // The import is asynchronous, so the picture is waited for to be absent, not read once.
-  await expect(card.locator('img')).toHaveCount(0);
-  expect(await countOf(page, 'shot.importImage')).toBe(0);
-});
-
-test('a picture pasted while a card is selected is its image', async ({ page }) => {
-  const card = await storyboardWithShot(page, PROJECT);
-  await card.focus();
-  const { cancelled, received } = await send(card, 'paste', [FRAME_PNG]);
-  expectReceivedFiles(received, [FRAME_PNG]);
-  expect(cancelled).toBe(true);
-  await expect(card.locator('img')).toBeVisible();
-  expect(await countOf(page, 'shot.importImage')).toBe(1);
-});
-
-test('a JPEG pasted while a card is selected is its image', async ({ page }) => {
-  const card = await storyboardWithShot(page, PROJECT);
-  await card.focus();
-  const { received } = await send(card, 'paste', [FRAME_JPG]);
-  expectReceivedFiles(received, [FRAME_JPG]);
-  await expect(card.locator('img')).toBeVisible();
-  expect(await countOf(page, 'shot.importImage')).toBe(1);
-  // The browser decoded what the card kept, so the card shows a picture and not a broken-image box.
-  await expect.poll(() => card.locator('img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
-});
-
-test('a paste that carries no picture is left to the browser', async ({ page }) => {
-  const card = await storyboardWithShot(page, PROJECT);
-  await card.focus();
-  const { cancelled, received } = await send(card, 'paste', [NOTES_TXT]);
-  expectReceivedFiles(received, [NOTES_TXT]);
-  expect(cancelled).toBe(false);
-  await expect(card.locator('img')).toHaveCount(0);
-  expect(await countOf(page, 'shot.importImage')).toBe(0);
-});
+for (const { title, gesture, on, files, cancelled, image } of CARD_CASES) {
+  test(title, async ({ page }) => {
+    const card = await storyboardWithShot(page, PROJECT);
+    if (gesture === 'paste') await card.focus();
+    const sent = await send(on === undefined ? card : card.locator(on), gesture, files);
+    if (gesture === 'paste') expectReceivedFiles(sent.received, files);
+    if (cancelled !== undefined) expect(sent.cancelled).toBe(cancelled);
+    // The import is asynchronous, so a picture that should be absent is waited for to be absent, not read once.
+    if (image) await expect(card.locator('img')).toBeVisible();
+    else await expect(card.locator('img')).toHaveCount(0);
+    expect(await countOf(page, 'shot.importImage')).toBe(image ? 1 : 0);
+    // The browser decoded what the card kept, so the card shows a picture and not a broken-image box.
+    if (image) await expect.poll(() => card.locator('img').evaluate((picture: HTMLImageElement) => picture.naturalWidth)).toBeGreaterThan(0);
+  });
+}
 
 test('an image whose file is no longer in the project is dropped when the project opens, with a notice, and not named again after that', async ({ page }) => {
   const card = await storyboardWithShot(page, PROJECT);

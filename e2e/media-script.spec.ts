@@ -62,13 +62,32 @@ async function chooseScript(page: Page, name: string, buffer: Buffer, mimeType =
 /** The keydown fields these specs send: the key, the physical code, and the modifiers. */
 type KeyInit = Pick<KeyboardEventInit, 'key' | 'code' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey' | 'repeat' | 'modifierAltGraph' | 'isComposing'>;
 
-/** Dispatches a keydown on the Source field and answers whether a handler took it (cancelled it). */
-function keydown(page: Page, init: KeyInit): Promise<boolean> {
-  return source(page).evaluate((field, eventInit) => {
+/** Dispatches a keydown on `target` (the Source field, or the element menu) and answers whether a handler took it (cancelled it). */
+function keydown(target: Locator, init: KeyInit): Promise<boolean> {
+  return target.evaluate((element, eventInit) => {
     const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...eventInit });
-    field.dispatchEvent(event);
+    element.dispatchEvent(event);
     return event.defaultPrevented;
   }, init);
+}
+
+/** The element menu of the Source tab. */
+function elementMenu(page: Page): Locator {
+  return page.getByRole('menu', { name: 'Element of this line' });
+}
+
+/** Moves the caret a line up or down in the Source field, to that line's end. */
+async function toLineEnd(page: Page, arrow: 'ArrowUp' | 'ArrowDown'): Promise<void> {
+  await source(page).press(arrow);
+  await source(page).press('End');
+}
+
+/** Waits for the save, then expects the scene's saved text to contain `text` (or, with `whole`, to be it). */
+async function expectSaved(page: Page, text: string, whole = false): Promise<void> {
+  await waitForSaved(page);
+  const id = await idOf(page, 'Untitled scene');
+  const saved = expect.poll(() => bodyOf(page, id));
+  await (whole ? saved.toBe(text) : saved.toContain(text));
 }
 
 /** Imports from an open preview with its `button`, and waits for the status line and the save. */
@@ -221,8 +240,7 @@ test('Enter at the end of a cue moves onto its dialogue, with no blank line made
   await sourceWith(page, ['INT. HOUSE - DAY', '', 'MARCUS', 'Hi.'].join('\n'));
 
   // The caret is at the end of "Hi."; up and to the end of the line above puts it at the end of the cue.
-  await source(page).press('ArrowUp');
-  await source(page).press('End');
+  await toLineEnd(page, 'ArrowUp');
   await source(page).press('Enter');
   // The caret is now at the start of "Hi.", so what is typed goes in front of it.
   await source(page).pressSequentially('X');
@@ -233,10 +251,9 @@ test('the element menu turns the caret\'s line into the element chosen, from the
   await sourceWith(page, ['INT. HOUSE - DAY', '', 'marcus', 'Hi.'].join('\n'));
 
   // The caret goes to the end of "marcus", the line above the last.
-  await source(page).press('ArrowUp');
-  await source(page).press('End');
+  await toLineEnd(page, 'ArrowUp');
   await page.keyboard.press('ControlOrMeta+e');
-  const menu = page.getByRole('menu', { name: 'Element of this line' });
+  const menu = elementMenu(page);
   await expect(menu).toBeVisible();
   // "marcus" over "Hi." reads as action, and the menu marks it.
   await expect(menu.getByRole('menuitemradio', { name: 'Action' })).toHaveAttribute('aria-checked', 'true');
@@ -256,8 +273,7 @@ test('the element menu turns the caret\'s line into the element chosen, from the
   const cueCaret = converted.indexOf('@marcus') + '@marcus'.length;
   const dialogueCaret = converted.indexOf('Hi.') + 'Hi.'.length;
   await expect.poll(() => caretOf(page)).toEqual([cueCaret, cueCaret]);
-  await source(page).press('ArrowDown');
-  await source(page).press('End');
+  await toLineEnd(page, 'ArrowDown');
   expect(await caretOf(page)).toEqual([dialogueCaret, dialogueCaret]);
   // The Element button opens the menu too, and a digit chooses.
   await page.getByRole('button', { name: 'Element', exact: true }).click();
@@ -267,15 +283,13 @@ test('the element menu turns the caret\'s line into the element chosen, from the
   await expect(source(page)).toBeFocused();
 
   // The change is an ordinary edit of the scene, saved as typing is.
-  await waitForSaved(page);
-  const id = await idOf(page, 'Untitled scene');
-  await expect.poll(() => bodyOf(page, id)).toContain('(Hi.)');
+  await expectSaved(page, '(Hi.)');
 });
 
 test('the element menu closes on Escape and leaves the line as it was', async ({ page }) => {
   await sourceWith(page, 'INT. HOUSE - DAY');
   await page.keyboard.press('ControlOrMeta+e');
-  const menu = page.getByRole('menu', { name: 'Element of this line' });
+  const menu = elementMenu(page);
   // Dialogue needs a cue above it, so it is not offered on a heading.
   await expect(menu.getByRole('menuitemradio', { name: 'Dialogue' })).toBeDisabled();
   await page.keyboard.press('Escape');
@@ -287,33 +301,23 @@ test('the element menu closes on Escape and leaves the line as it was', async ({
 test('the element menu reads its digit through the layout, so an Arabic-Indic ٣ chooses the third element', async ({ page }) => {
   await sourceWith(page, 'Anna waits.');
   await page.getByRole('button', { name: 'Element', exact: true }).click();
-  const menu = page.getByRole('menu', { name: 'Element of this line' });
+  const menu = elementMenu(page);
   await expect(menu).toBeVisible();
   // An Arabic layout prints ٣ on the physical Digit3. The menu's mnemonic follows the physical key, as the element chord
   // does, so the third entry (Character) is chosen, exactly as the digit 3 chooses it on a Latin layout.
-  const prevented = await menu.evaluate((element) => {
-    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: '٣', code: 'Digit3' });
-    element.dispatchEvent(event);
-    return event.defaultPrevented;
-  });
-  expect(prevented).toBe(true);
+  expect(await keydown(menu, { key: '٣', code: 'Digit3' })).toBe(true);
   await expect(menu).toBeHidden();
   await expect(source(page)).toHaveValue('@Anna waits.');
   await expect(source(page)).toBeFocused();
 });
 
 test('the Pages tab shows the scene as it prints and writes nothing', async ({ page }) => {
-  await sourceWith(page, SCENE);
-
-  await page.getByRole('radio', { name: 'Pages', exact: true }).click();
+  await pagesOf(page, SCENE);
   const preview = page.getByLabel('Paginated preview');
   await expect(preview).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Page 1' })).toBeVisible();
   await expect(preview.locator('.sp-line-scene')).toHaveText('INT. HOUSE - DAY');
   // The preview writes nothing: the text is the one the Source tab holds.
-  await waitForSaved(page);
-  const id = await idOf(page, 'Untitled scene');
-  await expect.poll(() => bodyOf(page, id)).toContain('MARCUS');
+  await expectSaved(page, 'MARCUS');
 });
 
 /** The Pages tab of a new scene holding this Fountain source. */
@@ -403,8 +407,7 @@ test('a line of the Pages tab opens its element in the Source tab, by click or b
 test('the Pages tab leaves the generated lines alone: the title page, page numbers and (MORE) open nothing', async ({ page }) => {
   const speech = Array.from({ length: 40 }, (_, i) => `Sentence number ${i} says something fairly long about the lamp and the sea.`).join(' ');
   const text = ['Title: Night Shift', '', 'INT. HOUSE - DAY', '', 'MARCUS', speech].join('\n');
-  await sourceWith(page, text);
-  await page.getByRole('radio', { name: 'Pages', exact: true }).click();
+  await pagesOf(page, text);
   const preview = page.getByLabel('Paginated preview');
   await expect(page.getByRole('region', { name: 'Page 2' })).toBeVisible();
   await expect(preview.getByRole('region', { name: 'Title page' }).getByRole('button')).toHaveCount(0);
@@ -495,12 +498,11 @@ async function ownModifiers(page: Page): Promise<KeyInit> {
 
 test('a chord on the Source tab turns the caret\'s line into the element of that digit, as the menu\'s digit does', async ({ page }) => {
   await sourceWith(page, ['INT. HOUSE - DAY', '', 'marcus', 'Hi.'].join('\n'));
-  await source(page).press('ArrowUp');
-  await source(page).press('End');
+  await toLineEnd(page, 'ArrowUp');
 
   // The menu shows the chord beside each digit, in the platform's family.
   await page.keyboard.press('ControlOrMeta+e');
-  const menu = page.getByRole('menu', { name: 'Element of this line' });
+  const menu = elementMenu(page);
   const family = (await onMac(page)) ? 'Cmd+Alt' : 'Ctrl+Shift';
   await expect(menu.getByRole('menuitemradio', { name: 'Character' })).toContainText(`${family}+3`);
   await expect(menu.getByRole('menuitemradio', { name: 'Page break' })).toContainText(`${family}+9`);
@@ -521,15 +523,12 @@ test('a chord on the Source tab turns the caret\'s line into the element of that
   await expect.poll(() => caretOf(page)).toEqual([25, 25]);
 
   // The dialogue line below becomes a parenthetical with chord 4.
-  await source(page).press('ArrowDown');
-  await source(page).press('End');
+  await toLineEnd(page, 'ArrowDown');
   await page.keyboard.press(await chord(page, 'Digit4'));
   await expect(source(page)).toHaveValue(['INT. HOUSE - DAY', '', '@marcus', '(Hi.)'].join('\n'));
 
   // The change is an ordinary edit of the scene, saved as typing is.
-  await waitForSaved(page);
-  const id = await idOf(page, 'Untitled scene');
-  await expect.poll(() => bodyOf(page, id)).toContain('(Hi.)');
+  await expectSaved(page, '(Hi.)');
 });
 
 test('a chord for an element the line cannot be says so on the status line and changes nothing', async ({ page }) => {
@@ -542,7 +541,7 @@ test('a chord for an element the line cannot be says so on the status line and c
 
 test('AltGraph with a digit, Ctrl+Alt and a held chord change nothing', async ({ page }) => {
   await sourceWith(page, 'Anna waits.');
-  const fire = (init: KeyInit) => keydown(page, { code: 'Digit3', key: '3', ...init });
+  const fire = (init: KeyInit) => keydown(source(page), { code: 'Digit3', key: '3', ...init });
   const own = await ownModifiers(page);
   // AltGraph is down: on Windows layouts that is Ctrl+Alt, and the layout types a character with it.
   expect(await fire({ ...own, modifierAltGraph: true })).toBe(false);
@@ -557,16 +556,16 @@ test('AltGraph with a digit, Ctrl+Alt and a held chord change nothing', async ({
 
 test('the element-menu chord reads the printed letter through the layout, and a composing Ctrl+E opens nothing', async ({ page }) => {
   await sourceWith(page, 'Anna waits.');
-  const menu = page.getByRole('menu', { name: 'Element of this line' });
+  const menu = elementMenu(page);
 
   // A Russian layout types `у` on the physical KeyE; the menu chord follows the physical key, as the keymap does.
-  expect(await keydown(page, { key: 'у', code: 'KeyE', ctrlKey: true })).toBe(true);
+  expect(await keydown(source(page), { key: 'у', code: 'KeyE', ctrlKey: true })).toBe(true);
   await expect(menu).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
 
   // A Ctrl+E that belongs to an input method's composition is the candidate window's, not the menu's.
-  expect(await keydown(page, { key: 'e', code: 'KeyE', ctrlKey: true, isComposing: true })).toBe(false);
+  expect(await keydown(source(page), { key: 'e', code: 'KeyE', ctrlKey: true, isComposing: true })).toBe(false);
   await expect(menu).toBeHidden();
   await expect(source(page)).toHaveValue('Anna waits.');
 });
@@ -615,9 +614,7 @@ test('the section chord on the Source tab selects the folder the scene is in and
   await expect(row).toBeFocused();
   await expect(row).toHaveAttribute('aria-selected', 'true');
   // The scene's text is as it was: the chord typed nothing and wrote nothing.
-  const id = await idOf(page, 'Untitled scene');
-  await waitForSaved(page);
-  await expect.poll(() => bodyOf(page, id)).toBe('INT. HOUSE - DAY');
+  await expectSaved(page, 'INT. HOUSE - DAY', true);
 });
 
 test('the synopsis chord focuses the scene\'s synopsis in the inspector, and what is typed there is the scene\'s synopsis', async ({ page }) => {
@@ -632,14 +629,12 @@ test('the synopsis chord focuses the scene\'s synopsis in the inspector, and wha
   await page.getByRole('radio', { name: 'Script', exact: true }).click();
   await binderTitle(page, 'Untitled scene').click();
   await expect(page.locator('#inspector-synopsis')).toHaveValue('Marcus comes home.');
-  const id = await idOf(page, 'Untitled scene');
-  await waitForSaved(page);
-  await expect.poll(() => bodyOf(page, id)).toBe('INT. HOUSE - DAY');
+  await expectSaved(page, 'INT. HOUSE - DAY', true);
 });
 
 test('AltGraph with S, and the route chords with a key held down, change nothing and move no focus', async ({ page }) => {
   await sourceWith(page, 'Anna waits.');
-  const fire = (init: KeyInit) => keydown(page, { code: 'KeyS', key: 'S', ...init });
+  const fire = (init: KeyInit) => keydown(source(page), { code: 'KeyS', key: 'S', ...init });
   const own = await ownModifiers(page);
   // Polish: AltGr+S types ś, and Windows reports AltGr as Ctrl+Alt.
   expect(await fire({ ctrlKey: true, altKey: true, modifierAltGraph: true })).toBe(false);
