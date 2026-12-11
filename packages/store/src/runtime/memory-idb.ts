@@ -59,6 +59,10 @@ export class MemoryIndexedDb implements IDBFactory {
 
   closeConnection(db: FakeDatabase): void {
     this.connections.delete(db);
+    this.resumeWaiting();
+  }
+
+  private resumeWaiting(): void {
     for (const resume of this.waiting) resume();
   }
 
@@ -100,9 +104,7 @@ export class MemoryIndexedDb implements IDBFactory {
   unregister(tx: FakeTransaction): void {
     const at = this.running.indexOf(tx);
     if (at >= 0) this.running.splice(at, 1);
-    queueMicrotask(() => {
-      for (const resume of this.waiting) resume();
-    });
+    queueMicrotask(() => this.resumeWaiting());
   }
 
   /**
@@ -115,12 +117,8 @@ export class MemoryIndexedDb implements IDBFactory {
     const at = this.running.indexOf(tx);
     if (at < 0) return false;
     const mine = new Set(tx.storeNames);
-    return this.running.slice(0, at).some((other) => {
-      if (other.finished || other.isVersionChange) return false;
-      if (other.mode !== 'readwrite') return false;
-      const theirs = new Set(other.storeNames);
-      return [...mine].some((name) => theirs.has(name));
-    });
+    return this.running.slice(0, at).some((other) =>
+      !other.finished && !other.isVersionChange && other.mode === 'readwrite' && other.storeNames.some((name) => mine.has(name)));
   }
 
   /** The pending write fault, not consumed: a transaction that does not reach the failing write leaves it armed for the next. */
