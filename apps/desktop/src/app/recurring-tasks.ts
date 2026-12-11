@@ -145,7 +145,14 @@ function defaultEvery(tick: () => void, ms: number): () => void {
 const cut = (text: string, limit = 280): string => (text.length <= limit ? text : `${text.slice(0, limit - 1).trimEnd()}…`);
 
 /** The history status a queued run of a recurring task is recorded under, by the queue's status; any other status is `queued`. */
-const STAGED_RUN_STATUS: Partial<Record<TaskQueueStatus, TaskRunRecord['status']>> = { ready: 'ready', applied: 'done', completed: 'done', failed: 'failed', cancelled: 'stopped', interrupted: 'stopped' };
+const STAGED_RUN_STATUS: Partial<Record<TaskQueueStatus, TaskRunRecord['status']>> = {
+  ready: 'ready',
+  applied: 'done',
+  completed: 'done',
+  failed: 'failed',
+  cancelled: 'stopped',
+  interrupted: 'stopped',
+};
 
 /** The queue statuses of a run still staging: a due task is not started again while one is. */
 const STAGING: ReadonlySet<TaskQueueStatus> = new Set<TaskQueueStatus>(['queued', 'starting', 'running', 'cancelling', 'interrupted']);

@@ -469,7 +469,8 @@ export class TaskQueue {
         ? { eligible: false, reason: t`This task was queued by an earlier version of Caotang and could not show that it does not depend on a skill its turn had loaded, so its drafts were not made. Send the request again to run it in the foreground.` }
         : backgroundEligibility(started.steps, bounds, { allowNoModelStep: started.recurringTaskId !== undefined });
       if (!eligible.eligible) {
-        if (!abort.signal.aborted) for (const item of pending) await this.updateItem(id, item.key, { state: 'failed', error: eligible.reason });
+        if (abort.signal.aborted) return;
+        for (const item of pending) await this.updateItem(id, item.key, { state: 'failed', error: eligible.reason });
         return;
       }
       let agent: TaskAgent | string | undefined;

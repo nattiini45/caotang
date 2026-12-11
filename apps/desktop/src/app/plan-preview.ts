@@ -406,7 +406,13 @@ const PREVIEW_READERS: ReadonlyMap<string, PreviewReader> = new Map(Object.entri
   },
   'dialogue.draft': (preview) => {
     if (typeof preview['ink'] !== 'string') return undefined;
-    return { kind: 'ink', container: textOf(preview['container']), ink: preview['ink'], newBeats: textsOf(preview['newBeats']), warnings: textsOf(preview['warnings']) };
+    return {
+      kind: 'ink',
+      container: textOf(preview['container']),
+      ink: preview['ink'],
+      newBeats: textsOf(preview['newBeats']),
+      warnings: textsOf(preview['warnings']),
+    };
   },
   'pictures.transcribe': (preview, _state, pictureNames) => {
     if (!Array.isArray(preview['pages']) || !isRecord(preview['estimate'])) return undefined;
@@ -476,7 +482,13 @@ const PREVIEW_READERS: ReadonlyMap<string, PreviewReader> = new Map(Object.entri
   },
   'shots.derive': (preview) => {
     if (typeof preview['folder'] !== 'string' || !Array.isArray(preview['shots'])) return undefined;
-    const shots = preview['shots'].filter(isRecord).map((shot): ShotPreviewRow => ({ number: numberOf(shot['number']), title: textOf(shot['title']), spec: textOf(shot['spec']) }));
+    const shots = preview['shots'].filter(isRecord).map(
+      (shot): ShotPreviewRow => ({
+        number: numberOf(shot['number']),
+        title: textOf(shot['title']),
+        spec: textOf(shot['spec']),
+      }),
+    );
     return { kind: 'shots', folder: preview['folder'], shots, lines: textsOf(preview['lines']), notes: textsOf(preview['notes']) };
   },
   'timeline.edit': (preview) => {

@@ -232,7 +232,9 @@ function limitOf(requested: number | undefined): number {
 export function visibleActivityCount(entries: readonly ActivityEntry[], showViews: boolean): number {
   let count = 0;
   // A hole is skipped as `activityRows` skips it, so the count and the rows agree and "Show older" can always reach zero.
-  for (const entry of entries) if (entry !== undefined && (showViews || !isViewEvent(entry.command))) count += 1;
+  for (const entry of entries) {
+    if (entry !== undefined && (showViews || !isViewEvent(entry.command))) count += 1;
+  }
   return count;
 }
 
