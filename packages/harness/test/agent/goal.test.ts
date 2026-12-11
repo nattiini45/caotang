@@ -28,6 +28,7 @@ import {
   type GoalCheckpoint,
   type GoalOptions,
   type GoalRun,
+  type GoalStatus,
   type RegressionChoice,
   type TurnReport,
 } from '../../src/index.js';
@@ -349,23 +350,25 @@ describe('the order the stops are checked in (agent-harness §7.2)', () => {
     synopsisOf(s, FRIEND, 'Two.');
   };
 
-  it('out-of-scope comes before passed', async () => {
-    const finished = await run(scripted(makeState(), [(s) => ({ ...fillBoth(s, 1), trace: outside })]), goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [STORM] } }));
-    expect(finished.status).toBe('out-of-scope');
-  });
+  const regress: Edit = (s) => statusOf(s, LANDING, 'final');
 
-  it('passed comes before budget, cancelled and failed', async () => {
-    for (const extra of [{ budgetStop: stop }, { status: 'cancelled' }, { status: 'failed' }] as const) {
-      const finished = await run(scripted(makeState(), [(s) => ({ ...fillBoth(s, 1), ...extra })]), goalOf([SYNOPSES]));
-      expect(finished.status).toBe('passed');
-    }
-  });
-
-  it('budget comes before cancelled and failed', async () => {
-    for (const status of ['cancelled', 'failed'] as const) {
-      const finished = await run(scripted(makeState(), [() => ({ status, budgetStop: stop })]), goalOf([SYNOPSES]));
-      expect(finished.status).toBe('budget');
-    }
+  it.each<[string, readonly Edit[], Goal, GoalStatus, number?]>([
+    ['out-of-scope comes before passed', [(s) => ({ ...fillBoth(s, 1), trace: outside })], goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [STORM] } }), 'out-of-scope'],
+    ['passed comes before budget', [(s) => ({ ...fillBoth(s, 1), budgetStop: stop })], goalOf([SYNOPSES]), 'passed'],
+    ['passed comes before cancelled', [(s) => ({ ...fillBoth(s, 1), status: 'cancelled' })], goalOf([SYNOPSES]), 'passed'],
+    ['passed comes before failed', [(s) => ({ ...fillBoth(s, 1), status: 'failed' })], goalOf([SYNOPSES]), 'passed'],
+    ['budget comes before cancelled', [() => ({ status: 'cancelled', budgetStop: stop })], goalOf([SYNOPSES]), 'budget'],
+    ['budget comes before failed', [() => ({ status: 'failed', budgetStop: stop })], goalOf([SYNOPSES]), 'budget'],
+    ['cancelled comes before failed and regressed', [(s) => ({ ...regress(s, 1), status: 'cancelled' })], goalOf([SYNOPSES, LANDING_DRAFT]), 'cancelled'],
+    ['failed comes before regressed', [(s) => ({ ...regress(s, 1), status: 'failed' })], goalOf([SYNOPSES, LANDING_DRAFT]), 'failed'],
+    ['failed comes before stalled', [() => undefined, () => ({ status: 'failed' })], goalOf([SYNOPSES]), 'failed', 2],
+    // The landing is already "draft"; iteration 2 breaks it as the run would also stall and reach its limit.
+    ['regressed comes before stalled and max-iterations', [() => undefined, regress], goalOf([SYNOPSES, LANDING_DRAFT], { maxIterations: 2 }), 'regressed', 2],
+    ['stalled comes before max-iterations', [() => undefined], goalOf([SYNOPSES], { maxIterations: 2 }), 'stalled'],
+  ])('%s', async (_name, edits, goal, status, iterations) => {
+    const finished = await run(scripted(makeState(), edits), goal);
+    expect(finished.status).toBe(status);
+    if (iterations !== undefined) expect(finished.iterations).toHaveLength(iterations);
   });
 
   it('budget includes the meter’s time limit passing during the iteration, and comes before a stall', async () => {
@@ -377,34 +380,6 @@ describe('the order the stops are checked in (agent-harness §7.2)', () => {
     expect(finished.status).toBe('budget');
     expect(finished.iterations).toHaveLength(2);
     meter.dispose();
-  });
-
-  it('cancelled comes before failed and regressed', async () => {
-    const regress: Edit = (s) => statusOf(s, LANDING, 'final');
-    const finished = await run(scripted(makeState(), [(s) => ({ ...regress(s, 1), status: 'cancelled' })]), goalOf([SYNOPSES, LANDING_DRAFT]));
-    expect(finished.status).toBe('cancelled');
-  });
-
-  it('failed comes before regressed and stalled', async () => {
-    const regress: Edit = (s) => statusOf(s, LANDING, 'final');
-    const finished = await run(scripted(makeState(), [(s) => ({ ...regress(s, 1), status: 'failed' })]), goalOf([SYNOPSES, LANDING_DRAFT]));
-    expect(finished.status).toBe('failed');
-    const second = await run(scripted(makeState(), [() => undefined, () => ({ status: 'failed' })]), goalOf([SYNOPSES]));
-    expect(second.status).toBe('failed');
-    expect(second.iterations).toHaveLength(2);
-  });
-
-  it('regressed comes before stalled and max-iterations', async () => {
-    const edits: Edit[] = [() => undefined, (s) => statusOf(s, LANDING, 'final')];
-    const finished = await run(scripted(makeState(), edits), goalOf([SYNOPSES, LANDING_DRAFT], { maxIterations: 2 }));
-    // The landing is already "draft"; iteration 2 breaks it as the run would also stall and reach its limit.
-    expect(finished.status).toBe('regressed');
-    expect(finished.iterations).toHaveLength(2);
-  });
-
-  it('stalled comes before max-iterations', async () => {
-    const finished = await run(scripted(makeState(), [() => undefined]), goalOf([SYNOPSES], { maxIterations: 2 }));
-    expect(finished.status).toBe('stalled');
   });
 });
 
@@ -470,23 +445,17 @@ describe('a goal that is refused', () => {
     return finished.reason;
   };
 
-  it('has no limit', async () => {
-    expect(await refused(goalOf([SYNOPSES], { limits: {} }))).toContain('needs at least one limit');
-  });
-
-  it('is run on a meter that does not carry its limits', async () => {
-    expect(await refused(goalOf([SYNOPSES]), { meter: createBudgetMeter({ maxTokens: 5 }) })).toContain('does not carry this goal’s limits');
-  });
-
-  it('asks for more iterations than the hard maximum, or none', async () => {
-    expect(await refused(goalOf([SYNOPSES], { maxIterations: 51 }))).toContain('at most 50');
-    expect(await refused(goalOf([SYNOPSES], { maxIterations: 0 }))).toContain('at least one iteration');
-  });
-
-  it('has no checks, or a check that cannot run', async () => {
-    expect(await refused(goalOf([]))).toContain('no checks');
-    expect(await refused(goalOf([{ kind: 'words.between', scope: FULL }]))).toContain('neither a minimum nor a maximum');
-    expect(await refused(goalOf([{ kind: 'coherence.clean', scope: FULL, checks: [] }]))).toContain('names no checks');
+  it.each<[string, Goal, Partial<GoalOptions>, string]>([
+    ['has no limit', goalOf([SYNOPSES], { limits: {} }), {}, 'needs at least one limit'],
+    ['is run on a meter that does not carry its limits', goalOf([SYNOPSES]), { meter: createBudgetMeter({ maxTokens: 5 }) }, 'does not carry this goal’s limits'],
+    ['asks for more iterations than the hard maximum', goalOf([SYNOPSES], { maxIterations: 51 }), {}, 'at most 50'],
+    ['asks for no iteration', goalOf([SYNOPSES], { maxIterations: 0 }), {}, 'at least one iteration'],
+    ['has no checks', goalOf([]), {}, 'no checks'],
+    ['has a words check with neither end', goalOf([{ kind: 'words.between', scope: FULL }]), {}, 'neither a minimum nor a maximum'],
+    ['has a coherence check that names no checks', goalOf([{ kind: 'coherence.clean', scope: FULL, checks: [] }]), {}, 'names no checks'],
+    ['names a write scope with no document', goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [] } }), {}, 'could write nothing'],
+  ])('%s', async (_name, goal, options, said) => {
+    expect(await refused(goal, options)).toContain(said);
   });
 
   it('reads no document: a words, status or synopsis check over a scope that holds nothing a goal can read', async () => {
@@ -553,10 +522,6 @@ describe('a goal that is refused', () => {
     const finished = await run(unchanged, goalOf([{ kind: 'status.all', scope: { mode: 'changed' }, status: 'final' }]));
     expect(finished.status).toBe('passed');
     expect(unchanged.intents, 'no turn was needed').toEqual([]);
-  });
-
-  it('names a write scope with no document', async () => {
-    expect(await refused(goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [] } }))).toContain('could write nothing');
   });
 
   it('reads a coherence scope over the document guard, unless the writer approved it when setting the goal', async () => {
