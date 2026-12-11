@@ -246,6 +246,18 @@ export interface OpenFolder {
   releaseLockSync(): void;
 }
 
+/**
+ * What this copy last loaded or saved, which every save is checked against: the manifest text, the digest of every document and codex
+ * file, and the body nodes and titles it named. A body node that has since left the tree is a document the session deleted, and a file
+ * a later edit took out of the state is still named in words.
+ */
+interface HeldCopy {
+  readonly manifest: string;
+  readonly digests: Map<string, string>;
+  readonly bodies: readonly string[];
+  readonly titles: ReturnType<typeof projectFileTitles>;
+}
+
 /** What a refusal says the folder may lack after a timeline batch stopped part way. */
 const PARTWAY = 'caotang.json and coherence.json were not both written, or the folder does not hold what was written';
 
@@ -273,7 +285,7 @@ export async function openFolder(options: OpenFolderOptions): Promise<OpenFolder
     // The folder's documents and codex files are digested before the project is read, so a change made while it is read is one the next
     // save sees, not one it is taken to have loaded (driftCause). Every digest retries another program's brief hold on a file (digestAt).
     const readDigest = (path: string): Promise<string | undefined> => digestAt(fs, path);
-    let held = await folderDigests(fs);
+    const digestsAtOpen = await folderDigests(fs);
     const loaded = await readProject(fs, { now: now(), manifestText });
     const state = loaded.state;
     const notices: LoadNotice[] = [...loaded.notices];
@@ -299,10 +311,7 @@ export async function openFolder(options: OpenFolderOptions): Promise<OpenFolder
       });
     };
     let coherenceHold = await openCoherenceHold();
-    // The body nodes and titles this copy named when it was last loaded or saved: a body node that has since left the tree is a
-    // document the session deleted, and a file a later edit took out of the state is still named in words.
-    let heldBodies = bodyNodeIdsOf(state);
-    let heldTitles = projectFileTitles(state);
+    let held: HeldCopy = { manifest: manifestText, digests: digestsAtOpen, bodies: bodyNodeIdsOf(state), titles: projectFileTitles(state) };
 
     // The stored images for the shot list and the prompt pack, listed again before each confirmed call is checked (refreshAssets). A
     // folder that cannot be listed is held as the error it gave: a compile that needs the images raises it, and a reader is not refused.
@@ -313,7 +322,6 @@ export async function openFolder(options: OpenFolderOptions): Promise<OpenFolder
 
     const registry = createProjectCommandRegistry({ exporter: exporter.commandPort() });
 
-    let saved: string = manifestText;
     let writer: WriterState = { kind: 'open' };
     const queue = createSerialQueue();
 
@@ -343,9 +351,9 @@ export async function openFolder(options: OpenFolderOptions): Promise<OpenFolder
      * `caotang.json` text first, then every document and codex file's digest. Nothing is written or changed here.
      */
     const driftCause = async (): Promise<string | undefined> => {
-      if ((await manifestOnDisk(fs)) !== saved) return 'changed or removed caotang.json';
-      const drift = driftOf(held, await folderDigests(fs));
-      return hasDrift(drift) ? changesInWords(drift, state, heldTitles, voice.holder) : undefined;
+      if ((await manifestOnDisk(fs)) !== held.manifest) return 'changed or removed caotang.json';
+      const drift = driftOf(held.digests, await folderDigests(fs));
+      return hasDrift(drift) ? changesInWords(drift, state, held.titles, voice.holder) : undefined;
     };
 
     // `into` is the report of a caller that has more than one file to write: a save that stops part way leaves it holding what it
@@ -359,28 +367,26 @@ export async function openFolder(options: OpenFolderOptions): Promise<OpenFolder
       // Only a document this session deleted is removed from docs/ (project-format §3, the folder-save rule). A file another program put
       // there is kept, and so is every document the copy still names.
       const present = new Set(bodyNodeIdsOf(state));
-      const deleted = heldBodies.filter((id) => !present.has(id));
+      const deleted = held.bodies.filter((id) => !present.has(id));
       const report: WriteReport = into ?? { written: [], rotated: [], dropped: [], pruned: [] };
       try {
         // Each file is checked against the digest held for it just before it is written or removed, so a change made after the check above
         // is not overwritten either.
-        await writeProject(fs, state, { now: stamp, pruneDocumentIds: deleted, expectedDigests: held, readDigest, report });
+        await writeProject(fs, state, { now: stamp, pruneDocumentIds: deleted, expectedDigests: held.digests, readDigest, report });
       } catch (error) {
         // A write that failed part way has already changed some files, and may have written the manifest. The copy keeps the digests of the
         // files that write named, and of no other, so the next save does not take this host's own partial write for another program's
         // change, but still sees a change another program made to a file the write did not touch. The deletions are kept until a save completes.
-        held = await digestsAfterWrite(fs, held, report, readDigest);
-        if ((await manifestOnDisk(fs)) === text) saved = text;
+        held = { ...held, digests: await digestsAfterWrite(fs, held.digests, report, readDigest) };
+        if ((await manifestOnDisk(fs)) === text) held = { ...held, manifest: text };
         if (error instanceof FolderDriftError) {
           // Another program changed a file after the check above and before this write reached it, so the write stopped before that file.
-          stopWith(joinWords(error.paths.map((path) => `changed ${projectFileLabel(path, projectFileTitles(state), heldTitles, voice.holder)}`)));
+          stopWith(joinWords(error.paths.map((path) => `changed ${projectFileLabel(path, projectFileTitles(state), held.titles, voice.holder)}`)));
         }
         throw error;
       }
-      saved = text;
-      held = await digestsAfterWrite(fs, held, report, readDigest);
-      heldBodies = [...present];
-      heldTitles = projectFileTitles(state);
+      held = { ...held, manifest: text };
+      held = { ...held, digests: await digestsAfterWrite(fs, held.digests, report, readDigest), bodies: [...present], titles: projectFileTitles(state) };
       if ((await manifestOnDisk(fs)) !== text) stopWith(`changed caotang.json after ${voice.holder} saved it`, true);
       return report;
     };
@@ -447,7 +453,7 @@ export async function openFolder(options: OpenFolderOptions): Promise<OpenFolder
           // `project.modifiedAt`), so the manifest text this copy last wrote is the whole check that there is anything to read again.
           const text = await manifestOnDisk(fs);
           if (text === undefined) return false;
-          if (text === saved && writer.kind === 'open') return false;
+          if (text === held.manifest && writer.kind === 'open') return false;
           let digests: Map<string, string>;
           let reloaded: Awaited<ReturnType<typeof readProject>>;
           try {
@@ -463,10 +469,7 @@ export async function openFolder(options: OpenFolderOptions): Promise<OpenFolder
           // Every holder of this session — the harness, the exporter, the tools — already has this state object, so the folder's project
           // is written into it rather than put in place of it.
           Object.assign(state, reloaded.state);
-          saved = text;
-          held = digests;
-          heldBodies = bodyNodeIdsOf(state);
-          heldTitles = projectFileTitles(state);
+          held = { manifest: text, digests, bodies: bodyNodeIdsOf(state), titles: projectFileTitles(state) };
           writer = writerStopMachine.step(writer, { type: 'reload' });
           notices.push(...reloaded.notices);
           coherenceHold = await openCoherenceHold();
