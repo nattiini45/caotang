@@ -3,13 +3,12 @@ import { test } from './test.js';
 import type * as ModalModule from '../apps/desktop/src/components/modal-stack.js';
 
 import { createProject, openSettings } from './support.js';
-import { importSkillFixture } from './modal-support.js';
+import { importSkillFixture, openSkills } from './modal-support.js';
 
 test('Modern notices stay current while covered, announce a new import failure inside the modal, and reappear on close', { tag: '@modern' }, async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('caotang.interface', 'modern'));
   await createProject(page, 'Modal notices');
-  await page.getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Skills', exact: true }).click();
+  await openSkills(page, 'modern');
   const notices = page.getByTestId('modern-notices');
   await expect(notices).toHaveAttribute('data-state', 'covered');
   await expect(notices).toHaveAttribute('inert', '');
@@ -50,10 +49,7 @@ for (const shell of ['classic', 'modern'] as const) test.describe(() => {
 
   test(`${shell}: an arriving Settings dialog covers Skills without losing its input, and Escape returns focus in stack order`, { tag: shell === 'modern' ? '@modern' : [] }, async ({ page }) => {
     await createProject(page, 'Modal drafts');
-    if (shell === 'modern') {
-      await page.getByRole('button', { name: 'More', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Skills', exact: true }).click();
-    } else await page.getByRole('button', { name: 'Skills', exact: true }).click();
+    await openSkills(page, shell);
     const skills = page.getByRole('dialog', { name: 'Skills', includeHidden: true });
     await skills.getByRole('button', { name: 'New skill…' }).click();
     const name = skills.getByRole('textbox', { name: /^Name/ });
@@ -105,10 +101,7 @@ for (const shell of ['classic', 'modern'] as const) test.describe(() => {
     await createProject(page, 'Harbour Notes');
     const banner = page.getByTestId('storage-banner');
     if (await banner.isVisible()) await banner.getByRole('button', { name: 'Dismiss' }).click();
-    if (shell === 'modern') {
-      await page.getByTestId('modern-more').click();
-      await page.getByRole('menuitem', { name: 'Skills', exact: true }).click();
-    } else await page.getByRole('button', { name: 'Skills', exact: true }).click();
+    await openSkills(page, shell);
     await page.locator('input[aria-label="Skill zip"]').setInputFiles({ name: 'broken.zip', mimeType: 'application/zip', buffer: Buffer.from('not a zip') });
     const report = page.locator('.status-line').filter({ hasText: 'That file is not a zip that can be opened.' });
     await expect(report).toHaveCount(1);

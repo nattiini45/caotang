@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { downloadOf } from './support.js';
+
 declare global {
   interface Window {
     b2Export: { ready(): void; failReady(): void; stop(): void; closes(): number; unmount(): void };
@@ -7,7 +9,8 @@ declare global {
   }
 }
 
-async function mount(page: Page, kind: 'export' | 'readiness' | 'encoding'): Promise<void> {
+/** Mounts a race fixture on the projects screen and returns its dialog. */
+async function mount(page: Page, kind: 'export' | 'readiness' | 'encoding'): Promise<Locator> {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Caotang', exact: true })).toBeVisible();
   await page.evaluate(async (kind) => {
@@ -19,6 +22,7 @@ async function mount(page: Page, kind: 'export' | 'readiness' | 'encoding'): Pro
     if (kind === 'encoding') window.b2Encoding = fixture.mountEncodingRace();
     else window.b2Export = await fixture.mountExportRace(kind === 'readiness');
   }, kind);
+  return kind === 'encoding' ? page.getByTestId('encoding-dialog') : page.getByRole('dialog', { name: 'Export', exact: true });
 }
 
 /** How many times the export race's dialog has closed. */
@@ -33,8 +37,7 @@ async function askTheAi(dialog: Locator): Promise<void> {
 }
 
 test('B2 compile keeps Escape and Cancel blocked until its running work settles', async ({ page }) => {
-  await mount(page, 'export');
-  const dialog = page.getByRole('dialog', { name: 'Export', exact: true });
+  const dialog = await mount(page, 'export');
   await dialog.getByRole('button', { name: 'Compile', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Compiling…' })).toBeDisabled();
   await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
@@ -46,16 +49,13 @@ test('B2 compile keeps Escape and Cancel blocked until its running work settles'
   await expect(dialog).toHaveAttribute('data-preview-state', 'ready');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
-  const downloaded = page.waitForEvent('download');
-  await page.evaluate(() => window.b2Export.stop());
-  await downloaded;
+  await downloadOf(page, () => page.evaluate(() => window.b2Export.stop()));
   await expect(dialog).not.toBeVisible();
   expect(await closes(page)).toBe(1);
 });
 
 test('B2 compile blocks Cancel in the same synchronous event batch', async ({ page }) => {
-  await mount(page, 'export');
-  const dialog = page.getByRole('dialog', { name: 'Export', exact: true });
+  const dialog = await mount(page, 'export');
   await expect(dialog).toHaveAttribute('data-state', 'idle');
   await page.evaluate(() => {
     const dialog = document.querySelector('.export-dialog');
@@ -69,8 +69,7 @@ test('B2 compile blocks Cancel in the same synchronous event batch', async ({ pa
 });
 
 test('B2 compile retry clears the failed preview readiness before checking again', async ({ page }) => {
-  await mount(page, 'readiness');
-  const dialog = page.getByRole('dialog', { name: 'Export', exact: true });
+  const dialog = await mount(page, 'readiness');
   await expect(dialog.getByRole('group', { name: 'Preview' })).toContainText('B2 readiness failed');
   await dialog.getByRole('button', { name: 'Compile', exact: true }).click();
   await expect(dialog.getByRole('group', { name: 'Preview' })).not.toContainText('B2 readiness failed');
@@ -79,8 +78,7 @@ test('B2 compile retry clears the failed preview readiness before checking again
 });
 
 test('B2 compile exposes a failed attempt and retries it without reopening the dialog', async ({ page }) => {
-  await mount(page, 'export');
-  const dialog = page.getByRole('dialog', { name: 'Export', exact: true });
+  const dialog = await mount(page, 'export');
   await expect(dialog).toHaveAttribute('data-state', 'idle');
   await dialog.getByRole('button', { name: 'Compile', exact: true }).click();
   await expect(dialog).toHaveAttribute('data-state', 'running');
@@ -93,16 +91,13 @@ test('B2 compile exposes a failed attempt and retries it without reopening the d
   await expect(dialog).toHaveAttribute('data-state', 'running');
   await expect(dialog).toHaveAttribute('data-preview-state', 'waiting');
   await expect(dialog.getByRole('alert')).toHaveCount(0);
-  const downloaded = page.waitForEvent('download');
-  await page.evaluate(() => { window.b2Export.ready(); window.b2Export.stop(); });
-  await downloaded;
+  await downloadOf(page, () => page.evaluate(() => { window.b2Export.ready(); window.b2Export.stop(); }));
   await expect(dialog).not.toBeVisible();
   expect(await closes(page)).toBe(1);
 });
 
 test('B2 encoding keeps a later manual decision when an earlier AI answer arrives', async ({ page }) => {
-  await mount(page, 'encoding');
-  const dialog = page.getByTestId('encoding-dialog');
+  const dialog = await mount(page, 'encoding');
   const picker = dialog.getByRole('combobox', { name: 'Read it as' });
   await expect(picker).toHaveValue('windows-1252');
   await dialog.getByRole('button', { name: 'Ask the AI', exact: true }).click();
@@ -114,8 +109,7 @@ test('B2 encoding keeps a later manual decision when an earlier AI answer arrive
 });
 
 test('B2 encoding lets a manual encoding selection supersede pending advice and a newer request', async ({ page }) => {
-  await mount(page, 'encoding');
-  const dialog = page.getByTestId('encoding-dialog');
+  const dialog = await mount(page, 'encoding');
   const picker = dialog.getByRole('combobox', { name: 'Read it as' });
   const card = dialog.locator('.encoding-file');
   await askTheAi(dialog);
@@ -136,8 +130,7 @@ test('B2 encoding lets a manual encoding selection supersede pending advice and 
 });
 
 test('B2 encoding accepts current advice without changing the default Leave choice', async ({ page }) => {
-  await mount(page, 'encoding');
-  const dialog = page.getByTestId('encoding-dialog');
+  const dialog = await mount(page, 'encoding');
   await askTheAi(dialog);
   await page.evaluate(() => window.b2Encoding.answer());
   await expect(dialog.getByRole('combobox', { name: 'Read it as' })).toHaveValue('utf-16le');
@@ -149,8 +142,7 @@ for (const exit of ['Cancel', 'Open the project', 'Escape', 'unmount'] as const)
   test(`B2 encoding ignores pending advice after ${exit}`, async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await mount(page, 'encoding');
-    const dialog = page.getByTestId('encoding-dialog');
+    const dialog = await mount(page, 'encoding');
     await askTheAi(dialog);
     if (exit === 'unmount') await page.evaluate(() => window.b2Encoding.unmount());
     else if (exit === 'Escape') await page.keyboard.press('Escape');
