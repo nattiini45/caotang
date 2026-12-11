@@ -179,15 +179,15 @@ export async function writeSessionsFile(
   const divergesAt = existing.records.findIndex((line, i) => !sameSessionLine(line, records[i]!));
   if (divergesAt !== -1) throw new SessionsShrinkError(path, kept, records.length, divergesAt);
 
-  const report = { path, lines: records.length, existingLines: kept, existingSkipped: existing.skipped };
+  const report = (written: boolean): WriteSessionsReport => ({ path, written, lines: records.length, existingLines: kept, existingSkipped: existing.skipped });
   // Nothing new: no write, so the file's bytes and mtime stay as they are.
   const appended = serializeSessionsLog(records.slice(kept), options);
-  if (appended === '') return { ...report, written: false };
+  if (appended === '') return report(false);
 
   // KNOWN GAP: the inserted terminator is a literal `\n`, not `newline` (latent: no caller passes `\r\n`, and the parser reads
   // both). Pinned as-is by sessions.test.ts.
   await fs.writeAtomic(path, head === '' || head.endsWith('\n') ? `${head}${appended}` : `${head}\n${appended}`);
-  return { ...report, written: true };
+  return report(true);
 }
 
 /** One write's contribution, as counts rather than a delta, so the tracker can take a per-document net (docs/decisions.md). */
