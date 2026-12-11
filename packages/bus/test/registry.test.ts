@@ -17,9 +17,11 @@ import {
   lookupCommand,
   registeredNames,
   resolveCommand,
+  textDigest,
+  type CommandName,
+  type ValidationSnapshot,
 } from '../src/index.js';
-import { textDigest } from '../src/index.js';
-import type { CommandName, ValidationSnapshot } from '../src/index.js';
+import { okValue, refusalOf } from '../src/testing.js';
 import {
   CHAPTER_ONE,
   CHAPTER_TWO,
@@ -585,11 +587,18 @@ function snapshotFor(name: CommandName): ValidationSnapshot {
   return ROW_STATE[name] ?? makeSnapshot();
 }
 
-describe('§9 the closed v0.1 registry', () => {
-  const specRows = readSpecRegistry();
+const specRows = readSpecRegistry();
+const withKeys = specRows.filter((r) => specParamKeys(r.params) !== undefined);
+const exempt = specRows.filter((r) => specParamKeys(r.params) === undefined);
+/** Rows as `it.each` cases, named by the command. */
+const cases = (rows: readonly SpecRow[]) => rows.map((row) => [row.name as CommandName, row] as const);
 
-  it('parses all 99 command names out of §9 — so a broken parse fails, not passes', () => {
-    // 99: the rows §9 tabulates, one name each.
+function validate(name: CommandName, params: unknown, against: ValidationSnapshot = makeSnapshot()) {
+  return COMMAND_REGISTRY[name].descriptor.validate(params, against);
+}
+
+describe('§9 the closed v0.1 registry', () => {
+  it('parses all 100 command names out of §9 — so a broken parse fails, not passes', () => {
     expect(specRows).toHaveLength(100);
     expect(new Set(specRows.map((r) => r.name)).size).toBe(100);
   });
@@ -601,93 +610,58 @@ describe('§9 the closed v0.1 registry', () => {
 
   it('holds the exceptions to exactly the names §9 does not tabulate, which is none', () => {
     const tabulated = new Set(specRows.map((r) => r.name));
-    // The arithmetic, stated once: 91 names in COMMAND_NAMES, all of them tabulated, so the exception list is empty.
     expect(COMMAND_NAMES, '100 names: every one tabulated in §9').toHaveLength(100);
     expect(specRows.length + UNTABULATED_NAMES.length).toBe(COMMAND_NAMES.length);
+    // A stale exception is a red test: once §9 lists the name, the exception goes in the same change.
     for (const name of UNTABULATED_NAMES) {
-      // A stale exception is a red test, not a silent allowance: once §9 lists the
-      // name, the exception has to be deleted in the same change.
       expect(tabulated.has(name), `${name} is now in §9 — remove it from the exceptions in this file`).toBe(false);
     }
-    // And the registry holds no name beyond §9's table.
-    const beyond = COMMAND_NAMES.filter((name) => !tabulated.has(name));
-    expect([...beyond].sort()).toEqual([...UNTABULATED_NAMES].sort());
+    expect(COMMAND_NAMES.filter((name) => !tabulated.has(name)).sort()).toEqual([...UNTABULATED_NAMES].sort());
   });
 
-  it("carries §9's own agentRisk and undo columns into every descriptor", () => {
-    for (const row of specRows) {
-      const entry = COMMAND_REGISTRY[row.name as keyof typeof COMMAND_REGISTRY];
-      expect(entry, `no registry entry for ${row.name}`).toBeDefined();
-      expect(
-        entry?.descriptor.agentRisk,
-        `${row.name} agentRisk`,
-      ).toBe(row.agentRisk);
-      expect(entry?.descriptor.undo, `${row.name} undo`).toBe(row.undo);
-    }
+  it.each(cases(specRows))("carries §9's own agentRisk and undo columns into %s", (name, row) => {
+    const descriptor = COMMAND_REGISTRY[name]?.descriptor;
+    expect(descriptor, `no registry entry for ${name}`).toBeDefined();
+    expect(descriptor?.agentRisk).toBe(row.agentRisk);
+    expect(descriptor?.undo).toBe(row.undo);
   });
 
-  it('marks the five view commands as ephemeral, and the other eighty-two as project state, the two external names apart', () => {
+  it('marks the five view commands as ephemeral, the five external names as no state, and the other ninety as project state', () => {
     // §9's view rows say these commands are never persisted and carry no undo, which is `mutates: 'view'` and `undo: 'none'`.
-    const view = [
-      'view.setSelection',
-      'view.setActiveDoc',
-      'view.setScroll',
-      'view.setExpanded',
-      'view.setCorkboardScope',
-    ] as const;
-    for (const name of view) {
-      const entry = COMMAND_REGISTRY[name];
-      expect(entry.descriptor.mutates, `${name} mutates`).toBe('view');
-      expect(entry.descriptor.undo, `${name} undo`).toBe('none');
-    }
-    expect(COMMAND_REGISTRY['mcp.invoke'].descriptor.mutates, 'mcp.invoke mutates').toBe('none');
-    expect(COMMAND_REGISTRY['mcp.invoke'].descriptor.undo, 'mcp.invoke undo').toBe('none');
-    expect(COMMAND_REGISTRY['mcp.readResource'].descriptor.mutates, 'mcp.readResource mutates').toBe('none');
-    expect(COMMAND_REGISTRY['mcp.readResource'].descriptor.undo, 'mcp.readResource undo').toBe('none');
+    const view = ['view.setSelection', 'view.setActiveDoc', 'view.setScroll', 'view.setExpanded', 'view.setCorkboardScope'] as const;
     const external = ['mcp.invoke', 'mcp.readResource', 'extension.install', 'extension.setEnabled', 'extension.remove'] as const;
-    for (const name of external) {
-      expect(COMMAND_REGISTRY[name].descriptor.mutates, `${name} mutates`).toBe('none');
-      expect(COMMAND_REGISTRY[name].descriptor.undo, `${name} undo`).toBe('none');
+    for (const [names, mutates] of [[view, 'view'], [external, 'none']] as const) {
+      for (const name of names) {
+        expect(COMMAND_REGISTRY[name].descriptor.mutates, `${name} mutates`).toBe(mutates);
+        expect(COMMAND_REGISTRY[name].descriptor.undo, `${name} undo`).toBe('none');
+      }
     }
-    const project = COMMAND_NAMES.filter(
-      (name) => !(view as readonly string[]).includes(name) && !(external as readonly string[]).includes(name),
-    );
+    const project = COMMAND_NAMES.filter((name) => !(view as readonly string[]).includes(name) && !(external as readonly string[]).includes(name));
     expect(project, 'the project names: 100 less five view names and the five external names').toHaveLength(90);
-    for (const name of project) {
-      expect(COMMAND_REGISTRY[name].descriptor.mutates, `${name} mutates`).toBe('project');
-    }
+    for (const name of project) expect(COMMAND_REGISTRY[name].descriptor.mutates, `${name} mutates`).toBe('project');
   });
 
   it('gives every command a validate, and every one is a function (not a placeholder)', () => {
-    for (const name of COMMAND_NAMES) {
-      const entry = COMMAND_REGISTRY[name];
-      expect(typeof entry.descriptor.validate, `${name} validate`).toBe('function');
-    }
+    for (const name of COMMAND_NAMES) expect(typeof COMMAND_REGISTRY[name].descriptor.validate, `${name} validate`).toBe('function');
   });
 
-  it('isCommandName narrows only the closed set', () => {
-    expect(isCommandName('binder.create')).toBe(true);
-    expect(isCommandName('export.compile')).toBe(true);
-    expect(isCommandName('export.compileSelection')).toBe(true);
-    expect(isCommandName('binder.restructure')).toBe(false);
-    // `mcp.invoke` is in the closed set as the v0.2 exception above, so it narrows true.
-    expect(isCommandName('mcp.invoke')).toBe(true);
-    expect(isCommandName('')).toBe(false);
+  // `mcp.invoke` is in the closed set, so it narrows true.
+  it.each([
+    ['binder.create', true],
+    ['export.compile', true],
+    ['export.compileSelection', true],
+    ['mcp.invoke', true],
+    ['binder.restructure', false],
+    ['', false],
+  ])('isCommandName(%j) is %s: it narrows only the closed set', (name, expected) => {
+    expect(isCommandName(name)).toBe(expected);
   });
 });
 
-/**
- * The harness above read `cells[1]`, `cells[3]` and `cells[4]` and left `cells[2]` — §9's Params (essentials) column — unread, so the
- * `CommandParams` map could drift from §9 without anything going red.
- */
+/** `cells[2]` — §9's Params (essentials) column — against the code, so the `CommandParams` map cannot drift from §9 unseen. */
 describe("§9's Params column against the code's accepted keys", () => {
-  const specRows = readSpecRegistry();
-  const withKeys = specRows.filter((r) => specParamKeys(r.params) !== undefined);
-  const exempt = specRows.filter((r) => specParamKeys(r.params) === undefined);
-
-  it('parses eighty-eight key lists and three "various" rows — the parse cannot be vacuous', () => {
-    // The control, and it earns its place by having already been needed. `specParamKeys` reads `undefined` for any cell that is not a `{…}`
-    // literal.
+  it('parses ninety-seven key lists and three "various" rows — the parse cannot be vacuous', () => {
+    // `specParamKeys` reads `undefined` for any cell that is not a `{…}` literal, so a broken parse would exempt every row.
     expect(specRows).toHaveLength(100);
     expect(withKeys).toHaveLength(97);
     expect(exempt.map((r) => r.name)).toEqual(['view.setSelection', 'view.setActiveDoc', 'view.setScroll']);
@@ -698,112 +672,62 @@ describe("§9's Params column against the code's accepted keys", () => {
   it('covers every key §9 declares, and invents none', () => {
     const declared = [...new Set(withKeys.flatMap((r) => specParamKeys(r.params)!))].sort();
     // A key is sampled when the shared default names it, or a row's own sample does.
-    const sampled = new Set([
-      ...Object.keys(PARAM_SAMPLE),
-      ...Object.values(ROW_SAMPLE).flatMap((own) => Object.keys(own ?? {})),
-    ]);
-    expect(
-      declared.filter((key) => !sampled.has(key)),
-      'a §9 key with no sample value would be silently uncompared',
-    ).toEqual([]);
-    // The inverse tripwire, and it is the one that matters for rot. A sample carrying a key §9 does not declare is a hand-written key list
-    // creeping into the test — the fifth copy of §9's column that review named as the trap this whole obligation exists to avoid.
+    const sampled = new Set([...Object.keys(PARAM_SAMPLE), ...Object.values(ROW_SAMPLE).flatMap((own) => Object.keys(own ?? {}))]);
+    expect(declared.filter((key) => !sampled.has(key)), 'a §9 key with no sample value would be silently uncompared').toEqual([]);
+    // The inverse tripwire: a sample carrying a key §9 does not declare is a hand-written key list creeping into the test.
     expect(Object.keys(PARAM_SAMPLE).filter((key) => !declared.includes(key))).toEqual([]);
     for (const [name, own] of Object.entries(ROW_SAMPLE)) {
       const row = withKeys.find((r) => r.name === name);
       expect(row, `${name} has a row sample, so §9 must spell its Params out as a literal`).toBeDefined();
       const rowKeys = specParamKeys(row!.params)!;
-      expect(
-        Object.keys(own ?? {}).filter((key) => !rowKeys.includes(key)),
-        `${name} carries a sample key that its own §9 row does not declare`,
-      ).toEqual([]);
+      const stray = Object.keys(own ?? {}).filter((key) => !rowKeys.includes(key));
+      expect(stray, `${name} carries a sample key that its own §9 row does not declare`).toEqual([]);
     }
     // And every row is sampled in full: a §9 key its payload would carry as `undefined` is a parity diff that says nothing.
     for (const row of withKeys) {
       const sample = rowSample(row.name as CommandName);
-      expect(
-        specParamKeys(row.params)!.filter((key) => !(key in sample)),
-        `${row.name} has no sample for a key §9 declares`,
-      ).toEqual([]);
+      expect(specParamKeys(row.params)!.filter((key) => !(key in sample)), `${row.name} has no sample for a key §9 declares`).toEqual([]);
     }
   });
 
-  it('emits exactly the keys §9 declares, for every one of the seventy-one rows', () => {
-    for (const row of withKeys) {
-      const name = row.name as CommandName;
-      const keys = specParamKeys(row.params)!;
-      const sample = rowSample(name);
-      const payload: Record<string, unknown> = {};
-      for (const key of keys) payload[key] = sample[key];
-
-      const entry = COMMAND_REGISTRY[name];
-      expect(entry, `no registry entry for ${row.name}`).toBeDefined();
-      const result = entry!.descriptor.validate(payload, snapshotFor(name));
-      // A refusal means §9 declares a key the descriptor will not accept — the
-      // other direction of the same drift, and the one a key-set diff would miss.
-      expect(result.ok, `${row.name} refused a payload carrying exactly §9's keys: ${result.ok ? '' : result.error.message}`).toBe(true);
-      if (!result.ok) continue;
-
-      expect(
-        Object.keys(result.value as object).sort(),
-        `${row.name} key set`,
-      ).toEqual([...keys].sort());
-    }
+  it.each(cases(withKeys))('%s emits exactly the keys §9 declares', (name, row) => {
+    const keys = specParamKeys(row.params)!;
+    const sample = rowSample(name);
+    const result = validate(name, Object.fromEntries(keys.map((key) => [key, sample[key]])), snapshotFor(name));
+    // A refusal means §9 declares a key the descriptor will not accept — the direction a key-set diff would miss.
+    expect(result.ok, `${name} refused a payload carrying exactly §9's keys: ${result.ok ? '' : result.error.message}`).toBe(true);
+    if (result.ok) expect(Object.keys(result.value as object).sort(), `${name} key set`).toEqual([...keys].sort());
   });
 
   it("holds binder.setMeta's nested patch literal to §9's five fields", () => {
-    // §9 spells this one out inline — `patch: {status?, label?, keywords_add?, keywords_remove?, style?}` — and this test reads that
-    // literal and no other.
+    // §9 spells this one out inline — `patch: {status?, label?, keywords_add?, keywords_remove?, style?}`.
     const row = withKeys.find((r) => r.name === 'binder.setMeta')!;
     const nested = row.params.match(/patch:\s*\{([^}]*)\}/);
     expect(nested, `binder.setMeta's nested patch literal not found in §9: ${row.params}`).not.toBeNull();
-    const declared = (nested![1] ?? '')
-      .split(',')
-      .map((p) => p.trim().replace(/\?$/, ''))
-      .sort();
+    const declared = (nested![1] ?? '').split(',').map((p) => p.trim().replace(/\?$/, '')).sort();
 
     // `PATCH_KEYS` is read out of the code, the one closed list of its own in §9's column, so a key added there must reach §9 too.
-    const descriptorsSrc = readFileSync(descriptorsPath, 'utf8');
-    const patchKeysDecl = descriptorsSrc.match(/const PATCH_KEYS = \[([^\]]*)\]/);
+    const patchKeysDecl = readFileSync(descriptorsPath, 'utf8').match(/const PATCH_KEYS = \[([^\]]*)\]/);
     expect(patchKeysDecl, 'PATCH_KEYS not found in descriptors.ts').not.toBeNull();
     const accepted = [...(patchKeysDecl![1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1] ?? '').sort();
     expect(accepted, 'the patch fields binder.setMeta accepts').toEqual(declared);
 
-    // …and the list is genuinely enforced, so the comparison above is not
-    // describing a constant nothing reads.
-    const refusal = COMMAND_REGISTRY['binder.setMeta'].descriptor.validate(
-      { nodeId: THE_LANDING, patch: { [`${declared[0]}_extra`]: 'x' } },
-      makeSnapshot(),
-    );
-    expect(refusal.ok, `an undeclared patch field must be refused`).toBe(false);
-    if (!refusal.ok) expect(refusal.error.message).toContain('is not a patch field');
+    // …and the list is genuinely enforced, so the comparison above is not describing a constant nothing reads.
+    const refusal = refusalOf(validate('binder.setMeta', { nodeId: THE_LANDING, patch: { [`${declared[0]}_extra`]: 'x' } }));
+    expect(refusal.message).toContain('is not a patch field');
 
     // …and the narrowing still holds: a full patch emits exactly those keys.
-    const result = COMMAND_REGISTRY['binder.setMeta'].descriptor.validate(
-      { nodeId: THE_LANDING, patch: rowSample('binder.setMeta')['patch'] },
-      makeSnapshot(),
-    );
-    expect(result.ok, result.ok ? '' : result.error.message).toBe(true);
-    if (!result.ok) return;
-    expect(Object.keys((result.value as { patch: object }).patch).sort()).toEqual(declared);
+    const result = okValue(validate('binder.setMeta', { nodeId: THE_LANDING, patch: rowSample('binder.setMeta')['patch'] }));
+    expect(Object.keys((result as { patch: object }).patch).sort()).toEqual(declared);
   });
 });
 
-/**
- * An undeclared params key is refused, not silently dropped. The suite above proves §9's keys *reach* the payload; this one proves the
- * converse — a key §9 does not declare cannot be sent at all.
- */
+/** An undeclared params key is refused, not silently dropped: a key §9 does not declare cannot be sent at all. */
 describe("§9's closed key set, and the refusal that enforces it", () => {
-  const specRows = readSpecRegistry();
-  const withKeys = specRows.filter((r) => specParamKeys(r.params) !== undefined);
-  const exempt = specRows.filter((r) => specParamKeys(r.params) === undefined);
-
-  it('declares a key set for all 95 names — the closed set cannot have a hole', () => {
-    // 89 = every name §9 tabulates (see UNTABULATED_NAMES above, which is empty).
+  it('declares a key set for all 100 names — the closed set cannot have a hole', () => {
     expect(Object.keys(DECLARED_PARAMS).sort()).toEqual([...COMMAND_NAMES].sort());
     for (const name of COMMAND_NAMES) {
-      // `asset.sweep` is the one command that takes no params at all: its declared set is empty, and an empty set still refuses
-      // every key (the refusal test below proves it). An empty set here is a statement, not a hole.
+      // The two commands that take no params declare an empty set, which still refuses every key (the refusal rows below prove it).
       if (name === 'asset.sweep' || name === 'hall.clear') {
         expect(DECLARED_PARAMS[name]).toEqual([]);
         continue;
@@ -814,21 +738,12 @@ describe("§9's closed key set, and the refusal that enforces it", () => {
     }
   });
 
-  it('declares exactly the keys §9 declares, for the 97 names §9 spells out', () => {
-    expect(withKeys).toHaveLength(97);
-    for (const row of withKeys) {
-      const name = row.name as CommandName;
-      // §9 names `kind` on binder.create (command-bus §9 was widened with the media track), so no key is exempt here.
-      expect(
-        [...DECLARED_PARAMS[name]].sort(),
-        `${name}: DECLARED_PARAMS against §9's Params column`,
-      ).toEqual([...specParamKeys(row.params)!].sort());
-    }
+  it.each(cases(withKeys))("%s declares exactly the keys §9's Params column declares", (name, row) => {
+    expect([...DECLARED_PARAMS[name]].sort()).toEqual([...specParamKeys(row.params)!].sort());
   });
 
   it('declares the three "various" rows here, and names exactly those three', () => {
-    // The exemption is earned by the word in §9, not by a name list — the same
-    // control the suite above uses, so a fourth "various" row fails both.
+    // The exemption is earned by the word in §9, not by a name list, so a fourth "various" row fails both suites.
     for (const row of exempt) expect(row.params).toBe('various');
     expect([...VARIOUS_PARAM_NAMES].sort()).toEqual(exempt.map((r) => r.name).sort());
     expect(VARIOUS_PARAM_NAMES).toHaveLength(3);
@@ -836,202 +751,111 @@ describe("§9's closed key set, and the refusal that enforces it", () => {
     for (const name of VARIOUS_PARAM_NAMES) expect(DECLARED_PARAMS[name].length).toBeGreaterThan(0);
   });
 
-  it('refuses an undeclared key for every one of the 90 §9 names that declare keys, naming the key', () => {
-    // The behavioural half. For each name: a payload built from §9's own keys that validates, and the same payload plus one unknown key
-    // that does not.
-    for (const row of specRows) {
-      const name = row.name as CommandName;
-      const entry = COMMAND_REGISTRY[name];
-      const declared = DECLARED_PARAMS[name];
-      const sample = rowSample(name);
-      const snapshot = snapshotFor(name);
+  it.each(cases(specRows))('%s accepts exactly its declared keys and refuses an undeclared one, naming the key', (name) => {
+    const declared = DECLARED_PARAMS[name];
+    const sample = rowSample(name);
+    const snapshot = snapshotFor(name);
+    // The declared keys first: if these do not validate, the refusal below would pass for the wrong reason. `nodeIds` is named by no §9
+    // literal (the view row says "various"), so its one value is supplied here, and only here.
+    const good = Object.fromEntries(declared.map((key) => [key, sample[key] ?? (name === 'view.setSelection' ? [THE_LANDING] : undefined)]));
+    const accepted = validate(name, good, snapshot);
+    expect(accepted.ok, `${name} must accept a payload carrying exactly its declared keys: ${accepted.ok ? '' : accepted.error.message}`).toBe(true);
 
-      // The declared keys first: if these do not validate, the refusal below would pass for the wrong reason (a payload refused for an
-      // unrelated defect is still a refusal).
-      const good: Record<string, unknown> = {};
-      for (const key of declared) {
-        // `nodeIds` is named by no §9 literal (the view row says "various"), so no row sample carries it: the one
-        // value it can take is supplied here, and only here.
-        good[key] = sample[key] ?? (name === 'view.setSelection' ? [THE_LANDING] : undefined);
-      }
-      const accepted = entry.descriptor.validate(good, snapshot);
-      expect(
-        accepted.ok,
-        `${name} must accept a payload carrying exactly its declared keys: ${accepted.ok ? '' : accepted.error.message}`,
-      ).toBe(true);
-
-      const bad = { ...good, __undeclared__: 'x' };
-      const refused = entry.descriptor.validate(bad, snapshot);
-      expect(refused.ok, `${name} must refuse an undeclared key`).toBe(false);
-      if (refused.ok) continue;
-      expect(refused.error.code, `${name} refusal code`).toBe('invalid-params');
-      expect(refused.error.message, `${name} refusal names the key`).toContain('"__undeclared__"');
-      // §7: the corrective surface, not a bare code — the model needs the set. A command with no params says so instead.
-      if (declared.length === 0) expect(refused.error.correctiveHint, `${name} hint says it takes no params`).toContain('takes no params at all');
-      else expect(refused.error.correctiveHint, `${name} hint lists the accepted keys`).toContain(declared[0]!);
-    }
+    const refused = refusalOf(validate(name, { ...good, __undeclared__: 'x' }, snapshot));
+    expect(refused.code).toBe('invalid-params');
+    expect(refused.message).toContain('"__undeclared__"');
+    // §7: the corrective surface, not a bare code — the model needs the set. A command with no params says so instead.
+    expect(refused.correctiveHint).toContain(declared.length === 0 ? 'takes no params at all' : declared[0]!);
   });
 
   it('names the accepted keys in the hint, and the command in the message', () => {
-    // The exact case this guards: `binder.rename` used to answer `ok` with
-    // `{nodeId, title}` and no complaint at all.
-    const refused = COMMAND_REGISTRY['binder.rename'].descriptor.validate(
-      { nodeId: THE_LANDING, title: 'A New Name', order: 99 },
-      makeSnapshot(),
-    );
-    expect(refused.ok).toBe(false);
-    if (refused.ok) return;
-    expect(refused.error.message).toBe('binder.rename takes no param "order"');
-    expect(refused.error.target).toBe('order');
-    expect(refused.error.correctiveHint).toContain('binder.rename accepts only: nodeId, title');
+    // The exact case this guards: `binder.rename` used to answer `ok` with `{nodeId, title}` and no complaint at all.
+    const refused = refusalOf(validate('binder.rename', { nodeId: THE_LANDING, title: 'A New Name', order: 99 }));
+    expect(refused.message).toBe('binder.rename takes no param "order"');
+    expect(refused.target).toBe('order');
+    expect(refused.correctiveHint).toContain('binder.rename accepts only: nodeId, title');
   });
 
   it('refuses several undeclared keys at once, naming every one', () => {
-    // One round trip, not one per key: a model that has to resubmit per typo is
-    // the failure mode §2's per-op listing exists to prevent.
-    const refused = COMMAND_REGISTRY['binder.rename'].descriptor.validate(
-      { nodeId: THE_LANDING, title: 'X', order: 1, parentId: 'x' },
-      makeSnapshot(),
-    );
-    expect(refused.ok).toBe(false);
-    if (refused.ok) return;
-    expect(refused.error.message).toContain('"order"');
-    expect(refused.error.message).toContain('"parentId"');
-    expect(refused.error.message).toContain('takes no params');
+    // One round trip, not one per key: §2's per-op listing exists to prevent a resubmit per typo.
+    const refused = refusalOf(validate('binder.rename', { nodeId: THE_LANDING, title: 'X', order: 1, parentId: 'x' }));
+    for (const part of ['"order"', '"parentId"', 'takes no params']) expect(refused.message).toContain(part);
   });
 
-  it('refuses an undeclared key set to undefined — presence, not value', () => {
-    // `{nodeId, title, order: undefined}` is a caller that believes it is sending an ordering instruction.
-    const refused = COMMAND_REGISTRY['binder.rename'].descriptor.validate(
-      { nodeId: THE_LANDING, title: 'X', order: undefined },
-      makeSnapshot(),
-    );
-    expect(refused.ok, 'an undeclared key present as undefined must still be refused').toBe(false);
-  });
-
-  it('still accepts a declared optional key that is absent', () => {
-    // The counterpart, so the rule above cannot be satisfied by refusing anything
-    // shaped like an optional: `doc.write` declares `expectedRevision?`.
-    const withoutRevision = COMMAND_REGISTRY['doc.write'].descriptor.validate(
-      { docId: THE_LANDING, body: 'New body.' },
-      makeSnapshot(),
-    );
-    expect(withoutRevision.ok, withoutRevision.ok ? '' : withoutRevision.error.message).toBe(true);
-
-    const withDivider = COMMAND_REGISTRY['notes.append'].descriptor.validate(
-      { nodeId: THE_LANDING, text: 'More.' },
-      makeSnapshot(),
-    );
-    expect(withDivider.ok, withDivider.ok ? '' : withDivider.error.message).toBe(true);
-  });
-
-  it('binds the refusal to the command that owns the key, not a shared list', () => {
+  it.each<[string, CommandName, Record<string, unknown>]>([
+    // `{nodeId, title, order: undefined}` is a caller that believes it is sending an ordering instruction: presence, not value.
+    ['an undeclared key set to undefined', 'binder.rename', { nodeId: THE_LANDING, title: 'X', order: undefined }],
     // A key valid for one name and not another: `format` belongs to the two export names, `nodeId` to none of them.
-    const compile = COMMAND_REGISTRY['export.compile'].descriptor.validate(
-      { format: 'md', nodeId: THE_LANDING },
-      makeSnapshot(),
-    );
-    expect(compile.ok, 'export.compile must refuse a binder key').toBe(false);
-
-    const rename = COMMAND_REGISTRY['binder.rename'].descriptor.validate(
-      { nodeId: THE_LANDING, title: 'X', format: 'markdown' },
-      makeSnapshot(),
-    );
-    expect(rename.ok, 'binder.rename must refuse an export key').toBe(false);
+    ['a binder key on export.compile, binding the refusal to the command that owns the key', 'export.compile', { format: 'md', nodeId: THE_LANDING }],
+    ['an export key on binder.rename', 'binder.rename', { nodeId: THE_LANDING, title: 'X', format: 'markdown' }],
+  ])('refuses %s', (_, name, params) => {
+    expect(validate(name, params).ok).toBe(false);
   });
 
-  it('still refuses a non-object params — the shape check is not lost', () => {
-    // The reason the two checks are one function: the combined helper must not
-    // have replaced §2's own refusal.
-    for (const bad of [null, undefined, 'a string', 42, ['an', 'array']]) {
-      const refused = COMMAND_REGISTRY['binder.rename'].descriptor.validate(bad, makeSnapshot());
-      expect(refused.ok, `params ${JSON.stringify(bad) ?? String(bad)} must be refused`).toBe(false);
-      if (refused.ok) continue;
-      expect(refused.error.message).toContain('params must be an object');
-    }
+  // The counterpart, so the rule above cannot be satisfied by refusing anything shaped like an optional.
+  it.each<[CommandName, Record<string, unknown>]>([
+    ['doc.write', { docId: THE_LANDING, body: 'New body.' }],
+    ['notes.append', { nodeId: THE_LANDING, text: 'More.' }],
+  ])('%s still accepts a declared optional key that is absent', (name, params) => {
+    const result = validate(name, params);
+    expect(result.ok, result.ok ? '' : result.error.message).toBe(true);
+  });
+
+  // The combined helper must not have replaced §2's own refusal.
+  it.each([null, undefined, 'a string', 42, ['an', 'array']])('still refuses the non-object params %j — the shape check is not lost', (bad) => {
+    expect(refusalOf(validate('binder.rename', bad)).message).toContain('params must be an object');
   });
 
   it('runs the key check BEFORE the field checks, so a typo is not a cascade', () => {
     // `titl` is a misspelling of a key this command does declare.
-    const refused = COMMAND_REGISTRY['binder.rename'].descriptor.validate(
-      { nodeId: THE_LANDING, titl: 'A New Name' },
-      makeSnapshot(),
-    );
-    expect(refused.ok).toBe(false);
-    if (refused.ok) return;
-    expect(refused.error.message).toContain('"titl"');
-    expect(refused.error.message).not.toContain('must be a string');
+    const refused = refusalOf(validate('binder.rename', { nodeId: THE_LANDING, titl: 'A New Name' }));
+    expect(refused.message).toContain('"titl"');
+    expect(refused.message).not.toContain('must be a string');
   });
 });
 
 /** The codex half of the same obligation, and the one that is not cosmetic. */
 describe('codex.upsert — an undeclared op key is a per-op refusal', () => {
   it('refuses `origin`, and the hint says who owns provenance', () => {
-    const refused = COMMAND_REGISTRY['codex.upsert'].descriptor.validate(
-      { entries: [{ action: 'create', name: 'Someone New', origin: 'agent' }] },
-      makeSnapshot(),
-    );
-    expect(refused.ok, 'an op carrying origin must be refused').toBe(false);
-    if (refused.ok) return;
-    expect(refused.error.message).toContain('"origin"');
-    expect(refused.error.message).toContain('codex.upsert entry');
-    // The specific hint lives on the per-op failure: `batchRefusal`'s own top-level hint is generic on purpose ("fix every listed op and
-    // resend the whole batch"), so asserting against the top-level one would be asserting the generic text and pass for the wrong reason.
-    const failure = refused.error.details?.failures?.[0];
+    const refused = refusalOf(validate('codex.upsert', { entries: [{ action: 'create', name: 'Someone New', origin: 'agent' }] }));
+    expect(refused.message).toContain('"origin"');
+    expect(refused.message).toContain('codex.upsert entry');
+    // The specific hint lives on the per-op failure: `batchRefusal`'s own top-level hint is generic on purpose.
+    const failure = refused.details?.failures?.[0];
     expect(failure?.target).toBe('entries[0].origin');
-    // The hint has to answer the question the caller was actually asking.
     expect(failure?.correctiveHint).toContain('harness');
   });
 
   it('lists every failing op, so a batch with one bad key names the good ones too', () => {
-    const refused = COMMAND_REGISTRY['codex.upsert'].descriptor.validate(
-      {
-        entries: [
-          { action: 'create', name: 'Fine', origin: 'agent' },
-          { action: 'create', name: 'Also Fine' },
-          { action: 'create', name: 'Bad Key', updatedAt: 'yesterday' },
-        ],
-      },
-      makeSnapshot(),
-    );
-    expect(refused.ok).toBe(false);
-    if (refused.ok) return;
-    const failures = refused.error.details?.failures ?? [];
+    const entries = [
+      { action: 'create', name: 'Fine', origin: 'agent' },
+      { action: 'create', name: 'Also Fine' },
+      { action: 'create', name: 'Bad Key', updatedAt: 'yesterday' },
+    ];
+    const failures = refusalOf(validate('codex.upsert', { entries })).details?.failures ?? [];
     expect(failures).toHaveLength(2);
     expect(failures.map((f) => f.target)).toEqual(['entries[0].origin', 'entries[2].updatedAt']);
   });
 
   it('accepts an op carrying every declared field, so the rule is not a blanket refusal', () => {
-    const accepted = COMMAND_REGISTRY['codex.upsert'].descriptor.validate(
-      {
-        entries: [
-          {
-            action: 'create',
-            name: 'Someone New',
-            aliases: ['The New One'],
-            type: 'character',
-            description: 'A description.',
-            includePolicy: 'detected',
-            caseSensitive: false,
-            exclude: ['Nothing'],
-            keywords: ['sea'],
-          },
-        ],
-      },
-      makeSnapshot(),
-    );
+    const op = {
+      action: 'create',
+      name: 'Someone New',
+      aliases: ['The New One'],
+      type: 'character',
+      description: 'A description.',
+      includePolicy: 'detected',
+      caseSensitive: false,
+      exclude: ['Nothing'],
+      keywords: ['sea'],
+    };
+    const accepted = validate('codex.upsert', { entries: [op] });
     expect(accepted.ok, accepted.ok ? '' : accepted.error.message).toBe(true);
   });
 
   it('keeps narrowCodexOp in place as defence in depth, not as the enforcement', () => {
-    // The emitted op is still narrowed to the declared fields.
-    const result = COMMAND_REGISTRY['codex.upsert'].descriptor.validate(
-      { entries: [{ action: 'create', name: 'Someone New' }] },
-      makeSnapshot(),
-    );
-    expect(result.ok, result.ok ? '' : result.error.message).toBe(true);
-    if (!result.ok) return;
-    expect(Object.keys((result.value as { entries: object[] }).entries[0]!).sort()).toEqual(['action', 'name']);
+    const result = okValue(validate('codex.upsert', { entries: [{ action: 'create', name: 'Someone New' }] }));
+    expect(Object.keys((result as { entries: object[] }).entries[0]!).sort()).toEqual(['action', 'name']);
   });
 });
 
@@ -1045,28 +869,21 @@ describe('one lookup, and the half-built state', () => {
   });
 
   it('lookupCommand returns the entry for every registered name', () => {
-    for (const name of COMMAND_NAMES) {
-      const found = lookupCommand(name);
-      expect(found.ok, `${name} should be found`).toBe(true);
-    }
+    for (const name of COMMAND_NAMES) expect(lookupCommand(name).ok, `${name} should be found`).toBe(true);
   });
 
   it('lookupCommand refuses an unknown name with a refusal, not a crash', () => {
-    const found = lookupCommand('binder.explode' as 'binder.create');
-    expect(found.ok).toBe(false);
-    if (found.ok) return;
-    expect(found.error.code).toBe('not-found');
-    expect(found.error.message).toContain('"binder.explode" is not a v0.1 command');
+    const error = refusalOf(lookupCommand('binder.explode' as 'binder.create'));
+    expect(error.code).toBe('not-found');
+    expect(error.message).toContain('"binder.explode" is not a v0.1 command');
     // The corrective hint has to be usable: it lists the closed set.
-    expect(found.error.correctiveHint).toContain('binder.create');
-    expect(found.error.correctiveHint).toContain('project.deleteNode');
+    expect(error.correctiveHint).toContain('binder.create');
+    expect(error.correctiveHint).toContain('project.deleteNode');
   });
 
   it('a registered name with no implementation is refused, and refuses to throw', () => {
-    // docs/decisions.md acceptance criterion.
     const withoutApply = COMMAND_NAMES.filter((name) => COMMAND_REGISTRY[name].apply === undefined);
     expect(withoutApply.length).toBeGreaterThan(0);
-
     for (const name of withoutApply) {
       let result: ReturnType<typeof resolveCommand> | undefined;
       expect(() => {
@@ -1077,8 +894,7 @@ describe('one lookup, and the half-built state', () => {
   });
 
   it('the unimplemented set is exactly the ninety-five names that are not the view family', () => {
-    // The control for the test above: the five view names are the only ones the bus's own registry gives an apply, so the
-    // refused set is exactly the other 94 (99 less five).
+    // The control for the test above: the five view names are the only ones the bus's own registry gives an apply.
     const withApply = COMMAND_NAMES.filter((name) => COMMAND_REGISTRY[name].apply !== undefined);
     expect(withApply).toHaveLength(5);
     expect(new Set(withApply)).toEqual(new Set(VIEW_COMMAND_NAMES));
@@ -1087,10 +903,7 @@ describe('one lookup, and the half-built state', () => {
   });
 
   it('the refusal is model-facing: prose naming the command, a hint, and zero partial effects', () => {
-    const resolved = resolveCommand('export.compile');
-    expect(resolved.ok).toBe(false);
-    if (resolved.ok) return;
-    const { error } = resolved;
+    const error = refusalOf(resolveCommand('export.compile'));
     // §7: "never a bare code" — the message is prose, not the code repeated.
     expect(error.message).not.toBe(error.code);
     expect(error.message).toContain('export.compile');
@@ -1101,39 +914,28 @@ describe('one lookup, and the half-built state', () => {
   });
 
   it('export.compile is registered with a real descriptor and still no effect', () => {
-    // Delegated 3: the name ships now, the effect with the exporter, and
-    // omitting the row would make §9's closed set a lie.
-    const found = lookupCommand('export.compile');
-    expect(found.ok).toBe(true);
-    if (!found.ok) return;
-    expect(found.value.descriptor.agentRisk).toBe('write-confirm');
-    expect(found.value.descriptor.undo).toBe('compensable');
-    expect(found.value.apply).toBeUndefined();
+    // The name ships now, the effect with the exporter; omitting the row would make §9's closed set a lie.
+    const found = okValue(lookupCommand('export.compile'));
+    expect(found.descriptor.agentRisk).toBe('write-confirm');
+    expect(found.descriptor.undo).toBe('compensable');
+    expect(found.apply).toBeUndefined();
   });
 
   it('the refused path and the found path differ, so the guard is not a no-op', () => {
-    // A guard that returns the same thing either way would pass every case above while constraining nothing.
-    const looked = lookupCommand('binder.rename');
-    const resolved = resolveCommand('binder.rename');
-    expect(looked.ok).toBe(true);
-    expect(resolved.ok).toBe(false);
-    if (looked.ok) expect(looked.value.apply).toBeUndefined();
+    expect(okValue(lookupCommand('binder.rename')).apply).toBeUndefined();
+    expect(resolveCommand('binder.rename').ok).toBe(false);
   });
 });
 
 describe('the descriptor a command is reached through', () => {
   it('is the same object whether reached by lookup or by table index', () => {
-    const found = lookupCommand('binder.setSynopsis');
-    if (!found.ok) throw new Error('binder.setSynopsis must be registered');
-    expect(found.value).toBe(COMMAND_REGISTRY['binder.setSynopsis']);
+    expect(okValue(lookupCommand('binder.setSynopsis'))).toBe(COMMAND_REGISTRY['binder.setSynopsis']);
   });
 
   it('reserves exactly the three fixed roots project-format §2 names', () => {
     // project-format §2: "Reserved ids: `root`, `manuscript`, `research` (fixed roots, not deletable)".
     expect(FIXED_ROOT_IDS).toEqual(['root', 'manuscript', 'research']);
     for (const id of FIXED_ROOT_IDS) expect(isFixedRootId(id), id).toBe(true);
-    for (const id of [THE_LANDING, CHAPTER_ONE, 'manuscripts', '']) {
-      expect(isFixedRootId(id), id).toBe(false);
-    }
+    for (const id of [THE_LANDING, CHAPTER_ONE, 'manuscripts', '']) expect(isFixedRootId(id), id).toBe(false);
   });
 });

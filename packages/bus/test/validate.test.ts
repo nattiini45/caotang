@@ -138,7 +138,11 @@ describe('binder.move — §9: "Cycle check + manuscript-root invariant in valid
   });
 
   it('refuses a move into the node itself, as a cycle', () => {
-    refuses('binder.move', { nodeId: CHAPTER_ONE, newParentId: CHAPTER_ONE, index: 0 }, { code: 'cycle', message: 'which is itself or a descendant of it' });
+    refuses(
+      'binder.move',
+      { nodeId: CHAPTER_ONE, newParentId: CHAPTER_ONE, index: 0 },
+      { code: 'cycle', message: 'which is itself or a descendant of it' },
+    );
   });
 
   it('refuses a move into a descendant of the node, as a cycle', () => {
@@ -195,8 +199,18 @@ describe('the placement rule for shots and storyboards (storyboard.md §2.1)', (
       { nodeId: THE_LANDING, newParentId: BOARD, index: 0 },
       { code: 'invalid-params', message: ONLY_SHOTS, target: 'newParentId' },
     ],
-    ['a folder moved into a storyboard, as the same rule for any node that is not a shot', 'binder.move', { nodeId: CHAPTER_TWO, newParentId: BOARD, index: 0 }, { message: ONLY_SHOTS }],
-    ['a scene made inside a storyboard', 'binder.create', { parentId: BOARD, type: 'document', title: 'X', kind: 'screenplay' }, { message: ONLY_SHOTS }],
+    [
+      'a folder moved into a storyboard, as the same rule for any node that is not a shot',
+      'binder.move',
+      { nodeId: CHAPTER_TWO, newParentId: BOARD, index: 0 },
+      { message: ONLY_SHOTS },
+    ],
+    [
+      'a scene made inside a storyboard',
+      'binder.create',
+      { parentId: BOARD, type: 'document', title: 'X', kind: 'screenplay' },
+      { message: ONLY_SHOTS },
+    ],
     ['a folder made inside a storyboard', 'binder.create', { parentId: BOARD, type: 'folder', title: 'X' }, { message: ONLY_SHOTS }],
     ['a dialogue made inside a storyboard', 'binder.create', { parentId: BOARD, type: 'dialogue', title: 'X' }, { message: ONLY_SHOTS }],
   ])('refuses %s', (_, name, params, expected) => {
@@ -218,7 +232,11 @@ describe('binder.rename', () => {
 
   // gap fixed-section-roots-renamable-on-bus: ui-modules §2.3 forbids it, and the binder shows the two names.
   it.each([MANUSCRIPT, RESEARCH])('refuses to rename the section root %s', (id) => {
-    refuses('binder.rename', { nodeId: id, title: 'Book' }, { code: 'invalid-params', message: 'section root and cannot be renamed', target: 'nodeId' });
+    refuses(
+      'binder.rename',
+      { nodeId: id, title: 'Book' },
+      { code: 'invalid-params', message: 'section root and cannot be renamed', target: 'nodeId' },
+    );
   });
 
   // ui-modules §2.3 names the manuscript and research roots; the root is the project, not a section, so its rename stays open.
@@ -255,7 +273,11 @@ describe('binder.setMeta — §9: "Vocabulary-validated"', () => {
     ['a patch field that is not one', { keyword_add: ['x'] }, { message: 'params.patch.keyword_add is not a patch field', hint: 'keywords_add' }],
     // project-format §2: "Max 32 per node, each ≤ 64 chars".
     ['a keyword over 64 chars', { keywords_add: [repeat('a', 65)] }, { code: 'limit-exceeded' }],
-    ['a non-string, non-null status — null widened the value, not the type', { status: 42 }, { code: 'invalid-params', message: 'must be a string' }],
+    [
+      'a non-string, non-null status — null widened the value, not the type',
+      { status: 42 },
+      { code: 'invalid-params', message: 'must be a string' },
+    ],
   ])('refuses %s', (_, patch, expected) => {
     refuses('binder.setMeta', setMeta(patch), expected);
   });
@@ -330,7 +352,11 @@ describe('doc.write and the editor primitives', () => {
 
   it('accepts a full-body write to a document and refuses a folder', () => {
     expect(accepts('doc.write', { docId: THE_LANDING, body: 'new text' })).toBe(true);
-    refuses('doc.write', { docId: CHAPTER_ONE, body: 'new text' }, { code: 'invalid-params', message: 'is a folder, not a document', hint: 'binder.create' });
+    refuses(
+      'doc.write',
+      { docId: CHAPTER_ONE, body: 'new text' },
+      { code: 'invalid-params', message: 'is a folder, not a document', hint: 'binder.create' },
+    );
   });
 
   it('accepts a body write to a dialogue container, because its Ink body is written the same way', () => {
@@ -351,7 +377,11 @@ describe('doc.write and the editor primitives', () => {
   it('bounds an insert offset by the loaded body, on both edges', () => {
     expect(accepts('editor.insert', { docId: THE_LANDING, offset: 0, text: 'A' })).toBe(true);
     expect(accepts('editor.insert', { docId: THE_LANDING, offset: BODY.length, text: 'A' })).toBe(true);
-    refuses('editor.insert', { docId: THE_LANDING, offset: BODY.length + 1, text: 'A' }, { code: 'invalid-params', message: `must be ≤ ${BODY.length}` });
+    refuses(
+      'editor.insert',
+      { docId: THE_LANDING, offset: BODY.length + 1, text: 'A' },
+      { code: 'invalid-params', message: `must be ≤ ${BODY.length}` },
+    );
   });
 
   // A document file that is not UTF-8 opens with no body record while its node stays in the tree. The id already resolved, so "list
@@ -383,7 +413,8 @@ describe('codex.upsert — codex.md §7, validated as a whole before execution',
   ];
   const upsertOk = (entries: unknown, against?: ValidationSnapshot) => accepts('codex.upsert', { entries }, against);
   /** The first per-op failure of a refused batch. */
-  const failureOf = (entries: unknown, against?: ValidationSnapshot) => refusalOf(validate('codex.upsert', { entries }, against)).details?.failures?.[0];
+  const failureOf = (entries: unknown, against?: ValidationSnapshot) =>
+    refusalOf(validate('codex.upsert', { entries }, against)).details?.failures?.[0];
 
   it('accepts a well-formed create', () => {
     expect(upsertOk(create())).toBe(true);
@@ -551,7 +582,14 @@ describe('codex.upsert — codex.md §7, validated as a whole before execution',
     // codex.md §2: provenance is harness-owned.
     const refused = validate('codex.upsert', {
       entries: [
-        { action: 'create', name: 'Wren', type: 'character', origin: 'agent', sources: [{ kind: 'book', ref: 'p.1' }], updatedAt: '2026-10-01T00:00:00.000Z' },
+        {
+          action: 'create',
+          name: 'Wren',
+          type: 'character',
+          origin: 'agent',
+          sources: [{ kind: 'book', ref: 'p.1' }],
+          updatedAt: '2026-10-01T00:00:00.000Z',
+        },
       ],
     });
     expect(refused.ok, 'an op carrying origin/updatedAt must be refused, not narrowed').toBe(false);
@@ -688,7 +726,8 @@ describe('export.compile, export.compileSelection and project.deleteNode', () =>
   });
 
   it("export.compileSelection takes a recipe for the part's options", () => {
-    const named = okValue(validate('export.compileSelection', exportParams('export.compileSelection', { format: 'docx', recipeName: 'beta read' }), withRecipe('beta read')));
+    const params = exportParams('export.compileSelection', { format: 'docx', recipeName: 'beta read' });
+    const named = okValue(validate('export.compileSelection', params, withRecipe('beta read')));
     expect(Object.keys(named as object).sort()).toEqual(['format', 'includeRootIds', 'recipeName']);
   });
 
@@ -712,7 +751,11 @@ describe('export.compile, export.compileSelection and project.deleteNode', () =>
       'includeRootIds',
     ]);
     // Empty would otherwise compile nothing and call it success, so the hint names the command that means "the whole thing".
-    refuses('export.compileSelection', { includeRootIds: [], format: 'md' }, { code: 'invalid-params', message: 'must name at least one node', hint: 'export.compile' });
+    refuses(
+      'export.compileSelection',
+      { includeRootIds: [], format: 'md' },
+      { code: 'invalid-params', message: 'must name at least one node', hint: 'export.compile' },
+    );
     refuses('export.compileSelection', { includeRootIds: 'manuscript', format: 'md' }, { code: 'invalid-params' });
     refuses('export.compileSelection', { includeRootIds: [42], format: 'md' }, { target: 'includeRootIds[0]' });
   });
@@ -759,16 +802,41 @@ describe('the three storyboard commands read the snapshot, so a plan whose targe
 
   it.each<[string, CommandName, unknown, Expected]>([
     // The bus names the node that is missing, not the key it was named by.
-    ['a storyboard whose parent is gone', 'storyboard.create', board({ parentId: UNKNOWN_ID }), { code: 'not-found', target: UNKNOWN_ID, message: 'no node with id' }],
+    [
+      'a storyboard whose parent is gone',
+      'storyboard.create',
+      board({ parentId: UNKNOWN_ID }),
+      { code: 'not-found', target: UNKNOWN_ID, message: 'no node with id' },
+    ],
     ['a storyboard whose id is already in the tree', 'storyboard.create', board({ id: THE_LANDING }), { code: 'invalid-params', target: 'id' }],
     // The placement rules binder.create enforces, enforced here too.
-    ['a storyboard under the project root', 'storyboard.create', board({ parentId: ROOT }), { code: 'invalid-params', target: 'parentId', message: 'never appear' }],
-    ['a storyboard under a document', 'storyboard.create', board({ parentId: THE_LANDING }), { code: 'invalid-params', target: 'parentId', message: 'cannot hold children' }],
-    ['a storyboard inside a storyboard', 'storyboard.create', board({ parentId: BOARD }), { code: 'invalid-params', target: 'parentId', message: 'holds only shots' }],
+    [
+      'a storyboard under the project root',
+      'storyboard.create',
+      board({ parentId: ROOT }),
+      { code: 'invalid-params', target: 'parentId', message: 'never appear' },
+    ],
+    [
+      'a storyboard under a document',
+      'storyboard.create',
+      board({ parentId: THE_LANDING }),
+      { code: 'invalid-params', target: 'parentId', message: 'cannot hold children' },
+    ],
+    [
+      'a storyboard inside a storyboard',
+      'storyboard.create',
+      board({ parentId: BOARD }),
+      { code: 'invalid-params', target: 'parentId', message: 'holds only shots' },
+    ],
     // A node id is also a filename (project-format §2), so the store refuses such a manifest on the next open.
     ['a minted id that is not a node id', 'storyboard.create', board({ id: 'board-1' }), { code: 'invalid-params', target: 'id' }],
     ['a shot whose parent is gone', 'shot.create', shot({ parentId: UNKNOWN_ID }), { code: 'not-found', target: UNKNOWN_ID }],
-    ['a shot whose parent is not a storyboard folder', 'shot.create', shot({ parentId: CHAPTER_ONE }), { code: 'invalid-params', target: 'parentId' }],
+    [
+      'a shot whose parent is not a storyboard folder',
+      'shot.create',
+      shot({ parentId: CHAPTER_ONE }),
+      { code: 'invalid-params', target: 'parentId' },
+    ],
     ['a shot whose id is already in the tree', 'shot.create', shot({ id: SHOT }), { code: 'invalid-params', target: 'id' }],
     ['a shot.setMeta for a shot that is gone', 'shot.setMeta', shotMeta(UNKNOWN_ID), { code: 'not-found' }],
     ['a shot.setMeta for a node that is not a shot', 'shot.setMeta', shotMeta(THE_LANDING), { code: 'invalid-params', target: 'nodeId' }],
@@ -846,7 +914,11 @@ describe('§2: validate is pure', () => {
 describe('a blank string names nothing, so it is a refusal', () => {
   // `[]` is refused because it compiles nothing and calls it success; `['']` reaches the same outcome one token over.
   it.each(['', '   ', '\t', '\n'])("includeRootIds holding the one blank id %j is the empty list's own twin", (blank) => {
-    const e = refuses('export.compileSelection', { includeRootIds: [blank], format: 'md' }, { code: 'invalid-params', target: 'includeRootIds[0]', message: 'must not be blank' });
+    const e = refuses(
+      'export.compileSelection',
+      { includeRootIds: [blank], format: 'md' },
+      { code: 'invalid-params', target: 'includeRootIds[0]', message: 'must not be blank' },
+    );
     expect(e.correctiveHint).toBeTruthy();
   });
 

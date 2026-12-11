@@ -103,25 +103,24 @@ describe('exact: only on a proof of independence', () => {
     expect(result).toEqual({ kind: 'exact', undo: { groupId: 'g1' } });
   });
 
-  it('is exact for several later groups, newest or oldest, each in a different place', () => {
-    const result = plan({ groupId: 'g1' }, [made('g1', write('a', 's.1')), made('g2', write('c')), made('g3', write('d')), made('g4', { name: 'binder.setMeta', nodes: ['ch3'] })]);
-    expect(result.kind).toBe('exact');
-  });
-
-  it('is exact with nothing after the target', () => {
-    expect(plan({ groupId: 'g1' }, [made('g1', write('a', 's.1'))]).kind).toBe('exact');
-  });
-
-  it('is exact when a later group only wrote nodes in another folder, and the target only fields of its own', () => {
-    const result = plan({ groupId: 'g1' }, [made('g1', { name: 'binder.setSynopsis', nodes: ['a'], callId: 's.1' }, { name: 'notes.append', nodes: ['b'], callId: 's.2' }), made('g2', write('c'), write('d'))]);
-    expect(result.kind).toBe('exact');
-  });
-
-  it('is exact for a move whose old and new parents no later group touched', () => {
-    // a moves from ch1 to ch2 (now under ch2); a later group writes c, which is under ch2.
-    const parents = { ...PARENT, a: 'ch2' };
-    const result = plan({ groupId: 'g1' }, [made('g1', moveOf('a', 'ch1', 's.1')), made('g2', write('d'))], chainOf(parents));
-    expect(result.kind).toBe('exact');
+  it.each<[string, readonly Made[], ((id: string) => readonly string[])?]>([
+    [
+      'for several later groups, newest or oldest, each in a different place',
+      [made('g1', write('a', 's.1')), made('g2', write('c')), made('g3', write('d')), made('g4', { name: 'binder.setMeta', nodes: ['ch3'] })],
+    ],
+    ['with nothing after the target', [made('g1', write('a', 's.1'))]],
+    [
+      'when a later group only wrote nodes in another folder, and the target only fields of its own',
+      [made('g1', { name: 'binder.setSynopsis', nodes: ['a'], callId: 's.1' }, { name: 'notes.append', nodes: ['b'], callId: 's.2' }), made('g2', write('c'), write('d'))],
+    ],
+    // a moves from ch1 to ch2 (now under ch2); a later group writes d, which is under ch3.
+    [
+      'for a move whose old and new parents no later group touched',
+      [made('g1', moveOf('a', 'ch1', 's.1')), made('g2', write('d'))],
+      chainOf({ ...PARENT, a: 'ch2' }),
+    ],
+  ])('is exact %s', (_, parts, ancestors) => {
+    expect(plan({ groupId: 'g1' }, parts, ancestors).kind).toBe('exact');
   });
 });
 
@@ -138,13 +137,34 @@ describe('with-later: the target and a later group meet', () => {
     expect(result.undo).toEqual({ groupId: 'g1' });
   });
 
-  it('is with-later even when the two writes look far apart in the text: a body is a full snapshot', () => {
+  it.each<[string, readonly Made[], ((id: string) => readonly string[])?]>([
     // The plan has no view of the text at all; same document is enough.
-    expect(plan({ groupId: 'g1' }, [made('g1', { name: 'editor.insert', nodes: ['a'] }), made('g2', { name: 'editor.replaceRange', nodes: ['a'] })]).kind).toBe('with-later');
-  });
-
-  it('is with-later when a later group wrote another field of the same node', () => {
-    expect(plan({ groupId: 'g1' }, [made('g1', { name: 'binder.setMeta', nodes: ['a'] }), made('g2', { name: 'notes.set', nodes: ['a'] })]).kind).toBe('with-later');
+    [
+      'even when the two writes look far apart in the text: a body is a full snapshot',
+      [made('g1', { name: 'editor.insert', nodes: ['a'] }), made('g2', { name: 'editor.replaceRange', nodes: ['a'] })],
+    ],
+    [
+      'when a later group wrote another field of the same node',
+      [made('g1', { name: 'binder.setMeta', nodes: ['a'] }), made('g2', { name: 'notes.set', nodes: ['a'] })],
+    ],
+    [
+      'when a later group moved an ancestor further up',
+      [made('g1', write('a', 's.1')), made('g2', moveOf('ch3', 'root'))],
+      chainOf({ ...PARENT, ch3: 'ch2', ch1: 'ch3' }),
+    ],
+    [
+      'when the target moved a node into a folder a later group wrote into',
+      [made('g1', moveOf('a', 'ch1', 's.1')), made('g2', write('c'))],
+      chainOf({ ...PARENT, a: 'ch2' }),
+    ],
+    [
+      'when both moved something under the same parent',
+      [made('g1', moveOf('a', 'ch1', 's.1')), made('g2', moveOf('c', 'ch2'))],
+      chainOf({ ...PARENT, a: 'ch3', c: 'ch3' }),
+    ],
+    ['for a command name the table does not know', [made('g1', write('a', 's.1')), made('g2', { name: 'future.command', nodes: ['d'] })]],
+  ])('is with-later %s', (_, parts, ancestors) => {
+    expect(plan({ groupId: 'g1' }, parts, ancestors).kind).toBe('with-later');
   });
 
   it('is with-later when a later group moved the parent of a node the target touched', () => {
@@ -153,11 +173,6 @@ describe('with-later: the target and a later group meet', () => {
     const result = withLater(plan({ groupId: 'g1' }, [made('g1', write('a', 's.1')), made('g2', moveOf('ch1', 'root'))], after));
     expect(result.overlap).toEqual(['a']);
     expect(result.blockedBy).toEqual(['g2']);
-  });
-
-  it('is with-later when a later group moved an ancestor further up', () => {
-    const after = chainOf({ ...PARENT, ch3: 'ch2', ch1: 'ch3' });
-    expect(plan({ groupId: 'g1' }, [made('g1', write('a', 's.1')), made('g2', moveOf('ch3', 'root'))], after).kind).toBe('with-later');
   });
 
   it('is with-later when a later group changed the child list of a touched node’s parent', () => {
@@ -178,16 +193,6 @@ describe('with-later: the target and a later group meet', () => {
     const after = chainOf({ ...PARENT, a: 'ch2' });
     const result = withLater(plan({ groupId: 'g1' }, [made('g1', moveOf('a', 'ch1', 's.1')), made('g2', write('b'))], after));
     expect(result.overlap).toContain('b');
-  });
-
-  it('is with-later when the target moved a node into a folder a later group wrote into', () => {
-    const after = chainOf({ ...PARENT, a: 'ch2' });
-    expect(plan({ groupId: 'g1' }, [made('g1', moveOf('a', 'ch1', 's.1')), made('g2', write('c'))], after).kind).toBe('with-later');
-  });
-
-  it('is with-later when both moved something under the same parent', () => {
-    const after = chainOf({ ...PARENT, a: 'ch3', c: 'ch3' });
-    expect(plan({ groupId: 'g1' }, [made('g1', moveOf('a', 'ch1', 's.1')), made('g2', moveOf('c', 'ch2'))], after).kind).toBe('with-later');
   });
 
   it('is with-later when the target moved an ancestor of a node a later group wrote', () => {
@@ -216,10 +221,6 @@ describe('with-later: when it cannot be proved, it is never exact', () => {
       expect(plan({ groupId: 'g1' }, [made('g1', { ...global, callId: 's.1' }), made('g2', write('c'))]).kind).toBe('with-later');
     },
   );
-
-  it('is with-later for a command name the table does not know', () => {
-    expect(plan({ groupId: 'g1' }, [made('g1', write('a', 's.1')), made('g2', { name: 'future.command', nodes: ['d'] })]).kind).toBe('with-later');
-  });
 
   it('is with-later when an entry has no activity row', () => {
     const result = plan({ groupId: 'g1' }, [made('g1', write('a', 's.1')), made('g2', write('c'))], tree, (row) => row.undoGroupId === 'g2');
