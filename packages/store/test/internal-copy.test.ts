@@ -90,7 +90,7 @@ describe('a copy the writer takes home refuses a file it cannot hold', () => {
     );
   });
 
-  it('is what a bundle is by default, so a bundle of such a project refuses as well', async () => {
+  it('is what a bundle is, so a bundle of such a project refuses as well', async () => {
     const fs = await folderWithUnreadableCodex();
     const loaded = await readProject(fs, { now: T1 });
 
@@ -166,5 +166,10 @@ describe('an internal copy mirrors what the state holds', () => {
 
     expect(bundle.omitted).toEqual(expect.arrayContaining([STRAY_CODEX]));
     expect(bundle.entries).not.toContain(STRAY_CODEX);
+  });
+
+  it('is the writer’s choice, not the default: a user copy of the same project still refuses', async () => {
+    const loaded = await readProject(await folderWithUnreadableCodex(), { now: T1 });
+    await expect(exportProjectZip(loaded.state, { now: T1 })).rejects.toThrow(/codex file .* is not UTF-8/);
   });
 });
