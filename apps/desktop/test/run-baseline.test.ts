@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createRun, DOCUMENT_STORE, MemoryIndexedDb, openRuntimeStore, readCoherenceFiles, readProjectState, readRunBaseline, readRunBaselines, updateRun, writeCoherenceFiles, writeDocumentBody, writeProjectState, type RunRow } from '@caotang/store';
+import { createRun, DOCUMENT_STORE, MemoryIndexedDb, openRuntimeStore, readCoherenceFiles, readProjectState, readRunBaseline, readRunBaselines, updateRun, writeCoherenceFiles, writeDocumentBody, writeProjectState, type RunRow, type RuntimeStore } from '@caotang/store';
 import { emptyCoherenceFile, serializeCoherenceFile } from '@caotang/coherence';
 import { captureRunBaseline, validateRunBaseline } from '../src/app/run-baseline.js';
 import { sampleProjectState } from '../src/app/demo.js';
@@ -30,6 +30,26 @@ async function fixture() {
   await createRun(store, run);
   const doc = [...state.documents.values()][0]!;
   return { state, store, session, run, doc, factory };
+}
+
+/** A new session over the project as `store` last saved it, closed after the case. */
+async function reopened(store: RuntimeStore, projectId: string): Promise<ProjectSession> {
+  const state = await readProjectState(store, projectId);
+  const session = new ProjectSession({ store, projectId, state, shadow: shadowOf(state) });
+  sessions.push(session);
+  return session;
+}
+
+/** Aborts the document-store transaction on each write to that store `abort` names, counted from 1. */
+function abortDocumentWrites(store: RuntimeStore, factory: MemoryIndexedDb, abort: (write: number) => boolean): void {
+  const tx = store.db.transaction(DOCUMENT_STORE, 'readonly');
+  const prototype = Object.getPrototypeOf(tx.objectStore(DOCUMENT_STORE)) as IDBObjectStore;
+  const put = prototype.put;
+  let writes = 0;
+  vi.spyOn(prototype, 'put').mockImplementation(function(this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+    if (this.name === DOCUMENT_STORE && abort(++writes)) factory.abortAfterWrites(0);
+    return put.call(this, value, key);
+  });
 }
 
 it('can undo a restore when no findings persistence port is attached', async () => {
@@ -110,9 +130,7 @@ it('restores its baseline after a new session has loaded the saved project', asy
   session.dispatch('doc.write', { docId: doc.id, body: 'Applied before reload.' });
   await session.saved();
   await session.close();
-  const state = await readProjectState(store, session.projectId);
-  const reloaded = new ProjectSession({ store, projectId: session.projectId, state, shadow: shadowOf(state) });
-  sessions.push(reloaded);
+  const reloaded = await reopened(store, session.projectId);
   const expected = await reloaded.prepareRunRestore(run.runId);
   expect((await reloaded.restoreRun(run.runId, expected)).ok).toBe(true);
   expect((await readProjectState(store, session.projectId)).documents.get(doc.id)?.body).toBe(original);
@@ -126,9 +144,7 @@ it('restores and undoes with the lifecycle’s hydrated findings when the stored
   session.dispatch('doc.write', { docId: doc.id, body: 'Applied with hydrated findings.' });
   await session.saved();
   await session.close();
-  const state = await readProjectState(store, session.projectId);
-  const reloaded = new ProjectSession({ store, projectId: session.projectId, state, shadow: shadowOf(state) });
-  sessions.push(reloaded);
+  const reloaded = await reopened(store, session.projectId);
   await attachCoherence(reloaded, store);
   const expected = await reloaded.prepareRunRestore(run.runId);
   expect((await reloaded.restoreRun(run.runId, expected)).ok).toBe(true);
@@ -215,9 +231,7 @@ it('saves a body above a retained floor after an older artifact replaces the wor
   const floor = state.documents.get(doc.id)!.revision;
   await session.close();
   await writeProjectState(store, older);
-  const loaded = await readProjectState(store, session.projectId);
-  const reloaded = new ProjectSession({ store, projectId: session.projectId, state: loaded, shadow: shadowOf(loaded) });
-  sessions.push(reloaded);
+  const reloaded = await reopened(store, session.projectId);
   expect(reloaded.dispatch('doc.write', { docId: doc.id, body: 'A newly saved body.' }).ok).toBe(true);
   await reloaded.saved();
   expect(reloaded.saveState()).toBe('saved');
@@ -230,14 +244,7 @@ it('cannot persist part of a multi-document restore when the second document wri
   for (const doc of state.documents.values()) session.dispatch('doc.write', { docId: doc.id, body: `Later text for ${doc.id}.` });
   const expected = await session.prepareRunRestore(run.runId);
   const before = await readProjectState(store, session.projectId);
-  const tx = store.db.transaction(DOCUMENT_STORE, 'readonly');
-  const prototype = Object.getPrototypeOf(tx.objectStore(DOCUMENT_STORE)) as IDBObjectStore;
-  const put = prototype.put;
-  let writes = 0;
-  vi.spyOn(prototype, 'put').mockImplementation(function(this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
-    if (this.name === DOCUMENT_STORE && ++writes >= 2) factory.abortAfterWrites(0);
-    return put.call(this, value, key);
-  });
+  abortDocumentWrites(store, factory, (write) => write >= 2);
   expect((await session.restoreRun(run.runId, expected)).ok).toBe(false);
   const after = await readProjectState(store, session.projectId);
   expect(after.documents).toEqual(before.documents);
@@ -251,14 +258,8 @@ it.each([2, 3])('persists the latest findings when a failed restore is retried w
   await session.captureRunBaseline(run.runId);
   expect(session.dispatch('coherence.setSceneMeta', { docId: doc.id, patch: { dayOffset: 2 } }).ok).toBe(true);
   const expected = await session.prepareRunRestore(run.runId);
-  const tx = store.db.transaction(DOCUMENT_STORE, 'readonly');
-  const prototype = Object.getPrototypeOf(tx.objectStore(DOCUMENT_STORE)) as IDBObjectStore;
-  const put = prototype.put;
   let failing = true;
-  vi.spyOn(prototype, 'put').mockImplementation(function(this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
-    if (this.name === DOCUMENT_STORE && failing) factory.abortAfterWrites(0);
-    return put.call(this, value, key);
-  });
+  abortDocumentWrites(store, factory, () => failing);
   expect(await session.restoreRun(run.runId, expected)).toMatchObject({ ok: false });
   expect(session.saveState()).toBe('failed');
   expect(session.coherenceFile()?.sceneMeta[doc.id]?.dayOffset).toBe(1);
@@ -269,9 +270,7 @@ it.each([2, 3])('persists the latest findings when a failed restore is retried w
   expect(JSON.parse(text).sceneMeta[doc.id].dayOffset).toBe(dayOffset);
   expect(session.runRestoreCoherenceText(null)).toBe(text);
   await session.close();
-  const state = await readProjectState(store, session.projectId);
-  const reloaded = new ProjectSession({ store, projectId: session.projectId, state, shadow: shadowOf(state) });
-  sessions.push(reloaded);
+  const reloaded = await reopened(store, session.projectId);
   await attachCoherence(reloaded, store);
   expect(reloaded.coherenceFile()?.sceneMeta[doc.id]?.dayOffset).toBe(dayOffset);
 });
