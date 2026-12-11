@@ -30,16 +30,7 @@ import {
   type SidebarState,
   type SidebarEvent,
 } from '../src/components/shell/modern/sidebar-model.js';
-
-function memory(initial: Record<string, string> = {}): PinStore & { data: Map<string, string> } {
-  const data = new Map(Object.entries(initial));
-  return {
-    data,
-    getItem: (key) => data.get(key) ?? null,
-    setItem: (key, value) => void data.set(key, value),
-    removeItem: (key) => void data.delete(key),
-  };
-}
+import { memoryStorage as memory } from './support/env.js';
 
 describe('the sidebar tabs', () => {
   it('are Binder, Findings, Activity and Trace, in that order; the codex is a view in Modern, not a tab', () => {
