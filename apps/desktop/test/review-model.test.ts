@@ -1,11 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type { PlanCardView, PlanStepView } from '@caotang/harness';
 
 import { editsForLeftOut, reviewItemsOf, reviewOffered } from '../src/app/review-model.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
+import { setupEnglish } from './support/i18n.js';
 
-beforeEach(activateEnglish);
+setupEnglish();
 
 const step = (overrides: Partial<PlanStepView>): PlanStepView =>
   ({
@@ -99,24 +99,17 @@ describe('reviewItemsOf', () => {
 });
 
 describe('reviewOffered', () => {
-  it('is true for two or more targets', () => {
-    const c = card([
+  it.each([
+    { name: 'true for two or more targets', offered: true, steps: [
       step({ preview: { doc: 'A', mode: 'draft', text: 'x', before: '' } }),
       step({ index: 1, origin: 1, preview: { doc: 'B', mode: 'draft', text: 'y', before: '' } }),
-    ]);
-    expect(reviewOffered(c)).toBe(true);
-  });
-
-  it('is true for a single rewrite selection', () => {
-    const c = card([
+    ] },
+    { name: 'true for a single rewrite selection', offered: true, steps: [
       step({ params: { mode: 'rewrite_selection' }, preview: { doc: 'A', mode: 'rewrite_selection', text: 'x', before: 'b', range: { from: 0, to: 1 } } }),
-    ]);
-    expect(reviewOffered(c)).toBe(true);
-  });
-
-  it('is false for one plain draft', () => {
-    const c = card([step({ preview: { doc: 'A', mode: 'draft', text: 'x', before: '' } })]);
-    expect(reviewOffered(c)).toBe(false);
+    ] },
+    { name: 'false for one plain draft', offered: false, steps: [step({ preview: { doc: 'A', mode: 'draft', text: 'x', before: '' } })] },
+  ])('is $name', ({ steps, offered }) => {
+    expect(reviewOffered(card(steps))).toBe(offered);
   });
 });
 
