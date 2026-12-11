@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint as configureEndpoint, type FakeReply } from './endpoint.js';
-import { composeAndConfirm, dragVisibleElement, openSample } from './support.js';
+import { holdPosts, plainAnswer, recordedSample } from './agent-run-support.js';
+import { planThenAnswer, type FakeReply } from './endpoint.js';
+import { composeAndConfirm, dragVisibleElement } from './support.js';
 
 /**
  * Stop, steer and the queue in the agent panel (agent-harness §8, "Stop and steer"). The model is a fake endpoint (endpoint.ts), and
@@ -20,42 +21,16 @@ function requestOf(user: string): string {
 /** Answers every planner request with "Answered: <the request>", so each turn's text names the message it ran. */
 const echo: FakeReply = (request) => {
   if (request.system.startsWith('You are drafting prose')) return 'A drafted synopsis.';
-  const text = `Answered: ${requestOf(request.user)}`;
-  return request.tools !== undefined ? { text } : JSON.stringify({ reply: text });
+  return plainAnswer(request, `Answered: ${requestOf(request.user)}`);
 };
-
-/**
- * Holds every request that carries `marker` until the returned function is called, then lets it through to the fake endpoint.
- * Registered after the fake, so it runs first; `fallback` hands the request on.
- */
-async function hold(page: Page, marker: string): Promise<() => void> {
-  let release: () => void = () => {};
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route('https://127.0.0.1:5999/**', async (route) => {
-    const body = route.request().postData() ?? '';
-    if (route.request().method() === 'POST' && body.includes(marker)) await released;
-    try {
-      await route.fallback();
-    } catch {
-      // The app stopped the request while it was held: there is nothing left to hand on.
-    }
-  });
-  return release;
-}
 
 const intentBox = (page: Page) => page.getByRole('combobox', { name: 'Intent' });
 const turns = (page: Page) => page.locator('.agent-turn');
 
 /** The sample, open with its demo turn done, on the endpoint `reply` answers for. */
 async function sampleOn(page: Page, reply: FakeReply, marker?: string): Promise<() => void> {
-  await fakeEndpoint(page, reply);
-  const release = marker === undefined ? () => {} : await hold(page, marker);
-  await configureEndpoint(page);
-  await openSample(page, { goto: false });
-  await expect(turns(page)).toHaveCount(1);
-  return release;
+  await recordedSample(page, reply);
+  return marker === undefined ? () => {} : (await holdPosts(page, (request) => (request.postData() ?? '').includes(marker))).release;
 }
 
 async function typeAndPress(page: Page, text: string, key: string): Promise<void> {

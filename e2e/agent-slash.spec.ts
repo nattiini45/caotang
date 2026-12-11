@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint as addFakeProvider, type FakeReply, type FakeRequest } from './endpoint.js';
+import { plainAnswer, recordedSample } from './agent-run-support.js';
+import { planThenAnswer, type FakeReply, type FakeRequest } from './endpoint.js';
 
 /**
  * Slash commands in the agent panel (agent-harness §2, "Slash commands"): the Intent box is a combobox that lists the commands while a
@@ -12,25 +13,12 @@ import { fakeEndpoint, planThenAnswer, useFakeEndpoint as addFakeProvider, type 
 const DRAFTING = 'You are drafting prose';
 
 /** Answers a drafting call with prose; any planner call is a test failure, so it is answered with a reply that says so. */
-const draftOnly: FakeReply = (request) => {
-  if (request.system.startsWith(DRAFTING)) return 'The ferry rowed on.';
-  const text = 'The planner was asked.';
-  return request.tools !== undefined ? { text } : JSON.stringify({ reply: text });
-};
+const draftOnly: FakeReply = (request) => request.system.startsWith(DRAFTING) ? 'The ferry rowed on.' : plainAnswer(request, 'The planner was asked.');
 
 /** The sample on an endpoint `answer` answers for, its demo turn done; returns the requests the endpoint is sent from then on. */
 async function openSample(page: Page, answer = draftOnly): Promise<FakeRequest[]> {
-  const seen: FakeRequest[] = [];
-  await fakeEndpoint(page, (request) => { seen.push(request); return answer(request); });
-  await addFakeProvider(page);
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await expect(page.locator('.agent-turn')).toHaveCount(1);
-  await expect(page.getByTestId('agent-panel')).toHaveAttribute('data-state', 'idle');
+  const seen = await recordedSample(page, answer);
   await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
-  // The sample's demo run is the built-in provider's, not the fake's.
-  seen.length = 0;
   return seen;
 }
 

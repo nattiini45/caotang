@@ -1,24 +1,22 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint as addFakeProvider, type FakeRequest } from './endpoint.js';
+import { plainAnswer, recordedSample } from './agent-run-support.js';
+import { fakeEndpoint, planThenAnswer, type FakeRequest } from './endpoint.js';
 import { binderRow, chooseInterfaceLanguage, mcpFixture, openSettings } from './support.js';
 
 const PROMPT_SERVER = 'https://commands.example.com/mcp';
 
 /** The sample, open with its demo turn done, on an endpoint that answers Done.; returns the requests it is sent from then on. */
-async function sample(page: Page): Promise<FakeRequest[]> {
-  const seen: FakeRequest[] = [];
-  await fakeEndpoint(page, (request) => { seen.push(request); return request.tools === undefined ? JSON.stringify({ reply: 'Done.' }) : { text: 'Done.' }; });
-  await addFakeProvider(page);
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.locator('.agent-report-text')).toHaveCount(1);
-  seen.length = 0;
-  return seen;
-}
+const sample = (page: Page): Promise<FakeRequest[]> => recordedSample(page, (request) => plainAnswer(request, 'Done.'));
 
 /** Switches the interface to German from Settings › Appearance, and leaves Settings open. */
 async function switchToGerman(page: Page): Promise<void> {
   await chooseInterfaceLanguage(page, await openSettings(page, { via: 'testid', tab: 'appearance' }), 'de');
+}
+
+/** Types `line` into `field` and presses Enter. */
+async function enter(field: Locator, line: string): Promise<void> {
+  await field.fill(line);
+  await field.press('Enter');
 }
 
 async function makeCommand(page: Page, name: string, body: string, extra = ''): Promise<void> {
@@ -86,8 +84,7 @@ test('the inline argument form and save action render in German without overflow
   await switchToGerman(page);
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await page.keyboard.press('Escape');
-  await page.getByRole('combobox', { name: 'Absicht' }).fill('/fokus');
-  await page.getByRole('combobox', { name: 'Absicht' }).press('Enter');
+  await enter(page.getByRole('combobox', { name: 'Absicht' }), '/fokus');
   const note = page.getByTestId('agent-command-note');
   await expect(note).toContainText('fehlende Argument');
   await expect(note.getByRole('button', { name: 'Befehl ausführen' })).toBeVisible();
@@ -133,8 +130,7 @@ test('connected MCP prompt commands refuse an unreviewed prompt and envelope a r
   const server = await connectPromptServer(page, false);
   const box = page.getByRole('combobox', { name: 'Intent' });
   const command = await mcpRecapCommand(page);
-  await box.fill(command);
-  await box.press('Enter');
+  await enter(box, command);
   await page.getByTestId('agent-command-note').getByLabel('Argument: chapter-id').fill('Arrival');
   await page.getByTestId('agent-command-note').getByRole('button', { name: 'Run command' }).click();
   await expect(page.getByTestId('agent-command-note')).toContainText('The prompt was not run.');
@@ -143,8 +139,7 @@ test('connected MCP prompt commands refuse an unreviewed prompt and envelope a r
   await settings.locator('[data-section="mcp"]').click();
   await server.getByRole('button', { name: 'Approve these prompts and templates' }).click();
   await settings.getByRole('button', { name: 'Close', exact: true }).click();
-  await box.fill(`${command} chapter-id=Arrival`);
-  await box.press('Enter');
+  await enter(box, `${command} chapter-id=Arrival`);
   const preview = page.getByTestId('mcp-prompt-preview');
   await expect(preview).toContainText('Consider the tide.');
   expect(seen).toHaveLength(0);
@@ -163,8 +158,7 @@ test('a skill’s held plan explains that its restrictions require a fresh invoc
   await makeCommand(page, 'read-only', 'Read $subject.', 'allowed-tools: doc.read');
   await fakeEndpoint(page, planThenAnswer({ steps: [{ tool: 'notes.append', params: { doc: 'The Landing', text: 'This must not bypass the skill.' }, expect: 'A note is added' }] }));
   await page.getByRole('radio', { name: 'Plan only', exact: true }).check();
-  await page.getByRole('combobox', { name: 'Intent' }).fill('/read-only tides');
-  await page.getByRole('combobox', { name: 'Intent' }).press('Enter');
+  await enter(page.getByRole('combobox', { name: 'Intent' }), '/read-only tides');
   const held = page.getByTestId('held-plan');
   await expect(held).toContainText('start the original command or request again');
   await expect(held.getByRole('button', { name: 'Switch to Ask and run this plan' })).toHaveCount(0);
@@ -206,24 +200,20 @@ test('MCP inline arguments keep arbitrary names and previous values, and can be 
   const note = page.getByTestId('agent-command-note');
   await note.getByLabel('Argument: chapter title').fill('Discard me');
   await reconnectPromptServer(page, settings, server);
-  await box.fill(command);
-  await box.press('Enter');
+  await enter(box, command);
   await expect(note.getByLabel('Argument: chapter title')).toHaveValue('');
   await note.getByLabel('Argument: chapter title').fill('Discard me');
   await note.getByRole('button', { name: 'Dismiss', exact: true }).click();
   await expect(note).toHaveCount(0);
   expect(seen).toHaveLength(0);
-  await box.fill(`${command} Arrival`);
-  await box.press('Enter');
+  await enter(box, `${command} Arrival`);
   const audience = note.getByLabel('Argument: audience=group');
   await expect(audience).toHaveValue('');
-  await audience.fill('Adults "and" teens');
-  await audience.press('Enter');
+  await enter(audience, 'Adults "and" teens');
   const tone = note.getByLabel('Argument: tone');
   await expect(tone).toHaveValue('');
   expect(seen).toHaveLength(0);
-  await tone.fill('Quiet = thoughtful');
-  await tone.press('Enter');
+  await enter(tone, 'Quiet = thoughtful');
   await expect(page.getByTestId('mcp-prompt-preview')).toBeVisible();
   expect(seen).toHaveLength(0);
   await page.getByRole('button', { name: 'Send these messages', exact: true }).click();
@@ -245,22 +235,18 @@ test('MCP inline arguments pending across a reconnect are not run, nor after a d
   const box = page.getByRole('combobox', { name: 'Intent' });
   const command = await mcpRecapCommand(page);
   const note = page.getByTestId('agent-command-note');
-  await box.fill(command);
-  await box.press('Enter');
-  await note.getByLabel('Argument: chapter title').fill('Private pending chapter');
-  await note.getByLabel('Argument: chapter title').press('Enter');
+  await enter(box, command);
+  await enter(note.getByLabel('Argument: chapter title'), 'Private pending chapter');
   await expect(note.getByLabel('Argument: audience=group')).toBeVisible();
   await reconnectPromptServer(page, settings, server);
-  await note.getByLabel('Argument: audience=group').fill('Private pending audience');
-  await note.getByLabel('Argument: audience=group').press('Enter');
+  await enter(note.getByLabel('Argument: audience=group'), 'Private pending audience');
   await expect(note).toContainText('The prompt was not run.');
   await expect(note.getByRole('textbox')).toHaveCount(0);
   await expect(page.locator('.agent-report-text')).toHaveCount(1);
   expect(seen).toHaveLength(0);
   await reconnectPromptServer(page, settings, server, true);
   const unavailable = `${command} "Private server-only chapter"`;
-  await box.fill(unavailable);
-  await box.press('Enter');
+  await enter(box, unavailable);
   await expect(note).toContainText('The prompt was not run.');
   await expect(box).toHaveValue(unavailable);
   await expect(page.locator('.agent-report-text')).toHaveCount(1);
