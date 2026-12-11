@@ -114,13 +114,8 @@ export interface UndoStoreOptions {
   readonly newGroupId?: (ordinal: number) => string;
 }
 
-interface GroupRecord {
-  id: string;
-  kind: UndoGroupKind;
-  turnId?: string;
-  at: number;
-  entries: UndoEntry[];
-}
+/** A group as the store holds it: the label is derived, and the entries are replaced as compensations land. */
+type GroupRecord = Omit<UndoGroup, 'label' | 'entries'> & { entries: UndoEntry[] };
 
 export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
   const newGroupId = options.newGroupId ?? ((ordinal: number) => `grp_${ordinal}`);
@@ -140,25 +135,16 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
     const active = replaying[replaying.length - 1];
     if (active !== undefined) {
       const record = records.get(active);
-      return {
-        id: active,
-        kind: record?.kind ?? 'user-gesture',
-        turnId: record?.turnId,
-        at,
-        replay: true,
-      };
+      return { id: active, kind: record?.kind ?? 'user-gesture', turnId: record?.turnId, at, replay: true };
     }
-    // §5: "One agent turn = one undo group". A turn's id is decided by its first
-    // command and held, so a second command cannot open a second group for it.
+    // §5: "One agent turn = one undo group", decided by its first command and held.
     if (command.issuedBy === 'agent' && command.turnId !== undefined) {
       const existing = turnGroups.get(command.turnId);
       const id = existing ?? mint();
       if (existing === undefined) turnGroups.set(command.turnId, id);
       return { id, kind: 'agent-turn', turnId: command.turnId, at, replay: false };
     }
-    // §5: "one user gesture = one undo group" — and §2 says a gesture that
-    // registers nothing (a `view.*`) makes no group at all, so the id is minted
-    // here and only becomes a group if an entry is registered into it.
+    // §5: "one user gesture = one undo group"; the id becomes a group only if an entry is registered into it.
     return { id: mint(), kind: 'user-gesture', at, replay: false };
   }
 
@@ -166,13 +152,7 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
     if (target.replay) return target.id;
     let record = records.get(target.id);
     if (record === undefined) {
-      record = {
-        id: target.id,
-        kind: target.kind,
-        turnId: target.turnId,
-        at: target.at,
-        entries: [],
-      };
+      record = { id: target.id, kind: target.kind, turnId: target.turnId, at: target.at, entries: [] };
       records.set(target.id, record);
       order.push(target.id);
     }
@@ -181,14 +161,7 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
   }
 
   function snapshot(record: GroupRecord): UndoGroup {
-    return {
-      id: record.id,
-      kind: record.kind,
-      turnId: record.turnId,
-      at: record.at,
-      label: GROUP_LABELS[record.kind],
-      entries: [...record.entries],
-    };
+    return { ...record, label: GROUP_LABELS[record.kind], entries: [...record.entries] };
   }
 
   function compensate(entry: UndoEntry, groupId: string): PerOpFailure | undefined {
@@ -376,11 +349,7 @@ export function createUndoScope(
 }
 
 /** §3's per-dispatch context: the command's identity, and the two surfaces (`undo`, `report`) the pipeline reads back. */
-export function applyContext(
-  command: Command,
-  scope: UndoScope,
-  activity: ActivityScope,
-): ApplyContext {
+export function applyContext(command: Command, scope: UndoScope, activity: ActivityScope): ApplyContext {
   return {
     commandId: command.id,
     name: command.name,
