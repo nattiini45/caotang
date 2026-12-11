@@ -6,6 +6,8 @@
  * suffix, so the editor, the exporter and the body scan agree on what the caption is. It never touches the alt slot.
  */
 
+import { isOneOf } from './model.js';
+
 export const PLACEMENT_SIZES = ['full', 'half', 'inline'] as const;
 export type PlacementSize = (typeof PLACEMENT_SIZES)[number];
 
@@ -120,12 +122,12 @@ export function decodePlacementTitle(title: string | null | undefined): Placemen
     if (entry === 'decorative' && !sawDecorative) {
       decorative = true;
       sawDecorative = true;
-    } else if (entry.startsWith('size=') && !sawSize && (PLACEMENT_SIZES as readonly string[]).includes(entry.slice(5))) {
+    } else if (entry.startsWith('size=') && !sawSize && isOneOf(PLACEMENT_SIZES, entry.slice(5))) {
       size = entry.slice(5) as PlacementSize;
       sawSize = true;
     } else if (equals > 0 || entry === 'decorative') {
       const key = equals > 0 ? entry.slice(0, equals) : entry;
-      const inDomain = entry === 'decorative' || (PLACEMENT_SIZES as readonly string[]).includes(entry.slice(equals + 1));
+      const inDomain = entry === 'decorative' || isOneOf(PLACEMENT_SIZES, entry.slice(equals + 1));
       if ((key === 'size' || key === 'decorative') && !inDomain) notes.push({ kind: 'out-of-domain', entry });
       extras.push(entry);
     } else {

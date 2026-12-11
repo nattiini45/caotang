@@ -40,8 +40,11 @@ export function nodeIdOfTarget(target: AssetTarget | { kind: string }): string |
   return (t.kind === 'node' || t.kind === 'paragraph') && typeof t.nodeId === 'string' ? t.nodeId : undefined;
 }
 
+/** Code-unit order, the same on every host (no locale). */
+export const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 export function sortByOrder<T extends AnyLink>(links: readonly T[]): T[] {
-  return [...links].sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return [...links].sort((a, b) => a.order - b.order || compareText(a.id, b.id));
 }
 
 /** The order a new link takes at the end of its group. */

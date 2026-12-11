@@ -17,10 +17,13 @@ import { isAssetId } from './ids.js';
 import {
   ASSET_LINK_ROLES,
   ASSET_SOURCE_KINDS,
+  ASSET_TARGET_KINDS,
   PICTURE_LIMITS,
+  isOneOf,
   PICTURE_MIMES,
   type AssetLink,
   type AssetRecord,
+  type AssetTarget,
   type ReadAssetLink,
   type ReadAssetRecord,
 } from './model.js';
@@ -182,9 +185,7 @@ const WHEN_CHECK = checkObject({
   label: { required: false, check: text(PICTURE_LIMITS.label) },
 });
 
-const KNOWN_TARGET_KINDS = ['project', 'node', 'paragraph'] as const;
-
-const TARGET_SCHEMAS: Readonly<Record<string, Schema>> = {
+const TARGET_SCHEMAS: Readonly<Record<AssetTarget['kind'], Schema>> = {
   project: { kind: { required: true, check: nonEmptyText } },
   node: { kind: { required: true, check: nonEmptyText }, nodeId: { required: true, check: nonEmptyText } },
   paragraph: {
@@ -198,9 +199,9 @@ const TARGET_SCHEMAS: Readonly<Record<string, Schema>> = {
 
 const checkTarget: Check = (value, strict) => {
   if (!isObject(value) || typeof value['kind'] !== 'string') return invalid('must be an object with a kind');
-  const schema = TARGET_SCHEMAS[value['kind']];
-  if (schema === undefined) return strict ? invalid(`has an unknown kind; use ${KNOWN_TARGET_KINDS.join(', ')}`) : undefined;
-  return checkAgainst(schema, value, strict);
+  const kind = value['kind'];
+  if (!isOneOf(ASSET_TARGET_KINDS, kind)) return strict ? invalid(`has an unknown kind; use ${ASSET_TARGET_KINDS.join(', ')}`) : undefined;
+  return checkAgainst(TARGET_SCHEMAS[kind], value, strict);
 };
 
 const LINK_SCHEMA: Schema = {

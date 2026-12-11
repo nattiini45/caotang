@@ -4,14 +4,17 @@
  * this package, never the other way round.
  */
 
-import type { PictureMime } from './files.js';
+import type { PictureExtension, PictureMime } from './files.js';
 
-export type { PictureMime };
+export type { PictureExtension, PictureMime };
 
 export const PICTURE_MIMES: readonly PictureMime[] = ['image/png', 'image/jpeg', 'image/webp'];
 
-/** The stored extension of each mime type; JPEG is `jpg`, as the storyboard's image store has always written it. */
-export type PictureExtension = 'png' | 'jpg' | 'webp';
+/** Whether `value` is one of a closed list's strings. */
+export function isOneOf<T extends string>(list: readonly T[], value: unknown): value is T {
+  return typeof value === 'string' && (list as readonly string[]).includes(value);
+}
+
 
 /** Bytes plus what a profile needs to know about them (the P1 host contract). */
 export interface PictureBytes {
@@ -109,6 +112,9 @@ export type AssetTarget =
   | { kind: 'project' }
   | { kind: 'node'; nodeId: string }
   | { kind: 'paragraph'; nodeId: string; anchor: ParagraphAnchor; orphaned?: true; moved?: true };
+
+/** The target kinds this build reads; a link to any other kind is kept as written (§2.1 load rules). */
+export const ASSET_TARGET_KINDS: readonly AssetTarget['kind'][] = ['project', 'node', 'paragraph'];
 
 export type AssetLinkRole = 'reference' | 'card' | 'source';
 
