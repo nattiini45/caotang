@@ -5,9 +5,9 @@
  * The PDF is read as text for the fonts it embeds: a colour emoji is a Type 3 font, a black-and-white one the Noto Emoji subset.
  */
 
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { compileIn, CONTACT_SHEET, exportOnly, screenplayScene, SCREENPLAY_PDF, storyboardWithShot } from './export-support.js';
+import { compileText as compile, CONTACT_SHEET, exportOnly, openScriptDialog, screenplayScene, storyboardWithShot } from './export-support.js';
 import { createProject } from './support.js';
 import { expect, test } from './test.js';
 
@@ -21,12 +21,6 @@ function watchColourFile(page: Page): string[] {
     if (/^NotoColorEmoji.*\.bin$/.test(name)) seen.push(name);
   });
   return seen;
-}
-
-const openScriptDialog = (page: Page): Promise<Locator> => exportOnly(page, 'Untitled scene', SCREENPLAY_PDF);
-
-async function compile(page: Page, dialog: Locator): Promise<string> {
-  return (await compileIn(page, dialog)).text('latin1');
 }
 
 test('the screenplay PDF is black and white until Colour emoji is turned on, and then prints each emoji as a colour picture', async ({ page }) => {

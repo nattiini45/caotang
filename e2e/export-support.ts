@@ -89,3 +89,11 @@ export function watchFonts(page: Page): string[] {
 export async function compileIn(page: Page, dialog: Locator): Promise<Downloaded> {
   return downloadOf(page, () => dialog.getByRole('button', { name: 'Compile', exact: true }).click());
 }
+
+/** compileIn, with the file given as text, every byte of it ASCII: a PDF reads as its operators. */
+export async function compileText(page: Page, dialog: Locator): Promise<string> {
+  return (await compileIn(page, dialog)).text('latin1');
+}
+
+/** Export opened on the screenplay scene ("Untitled scene") alone, as a screenplay PDF. */
+export const openScriptDialog = (page: Page): Promise<Locator> => exportOnly(page, 'Untitled scene', SCREENPLAY_PDF);

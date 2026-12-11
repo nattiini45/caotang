@@ -8,7 +8,7 @@
 
 import type { Page } from '@playwright/test';
 
-import { compileIn, exportOnly, screenplayScene, SCREENPLAY_PDF, watchFonts } from './export-support.js';
+import { compileText, openScriptDialog, screenplayScene, watchFonts } from './export-support.js';
 import { createProject } from './support.js';
 import { expect, test } from './test.js';
 
@@ -16,7 +16,7 @@ const PROJECT = 'Lamp Room';
 
 /** Compiles the scene as a screenplay PDF and gives the file as text, every byte of it ASCII. */
 async function compilePdf(page: Page): Promise<string> {
-  return (await compileIn(page, await exportOnly(page, 'Untitled scene', SCREENPLAY_PDF))).text('latin1');
+  return compileText(page, await openScriptDialog(page));
 }
 
 test('a script with Chinese text and an emoji loads the common CJK file and the common emoji file, and the PDF embeds both as TrueType', async ({ page }) => {

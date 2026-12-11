@@ -4,17 +4,9 @@
  * (A4 preselected) and has no Font. The PDF is read as text for its page boxes and fonts.
  */
 
-import type { Locator, Page } from '@playwright/test';
-
-import { compileIn, CONTACT_SHEET, exportOnly, screenplayScene, SCREENPLAY_PDF } from './export-support.js';
+import { compileText as compile, CONTACT_SHEET, openScriptDialog, screenplayScene } from './export-support.js';
 import { createProject } from './support.js';
 import { expect, test } from './test.js';
-
-const openScriptDialog = (page: Page): Promise<Locator> => exportOnly(page, 'Untitled scene', SCREENPLAY_PDF);
-
-async function compile(page: Page, dialog: Locator): Promise<string> {
-  return (await compileIn(page, dialog)).text('latin1');
-}
 
 const boxes = (pdf: string): string[] => [...new Set([...pdf.matchAll(/\/MediaBox \[([^\]]+)\]/g)].map((match) => match[1] ?? ''))];
 

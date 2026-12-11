@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 
 import { webpFixture } from '../packages/exporter/test/webp-fixtures.js';
-import { compileIn, CONTACT_SHEET, exportOnly, storyboardWithShot } from './export-support.js';
+import { compileText, CONTACT_SHEET, exportOnly, storyboardWithShot } from './export-support.js';
 import { expect, test } from './test.js';
 
 const PROJECT = 'Picture Book';
@@ -20,7 +20,7 @@ async function storyboardWithPicture(page: Page, name: string, mimeType: string,
 
 /** Compiles the storyboard as a contact sheet and gives the file as text, every byte of it ASCII. */
 async function compileSheet(page: Page): Promise<string> {
-  return (await compileIn(page, await exportOnly(page, 'Storyboard', CONTACT_SHEET))).text('latin1');
+  return compileText(page, await exportOnly(page, 'Storyboard', CONTACT_SHEET));
 }
 
 test('a WebP picture on a shot is drawn on the contact sheet as one image, with no change to the CSP', async ({ page }) => {
