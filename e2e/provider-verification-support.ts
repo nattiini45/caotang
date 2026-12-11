@@ -1,7 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 
-import { chooseInterfaceLanguage, openSettings } from './support.js';
+import { openSettings } from './support.js';
 
+import { switchLanguage } from './provider-profiles-support.js';
 import { addCustomEndpoint } from './provider-setup-support.js';
 
 /**
@@ -31,12 +32,7 @@ export async function openVerification(page: Page, locale: 'en' | 'de', shell: '
   await settings.locator('[data-profile="Demo (no key)"]').getByRole('button', { name: 'Use this profile' }).click();
   await expect(settings.locator('[data-profile="Demo (no key)"] .badge.is-active')).toBeVisible();
   await expect(settings.locator('[data-profile="Schreibmodell"]')).toHaveAttribute('data-state', 'verified');
-  if (locale === 'de') {
-    await settings.locator('[data-section="appearance"]').click();
-    await chooseInterfaceLanguage(page, settings, 'de');
-    await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-    await settings.locator('[data-section="providers"]').click();
-  }
+  if (locale === 'de') await switchLanguage(page, settings, 'de');
   gated = true;
   passing = false;
   const row = settings.locator('[data-profile="Schreibmodell"]');

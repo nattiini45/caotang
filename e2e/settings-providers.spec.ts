@@ -1,19 +1,26 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './test.js';
-import { sumUsage, type DayUsageRow } from '../packages/gateway/src/index.js';
 
 import { agent } from './agent-page.js';
 import { endpointRoute, FAKE_ENDPOINT, fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
+import {
+  captureRequests,
+  endpointProfile,
+  openaiRoute,
+  seedProfiles,
+  seedUsage,
+  storedProfile,
+  switchLanguage,
+  usageDay,
+  type Profile,
+} from './provider-profiles-support.js';
 import { addCustomEndpoint, addHostedProvider, finishModelPick, openProviderSetup, pickModels } from './provider-setup-support.js';
 import {
   bodyOf,
-  chooseInterfaceLanguage,
   closeSettings,
   createProject,
   downloadOf,
   idbCount,
-  idbGet,
-  idbPut,
   idOf,
   openSample,
   openSettings,
@@ -40,141 +47,6 @@ const DRAFT_FRIEND = {
   ],
 };
 
-const CORS = {
-  'access-control-allow-origin': '*',
-  'access-control-allow-headers': '*',
-  'access-control-allow-methods': 'GET, POST, OPTIONS',
-};
-
-type Profile = Record<string, unknown>;
-
-/** The profile records as the app's IndexedDB persists them (the `kv` store's 'profiles' value). */
-async function storedProfiles(page: Page): Promise<Profile[]> {
-  return (await idbGet<{ value?: Profile[] }>(page, 'caotang-app', 'kv', 'profiles'))?.value ?? [];
-}
-
-async function storedProfile(page: Page, name: string): Promise<Profile | undefined> {
-  return (await storedProfiles(page)).find((profile) => profile['name'] === name);
-}
-
-/** A generic endpoint profile record as a restore reads it back; `fields` adds or overrides columns. */
-function endpointProfile(id: string, name: string, fields: Profile = {}): Profile {
-  return { id, name, kind: 'endpoint', preset: 'generic', baseUrl: FAKE_ENDPOINT, defaultModel: 'test-model', hasKey: false, isActive: true, ...fields };
-}
-
-/**
- * Loads the app, writes extra profile records (and a sealed key per profile id in `keys`) into its IndexedDB exactly as a restore
- * reads them back, and reloads, so the app's own restore path reads them. A profile saved before request parameters (or written by
- * the SDK) holds the temperature column and no params flag.
- */
-async function seedProfiles(page: Page, records: readonly Profile[], keys: Readonly<Record<string, string>> = {}): Promise<void> {
-  await page.goto('/');
-  await expect(page.getByTestId('open-settings')).toBeAttached();
-  // The app writes its first-run demo profile asynchronously after the page loads; wait for that write to land
-  // before seeding behind its back, or the app's own persist lands last and overwrites the seeded records.
-  await expect.poll(async () => (await storedProfile(page, 'Demo (no key)')) !== undefined).toBe(true);
-  await idbPut(page, 'caotang-app', 'kv', { key: 'profiles', value: [...(await storedProfiles(page)), ...records] });
-  for (const [profileId, apiKey] of Object.entries(keys)) await seedKey(page, profileId, apiKey);
-  await page.reload();
-}
-
-async function seedUsage(page: Page, rows: readonly DayUsageRow[], price?: { prompt: number; completion: number }): Promise<void> {
-  await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
-  await expect.poll(async () => (await storedProfiles(page)).some((profile) => profile['kind'] === 'mock')).toBe(true);
-  const profiles = await storedProfiles(page);
-  const profileId = profiles.find((profile) => profile['kind'] === 'mock')?.['id'];
-  if (typeof profileId !== 'string') throw new Error('The demo fixture has no profile.');
-  await idbPut(page, 'caotang-app', 'kv', { key: 'usage', value: { version: 1, days: rows.map((row) => ({ ...row, profileId })), turns: [] } });
-  if (price !== undefined) {
-    await idbPut(page, 'caotang-app', 'kv', { key: 'profiles', value: profiles.map((profile) => profile['id'] === profileId ? { ...profile, pricePer1k: price } : profile) });
-  }
-  await page.reload();
-}
-
-function usageDay(overrides: Partial<DayUsageRow> = {}): DayUsageRow {
-  return { ...sumUsage([]), version: 1, date: '2026-11-10', profileId: 'fixture', model: '@SUM(A1)', role: 'chat', requests: 1, promptTokens: 1000, completionTokens: 200, cachedPromptTokens: 400, reasoningTokens: 50, costUsd: 0.042, ...overrides };
-}
-
-/**
- * Seals a key into the app's own key-vault database, the way provider-gateway §7 stores one: AES-GCM under the
- * wrapping key in 'wrap', the v2 envelope in 'entries' with the profile id bound as additional data. A profile
- * seeded with `hasKey` on a preset that requires one restores only when this entry exists — the same pair a
- * real save writes, never a plaintext key.
- */
-async function seedKey(page: Page, profileId: string, apiKey: string): Promise<void> {
-  await page.evaluate(async ({ profileId, apiKey }) => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open('caotang-provider-keys', 1);
-      req.onupgradeneeded = () => {
-        const d = req.result;
-        if (!d.objectStoreNames.contains('wrap')) d.createObjectStore('wrap', { keyPath: 'id' });
-        if (!d.objectStoreNames.contains('entries')) d.createObjectStore('entries', { keyPath: 'profileId' });
-      };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-    const fresh = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
-    const wrap = await new Promise<CryptoKey>((resolve, reject) => {
-      const tx = db.transaction('wrap', 'readwrite');
-      const store = tx.objectStore('wrap');
-      const get = store.get('wrapping-key');
-      let stored = fresh;
-      get.onsuccess = () => {
-        const existing = (get.result as { key?: CryptoKey } | undefined)?.key;
-        if (existing !== undefined) stored = existing;
-        else store.put({ id: 'wrapping-key', key: fresh });
-      };
-      tx.oncomplete = () => resolve(stored);
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-    const iv = crypto.getRandomValues(new Uint8Array(12));
-    const sealed = await crypto.subtle.encrypt(
-      { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(`caotang:provider-key:${profileId}`) },
-      wrap,
-      new TextEncoder().encode(JSON.stringify({ v: 2, apiKey })),
-    );
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction('entries', 'readwrite');
-      tx.objectStore('entries').put({ profileId, iv, ciphertext: new Uint8Array(sealed) });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-    });
-    db.close();
-  }, { profileId, apiKey });
-}
-
-/**
- * Stubs every api.openai.com call: the model list answers gpt-6.1-sol, a Responses call goes to `responses` (and is answered with a
- * streamed "Done.") when one is given, and anything else is a 404.
- */
-async function openaiRoute(page: Page, responses?: (body: Record<string, unknown>) => void): Promise<void> {
-  await page.route('https://api.openai.com/**', async (route) => {
-    const request = route.request();
-    if (request.method() === 'OPTIONS') {
-      await route.fulfill({ status: 204, headers: CORS });
-      return;
-    }
-    const url = new URL(request.url());
-    if (request.method() === 'GET' && url.pathname.endsWith('/models')) {
-      await route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, body: JSON.stringify({ data: [{ id: 'gpt-6.1-sol' }] }) });
-      return;
-    }
-    if (responses !== undefined && request.method() === 'POST' && url.pathname.endsWith('/responses')) {
-      responses(JSON.parse(request.postData() ?? '{}') as Record<string, unknown>);
-      const answer = [
-        'data: {"type":"response.output_text.delta","delta":"Done."}\n\n',
-        'data: {"type":"response.completed","response":{"usage":{"input_tokens":40,"output_tokens":4}}}\n\n',
-        'data: [DONE]\n\n',
-      ].join('');
-      await route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'text/event-stream' }, body: answer });
-      return;
-    }
-    await route.fulfill({ status: 404, headers: CORS, body: 'not found' });
-  });
-}
-
 /** Reloads and opens Settings again: what a settings record looks like after a restart. */
 async function reopenSettings(page: Page): Promise<Locator> {
   await page.reload();
@@ -200,6 +72,25 @@ async function saveRenamed(settings: Locator, form: Locator, name: string): Prom
 async function expectTemperature(form: Locator, mode: string, value?: string): Promise<void> {
   await expect(form.getByLabel('Temperature')).toHaveValue(mode);
   if (value !== undefined) await expect(form.getByLabel('Value, from 0 to 2')).toHaveValue(value);
+}
+
+/**
+ * Seeds a profile from before request parameters (the temperature column at 0.7, no params flag, as the SDK also writes it), opens
+ * its edit form, where the stored value reads as sent rather than "follow the model", and renames it: the unrelated edit must write
+ * the stored shape back, the value and no override flag. Returns Settings.
+ */
+async function renameLegacy(page: Page, profile: Profile): Promise<Locator> {
+  const name = String(profile['name']);
+  await seedProfiles(page, [profile]);
+  const settings = await openSettings(page, { goto: true });
+  await expect(settings.locator(`[data-profile="${name}"]`)).toBeVisible();
+  const editing = await openEdit(settings, name, 'params');
+  await expectTemperature(editing, 'send', '0.7');
+  await saveRenamed(settings, editing, `${name} renamed`);
+  const renamed = await storedProfile(page, `${name} renamed`);
+  expect(renamed?.['temperature']).toBe(0.7);
+  expect(renamed?.['params']).toBeUndefined();
+  return settings;
 }
 
 /** Settings with two saved profiles: the generic fake endpoint named Local, and an Anthropic one named Claude. */
@@ -231,14 +122,6 @@ async function draftTheFriend(page: Page): Promise<void> {
   await agent(page).send('Draft the opening of The Friend.');
   await agent(page).approve();
   await expect(page.locator('.agent-turn').last().locator('.agent-report')).toContainText('Applied:');
-}
-
-/** Switches the interface language from Settings' Appearance section and comes back to Providers. */
-async function switchLanguage(page: Page, settings: Locator, locale: string): Promise<void> {
-  await settings.locator('[data-section="appearance"]').click();
-  await chooseInterfaceLanguage(page, settings, locale);
-  await expect(page.locator('html')).toHaveAttribute('lang', locale);
-  await settings.locator('[data-section="providers"]').click();
 }
 
 test('removing a provider names it and leaves its stored key alone until confirmed', async ({ page }) => {
@@ -276,10 +159,8 @@ test('removing a provider names it and leaves its stored key alone until confirm
 test('a custom endpoint keeps its extra headers sealed: sent on its calls, never shown again', async ({ page }) => {
   const seen: Record<string, string>[] = [];
   await fakeEndpoint(page, UNUSED);
-  // A capture route on top of the fake, so the requests are asserted AND answered.
-  await page.route('https://127.0.0.1:5999/**', async (route) => {
-    if (route.request().method() !== 'OPTIONS') seen.push(route.request().headers());
-    await route.fallback();
+  await captureRequests(page, 'https://127.0.0.1:5999/**', (request) => {
+    if (request.method() !== 'OPTIONS') seen.push(request.headers());
   });
   const settings = await openSettings(page, { goto: true });
   const form = await customEndpointForm(settings);
@@ -501,28 +382,12 @@ test('a first-party host pin drives the capability line and the model-list capti
 test('a profile saved before request parameters keeps its stored temperature through an unrelated edit', async ({ page }) => {
   const sent: { temperature?: number }[] = [];
   await fakeEndpoint(page, planThenAnswer(DRAFT_FRIEND, 'Drafted.', FRIEND_PROSE));
-  // A capture route on top of the fake, so the chat bodies are asserted AND answered.
-  await page.route('https://127.0.0.1:5999/**', async (route) => {
-    const request = route.request();
+  await captureRequests(page, 'https://127.0.0.1:5999/**', (request) => {
     if (request.method() === 'POST' && request.url().endsWith('/chat/completions')) {
       sent.push(JSON.parse(request.postData() ?? '{}') as { temperature?: number });
     }
-    await route.fallback();
   });
-  // A profile from before request parameters — or written by the SDK — holds the temperature column and no params flag.
-  await seedProfiles(page, [endpointProfile('prv_0000000000', 'Legacy', { temperature: 0.7 })]);
-
-  const settings = await openSettings(page, { goto: true });
-  await expect(settings.locator('[data-profile="Legacy"]')).toBeVisible();
-  // The stored value reads as sent, not "follow the model" — and an unrelated edit keeps it.
-  const editing = await openEdit(settings, 'Legacy', 'params');
-  await expectTemperature(editing, 'send', '0.7');
-  await saveRenamed(settings, editing, 'Legacy renamed');
-
-  // The save wrote the stored shape back, not an override flag: the value stays send-where-allowed.
-  const legacy = await storedProfile(page, 'Legacy renamed');
-  expect(legacy?.['temperature']).toBe(0.7);
-  expect(legacy?.['params']).toBeUndefined();
+  await renameLegacy(page, endpointProfile('prv_0000000000', 'Legacy', { temperature: 0.7 }));
 
   // After a reload the reopened form still holds it — the save did not clear the stored value.
   const again = await reopenSettings(page);
@@ -548,19 +413,10 @@ test('a stored temperature on a model that takes none stays off the wire after a
   await openaiRoute(page, (body) => sent.push(body));
   // The same legacy shape as the generic test above — but the address pins the profile to OpenAI's own rows
   // (provider-gateway §2): the model row refuses a temperature, so the stored value was never sent.
-  await seedProfiles(page, [endpointProfile('prv_0000000001', 'Legacy OpenAI', { baseUrl: 'https://api.openai.com/v1', defaultModel: 'gpt-6.1-sol', temperature: 0.7 })]);
-
-  const settings = await openSettings(page, { goto: true });
-  await expect(settings.locator('[data-profile="Legacy OpenAI"]')).toBeVisible();
-  // The stored value reads as sent — and an unrelated edit must not turn that into an override.
-  const editing = await openEdit(settings, 'Legacy OpenAI', 'params');
-  await expectTemperature(editing, 'send', '0.7');
-  await saveRenamed(settings, editing, 'Legacy OpenAI renamed');
-
-  // The save wrote the stored shape back — the value, no override flag.
-  const renamed = await storedProfile(page, 'Legacy OpenAI renamed');
-  expect(renamed?.['temperature']).toBe(0.7);
-  expect(renamed?.['params']).toBeUndefined();
+  const settings = await renameLegacy(
+    page,
+    endpointProfile('prv_0000000001', 'Legacy OpenAI', { baseUrl: 'https://api.openai.com/v1', defaultModel: 'gpt-6.1-sol', temperature: 0.7 }),
+  );
   await settings.getByRole('button', { name: 'Close' }).click();
 
   // And the wire agrees: the row still refuses the field, so no call carries it.
@@ -624,9 +480,8 @@ test('the agent panel shows the model’s streamed thinking collapsed, apart fro
 test('the local model servers sit behind Custom endpoint, need no key, and say where the text stays', async ({ page }) => {
   const seen: Record<string, string>[] = [];
   await endpointRoute(page, 'http://127.0.0.1:11434', UNUSED, ['llama3.2', 'qwen3']);
-  await page.route('http://127.0.0.1:11434/**', async (route) => {
-    if (route.request().method() !== 'OPTIONS') seen.push(route.request().headers());
-    await route.fallback();
+  await captureRequests(page, 'http://127.0.0.1:11434/**', (request) => {
+    if (request.method() !== 'OPTIONS') seen.push(request.headers());
   });
   const settings = await openSettings(page, { goto: true });
   const form = await customEndpointForm(settings);

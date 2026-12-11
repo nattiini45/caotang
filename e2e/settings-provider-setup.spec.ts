@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { endpointRoute, FAKE_ENDPOINT, planThenAnswer } from './endpoint.js';
+import { captureRequests, CORS, switchLanguage } from './provider-profiles-support.js';
 import { openProviderSetup } from './provider-setup-support.js';
-import { chooseInterfaceLanguage, closeSettings, createProject, openSettings, reopenProject } from './support.js';
+import { closeSettings, createProject, openSettings, reopenProject } from './support.js';
 
 /**
  * Adding a provider is a key and one press (provider-gateway §2, "Adding a provider"): paste a key, the provider is recognised,
@@ -30,6 +31,11 @@ function claudeModels(settings: Locator): Locator {
   return settings.getByRole('listbox', { name: 'Models you can use with Anthropic (Claude)' });
 }
 
+/** A model in a list, by its id: an option's accessible name carries its facts, so the id is matched as a prefix. */
+function modelOption(models: Locator, name: string): Locator {
+  return models.getByRole('option', { name: new RegExp(`^${name}\\b`) });
+}
+
 test('a pasted key names its provider, offers every model it can use, and any number of them share the one key', async ({ page }) => {
   await routeAnthropic(page);
   // A fresh install opens on the key: nothing else is asked first.
@@ -51,8 +57,7 @@ test('a pasted key names its provider, offers every model it can use, and any nu
   await expect(models.getByRole('option').first()).toContainText('Default');
 
   // Several models under the one key: the first pick is the default, the rest are offered beside it everywhere.
-  // An option's accessible name carries its facts, so the model id is matched as a prefix.
-  const option = (name: string) => models.getByRole('option', { name: new RegExp(`^${name}\\b`) });
+  const option = (name: string): Locator => modelOption(models, name);
   await option('claude-opus-5-5').click();
   await option('claude-haiku-5-5').click();
   await expect(option('claude-opus-5-5')).toHaveAttribute('aria-selected', 'true');
@@ -83,8 +88,7 @@ test('one picked model is a provider like any other, and the chat window offers 
   await form.getByLabel('API key', { exact: true }).fill(ANTHROPIC_KEY);
   await expect(settings.getByRole('heading', { name: 'Choose the models' })).toBeVisible();
 
-  const models = claudeModels(settings);
-  const option = (name: string) => models.getByRole('option', { name: new RegExp(`^${name}\\b`) });
+  const option = (name: string): Locator => modelOption(claudeModels(settings), name);
   // Unpicking the recommended model and picking another leaves one model under the key, and it carries the default mark.
   await option('claude-sonnet-5-5').click();
   await expect(option('claude-sonnet-5-5')).not.toHaveAttribute('aria-selected', 'true');
@@ -195,9 +199,8 @@ test('a network failure is named as the network and not as the key', async ({ pa
 test('a provider that documents no model list is checked with one real request and offers the models Caotang knows', async ({ page }) => {
   const posts: string[] = [];
   await endpointRoute(page, 'https://api.cohere.ai', planThenAnswer({ reply: 'unused' }));
-  await page.route('https://api.cohere.ai/**', async (route) => {
-    if (route.request().method() === 'POST') posts.push(route.request().url());
-    await route.fallback();
+  await captureRequests(page, 'https://api.cohere.ai/**', (request) => {
+    if (request.method() === 'POST') posts.push(request.url());
   });
   const { settings, form } = await setupForm(page);
   await form.getByLabel('API key', { exact: true }).fill('A'.repeat(40));
@@ -210,10 +213,9 @@ test('a provider that documents no model list is checked with one real request a
 
 test('a custom endpoint lists its models too, and types the model name only when the endpoint cannot list them', async ({ page }) => {
   await page.route(FAKE_ENDPOINT + '/**', async (route) => {
-    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    if (route.request().method() === 'GET') return route.fulfill({ status: 404, headers: cors, body: 'no such route' });
-    return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, json: { choices: [{ message: { content: '{}' } }] } });
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+    if (route.request().method() === 'GET') return route.fulfill({ status: 404, headers: CORS, body: 'no such route' });
+    return route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, json: { choices: [{ message: { content: '{}' } }] } });
   });
   const { settings, form } = await setupForm(page);
   await form.getByRole('button', { name: 'Custom endpoint' }).click();
@@ -311,19 +313,14 @@ test('correcting the key while the check runs lists the new key\'s models, not t
  * interface catalogue, and a provider's own words stay isolated in the bdi, never translated in place.
  */
 test('de: a bad base URL and a rejected key answer with German recovery wording', { tag: '@i18n' }, async ({ page }) => {
-  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
-  await page.route('https://rejected.example.test/v1/**', (route) => {
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    return route.fulfill({ status: 401, headers: cors, json: { error: { message: 'The API key was rejected.' } } });
-  });
-  await page.route('https://flaky.example.test/v1/**', (route) => {
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    return route.fulfill({ status: 500, headers: cors, json: { error: { message: 'Upstream is overloaded.' } } });
-  });
-  const settings = await openSettings(page, { goto: true, via: 'testid', tab: 'appearance' });
-  await chooseInterfaceLanguage(page, settings, 'de');
-  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  await settings.locator('[data-section="providers"]').click();
+  for (const [host, status, message] of [['rejected', 401, 'The API key was rejected.'], ['flaky', 500, 'Upstream is overloaded.']] as const) {
+    await page.route(`https://${host}.example.test/v1/**`, (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      return route.fulfill({ status, headers: CORS, json: { error: { message } } });
+    });
+  }
+  const settings = await openSettings(page, { goto: true, via: 'testid' });
+  await switchLanguage(page, settings, 'de');
 
   const form = settings.getByRole('form', { name: 'Anbieter hinzufügen' });
   const add = settings.getByRole('button', { name: 'Anbieter hinzufügen', exact: true });
