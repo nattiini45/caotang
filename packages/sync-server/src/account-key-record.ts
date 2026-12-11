@@ -1,9 +1,9 @@
 import type { DurableAccount } from './accounts.js';
-import { ACTIVE_SESSION, base64Bytes, exactObject, NO_STORE, preconditionVersion, readJson, reply, signInAgain } from './http.js';
+import {
+  accountChanged, ACTIVE_SESSION, base64Bytes, exactObject, MAX_VERSION, NO_STORE, preconditionVersion, readJson, rememberVersion, reply, signInAgain, versioned,
+} from './http.js';
 
 const MAX_RECORD_BYTES = 1024;
-/** The record version's own bound, so a precondition far above it is refused rather than stored. */
-const MAX_VERSION = 2147483647;
 
 function integer(value: unknown, min: number, max: number): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
@@ -46,19 +46,12 @@ export async function accountKeyRecordRoute(request: Request, account: DurableAc
   if (request.method !== 'GET' && request.method !== 'POST' && request.method !== 'PUT') {
     return reply(405, 'Use GET to read the account key record, POST to create it or PUT to replace it.');
   }
-  if (request.headers.get('X-Caotang-Account') !== id) return reply(412, 'The signed-in account changed. Load the account again.');
+  const changed = accountChanged(request, account);
+  if (changed) return changed;
   const current = () => db.prepare(`SELECT (SELECT record_json FROM account_key_records WHERE account_id = a.account_id) AS record_json,
     (SELECT version FROM account_key_records WHERE account_id = a.account_id) AS version
     ${ACTIVE_SESSION}`).bind(id, githubId, revision).first<{ record_json: string | null; version: number | null }>();
-  /**
-   * Holds the account's record version at or above `version`, so a record replaced twice keeps counting instead of reusing a
-   * version. It rides in the same batch as the write it records, so a counter left behind by a failed second statement can
-   * never let a stale precondition match again.
-   */
-  const remember = (version: number) => db.prepare(`INSERT INTO account_key_record_versions (account_id, version)
-    SELECT a.account_id, ? ${ACTIVE_SESSION}
-    ON CONFLICT (account_id) DO UPDATE SET version = MAX(version, excluded.version)`)
-    .bind(version, id, githubId, revision);
+  const remember = (version: number) => rememberVersion(db, 'account_key_record_versions', account, version);
   const noRecord = () => reply(404, 'No account key record has been created.');
   const moved = 'The account key record changed. Read it again and replace it at its version.';
   try {
@@ -87,7 +80,7 @@ export async function accountKeyRecordRoute(request: Request, account: DurableAc
           .bind(record, expected, id, githubId, revision),
         remember(next),
       ]);
-      if (written[0]?.meta.changes === 1) return Response.json({ version: next }, { status: 200, headers: { ETag: `"${next}"`, ...NO_STORE } });
+      if (written[0]?.meta.changes === 1) return versioned(next);
       return await current() === null ? signInAgain() : reply(412, moved);
     }
     const record = await readRecord(request, id, 'create');

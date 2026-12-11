@@ -14,7 +14,7 @@
  * an overwrite impossible (hosted.md §5, §7).
  */
 import type { DurableAccount } from './accounts.js';
-import { ACTIVE_SESSION, badProjectId, base64Bytes, exactObject, NO_STORE, PROJECT_ID, readJson, reply, sessionAlive, signInAgain } from './http.js';
+import { accountChanged, ACTIVE_SESSION, badProjectId, base64Bytes, exactObject, NO_STORE, PROJECT_ID, readJson, reply, sessionAlive, signInAgain } from './http.js';
 
 /** The body of a write: `{wrappedKey, record}`, both canonical base64, and nothing else. */
 const MAX_BODY_BYTES = 2048;
@@ -44,7 +44,8 @@ interface RecordRow {
 
 export async function projectRecordsRoute(request: Request, url: URL, account: DurableAccount, db: D1DatabaseSession): Promise<Response> {
   const { id, githubId, revision } = account;
-  if (request.headers.get('X-Caotang-Account') !== id) return reply(412, 'The signed-in account changed. Load the account again.');
+  const changed = accountChanged(request, account);
+  if (changed) return changed;
   try {
     if (url.pathname === '/v1/projects') {
       if (request.method !== 'GET') return reply(405, 'Use GET to list projects.');

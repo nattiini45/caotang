@@ -13,7 +13,7 @@
  * with the one this account's row holds.
  */
 import type { DurableAccount } from './accounts.js';
-import { ACTIVE_SESSION, badProjectId, NO_STORE, noContent, PROJECT_ID, reply, sessionAlive, signInAgain } from './http.js';
+import { accountChanged, ACTIVE_SESSION, badProjectId, NO_STORE, noContent, PROJECT_ID, reply, sessionAlive, signInAgain } from './http.js';
 
 const LEASE_TTL_MS = 60_000;
 const DEVICE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -44,7 +44,8 @@ const unavailable = (): Response => reply(503, 'The project lease is unavailable
 export async function projectLeaseRoute(request: Request, projectId: string, account: DurableAccount, db: D1DatabaseSession): Promise<Response> {
   const { id, githubId, revision } = account;
   if (!PROJECT_ID.test(projectId)) return badProjectId();
-  if (request.headers.get('X-Caotang-Account') !== id) return reply(412, 'The signed-in account changed. Load the account again.');
+  const changed = accountChanged(request, account);
+  if (changed) return changed;
   const device = deviceOf(request);
   if (device === null) return reply(400, 'Send X-Caotang-Device with the device label you keep for this session.');
   const takeover = request.headers.get('X-Caotang-Takeover');

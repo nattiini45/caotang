@@ -8,7 +8,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { DurableAccount } from './accounts.js';
 import { payloadFingerprint } from './fingerprint.js';
-import { accountsUnavailable, badProjectId, NO_STORE, noContent, notFound, PROJECT_ID, reply } from './http.js';
+import { accountsUnavailable, badProjectId, NO_STORE, noContent, notFound, PROJECT_ID, readCapped, reply } from './http.js';
 import type { SyncServerBindings } from './index.js';
 import { checkLease, deviceOf } from './project-lease.js';
 import { QuotaStore, reconcileQuota, type QuotaResult, type QuotaSettlementAdapter } from './quota.js';
@@ -81,31 +81,10 @@ async function retain(bucket: R2Bucket, accountId: string, projectId: string, na
   }));
 }
 
+/** Exactly the `declared` bytes of the body, or null for a body that is missing, shorter or longer. */
 async function readDeclaredBody(request: Request, declared: number): Promise<Uint8Array | null> {
-  if (!request.body) return null;
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (total < declared) {
-      const { value, done } = await reader.read();
-      if (done) return null;
-      if (total + value.byteLength > declared) return null;
-      chunks.push(value);
-      total += value.byteLength;
-    }
-  } catch {
-    return null;
-  } finally {
-    await reader.cancel().catch(() => undefined);
-  }
-  const bytes = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return bytes;
+  const bytes = request.body ? await readCapped(request.body, declared) : null;
+  return bytes?.byteLength === declared ? bytes : null;
 }
 
 async function getBlob(bucket: R2Bucket, accountId: string, projectId: string, name: string): Promise<Response> {

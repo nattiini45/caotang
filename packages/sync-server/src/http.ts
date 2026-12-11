@@ -28,6 +28,31 @@ export async function sessionAlive(db: D1DatabaseSession, account: DurableAccoun
   return await db.prepare(`SELECT a.account_id AS id ${ACTIVE_SESSION}`).bind(account.id, account.githubId, account.revision).first() !== null;
 }
 
+/** The refusal a mutation meets when it does not name the account it was signed in as (`X-Caotang-Account`), or null. */
+export function accountChanged(request: Request, account: DurableAccount): Response | null {
+  return request.headers.get('X-Caotang-Account') === account.id ? null : reply(412, 'The signed-in account changed. Load the account again.');
+}
+
+/** A versioned slot's own bound, so a precondition far above it is refused rather than stored. */
+export const MAX_VERSION = 2147483647;
+
+/** A write that landed at `version`, which is also its ETag. */
+export function versioned(version: number, status = 200): Response {
+  return Response.json({ version }, { status, headers: { ETag: `"${version}"`, ...NO_STORE } });
+}
+
+/**
+ * Holds the account's counter in `table` at or above `version`, so a slot replaced or removed never reuses a version. It
+ * rides in the same batch as the write it records: a counter left behind by a failed second statement could let a stale
+ * precondition match again.
+ */
+export function rememberVersion(db: D1DatabaseSession, table: 'account_key_record_versions' | 'account_vault_versions', account: DurableAccount, version: number): D1PreparedStatement {
+  return db.prepare(`INSERT INTO ${table} (account_id, version)
+    SELECT a.account_id, ? ${ACTIVE_SESSION}
+    ON CONFLICT (account_id) DO UPDATE SET version = MAX(version, excluded.version)`)
+    .bind(version, account.id, account.githubId, account.revision);
+}
+
 /** The stream's bytes, or null once they pass `max`: an oversized body is refused, never truncated. */
 export async function readCapped(stream: ReadableStream<Uint8Array>, max: number): Promise<Uint8Array | null> {
   const reader = stream.getReader();

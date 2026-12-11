@@ -1,5 +1,8 @@
 import type { DurableAccount } from './accounts.js';
-import { ACTIVE_SESSION, base64Bytes, exactObject, NO_STORE, noContent, preconditionVersion, readJson, reply, signInAgain } from './http.js';
+import {
+  accountChanged, ACTIVE_SESSION, base64Bytes, exactObject, MAX_VERSION, NO_STORE, noContent, preconditionVersion, readJson, rememberVersion, reply, signInAgain,
+  versioned,
+} from './http.js';
 
 /**
  * The sealed provider-key vault — hosted.md §2.5, sync-server.md. One opaque object per account, replaced under a
@@ -8,9 +11,6 @@ import { ACTIVE_SESSION, base64Bytes, exactObject, NO_STORE, noContent, precondi
  */
 
 const MAX_VAULT_BYTES = 64 * 1024;
-
-/** The version's own bound, so a precondition far above it is refused rather than stored. */
-const MAX_VERSION = 2147483647;
 
 /** The vault a write carries: canonical base64 of between 1 and `MAX_VAULT_BYTES` bytes, or null. */
 async function readVault(request: Request): Promise<string | null> {
@@ -25,21 +25,13 @@ export async function accountVaultRoute(request: Request, account: DurableAccoun
   if (request.method !== 'GET' && request.method !== 'PUT' && request.method !== 'DELETE') {
     return reply(405, 'Use GET to read the vault, PUT to commit it or DELETE to remove it.');
   }
-  if (request.headers.get('X-Caotang-Account') !== id) return reply(412, 'The signed-in account changed. Load the account again.');
+  const changed = accountChanged(request, account);
+  if (changed) return changed;
   const current = () => db.prepare(`SELECT (SELECT version FROM account_vaults WHERE account_id = a.account_id) AS version
     ${ACTIVE_SESSION}`).bind(id, githubId, revision).first<{ version: number | null }>();
   /** A refused write: the session ended, or the vault moved under it. */
   const refused = async (message: string) => await current() === null ? signInAgain() : reply(412, message);
-  /**
-   * Holds the account's version at or above `version`, so a removed vault is never replaced under a version already used.
-   * It rides in the same batch as the write it records: a counter left behind by a failed second statement would let a
-   * removed version come back.
-   */
-  const remember = (version: number) => db.prepare(`INSERT INTO account_vault_versions (account_id, version)
-    SELECT a.account_id, ? ${ACTIVE_SESSION}
-    ON CONFLICT (account_id) DO UPDATE SET version = MAX(version, excluded.version)`)
-    .bind(version, id, githubId, revision);
-  const committed = (version: number, status: number) => Response.json({ version }, { status, headers: { ETag: `"${version}"`, ...NO_STORE } });
+  const remember = (version: number) => rememberVersion(db, 'account_vault_versions', account, version);
   try {
     if (request.method === 'GET') {
       const row = await db.prepare(`SELECT (SELECT version FROM account_vaults WHERE account_id = a.account_id) AS version,
@@ -83,7 +75,7 @@ export async function accountVaultRoute(request: Request, account: DurableAccoun
           ON CONFLICT (account_id) DO NOTHING`).bind(body, seal, new Date().toISOString(), id, githubId, revision),
         remember(seal),
       ]);
-      if (written[0]?.meta.changes === 1) return committed(seal, 201);
+      if (written[0]?.meta.changes === 1) return versioned(seal, 201);
       return refused('A vault already exists. Read it and commit onto its version.');
     }
     const loaded = await current();
@@ -97,7 +89,7 @@ export async function accountVaultRoute(request: Request, account: DurableAccoun
         .bind(body, new Date().toISOString(), expected, id, githubId, revision),
       remember(next),
     ]);
-    if (written[0]?.meta.changes === 1) return committed(next, 200);
+    if (written[0]?.meta.changes === 1) return versioned(next);
     return refused('The vault changed. Read it again and commit onto its version.');
   } catch {
     return reply(503, 'The account vault is unavailable. Try again shortly.');
