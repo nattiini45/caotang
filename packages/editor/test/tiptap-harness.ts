@@ -80,11 +80,11 @@ export const typeAtStart = (instance: TiptapEditorInstance, text: string): void 
   instance.insertAtSelection(text);
 };
 
-/** Mount `body` into a fresh host attached to the document. */
+/** Mount `body` into a fresh host attached to the document; `editor` is the focus view's Tiptap editor (`tiptapOf`). */
 export const mountInto = async (
   body: string,
   opts: Partial<TiptapMountOptions> = {},
-): Promise<{ host: HTMLElement; instance: TiptapEditorInstance }> => {
+): Promise<{ host: HTMLElement; instance: TiptapEditorInstance; editor: Editor }> => {
   const host = document.createElement('div');
   document.body.append(host);
   const instance = await createTiptapEditorApi().mount(host, {
@@ -93,7 +93,16 @@ export const mountInto = async (
     ...opts,
   });
   mounted.push({ host, instance });
-  return { host, instance };
+  return { host, instance, editor: tiptapOf(focusDom(host)) };
+};
+
+/** `body` mounted over the store's own scheduler (`scheduler(write)`), at revision 4 unless `opts` names another. */
+export const mountStored = async (
+  body: string,
+  { write, ...opts }: Partial<TiptapMountOptions> & { write?: Mock<DocumentWriter> } = {},
+) => {
+  const store = scheduler(write);
+  return { ...store, ...(await mountInto(body, { revision: 4, autosave: store.autosave, ...opts })) };
 };
 
 /** The focus document's ProseMirror root. */

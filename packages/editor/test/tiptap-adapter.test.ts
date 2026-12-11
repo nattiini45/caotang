@@ -10,6 +10,7 @@
  */
 import { NodeSelection } from '@tiptap/pm/state';
 import { describe, expect, it, vi } from 'vitest';
+import type { Mock } from 'vitest';
 import { countBody, RevisionConflictError } from '@caotang/store';
 import type { Autosave, DocumentWriter } from '@caotang/store';
 import type { EditorApi, EditorInstance } from '../src/index.js';
@@ -27,12 +28,12 @@ import {
   ghostDom,
   heldWriter,
   mountInto,
+  mountStored,
   pressUndo,
   scheduler,
   selectDom,
   settle,
   textNodeWith,
-  tiptapOf,
   typeAtStart,
 } from './tiptap-harness.js';
 
@@ -58,6 +59,35 @@ const writeOf = (body: string, expectedRevision: number) => ({ projectId: 'proje
 /** A second mount of `Hello.` at revision 4 over the same store, into a host of its own. */
 const remountOver = (autosave: Autosave) =>
   createTiptapEditorApi().mount(document.createElement('div'), { docId: 'doc-under-test', initialBody: 'Hello.\n', revision: 4, autosave });
+
+/** The store's 800 ms debounce runs out, and the write it started settles. */
+const debounced = async (): Promise<void> => {
+  vi.advanceTimersByTime(800);
+  await settle();
+};
+
+/** A store at revision 4 whose writer, like the real one, conflicts on a write based on any revision but the one it holds. */
+const strictStore = () => {
+  const store = {
+    stored: 4,
+    write: vi.fn<DocumentWriter>(async (request) => {
+      if (request.expectedRevision !== store.stored) throw new RevisionConflictError(request.docId, request.expectedRevision, store.stored);
+      store.stored += 1;
+      return { revision: store.stored, changed: true };
+    }),
+  };
+  return store;
+};
+
+/** Types `Mine ` into `Hello.` over a store with `write`, runs the debounce out and closes the editor, as the writer leaving would. */
+const typedAndClosed = async (write: Mock<DocumentWriter>): Promise<Autosave> => {
+  const { instance, autosave } = await mountStored('Hello.\n', { write });
+  typeAtStart(instance, 'Mine ');
+  await debounced();
+  instance.destroy();
+  await settle();
+  return autosave;
+};
 
 describe('mounting', () => {
   it('mounts a ProseMirror view in the host, and the document reads back exactly as it was given', async () => {
@@ -172,8 +202,7 @@ describe('load diagnostics', () => {
   });
 
   it('a load superseded during reseating cannot clear the newer ready state', async () => {
-    const { autosave } = scheduler();
-    const { host, instance } = await mountInto(PLAIN, { autosave, revision: 1 });
+    const { host, instance, autosave } = await mountStored(PLAIN, { revision: 1 });
     let release!: () => void;
     let entered!: () => void;
     const waiting = new Promise<void>((resolve) => { entered = resolve; });
@@ -294,8 +323,7 @@ describe('the two lanes of undo (§7)', () => {
     // The measured failure §7 rule 1 names: without `closeHistory` the excluded step
     // leaves the user's event open, so the keystroke after it is appended to the same
     // event and one undo reverts both. The adapter must not behave this way (above).
-    const { host, instance } = await mountInto('Hello.\n');
-    const editor = tiptapOf(focusDom(host));
+    const { instance, editor } = await mountInto('Hello.\n');
     typeAtStart(instance, 'A ');
     const dot = editor.state.doc.textContent.indexOf('.') + 1;
     editor.view.dispatch(editor.state.tr.insertText('!', dot, dot + 1).setMeta('addToHistory', false));
@@ -310,8 +338,7 @@ describe('an agent apply does not replace the user’s unsaved keystrokes (§8, 
   fakeTimersEach();
 
   it('refuses the replacement with a typed conflict, and the keystroke and the ghost both survive', async () => {
-    const { autosave, write } = scheduler();
-    const { host, instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { host, instance, write } = await mountStored('Hello.\n');
     typeAtStart(instance, 'Mine ');
     instance.ghost.append('Streamed.');
 
@@ -327,11 +354,9 @@ describe('an agent apply does not replace the user’s unsaved keystrokes (§8, 
   });
 
   it('accepts the apply once the keystrokes are stored, because nothing is left to replace', async () => {
-    const { autosave } = scheduler();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance } = await mountStored('Hello.\n');
     typeAtStart(instance, 'Mine ');
-    vi.advanceTimersByTime(800);
-    await settle();
+    await debounced();
     expect(instance.hasUnsavedEdits()).toBe(false);
     await instance.setContent('Agent.\n', { historyExcluded: true });
     expect(instance.getContent()).toBe('Agent.\n');
@@ -340,12 +365,10 @@ describe('an agent apply does not replace the user’s unsaved keystrokes (§8, 
   it('a restore that discards unsaved edits through a store also discards them in the store', async () => {
     // The restore rebases the store onto the body it puts in the editor (`reseat`), so the keystroke
     // it replaced is not written after the debounce, and nothing is left unsaved.
-    const { autosave, write } = scheduler();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance, write } = await mountStored('Hello.\n');
     typeAtStart(instance, 'Mine ');
     await instance.setContent('Restored.\n', { historyExcluded: true, discardUnsaved: true });
-    vi.advanceTimersByTime(800);
-    await settle();
+    await debounced();
     expect(write.mock.calls.some(([request]) => request.body === 'Mine Hello.\n')).toBe(false);
     expect(instance.hasUnsavedEdits()).toBe(false);
     await expect(instance.setContent('Agent.\n', { historyExcluded: true })).resolves.toBeUndefined();
@@ -354,46 +377,32 @@ describe('an agent apply does not replace the user’s unsaved keystrokes (§8, 
   it('an agent apply that names the revision the store holds moves the store’s base with the body, so the next edit is written against it (§9)', async () => {
     // The agent’s write has put the store on revision 5. The store below conflicts on any other revision, as the
     // real one does, so a base left at the mount’s 4 would conflict here rather than being written.
-    let stored = 4;
-    const write = vi.fn<DocumentWriter>(async (request) => {
-      if (request.expectedRevision !== stored) throw new RevisionConflictError(request.docId, request.expectedRevision, stored);
-      stored += 1;
-      return { revision: stored, changed: true };
-    });
-    const { autosave } = scheduler(write);
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
-    stored = 5;
+    const store = strictStore();
+    const { instance, write } = await mountStored('Hello.\n', { write: store.write });
+    store.stored = 5;
 
     await instance.setContent('Agent.\n', { historyExcluded: true, revision: 5 });
     typeAtStart(instance, 'Mine ');
-    vi.advanceTimersByTime(800);
-    await settle();
+    await debounced();
 
     expect(write).toHaveBeenCalledTimes(1);
     expect(write).toHaveBeenCalledWith(expect.objectContaining({ body: 'Mine Agent.\n', expectedRevision: 5 }));
-    expect(stored).toBe(6);
+    expect(store.stored).toBe(6);
     expect(instance.hasUnsavedEdits()).toBe(false);
   });
 
   it('an agent apply that names no revision keeps the store’s base until setRevision reports it, as the desktop app does', async () => {
-    let stored = 4;
-    const write = vi.fn<DocumentWriter>(async (request) => {
-      if (request.expectedRevision !== stored) throw new RevisionConflictError(request.docId, request.expectedRevision, stored);
-      stored += 1;
-      return { revision: stored, changed: true };
-    });
-    const { autosave } = scheduler(write);
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
-    stored = 5;
+    const store = strictStore();
+    const { instance, write } = await mountStored('Hello.\n', { write: store.write });
+    store.stored = 5;
 
     await instance.setContent('Agent.\n', { historyExcluded: true });
     instance.setRevision(5);
     typeAtStart(instance, 'Mine ');
-    vi.advanceTimersByTime(800);
-    await settle();
+    await debounced();
 
     expect(write).toHaveBeenCalledWith(expect.objectContaining({ body: 'Mine Agent.\n', expectedRevision: 5 }));
-    expect(stored).toBe(6);
+    expect(store.stored).toBe(6);
   });
 
   it('a restore that lands while a write is in flight waits for it, and the store settles at that write’s revision', async () => {
@@ -401,8 +410,7 @@ describe('an agent apply does not replace the user’s unsaved keystrokes (§8, 
     // replaces the keystroke in the editor, and the store is rebased onto the restored body at the revision
     // that write settled on: nothing is written again, and the next edit is based on 5.
     const { write, release } = heldWriter();
-    const { autosave } = scheduler(write);
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance } = await mountStored('Hello.\n', { write });
     typeAtStart(instance, 'Mine ');
     vi.advanceTimersByTime(800);
     expect(write).toHaveBeenCalledTimes(1);
@@ -419,25 +427,21 @@ describe('an agent apply does not replace the user’s unsaved keystrokes (§8, 
     expect(instance.getContent()).toBe('Restored.\n');
     expect(instance.hasUnsavedEdits()).toBe(false);
     // The keystroke's window runs out after the restore, and writes nothing: the restore discarded it.
-    vi.advanceTimersByTime(800);
-    await settle();
+    await debounced();
     expect(write).toHaveBeenCalledTimes(1);
 
     typeAtStart(instance, 'Z ');
-    vi.advanceTimersByTime(800);
-    await settle();
+    await debounced();
     expect(write).toHaveBeenLastCalledWith(expect.objectContaining({ body: 'Z Restored.\n', expectedRevision: 5 }));
   });
 
   it('a plain agent apply rebases the store onto the body it shows, so keystrokes that return to that body write nothing', async () => {
-    const { autosave, write } = scheduler();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance, write } = await mountStored('Hello.\n');
     await instance.setContent('Agent.\n', { historyExcluded: true });
 
     typeAtStart(instance, 'X ');
     instance.undo();
-    vi.advanceTimersByTime(800);
-    await settle();
+    await debounced();
 
     // The store already holds `Agent.`, so the body the user returns to is not a change to store.
     expect(instance.getContent()).toBe('Agent.\n');
@@ -458,24 +462,20 @@ describe('the unsaved state is a status, not one flag (§9)', () => {
   fakeTimersEach();
 
   it('a keystroke the store has not written yet is pending, with no error, and is clean once written', async () => {
-    const { autosave } = scheduler();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance } = await mountStored('Hello.\n');
     typeAtStart(instance, 'Mine ');
     expect(instance.saveStatus()).toEqual({ state: 'pending', dirty: true, lastError: null, revisionConflict: false });
-    vi.advanceTimersByTime(800);
-    await settle();
+    await debounced();
     expect(instance.saveStatus()).toEqual({ state: 'clean', dirty: false, lastError: null, revisionConflict: false });
   });
 
   it('a failed write is an error with its cause, and the edit stays unsaved (the indicator’s case)', async () => {
     const cause = new Error('disk full');
     const write = vi.fn<DocumentWriter>().mockRejectedValue(cause);
-    const { autosave } = scheduler(write);
     const onSaveStatusChange = vi.fn();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave, onSaveStatusChange });
+    const { instance } = await mountStored('Hello.\n', { write, onSaveStatusChange });
     typeAtStart(instance, 'Mine ');
-    vi.advanceTimersByTime(800);
-    await settle();
+    await debounced();
     expect(instance.saveStatus()).toEqual({ state: 'error', dirty: true, lastError: cause, revisionConflict: false });
     expect(onSaveStatusChange).toHaveBeenLastCalledWith({ state: 'error', dirty: true, lastError: cause, revisionConflict: false });
     expect(instance.hasUnsavedEdits()).toBe(true);
@@ -484,11 +484,9 @@ describe('the unsaved state is a status, not one flag (§9)', () => {
   it('a revision conflict is reported as a conflict, and the keystrokes are kept for the writer', async () => {
     const conflict = new RevisionConflictError('doc-under-test', 4, 5);
     const write = vi.fn<DocumentWriter>().mockRejectedValue(conflict);
-    const { autosave } = scheduler(write);
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance } = await mountStored('Hello.\n', { write });
     typeAtStart(instance, 'Mine ');
-    vi.advanceTimersByTime(800);
-    await settle();
+    await debounced();
     const status = instance.saveStatus();
     expect(status.state).toBe('conflict');
     expect(status.lastError).toBeInstanceOf(RevisionConflictError);
@@ -497,9 +495,8 @@ describe('the unsaved state is a status, not one flag (§9)', () => {
   });
 
   it('reports this document’s status through onSaveStatusChange, and not another document’s, until the editor is destroyed', async () => {
-    const { autosave } = scheduler();
     const onSaveStatusChange = vi.fn();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave, onSaveStatusChange });
+    const { instance, autosave } = await mountStored('Hello.\n', { onSaveStatusChange });
     typeAtStart(instance, 'Mine ');
     expect(onSaveStatusChange).toHaveBeenLastCalledWith({ state: 'pending', dirty: true, lastError: null, revisionConflict: false });
 
@@ -538,13 +535,7 @@ describe('a mount does not show a body the store has moved past', () => {
     const write = acceptingWriter()
       .mockRejectedValueOnce(new Error('disk full')) // the debounce's write
       .mockRejectedValueOnce(new Error('disk full')); // the destroy's flush
-    const { autosave } = scheduler(write);
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
-    typeAtStart(instance, 'Mine ');
-    vi.advanceTimersByTime(800);
-    await settle();
-    instance.destroy();
-    await settle();
+    const autosave = await typedAndClosed(write);
 
     const remount = await remountOver(autosave);
     // The remount's flush stored the keystroke, so the store holds it at the next revision, and the editor shows it.
@@ -558,14 +549,7 @@ describe('a mount does not show a body the store has moved past', () => {
     // Every write fails, so the keystroke stays pending. Refusing the mount here would hide the one
     // thing the writer still has to save; the mount shows it, and the indicator still reports the error.
     const cause = new Error('disk full');
-    const write = vi.fn<DocumentWriter>().mockRejectedValue(cause);
-    const { autosave } = scheduler(write);
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
-    typeAtStart(instance, 'Mine ');
-    vi.advanceTimersByTime(800);
-    await settle();
-    instance.destroy();
-    await settle();
+    const autosave = await typedAndClosed(vi.fn<DocumentWriter>().mockRejectedValue(cause));
 
     const remount = await remountOver(autosave);
 
@@ -577,13 +561,7 @@ describe('a mount does not show a body the store has moved past', () => {
 
   it('a remount over the store’s own state keeps both keystrokes, and the next write carries both', async () => {
     const write = acceptingWriter().mockRejectedValueOnce(new Error('disk full')).mockRejectedValueOnce(new Error('disk full'));
-    const { autosave } = scheduler(write);
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
-    typeAtStart(instance, 'Mine ');
-    vi.advanceTimersByTime(800);
-    await settle();
-    instance.destroy();
-    await settle();
+    const autosave = await typedAndClosed(write);
 
     // The remount mounts over the keystroke the store now holds at revision 5, and types onto it.
     const { instance: remounted } = await mountInto('Hello.\n', { revision: 4, autosave });
@@ -595,8 +573,7 @@ describe('a mount does not show a body the store has moved past', () => {
 
   it('a remount during an unacknowledged write waits for it, and is refused when that write moved the store on', async () => {
     const { write, release } = heldWriter();
-    const { autosave } = scheduler(write);
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance, autosave } = await mountStored('Hello.\n', { write });
     typeAtStart(instance, 'Mine ');
     vi.advanceTimersByTime(800);
     expect(write).toHaveBeenCalledTimes(1);
@@ -613,9 +590,7 @@ describe('a mount does not show a body the store has moved past', () => {
     // read — mounting over it would replace the store's work with a body that
     // does not have it — so it is refused. But not with the refusal that blames
     // a store that has not moved: this one names the failure.
-    const write = acceptingWriter();
-    const { autosave } = scheduler(write);
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance, autosave, write } = await mountStored('Hello.\n');
     instance.destroy();
     await settle();
 
@@ -696,8 +671,7 @@ describe('the view is the source of the selection (§6)', () => {
 
   it('a kept caret on a selected inline picture gives the picture back as a node selection, not a text range (#1019)', async () => {
     const body = 'Before ![A](../assets/a.png) after.\n';
-    const { host, instance } = await mountInto(body);
-    const editor = tiptapOf(focusDom(host));
+    const { instance, editor } = await mountInto(body);
     let at = -1;
     editor.state.doc.descendants((node, pos) => {
       if (node.type.name === 'image') at = pos;
@@ -705,9 +679,9 @@ describe('the view is the source of the selection (§6)', () => {
     editor.view.dispatch(editor.state.tr.setSelection(NodeSelection.create(editor.state.doc, at)));
     const kept = instance.getCaret();
     expect(kept?.node).toBe(true);
-    const { host: reopenedHost, instance: reopened } = await mountInto(body);
+    const { instance: reopened, editor: reopenedEditor } = await mountInto(body);
     reopened.revealRange(kept!);
-    const selection = tiptapOf(focusDom(reopenedHost)).state.selection;
+    const selection = reopenedEditor.state.selection;
     expect(selection).toBeInstanceOf(NodeSelection);
     expect((selection as NodeSelection).node.type.name).toBe('image');
     expect(reopened.getCaret()).toEqual(kept);
@@ -772,16 +746,14 @@ describe('captureAnchor (edit-anchors §2)', () => {
   it('captures nothing while a keystroke is unsaved, because its body is not the body the revision names', async () => {
     // The measured failure: `exact` read the live body, including the keystroke, and was
     // stamped with the revision before it, so the anchor quoted text the store did not hold.
-    const { autosave } = scheduler();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance } = await mountStored('Hello.\n');
     typeAtStart(instance, 'Mine ');
     instance.revealRange({ from: 0, to: 4 });
     expect(instance.getSelection()).toEqual({ from: 0, to: 4 });
     expect(instance.captureAnchor()).toBeNull();
 
     // Once the write is acknowledged the same selection captures, at the new revision.
-    vi.advanceTimersByTime(800);
-    await settle();
+    await debounced();
     expect(instance.captureAnchor()).toEqual(expect.objectContaining({ exact: 'Mine', capturedRevision: 5 }));
   });
 });
@@ -822,11 +794,11 @@ describe('revealRange', () => {
 
   it('selects the range, reports it, and asks the view to scroll it into view', async () => {
     const onSelectionChange = vi.fn();
-    const { host, instance } = await mountInto(PLAIN, { onSelectionChange });
+    const { instance, editor } = await mountInto(PLAIN, { onSelectionChange });
     const from = PLAIN.indexOf('emphasis');
     const to = from + 'emphasis'.length;
     const flags: boolean[] = [];
-    tiptapOf(focusDom(host)).on('transaction', ({ transaction }) => {
+    editor.on('transaction', ({ transaction }) => {
       flags.push(transaction.scrolledIntoView);
     });
     instance.revealRange({ from, to });
@@ -840,8 +812,7 @@ describe('autosave (§9): the store’s clock, and the editor forwards to it', (
   fakeTimersEach();
 
   it('writes a user edit once, after the 800 ms debounce, with the body and the revision it was based on', async () => {
-    const { autosave, write } = scheduler();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance, autosave, write } = await mountStored('Hello.\n');
     typeAtStart(instance, 'Hi ');
     vi.advanceTimersByTime(799);
     expect(write).not.toHaveBeenCalled();
@@ -856,8 +827,7 @@ describe('autosave (§9): the store’s clock, and the editor forwards to it', (
   });
 
   it('restarts the debounce on every keystroke, so one write follows the last of a burst', async () => {
-    const { autosave, write } = scheduler();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance, write } = await mountStored('Hello.\n');
     typeAtStart(instance, 'A ');
     vi.advanceTimersByTime(500);
     instance.insertAtSelection('B ');
@@ -868,8 +838,7 @@ describe('autosave (§9): the store’s clock, and the editor forwards to it', (
   });
 
   it('an agent apply schedules no write, because the store already holds it', async () => {
-    const { write, autosave } = scheduler();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance, write } = await mountStored('Hello.\n');
     instance.replaceRange({ from: 0, to: 5 }, 'Howdy', { historyExcluded: true });
     vi.advanceTimersByTime(10_000);
     expect(instance.getContent()).toBe('Howdy.\n');
@@ -882,8 +851,7 @@ describe('autosave (§9): the store’s clock, and the editor forwards to it', (
     // was read as if the user had typed it, and written under the user's revision.
     // The user's text is taken before the agent's change lands, so the write carries
     // the user's text and the revision it was typed against.
-    const { autosave, write } = scheduler();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance, write } = await mountStored('Hello.\n');
     typeAtStart(instance, 'Mine ');
     // The agent's text lands in the editor while the user's keystroke is still waiting
     // for its window.
@@ -909,8 +877,7 @@ describe('autosave (§9): the store’s clock, and the editor forwards to it', (
     // It does not prove the capture: the undo is itself a user edit, and its own
     // `noteEdit` replaces the pending source before the flush. The capture is what
     // the previous test covers.
-    const { autosave, write } = scheduler();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance, write } = await mountStored('Hello.\n');
     typeAtStart(instance, 'Mine ');
     instance.insertAtSelection('Agent ', { historyExcluded: true });
     instance.undo();
@@ -962,11 +929,9 @@ describe('autosave (§9): the store’s clock, and the editor forwards to it', (
   });
 
   it('a user undo is the user’s edit, and is written as one', async () => {
-    const { write, autosave } = scheduler();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance, write } = await mountStored('Hello.\n');
     typeAtStart(instance, 'Hi ');
-    vi.advanceTimersByTime(800);
-    await settle();
+    await debounced();
     instance.undo();
     vi.advanceTimersByTime(800);
     expect(write).toHaveBeenLastCalledWith(expect.objectContaining({ body: 'Hello.\n', expectedRevision: 5 }));
@@ -974,8 +939,7 @@ describe('autosave (§9): the store’s clock, and the editor forwards to it', (
 
   it('an edit typed while a write is in flight waits for it, and is written against the revision that write returned', async () => {
     const { write, release } = heldWriter();
-    const { autosave } = scheduler(write);
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance } = await mountStored('Hello.\n', { write });
     typeAtStart(instance, 'Hi ');
     vi.advanceTimersByTime(800);
     expect(write).toHaveBeenCalledTimes(1);
@@ -992,8 +956,7 @@ describe('autosave (§9): the store’s clock, and the editor forwards to it', (
 
   it('never sends a second write while one is unacknowledged, even on a page hide or an explicit flush', async () => {
     const { write, release } = heldWriter();
-    const { autosave } = scheduler(write);
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance } = await mountStored('Hello.\n', { write });
     typeAtStart(instance, 'Mine ');
     vi.advanceTimersByTime(850);
     expect(write).toHaveBeenCalledTimes(1);
@@ -1011,11 +974,9 @@ describe('autosave (§9): the store’s clock, and the editor forwards to it', (
 
   it('a failed write keeps the body, and the next flush sends it again against the same revision', async () => {
     const write = acceptingWriter().mockRejectedValueOnce(new Error('disk full'));
-    const { autosave } = scheduler(write);
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance, autosave } = await mountStored('Hello.\n', { write });
     typeAtStart(instance, 'Hi ');
-    vi.advanceTimersByTime(800);
-    await settle();
+    await debounced();
     expect(autosave.status('doc-under-test')).toMatchObject({ state: 'error', dirty: true });
     expect(instance.hasUnsavedEdits()).toBe(true);
 
@@ -1030,8 +991,7 @@ describe('autosave (§9): the store’s clock, and the editor forwards to it', (
   it('setRevision never re-bases a pending edit: its write stays on the revision it was typed against, so it conflicts rather than overwrites (§9)', async () => {
     // The measured failure: the agent wrote revision 5, setRevision(5) re-labelled the stale
     // `Mine Hello.`, and the flush went out as expectedRevision 5, overwriting the agent.
-    const { autosave, write } = scheduler();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance, write } = await mountStored('Hello.\n');
     typeAtStart(instance, 'Mine ');
     instance.setRevision(5);
     vi.advanceTimersByTime(800);
@@ -1040,8 +1000,7 @@ describe('autosave (§9): the store’s clock, and the editor forwards to it', (
   });
 
   it('a page hide sends a pending edit at once, without waiting for the debounce', async () => {
-    const { write, autosave } = scheduler();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance, write } = await mountStored('Hello.\n');
     typeAtStart(instance, 'Hi ');
     window.dispatchEvent(new Event('pagehide'));
     expect(write).toHaveBeenCalledWith(expect.objectContaining({ body: 'Hi Hello.\n', expectedRevision: 4 }));
@@ -1051,8 +1010,7 @@ describe('autosave (§9): the store’s clock, and the editor forwards to it', (
     // The store's signal is unconditional (runtime/autosave.ts): it flushes on a change to
     // either state, and a document with nothing pending costs no write. The editor's part is
     // only that the pending body it forwarded is the one the store holds.
-    const { write, autosave } = scheduler();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance, write } = await mountStored('Hello.\n');
     document.dispatchEvent(new Event('visibilitychange'));
     expect(write).not.toHaveBeenCalled();
     typeAtStart(instance, 'Hi ');
@@ -1065,8 +1023,7 @@ describe('autosave (§9): the store’s clock, and the editor forwards to it', (
   });
 
   it('destroy sends a pending edit rather than dropping it', async () => {
-    const { write, autosave } = scheduler();
-    const { instance } = await mountInto('Hello.\n', { revision: 4, autosave });
+    const { instance, write } = await mountStored('Hello.\n');
     typeAtStart(instance, 'Hi ');
     instance.destroy();
     expect(write).toHaveBeenCalledWith(expect.objectContaining({ body: 'Hi Hello.\n', expectedRevision: 4 }));
@@ -1119,20 +1076,19 @@ describe('the primitives read their text as body Markdown (§4)', () => {
     expect(instance.getContent()).toBe('Yo.Hello.\n');
   });
 
-  it('a replacement at offset 0 neither throws nor adds a block, in every block-first shape', async () => {
-    for (const body of ['# Title\n\nSome text.\n', '- one\n- two\n', '> quoted\n\nAfter.\n', '***\n\nSome text.\n']) {
-      const { host, instance } = await mountInto(body);
-      const editor = tiptapOf(focusDom(host));
+  it.each(['# Title\n\nSome text.\n', '- one\n- two\n', '> quoted\n\nAfter.\n', '***\n\nSome text.\n'])(
+    'a replacement at offset 0 neither throws nor adds a block, in the block-first shape %j',
+    async (body) => {
+      const { instance, editor } = await mountInto(body);
       const blocks = editor.state.doc.childCount;
       expect(() => instance.replaceRange({ from: 0, to: 1 }, 'X', { historyExcluded: true })).not.toThrow();
       expect(editor.state.doc.childCount).toBe(blocks);
       expect(instance.getContent()).toContain('X');
-      // revealRange at offset 0 selects a text range, not a container or a gap, so getSelection
-      // reports it rather than dropping it to null.
+      // revealRange at offset 0 selects a text range, not a container or a gap, so getSelection reports it rather than dropping it to null.
       expect(() => instance.revealRange({ from: 0, to: 0 })).not.toThrow();
       expect(editor.state.selection.$from.parent.inlineContent).toBe(true);
-    }
-  });
+    },
+  );
 });
 
 describe('teardown', () => {
