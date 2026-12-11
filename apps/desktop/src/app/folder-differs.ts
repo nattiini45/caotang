@@ -145,15 +145,11 @@ export async function answerFolderDiffers(store: RuntimeStore, differs: FolderDi
 }
 
 /**
- * Puts this browser's copy of a project back from the bundle `answerFolderDiffers` held before it removed the copy, after the folder's
- * version failed to take its place. Whatever the failed adopt left under the id is removed first, so the copy comes back under its own id
- * (an import into a taken id would make a second copy), and the held files go back with it (`applyHeldFiles`). The restored session is
- * closed at once: the caller reports the adopt's failure, and the project is in the projects list as it was. Only the version history of
- * earlier bodies (the store's snapshots) is not in a bundle.
- *
- * **Every step of the put-back is tried, whatever the one before it did.** A write of the held files that fails must not skip the close of
- * the session — the project's lease would stay held by a session nobody has, and the projects list would refuse the copy that was just put
- * back — nor the records the removal forgot. The first failure is the one reported, and `null` when every step worked.
+ * Puts this browser's copy back from the bundle `answerFolderDiffers` held, after the folder's version failed to take its place: whatever the
+ * failed adopt left under the id goes first, so the copy comes back under its own id, with its held files (`applyHeldFiles`), and its session
+ * is closed at once. Only the store's snapshots of earlier bodies are not in a bundle. **Every step is tried, whatever the one before it
+ * did**, so a failed write never leaves the lease held by a session nobody has, nor the forgotten records unkept. The first failure is
+ * reported, and `null` when every step worked.
  */
 async function restoreBrowserCopy(
   store: RuntimeStore,

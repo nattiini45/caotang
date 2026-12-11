@@ -118,10 +118,8 @@ export async function openFolder(store: RuntimeStore, root: DirectoryHandleLike)
 }
 
 /**
- * The rest of a folder open, once the folder's load is settled — called directly by `openFolder`, and by
- * `completeEncodingReview` after the writer's answers converted what they would. `extraNotices` says what the
- * pause did (each converted or refused file) ahead of the load's own notices; `onDisk` and `digests` are read
- * fresh after any conversion, so the baseline the session holds is the folder as it stands.
+ * The rest of a folder open once its load is settled, from `openFolder` or after an encoding review (`completeEncodingReview`, whose lines
+ * are `extraNotices`). `onDisk` and `digests` are read after any conversion, so the baseline the session holds is the folder as it stands.
  */
 export async function finishFolderOpen(
   store: RuntimeStore,

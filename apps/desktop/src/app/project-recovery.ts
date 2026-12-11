@@ -197,12 +197,9 @@ async function openRecovered(
 }
 
 /**
- * Opens a recovered project in the folder it came from, when that folder is a native one: the recovered state is stored in the
- * folder's own cache under the project id the recovered manifest names — a snapshot rung keeps that id, while a rebuild mints a new
- * one, so the row the cache held before stays beside it and is simply not named by the folder — and the session lives in the folder,
- * so it opens the way a native open opens and every later save writes the folder. Returns `null` for a folder picked in the browser,
- * which is not a project's home; the caller adopts it instead. A pause for non-UTF-8 files goes through here too, so the answers
- * cannot land the project in the browser store (#744).
+ * Opens a recovered project in its native folder, as a native open opens: the state goes into the folder's own cache under the id the
+ * recovered manifest names (a rebuild mints a new one, and the old row stays unnamed beside it), and every later save writes the folder.
+ * `null` for a folder picked in the browser, which is not a project's home; the caller adopts it instead (#744).
  */
 async function openRecoveredInItsFolder(
   fs: ArtifactFs,
