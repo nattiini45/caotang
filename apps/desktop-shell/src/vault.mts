@@ -26,6 +26,7 @@ import { parseVaultHeaders, parseVaultPayload } from '@caotang/gateway/keys/vaul
 import { ipcMain, safeStorage } from 'electron';
 
 import { fromStudioFrame, handleGuarded, settle, type IpcHost } from './ipc-guard.mjs';
+import { nothing } from './util.mjs';
 import type { VaultError, VaultReply } from './vault-contract.cjs';
 
 export type KeyVault = OsKeyVault;
@@ -117,32 +118,17 @@ export function registerVaultIpc(entryUrl: string, vault: KeyVault, ipc: VaultIp
   // The address the key was typed for is part of storing it: the vault writes the sealed secret and the address in the same turn, so
   // a key is never stored without one and never has one without its key (#864). An id already stored for another address is refused
   // here; the writer's own replacement key for an endpoint they moved goes through its own call below.
-  handle('put', async (id, payload, origin) => {
-    await vault.put(idOf(id), must(parseVaultPayload(payload)), originOf(origin));
-    return null;
-  });
+  handle('put', (id, payload, origin) => nothing(vault.put(idOf(id), must(parseVaultPayload(payload)), originOf(origin))));
   // The key a writer typed again for an endpoint they moved: the one write that may take a new address, and only because it
   // carries a secret they entered for it rather than the handle of the key already stored.
-  handle('putReplacement', async (id, payload, origin) => {
-    await vault.putReplacement(idOf(id), must(parseVaultPayload(payload)), originOf(origin));
-    return null;
-  });
+  handle('putReplacement', (id, payload, origin) => nothing(vault.putReplacement(idOf(id), must(parseVaultPayload(payload)), originOf(origin))));
   // A headers-only edit: the page read a key (and was given a handle) and changed only the extra headers. The secret stays where it
   // is, because sealing the handle over it would destroy the key the writer saved (#863).
-  handle('putHeaders', async (id, headers) => {
-    await vault.putHeaders(idOf(id), must(parseVaultHeaders(headers)));
-    return null;
-  });
-  handle('remove', async (id) => {
-    await vault.remove(idOf(id));
-    return null;
-  });
+  handle('putHeaders', (id, headers) => nothing(vault.putHeaders(idOf(id), must(parseVaultHeaders(headers)))));
+  handle('remove', (id) => nothing(vault.remove(idOf(id))));
   handle('has', (id) => vault.has(idOf(id)));
   handle('revision', (id) => vault.revision(idOf(id)));
-  handle('restore', async (id) => {
-    await vault.restore(idOf(id));
-    return null;
-  });
+  handle('restore', (id) => nothing(vault.restore(idOf(id))));
   handle('keyState', (id) => vault.keyState(idOf(id)));
   handle('headers', async (id) => (await vault.headers(idOf(id))) ?? null);
 }

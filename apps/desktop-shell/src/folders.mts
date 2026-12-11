@@ -12,7 +12,7 @@ import type { IpcMainInvokeEvent, WebContents } from 'electron';
 
 import type { FolderReply, NativeFolder, NativeFolderChange, NativeFolderEntry } from './folder-contract.cjs';
 import { fromStudioFrame, handleGuarded, settle } from './ipc-guard.mjs';
-import { errorCode, serialQueue } from './util.mjs';
+import { errorCode, nothing, serialQueue } from './util.mjs';
 
 type FolderError = Extract<FolderReply<never>, { ok: false }>['error'];
 type Grant = NativeFolder & { readonly root: string; readonly dev: number; readonly ino: number };
@@ -290,19 +290,14 @@ export async function registerFolderIpc(profile: string, entryUrl: string, optio
     return [...dirs.map((name) => ({ kind: 'directory' as const, name })), ...files.map((name) => ({ kind: 'file' as const, name }))];
   }));
   handle('read', (_event, id, path) => withPath(id, path, false, true, (fs, target) => fs.readBytes(target)));
-  handle('write', (_event, id, path, bytes) => withPath(id, path, true, true, async (fs, target) => {
+  handle('write', (_event, id, path, bytes) => withPath(id, path, true, true, (fs, target) => {
     if (!(bytes instanceof Uint8Array) || bytes.byteLength > 50 * 1024 * 1024 || target === LOCK) throw new FolderRefusal('invalid');
-    await fs.writeBytesAtomic(target, bytes);
-    return null;
+    return nothing(fs.writeBytesAtomic(target, bytes));
   }));
-  handle('mkdir', (_event, id, path) => withPath(id, path, true, false, async (fs, target) => {
-    await fs.ensureDir(target);
-    return null;
-  }));
-  handle('remove', (_event, id, path) => withPath(id, path, true, true, async (fs, target) => {
+  handle('mkdir', (_event, id, path) => withPath(id, path, true, false, (fs, target) => nothing(fs.ensureDir(target))));
+  handle('remove', (_event, id, path) => withPath(id, path, true, true, (fs, target) => {
     if (target === LOCK) throw new FolderRefusal('invalid');
-    await fs.remove(target);
-    return null;
+    return nothing(fs.remove(target));
   }));
   handle('watch', async (event, id) => {
     const grant = granted(id);
