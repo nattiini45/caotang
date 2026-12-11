@@ -89,7 +89,6 @@ function markdownReport(read: MarkdownImport | null, archive: boolean): PreviewR
   return lists;
 }
 
-
 const withoutNumber = (name: string): string => name.replace(/^\d+[ \t._-]+/, '').trim() || name;
 const fileTitle = (unit: string): string => withoutNumber((unit.split('/').pop() ?? unit).replace(/\.(md|markdown|mdown|mkd)$/i, ''));
 

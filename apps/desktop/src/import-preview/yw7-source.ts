@@ -30,7 +30,6 @@ export function yw7ErrorText(error: Yw7Error): string {
   }
 }
 
-
 /** A truncated field's sentence, by the field the reader names; each parameter's name is the catalogue's placeholder. */
 const TRUNCATED_FIELD: Readonly<Record<string, (title: string, value: string) => string>> = {
   synopsis: (title, value) => t`The synopsis of “${title}” is too long; text after ${value} characters is left out.`,

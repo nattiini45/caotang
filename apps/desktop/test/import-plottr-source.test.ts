@@ -228,7 +228,6 @@ describe('plottrPreviewSource', () => {
     expect(new Set(threads.map((id) => id.toLowerCase())).size).toBe(threads.length);
   });
 
-
   it('leaves out a supported picture whose encoded reference cannot fit the shared ref limit', async () => {
     const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     const id = `image-${'x'.repeat(200)}`;

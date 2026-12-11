@@ -85,8 +85,6 @@ describe('the Scapple preview', () => {
     expect(plan.tree[0]?.body).toContain('\\# Literal');
   });
 
-
-
   it('fits a board of long notes inside the shared aggregate body budget and reports the omission', async () => {
     const long = 'x'.repeat(50_000);
     const notes = Array.from({ length: 401 }, (_, index) => `<Note ID="${index + 1}" Position="0,${index}" Width="100"><String>${long}</String></Note>`).join('');
@@ -96,7 +94,6 @@ describe('the Scapple preview', () => {
     expect((plan.tree[0]?.body ?? '').length).toBeLessThanOrEqual(IMPORT_TREE_TEXT_MAX);
     expect(plan.losses.map((loss) => loss.message).join('\n')).toContain('20,000,000');
   });
-
 
   it('keeps generated note Markdown within one serialized newline of its preview length', async () => {
     const tricky = '\\backslash `code` *star* _low_ [bracket] &lt;angle&gt; ~tilde~ &amp;amp;\n# heading\n> quote\n- list\n1. ordered\n---';
