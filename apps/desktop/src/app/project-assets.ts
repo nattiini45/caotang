@@ -134,16 +134,14 @@ export async function forgetBrowserAssets(projectId: string, factory: IDBFactory
   if (store !== undefined) await deleteProjectAssets(store, projectId);
 }
 
+/** The folder `assets/` is read from, attached (writes go there too) or only read (a refused attach's), and its `assets/` as listed. */
+type FolderSource = { readonly root: DirectoryHandleLike; readonly attached: boolean; readonly paths: Set<string> };
+
 export class ProjectAssets {
   private readonly held = new Map<string, Uint8Array>();
-  private folder: DirectoryHandleLike | null = null;
-  /** The folder's `assets/` paths as listed when it was attached. The agent's image check reads them synchronously. */
-  private folderPaths = new Set<string>();
-  /** A folder read for its pictures that is not (or not yet) the one writes go to: the folder of an attach that was refused. */
-  private readFolder: DirectoryHandleLike | null = null;
+  private source: FolderSource | null = null;
   /** Whether a folder's `assets/` was listed, and whether the last attempt to list one failed. */
-  private folderListed = false;
-  private folderListFailed = false;
+  private folderListing: 'none' | 'listed' | 'failed' = 'none';
   /** Whether the browser's copy could not be listed, so its paths are not known to be all of them. */
   private durableListFailed = false;
   /** The browser's copy for this project, once {@link persistFor} has bound it. */
@@ -163,7 +161,7 @@ export class ProjectAssets {
    */
   presentIds(): ReadonlySet<string> {
     const ids = new Set<string>();
-    for (const path of [...this.held.keys(), ...this.durablePaths, ...this.folderPaths]) {
+    for (const path of [...this.held.keys(), ...this.durablePaths, ...(this.source?.paths ?? [])]) {
       const name = parseAssetFileName(path.slice(path.lastIndexOf('/') + 1));
       if (name !== undefined) ids.add(name.assetId);
     }
@@ -175,13 +173,13 @@ export class ProjectAssets {
    * failed. The session drops no image reference until this holds (storyboard.md §2.2).
    */
   listingAuthoritative(): boolean {
-    if (this.durableListFailed || this.folderListFailed) return false;
-    return this.backend !== null || this.folderListed;
+    if (this.durableListFailed || this.folderListing === 'failed') return false;
+    return this.backend !== null || this.folderListing === 'listed';
   }
 
   /** Whether writes go through to a project folder, or the bytes are held in this page only. */
   hasFolder(): boolean {
-    return this.folder !== null;
+    return this.attached() !== null;
   }
 
   /** Whether the browser's copy is bound, so the bytes outlive a reload of this page. */
@@ -239,7 +237,8 @@ export class ProjectAssets {
   async writeBytes(path: string, bytes: Uint8Array): Promise<void> {
     assertAssetPath(path);
     await this.binding;
-    if (this.folder !== null) await folderBytes(this.folder).writeBytes(path, bytes);
+    const folder = this.attached();
+    if (folder !== null) await folderBytes(folder).writeBytes(path, bytes);
     if (this.backend !== null) {
       await this.backend.put(path, bytes);
       this.durablePaths.add(path);
@@ -249,7 +248,12 @@ export class ProjectAssets {
 
   /** The folder asset reads go to when memory and the browser's copy lack a file: the attached folder, else the one only read. */
   private readable(): DirectoryHandleLike | null {
-    return this.folder ?? this.readFolder;
+    return this.source?.root ?? null;
+  }
+
+  /** The folder writes go to, or `null` when none is attached. */
+  private attached(): DirectoryHandleLike | null {
+    return this.source?.attached === true ? this.source.root : null;
   }
 
   /** The bytes of one asset file, or `null` when no place holds it: the memory, the browser's copy, or the folder. */
@@ -279,9 +283,10 @@ export class ProjectAssets {
     for (const path of paths) {
       assertAssetPath(path);
       let gone = this.held.delete(path);
-      if (this.folder !== null && (await folderArtifactFs(this.folder).exists(path))) {
-        await folderBytes(this.folder).removeBytes(path);
-        this.folderPaths.delete(path);
+      const folder = this.attached();
+      if (folder !== null && (await folderArtifactFs(folder).exists(path))) {
+        await folderBytes(folder).removeBytes(path);
+        this.source?.paths.delete(path);
         gone = true;
       }
       if (this.backend?.delete !== undefined && this.durablePaths.has(path)) {
@@ -377,11 +382,10 @@ export class ProjectAssets {
    */
   async attach(root: DirectoryHandleLike): Promise<void> {
     await this.copyTo(root);
-    this.folder = root;
-    this.readFolder = null;
-    this.folderPaths = await assetPathsOf(root);
-    this.folderListed = true;
-    this.folderListFailed = false;
+    // Attached before it is listed: a listing that fails leaves the folder attached with the paths read before.
+    this.source = { root, attached: true, paths: this.source?.paths ?? new Set() };
+    this.source = { root, attached: true, paths: await assetPathsOf(root) };
+    this.folderListing = 'listed';
   }
 
   /**
@@ -390,16 +394,13 @@ export class ProjectAssets {
    * authoritative) and does not throw. Does nothing once a folder is attached, which is already read.
    */
   async listFolder(root: DirectoryHandleLike): Promise<void> {
-    if (this.folder !== null) return;
+    if (this.attached() !== null) return;
     try {
-      this.folderPaths = await assetPathsOf(root);
-      this.readFolder = root;
-      this.folderListed = true;
-      this.folderListFailed = false;
+      this.source = { root, attached: false, paths: await assetPathsOf(root) };
+      this.folderListing = 'listed';
     } catch {
-      this.folderPaths = new Set();
-      this.readFolder = null;
-      this.folderListFailed = true;
+      this.source = null;
+      this.folderListing = 'failed';
     }
   }
 
