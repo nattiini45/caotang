@@ -12,10 +12,7 @@ import type { Heading, Nodes } from 'mdast';
 import { fromPmMark, fromPmNode } from '@handlewithcare/remark-prosemirror';
 import { cleanImageRaw } from './source-provenance.js';
 import type { SourceProvenance } from './source-provenance.js';
-import { footnoteKey } from './footnotes.js';
-
-/** mdast's `identifier` for a label: its normalised key, lower-cased (remark-parse's own form). */
-const footnoteIdentifier = (label: string): string => footnoteKey(label).toLowerCase();
+import { footnoteIdentifier } from './footnotes.js';
 
 /**
  * §3.3's `LossWarning`. `position` is written only when the source node had one; the library's
@@ -74,14 +71,7 @@ export const SPEC_STRINGIFY_OPTIONS = {
 } as const;
 
 /** §5's options as the library accepts them: the three-character rule and fence reduced to one. */
-export const CANONICAL_STRINGIFY_OPTIONS = {
-  bullet: '-',
-  emphasis: '_',
-  strong: '*',
-  rule: '*',
-  fence: '`',
-  listItemIndent: 'one',
-} as const;
+export const CANONICAL_STRINGIFY_OPTIONS = { ...SPEC_STRINGIFY_OPTIONS, rule: '*', fence: '`' } as const;
 
 /**
  * §3.3's `break` row's spelling. `mdast-util-to-markdown@2.1.3`'s `hardBreak` always writes a
