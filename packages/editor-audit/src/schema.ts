@@ -1,24 +1,13 @@
 /**
- * The §3 Caotang ProseMirror schema, built for the Tiptap preflight.
- *
- * This is NOT the editor (`@caotang/editor`). It is the minimum surface the §5 fixture corpus
- * needs in order to run through remark-prosemirror at all: a schema is a
- * required argument to both `remarkProseMirror` and `fromProseMirror`, so a
- * corpus run without one measures nothing (the library's own suite is 5
- * shapes — the corpus is the real instrument).
- *
- * Node and mark sets are transcribed from [editor-engine.md] §3.1/§3.2, names
- * included, because §3.3's handler table is keyed on those names. If §3 ever
- * changes, this file is wrong until it is changed with it.
+ * The §3 Caotang ProseMirror schema for the Tiptap preflight — not the editor's (`@caotang/editor`), but the minimum the
+ * corpus needs to run through remark-prosemirror. Transcribed from editor-engine.md §3.1/§3.2, names included (`bullet_list`,
+ * not Tiptap's `bulletList`), because §3.3's handler table is keyed on them; `schema-parity.test.ts` checks it.
  */
 import { Schema } from '@tiptap/pm/model';
 
 export const caotangSchema = new Schema({
   nodes: {
-    // §3.1 since #270: the notes are the document's tail. The audit's handler table
-    // registers no footnote handler (it is the 2026-10-01 preflight's instrument, and
-    // still measures the library throwing on them); the two nodes are here so this
-    // transcription of §3.1 stays one (`schema-parity.test.ts`).
+    // §3.1 since #270: notes are the document's tail. The handler table still registers no footnote handler.
     doc: { content: 'block+ footnote_definition*' },
     paragraph: { group: 'block', content: 'inline*' },
     heading: {
@@ -28,11 +17,6 @@ export const caotangSchema = new Schema({
       defining: true,
     },
     blockquote: { group: 'block', content: 'block+', defining: true },
-    // §3.1 names the two list nodes `bullet_list` / `ordered_list`, NOT
-    // Tiptap's `bulletList` / `orderedList`. §3.1 is the contract; the
-    // handler table in handlers.ts is keyed on these names. Tiptap's own
-    // StarterKit is not what builds this schema (see bundle-entry.ts, which
-    // mounts the §10 extension set for the *bundle audit* only).
     bullet_list: { group: 'block', content: 'list_item+', defining: true },
     ordered_list: {
       group: 'block',

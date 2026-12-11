@@ -1,34 +1,9 @@
 /**
- * Every markdown table in `docs/` still renders.
+ * Every markdown table in `docs/` still renders: each row's cell count against its own table's delimiter row
+ * (`table.align.length`), read by the pinned GFM parser rather than a hand-written splitter, because the question is
+ * "does this render". Over-wide rows lose text (GFM discards the excess cells); under-wide rows render an empty cell.
  *
- * It parses `docs/` with the GFM parser this workspace already pins
- * (`remark-gfm` 4.0.1, exact) and compares each row against **the table's own
- * column count**. There is no hand-written splitter in this file, and that is
- * the whole design: a line splitter has to re-derive the line ending (many of
- * these files are CRLF), trailing-pipe tolerance, indentation, backslash
- * escapes, code spans **and** GFM's table-formation rules, and each is a silent
- * wrong direction. The question is "does this render", so the instrument is the
- * renderer.
- *
- * ## Why it lives here and not in `test/`
- *
- * `remark-gfm` does not resolve from the repo root: `pnpm-workspace.yaml` gives
- * this package `remark-gfm@4.0.1` exactly and gives the root nothing, so a
- * root-level guard cannot import the parser without adding a dependency.
- * `vitest.config.ts` collects `packages/*\/test/**\/*.test.ts`, so a test here
- * is in `pnpm verify`.
- *
- * ## What it checks
- *
- * For every `table` node: **every row's cell count against `table.align.length`**
- * — the delimiter row, which is where GFM takes the column count from. Derived
- * from the document, per table, so a 3-column table next to a 5-column one is
- * checked against its own header and a single hardcoded number cannot serve.
- *
- * Over-wide is the expensive direction: **GFM discards the excess cells**, so
- * every character past the header is text no reader will ever see. Under-wide
- * loses nothing and pads an empty cell, which reads as a rendering bug because
- * it is one.
+ * It lives here because `remark-gfm` resolves only from this package, not from the repo root.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -75,12 +50,7 @@ const rowCells = (row: TableRow): TableCell[] => row.children.filter((c) => c.ty
 const cellText = (cell: TableCell): string =>
   cell.children.map((child) => ('value' in child ? child.value : '')).join('');
 
-/**
- * Scan one markdown file.
- *
- * The same function runs the corpus and every control below, so a control
- * cannot pass against a different code path than the one it is a control for.
- */
+/** Scan one markdown file — the same function the corpus and every control below run through. */
 function scan(path: string, display: string): Report {
   const tree = parser.parse(readFileSync(path, 'utf8'));
   const misfits: Misfit[] = [];
@@ -89,10 +59,7 @@ function scan(path: string, display: string): Report {
 
   for (const table of tablesIn(tree)) {
     tables += 1;
-    // GFM takes the column count from the delimiter row, and micromark exposes
-    // it as `align`. Using the header row instead would accept a header that
-    // disagrees with its own delimiter — a different defect, and one this row
-    // must not silently absorb.
+    // The delimiter row (`align`), not the header, so a header that disagrees with its delimiter is not absorbed.
     const width = (table.align ?? []).length;
     for (const row of table.children.filter((r): r is TableRow => r.type === 'tableRow')) {
       rows += 1;
@@ -109,14 +76,8 @@ function scan(path: string, display: string): Report {
 }
 
 /**
- * The corpus, enumerated by git rather than by `readdir`.
- *
- * `-c -o --exclude-standard` lists tracked **and** untracked-but-not-ignored
- * paths, which is what makes the guard see the current change's own edits —
- * `pnpm verify` runs before the commit, so a tracked-only listing would miss
- * exactly the rows most likely to be wrong. `-z` makes git emit NUL-separated,
- * unquoted, forward-slash paths; on Windows a newline split returns one entry
- * holding the whole listing, which reads as a single ENOENT.
+ * The corpus, enumerated by git: tracked and untracked-but-not-ignored paths, so the current change's own edits are seen.
+ * `-z` gives NUL-separated forward-slash paths on every platform.
  */
 function corpus(): { path: string; display: string }[] {
   const out = execFileSync('git', ['ls-files', '-z', '-c', '-o', '--exclude-standard', '--', 'docs'], {
@@ -159,9 +120,7 @@ describe('a markdown table in docs/ renders', () => {
   }
 
   it('finds the corpus at all — a scan that parsed nothing must not pass', () => {
-    // The control this file most needs. A guard whose parser import breaks, or
-    // whose glob matches nothing, produces zero misfits and a green run. A
-    // checker that reports *no count* is indistinguishable from clean.
+    // A broken parser import or an empty glob would produce zero misfits and a green run.
     expect(files.length, 'no markdown under docs/ was enumerated').toBeGreaterThan(20);
     expect(report.tables, 'no tables were parsed out of docs/').toBeGreaterThan(40);
     expect(report.rows, 'no table rows were parsed out of docs/').toBeGreaterThan(200);

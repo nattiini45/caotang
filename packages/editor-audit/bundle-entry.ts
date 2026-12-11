@@ -1,15 +1,8 @@
 /**
- * The §10 extension set, mounted for the **bundle audit** and nothing else.
- *
- * This is the entry point `vite build` compiles so the editor preflight can grep
- * the emitted bundle for Tiptap Cloud / Pro network calls. §2's claim — "MIT
- * core, fully offline, zero cloud calls" — is a *policy-level* claim until a
- * build says otherwise, and this file is the build.
- *
- * It deliberately does NOT construct an `Editor`, does not mount a view, and
- * is not imported by the app. This package is a gate, not the editor (`@caotang/editor`): the extensions
- * are referenced so the bundler pulls them in, and the exports are read back
- * only to prove the tree is non-empty.
+ * The §10 extension set, mounted for the **bundle audit** and nothing else: the entry `vite build` compiles so the
+ * preflight can grep the emitted bundle for Tiptap Cloud / Pro network calls, which turns §2's "fully offline, zero cloud
+ * calls" from a policy into a measured fact. It mounts no view and is not imported by the app (`@caotang/editor` is the
+ * editor).
  */
 import { Editor } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -20,65 +13,29 @@ import { ChangeSet } from '@tiptap/pm/changeset';
 import { diffMatchPatch } from './src/dmp-lazy.js';
 
 /**
- * §10's extension set. Two things about this list are worth stating:
- *
- * 1. **`@tiptap/starter-kit` is mounted, not its parts.** §10 names the
- *    StarterKit *subset* by component (Document, Paragraph, Text, Bold, …) and
- *    says components that do not fit the schema are disabled. StarterKit 3.x
- *    is one package that depends on 23 `@tiptap/extension-*` packages at the
- *    same exact version, so the "single version across every `@tiptap/*`"
- *    policy in §2 is enforced structurally by upstream packaging rather than
- *    by our lockfile alone.
- * 2. **The schema does not fit inside StarterKit's defaults**, so `underline`
- *    is disabled — §3.2 has no `underline` mark, and a mark the schema cannot
- *    hold is a round-trip failure waiting to happen. This is the §10
- *    "components that don't fit the schema are disabled" clause, applied.
- */
-/**
- * The extension set as Tiptap's own `Extensions` type rather than a hand-rolled
- * `Extension[]`. `Image` and `Link` are node and mark extensions and do not
- * structurally satisfy the base `Extension` class's `this`-typed command
- * signatures, so the inferred union is the honest type — it is what `Editor`
- * actually accepts.
+ * §10's extension set, typed by inference because `Image` and `Link` do not satisfy the base `Extension` class's
+ * `this`-typed signatures. StarterKit is mounted whole (its 23 parts share one exact version, which enforces §2's
+ * single-version policy), with `underline` disabled because §3.2 has no such mark.
  */
 export const extensionSet = [
-  StarterKit.configure({
-    // §3.2 defines exactly five marks; StarterKit 3.x also ships `underline`.
-    underline: false,
-  }),
+  StarterKit.configure({ underline: false }),
   Link,
   Image,
   Placeholder.configure({ placeholder: 'Begin the scene…' }),
   Dropcursor,
   Gapcursor,
-  // §10 names "History/UndoRedo (Lane 1)" and leaves the exact v3 export
-  // name to be confirmed by the preflight: the v3 name is `UndoRedo`, and
-  // this line is that confirmation.
+  // §10's "History/UndoRedo (Lane 1)": the v3 export name is `UndoRedo`.
   UndoRedo,
   CharacterCount,
 ];
 
-/**
- * The changeset module §8's ghost-diff rendering depends on, plus the lazy
- * `diff-match-patch` §2 pins for the anchor ladder. Both are referenced so the
- * bundler includes them: a bundle audit that excluded them would be auditing
- * less than the editor ships.
- *
- * `@tiptap/pm/changeset` re-exports `prosemirror-changeset` wholesale — the
- * real surface is `Change`, `ChangeSet`, `Span`, `simplifyChanges`, and there
- * is no `prosemirrorChangeset` binding. §8's diff rendering needs `ChangeSet`.
- */
+/** §8's changeset module and the lazy `diff-match-patch`, referenced so the audit covers everything the editor ships. */
 export const anchorLadder = {
   changeset: ChangeSet,
   diffMatchPatch,
 };
 
-/**
- * Build the extension list without a DOM. `Editor` is constructed with
- * `element: null`, which is the headless form — it exercises every extension's
- * `addExtensions`/`addGlobalAttributes` so their code is really in the bundle,
- * without a view. This is an audit artefact; `@caotang/editor` owns the real editor.
- */
+/** The extension list built headless (`element: null`), so every extension's setup code is really in the bundle. */
 export const buildHeadlessEditor = (): Editor =>
   new Editor({
     element: null,
@@ -93,10 +50,5 @@ export const mountedExtensionNames = (): string[] => {
   return names;
 };
 
-/**
- * Touching the lazy loader keeps `diff-match-patch` in the graph. Without a
- * reachable call the dynamic import is elided and the manual chunk comes out
- * empty — which is precisely the "guard that cannot fire" shape: the audit
- * would report the dependency as split-out and lazy while auditing nothing.
- */
+/** A reachable call to the lazy loader, without which the dynamic import is elided and its chunk comes out empty. */
 export const loadAnchorLadderDiff = (): Promise<unknown> => diffMatchPatch();
