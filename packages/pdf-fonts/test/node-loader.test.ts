@@ -79,7 +79,9 @@ describe('the Arabic, Hebrew and Devanagari font files', () => {
 });
 
 describe('the script fonts table', () => {
-  it.each(Object.keys(SHAPED_SCRIPT_FONTS) as (keyof typeof SHAPED_SCRIPT_FONTS)[])('names the file, family and PostScript name of the %s font as its loader reads it', async (script) => {
+  const scripts = Object.keys(SHAPED_SCRIPT_FONTS) as (keyof typeof SHAPED_SCRIPT_FONTS)[];
+
+  it.each(scripts)('names the file, family and PostScript name of the %s font as its loader reads it', async (script) => {
     const entry = SHAPED_SCRIPT_FONTS[script];
     const font = (await openFont(await nodeLoaderFor(script)())) as unknown as { familyName: string; postscriptName: string };
     expect(font.familyName).toBe(entry.name);

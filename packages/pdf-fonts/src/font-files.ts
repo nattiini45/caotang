@@ -61,7 +61,15 @@ export interface ShapedScriptFont {
 function scriptFont(script: ShapedScript, tag: string, label: string): ShapedScriptFont {
   const title = `${script.charAt(0).toUpperCase()}${script.slice(1)}`;
   const postscriptName = `NotoSans${title}-Regular`;
-  return { file: `${postscriptName}.ttf`, pkg: `@caotang/font-noto-${script}`, name: `Noto Sans ${title}`, postscriptName, resource: `Noto${title}`, tag, label };
+  return {
+    file: `${postscriptName}.ttf`,
+    pkg: `@caotang/font-noto-${script}`,
+    name: `Noto Sans ${title}`,
+    postscriptName,
+    resource: `Noto${title}`,
+    tag,
+    label,
+  };
 }
 
 /** The fonts of the shaped scripts: Arabic and Hebrew, and the Indic scripts in the order their fonts are embedded. */

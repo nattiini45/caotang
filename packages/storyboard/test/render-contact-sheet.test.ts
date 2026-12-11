@@ -368,7 +368,12 @@ async function sheetOf(fs: ArtifactFs, state: ProjectState, selection?: readonly
     if (loaded !== undefined) images.set(loaded.assetId, loaded);
   }
   const note = (assetId: string): string => `image ${assetId} could not be read from assets/, so its cards draw a placeholder`;
-  const planned = planContactSheet(state, selection, (assetId) => (images.has(assetId) ? { drawn: true } : { drawn: false, note: note(assetId) }), options);
+  const planned = planContactSheet(
+    state,
+    selection,
+    (assetId) => (images.has(assetId) ? { drawn: true } : { drawn: false, note: note(assetId) }),
+    options,
+  );
   return { ...planned, images };
 }
 
