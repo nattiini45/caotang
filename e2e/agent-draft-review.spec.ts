@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { agent } from './agent-page.js';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint, type FakeReply, type FakeRequest } from './endpoint.js';
+import { answerWith } from './agent-run-support.js';
+import { planThenAnswer, type FakeReply, type FakeRequest } from './endpoint.js';
 import { binderTitle, openSample, openSettings, waitForSaved } from './support.js';
 
 /**
@@ -85,8 +86,7 @@ test('Settings › Agent shows both review toggles, off by default, with the ext
 
 test('a reviewed draft shows the critic’s notes with their quotes highlighted, and Revise with notes runs one round against the ticked notes', async ({ page }) => {
   const seen: FakeRequest[] = [];
-  await fakeEndpoint(page, reviewEndpoint(CRITIQUE, seen));
-  await useFakeEndpoint(page);
+  await answerWith(page, reviewEndpoint(CRITIQUE, seen));
   await draftTheFriend(page);
 
   const bar = page.getByTestId('ghost-bar');
@@ -117,8 +117,7 @@ test('a reviewed draft shows the critic’s notes with their quotes highlighted,
 });
 
 test('a malformed critique is a keyed error on the ghost and the draft is still shown and applies', async ({ page }) => {
-  await fakeEndpoint(page, reviewEndpoint('this is not json'));
-  await useFakeEndpoint(page);
+  await answerWith(page, reviewEndpoint('this is not json'));
   await draftTheFriend(page);
 
   const bar = page.getByTestId('ghost-bar');

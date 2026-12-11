@@ -1,8 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 import { agent } from './agent-page.js';
-import { askAndExpect } from './agent-run-support.js';
-import { fakeEndpoint, useFakeEndpoint } from './endpoint.js';
+import { askAndExpect, answerWith } from './agent-run-support.js';
 import { openSample, projectIdOf, projectTrace } from './support.js';
 import { searchTurn, searchWhileTyping } from './text-search-flow.js';
 import type * as Store from '../packages/store/src/index.js';
@@ -32,8 +31,7 @@ test('a codex-only search sends no binder text to the worker and leaves the manu
       return original.call(this, message, Array.isArray(options) ? { transfer: options } : options);
     };
   });
-  await fakeEndpoint(page, searchTurn([], 'codex', { query: 'keeper', fields: ['codex'] }, (tool) => (tool.includes('"field":"codex"') ? 'The local codex search returned the keeper.' : 'No codex result.')));
-  await useFakeEndpoint(page);
+  await answerWith(page, searchTurn([], 'codex', { query: 'keeper', fields: ['codex'] }, (tool) => (tool.includes('"field":"codex"') ? 'The local codex search returned the keeper.' : 'No codex result.')));
   await openScannedSample(page);
   const before = await projectTrace(page);
   await askAndExpect(page, 'Find the keeper in the codex only.', 'The local codex search returned the keeper.');
@@ -45,8 +43,7 @@ test('a scoped read-ask waits for approval before starting local passage search'
   const received: string[] = [];
   let workers = 0;
   page.on('worker', () => { workers++; });
-  await fakeEndpoint(page, searchTurn(received, 'find-ferry', { query: 'ferry' }, (tool) => (tool.includes('The ferry was late') ? 'The approved search found the ferry.' : 'No passage.')));
-  await useFakeEndpoint(page);
+  await answerWith(page, searchTurn(received, 'find-ferry', { query: 'ferry' }, (tool) => (tool.includes('The ferry was late') ? 'The approved search found the ferry.' : 'No passage.')));
   await openScannedSample(page);
   const panel = page.getByTestId('agent-panel');
   const projectId = await projectIdOf(page);
@@ -80,8 +77,7 @@ test('a scoped read-ask waits for approval before starting local passage search'
 
 test('the agent discovers local passage search and reads its result without a manuscript write', async ({ page }) => {
   const received: string[] = [];
-  await fakeEndpoint(page, searchTurn(received, 'find-ferry', { query: 'ferry', fields: ['body'] }, (tool) => (tool.includes('The ferry was late') ? 'The ferry first appears in The Landing.' : 'The ferry passage was not returned.')));
-  await useFakeEndpoint(page);
+  await answerWith(page, searchTurn(received, 'find-ferry', { query: 'ferry', fields: ['body'] }, (tool) => (tool.includes('The ferry was late') ? 'The ferry first appears in The Landing.' : 'The ferry passage was not returned.')));
   await openScannedSample(page);
   const before = await projectTrace(page);
   await askAndExpect(page, 'Where did I first mention the ferry?', 'The ferry first appears in The Landing.');

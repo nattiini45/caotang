@@ -1,7 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 import type * as TaskStoreModule from '../apps/desktop/src/app/task-store.js';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint as configureFakeEndpoint, type FakeReply, type FakeRequest } from './endpoint.js';
+import { answerWith } from './agent-run-support.js';
+import { planThenAnswer, type FakeReply, type FakeRequest } from './endpoint.js';
 import { createProject, firstChapter, newScene, openSettings } from './support.js';
 
 export const REVIEW_SCENES = [
@@ -33,13 +34,12 @@ export async function queuedReviewProject(page: Page, plan?: unknown): Promise<{
     if (body.stream === false || !body.messages?.some((message) => message.content?.includes('continuity extractor') || message.content?.startsWith('You judge whether two passages'))) return;
     models.push(body.model ?? '');
   });
-  await fakeEndpoint(page, (request) => {
+  await answerWith(page, (request) => {
     const reply = reviewReply(request);
     if (reply === undefined) return planner(request);
     requests.push(request);
     return reply;
   });
-  await configureFakeEndpoint(page);
   const settings = await openSettings(page, { tab: 'providers' });
   await settings.getByLabel('Background profile').selectOption({ label: 'Fake endpoint' });
   await settings.getByLabel('Background model', { exact: true }).fill('other-model');

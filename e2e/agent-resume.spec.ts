@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { agent } from './agent-page.js';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint as pointAtFakeEndpoint } from './endpoint.js';
+import { answerWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
 import { createProject, newScene, projectTrace, waitForSaved } from './support.js';
 
 /**
@@ -21,8 +22,7 @@ const TWO_NOTES = {
 const INTENT = 'Add two notes to Opening.';
 
 async function projectWithScene(page: Page, name: string): Promise<void> {
-  await fakeEndpoint(page, planThenAnswer(TWO_NOTES, 'Both notes are in.'));
-  await pointAtFakeEndpoint(page);
+  await answerWith(page, planThenAnswer(TWO_NOTES, 'Both notes are in.'));
   await createProject(page, name);
   await newScene(page, 'Opening');
   await waitForSaved(page);

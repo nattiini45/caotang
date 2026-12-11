@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { fakeEndpoint, useFakeEndpoint as chooseFakeEndpoint, type FakeRequest } from './endpoint.js';
+import { answerWith } from './agent-run-support.js';
+import type { FakeRequest } from './endpoint.js';
 import { connectStoryBible } from './story-bible-flow.js';
 import { mcpFixture, openSample } from './support.js';
 
@@ -21,8 +22,7 @@ test('a writer attaches a resource from the @ picker, sees it in the prompt prev
     },
   });
   const seen: FakeRequest[] = [];
-  await fakeEndpoint(page, (request) => { seen.push(request); return { text: 'Done.' }; });
-  await chooseFakeEndpoint(page);
+  await answerWith(page, (request) => { seen.push(request); return { text: 'Done.' }; });
   await page.goto('/');
 
   await connectStoryBible(page, FIXTURE_URL, 'none');

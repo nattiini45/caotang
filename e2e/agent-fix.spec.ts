@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
+import { answerWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
 import { binderRow, binderTitle, bodyByTitle, createProject, firstChapter, newScene, showInkSource, traceNames, waitForSaved } from './support.js';
 
 /**
@@ -134,8 +135,7 @@ test('a finding on dialogue offers no Fix with agent, because the agent drafts s
 });
 
 test('a screenplay scene’s fix card can be approved, because its draft is read in the card', async ({ page }) => {
-  await fakeEndpoint(page, planThenAnswer({ reply: 'Done.' }, 'Done.', 'MARA'));
-  await useFakeEndpoint(page);
+  await answerWith(page, planThenAnswer({ reply: 'Done.' }, 'Done.', 'MARA'));
   await createProject(page, 'Lamp Book');
   // The media entries are on chapters, so the node goes into the manuscript's first chapter.
   await binderTitle(page, await firstChapter(page)).click({ button: 'right' });

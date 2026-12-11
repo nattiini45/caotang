@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { agent } from './agent-page.js';
-import { fakeEndpoint, useFakeEndpoint as chooseFakeEndpoint, type FakeAnswer, type FakeReply } from './endpoint.js';
+import { answerWith } from './agent-run-support.js';
+import type { FakeAnswer, FakeReply } from './endpoint.js';
 import { call, connectStoryBible, loaded, SEARCH_LORE, WRITE_NOTE } from './story-bible-flow.js';
 import { mcpFixture, openSample } from './support.js';
 
@@ -51,8 +52,7 @@ async function fixtureServer(page: Page, tool: string): Promise<void> {
 
 async function ready(page: Page, slowTool: string): Promise<void> {
   await fixtureServer(page, slowTool);
-  await fakeEndpoint(page, model);
-  await chooseFakeEndpoint(page);
+  await answerWith(page, model);
   await connectStoryBible(page, FIXTURE_URL);
   await openSample(page, { goto: false });
 }

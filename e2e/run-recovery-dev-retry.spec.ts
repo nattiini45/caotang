@@ -7,16 +7,16 @@
 import { expect, test } from '@playwright/test';
 
 import { agent } from './agent-page.js';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
+import { answerWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
 import { createProject, newScene, waitForSaved } from './support.js';
 
 test('a failed recovery load in the dev server can be retried without reloading the project', async ({ page }) => {
   test.setTimeout(90_000);
-  await fakeEndpoint(page, planThenAnswer({ steps: [
+  await answerWith(page, planThenAnswer({ steps: [
     { tool: 'notes.append', params: { doc: 'Opening', text: 'A note after retry.' }, expect: 'The note is added' },
     { tool: 'notes.append', params: { doc: 'Opening', text: 'A second note after retry.' }, expect: 'The second note is added' },
   ] }));
-  await useFakeEndpoint(page);
   await createProject(page, 'Dev Recovery Retry');
   await newScene(page, 'Opening');
   await waitForSaved(page);

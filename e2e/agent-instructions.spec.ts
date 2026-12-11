@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { DEMO_INSTRUCTIONS, DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint, type FakeRequest } from './endpoint.js';
+import { answerWith } from './agent-run-support.js';
+import { planThenAnswer, type FakeRequest } from './endpoint.js';
 import { agent } from './agent-page.js';
 import { createProject, openSettings, waitForSaved } from './support.js';
 
@@ -31,8 +32,7 @@ async function reopenProject(page: Page, name: string): Promise<void> {
 test('a rule saved in the panel survives a reload and reaches the model in the next request, ahead of the project summary', async ({ page }) => {
   const seen: FakeRequest[] = [];
   const answer = planThenAnswer({ steps: [{ tool: 'project.overview', params: {}, expect: 'The overview is read' }] }, 'Done.');
-  await fakeEndpoint(page, (request) => { seen.push(request); return answer(request); });
-  await useFakeEndpoint(page);
+  await answerWith(page, (request) => { seen.push(request); return answer(request); });
   await createProject(page, 'Rules Book');
 
   let panel = await openInstructions(page);

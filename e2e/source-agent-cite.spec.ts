@@ -7,8 +7,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { agent } from './agent-page.js';
-import { fakeEndpoint, useFakeEndpoint as configureEndpoint, type FakeReply, type FakeRequest } from './endpoint.js';
-import { askAndExpect, toolTurns } from './agent-run-support.js';
+import type { FakeReply, FakeRequest } from './endpoint.js';
+import { askAndExpect, toolTurns, answerWith } from './agent-run-support.js';
 import { FIRST_LINE, importAndDiscuss, sourceIdIn } from './source-shelf-flow.js';
 import { reopenProject } from './support.js';
 
@@ -38,8 +38,7 @@ async function cardOverlapsRows(page: Page): Promise<boolean[] | null> {
 
 test('a pinned source answers source.cite with a verified citation of a passage the turn read', async ({ page }) => {
   test.setTimeout(60000);
-  await fakeEndpoint(page, readThenCite((request) => (request.tool.includes('"c_1"') && request.tool.includes('first line') ? 'The citation came back verified as c_1.' : 'The citation did not come back.')));
-  await configureEndpoint(page);
+  await answerWith(page, readThenCite((request) => (request.tool.includes('"c_1"') && request.tool.includes('first line') ? 'The citation came back verified as c_1.' : 'The citation did not come back.')));
   await importAndDiscuss(page, 'Source Cite Book');
   // The chip replaces the id in the rendered prose (§5.2): the model's sentence is intact and the chip carries [1].
   await askAndExpect(page, 'Cite the first line.', 'The citation came back verified as');
@@ -48,16 +47,14 @@ test('a pinned source answers source.cite with a verified citation of a passage 
 
 test('source.cite of a passage the turn never read is refused and the refusal reaches the model', async ({ page }) => {
   test.setTimeout(60000);
-  await fakeEndpoint(page, toolTurns('cite source passage', [cite], (request) => (request.tool.includes('was not read at those lines') ? 'The citation was refused because the page was never read.' : 'The citation went through.')));
-  await configureEndpoint(page);
+  await answerWith(page, toolTurns('cite source passage', [cite], (request) => (request.tool.includes('was not read at those lines') ? 'The citation was refused because the page was never read.' : 'The citation went through.')));
   await importAndDiscuss(page, 'Unread Cite Book');
   await askAndExpect(page, 'Cite the first line.', 'The citation was refused because the page was never read.');
 });
 
 test('the answer carries its citation as a numbered chip that opens the passage in its reader', async ({ page }) => {
   test.setTimeout(90000);
-  await fakeEndpoint(page, citedAnswer);
-  await configureEndpoint(page);
+  await answerWith(page, citedAnswer);
   await importAndDiscuss(page, 'Citation Chips Book');
   await agent(page).send('Cite the first line.');
 
@@ -100,8 +97,7 @@ test('the answer carries its citation as a numbered chip that opens the passage 
 
 test('a turn that cited nothing on the shelf says so', async ({ page }) => {
   test.setTimeout(60000);
-  await fakeEndpoint(page, (request) => (request.tools === undefined ? 'Ready.' : { text: 'A plain answer with no citation.' }));
-  await configureEndpoint(page);
+  await answerWith(page, (request) => (request.tools === undefined ? 'Ready.' : { text: 'A plain answer with no citation.' }));
   await importAndDiscuss(page, 'Cites Nothing Book');
   await agent(page).send('Say hello.');
 
@@ -174,8 +170,7 @@ async function reopenWithAgent(page: Page, title: string): Promise<void> {
 
 /** A new project whose discussed first line the model reads and cites, its chip shown, then `edit` made to the projection and the project reopened. */
 async function citeThenEdit(page: Page, title: string, edit: Parameters<typeof editProjectionRow>[1]): Promise<void> {
-  await fakeEndpoint(page, citedAnswer);
-  await configureEndpoint(page);
+  await answerWith(page, citedAnswer);
   await importAndDiscuss(page, title);
   await agent(page).send('Cite the first line.');
   await expect(lastTurn(page).getByTestId('citation-chip-c_1')).toHaveText('[1]', { timeout: 30000 });

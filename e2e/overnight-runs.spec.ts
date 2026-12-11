@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { newFolderChapter as newChapter, newTypedScene as newScene } from './agent-run-support.js';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
+import { newFolderChapter as newChapter, newTypedScene as newScene, answerWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
 import { createProject, projectTrace } from './support.js';
 
 /**
@@ -13,8 +13,7 @@ import { createProject, projectTrace } from './support.js';
 
 test('two queued jobs stage overnight; the writer applies one and discards the other in the morning', async ({ page }) => {
   const plan = { steps: [{ tool: 'synopsis.fill', params: { docs: ['Scene one'], source: 'text', max_words: 20 }, expect: 'The scene has a synopsis' }] };
-  await fakeEndpoint(page, planThenAnswer(plan, 'Done.', 'A synopsis drafted overnight.'));
-  await useFakeEndpoint(page);
+  await answerWith(page, planThenAnswer(plan, 'Done.', 'A synopsis drafted overnight.'));
   await createProject(page, 'Overnight Book');
   await newChapter(page, 'Act one');
   await newScene(page, 'Scene one', 'Scene one has some text.');

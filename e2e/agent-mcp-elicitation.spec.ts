@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { agent } from './agent-page.js';
-import { fakeEndpoint, useFakeEndpoint as chooseFakeEndpoint, type FakeAnswer, type FakeReply } from './endpoint.js';
+import { answerWith } from './agent-run-support.js';
+import type { FakeAnswer, FakeReply } from './endpoint.js';
 import { call, connectStoryBible, loaded, SEARCH_LORE } from './story-bible-flow.js';
 import { mcpFixture, openSample } from './support.js';
 
@@ -35,8 +36,7 @@ async function ready(page: Page, params: unknown): Promise<void> {
   await mcpFixture(page, {
     [FIXTURE_URL]: { tools: [SEARCH_LORE], content: [{ type: 'text', text: 'Hanne keeps the light.' }], elicit: { tool: 'search_lore', params } },
   });
-  await fakeEndpoint(page, model);
-  await chooseFakeEndpoint(page);
+  await answerWith(page, model);
   await page.goto('/');
   await connectStoryBible(page, FIXTURE_URL, 'trusted');
   await openSample(page, { goto: false });

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { sampleWith } from './agent-run-support.js';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
+import { sampleWith, answerWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
 import { binderTitle, createProject, firstChapter, projectTrace, trace, waitForSaved } from './support.js';
 
 /**
@@ -35,8 +35,7 @@ test('the derive card shows the shot list and the storyboard folder it creates, 
   // The derive call answers with the shot list; the planner's reply is the derive step, which names the scene by its title.
   const plan = { steps: [{ tool: 'shots.derive', params: { doc: 'Untitled scene', granularity: 'key-shots' }, expect: 'The scene has its shots' }] };
   const planner = planThenAnswer(plan, 'The shots are ready.');
-  await fakeEndpoint(page, (request) => (request.system.includes('Plan the shots of the screenplay scene') ? JSON.stringify(SHOT_LIST) : planner(request)));
-  await useFakeEndpoint(page);
+  await answerWith(page, (request) => (request.system.includes('Plan the shots of the screenplay scene') ? JSON.stringify(SHOT_LIST) : planner(request)));
   await createProject(page, PROJECT);
   await makeUnder(page, 'Manuscript', 'New screenplay scene here');
   await page.getByRole('radio', { name: 'Source', exact: true }).click();

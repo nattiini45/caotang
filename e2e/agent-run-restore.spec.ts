@@ -1,15 +1,15 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
 import { agent } from './agent-page.js';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint as pointAtFakeEndpoint } from './endpoint.js';
+import { answerWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
 import { bodyOf, chooseInterfaceLanguage, closeSettings, createProject, downloadOf, idOf, newScene, openSettings, projectTrace, reopenProject, waitForSaved } from './support.js';
 
 async function finishedRun(page: Page, name: string): Promise<void> {
-  await fakeEndpoint(page, planThenAnswer({ steps: [
+  await answerWith(page, planThenAnswer({ steps: [
     { tool: 'notes.append', params: { doc: 'Opening', text: 'First recorded note.' }, expect: 'The first note is added' },
     { tool: 'notes.append', params: { doc: 'Opening', text: 'Second recorded note.' }, expect: 'The second note is added' },
   ] }, 'Both notes are recorded.'));
-  await pointAtFakeEndpoint(page);
   await createProject(page, name);
   await newScene(page, 'Opening');
   await waitForSaved(page);

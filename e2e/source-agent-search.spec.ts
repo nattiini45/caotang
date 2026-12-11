@@ -5,24 +5,22 @@
  */
 import { expect, test } from '@playwright/test';
 
-import { fakeEndpoint, useFakeEndpoint, type FakeRequest } from './endpoint.js';
-import { askAndExpect, toolTurns } from './agent-run-support.js';
+import type { FakeRequest } from './endpoint.js';
+import { askAndExpect, toolTurns, answerWith } from './agent-run-support.js';
 import { FIRST_LINE, importAndDiscuss, openShelf } from './source-shelf-flow.js';
 
 const searchFirstLine = (answer: (request: FakeRequest) => string) =>
   toolTurns('search source passage', [() => ({ id: 'search', name: 'source.search', params: { query: 'first line' } })], answer);
 
 test('a pinned source answers source.search through the retrieval worker', async ({ page }) => {
-  await fakeEndpoint(page, searchFirstLine((request) => (request.tool.includes('"page":1') ? 'The passage is on page one of the pinned source.' : 'The search returned nothing I can use.')));
-  await useFakeEndpoint(page);
+  await answerWith(page, searchFirstLine((request) => (request.tool.includes('"page":1') ? 'The passage is on page one of the pinned source.' : 'The search returned nothing I can use.')));
   await importAndDiscuss(page, 'Source Agent Book');
   await expect(page.getByRole('combobox', { name: 'Intent' })).toBeFocused();
   await askAndExpect(page, 'Where does the study say this?', 'The passage is on page one of the pinned source.');
 });
 
 test('source.search without a pin is refused and the refusal reaches the model', async ({ page }) => {
-  await fakeEndpoint(page, searchFirstLine((request) => (request.tool.includes('No source is pinned') ? 'The search was refused because nothing is pinned.' : 'The search went through.')));
-  await useFakeEndpoint(page);
+  await answerWith(page, searchFirstLine((request) => (request.tool.includes('No source is pinned') ? 'The search was refused because nothing is pinned.' : 'The search went through.')));
   await openShelf(page, 'Unpinned Search Book');
   await expect(page.locator('.source-text-layer')).toContainText(FIRST_LINE);
 

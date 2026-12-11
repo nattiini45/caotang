@@ -7,8 +7,7 @@
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
-import { fakeEndpoint, useFakeEndpoint } from './endpoint.js';
-import { askAndExpect, toolTurns } from './agent-run-support.js';
+import { askAndExpect, toolTurns, answerWith } from './agent-run-support.js';
 import { FIRST_LINE, importAndDiscuss, openShelf, sourceIdIn } from './source-shelf-flow.js';
 import { projectIdOf } from './support.js';
 
@@ -16,11 +15,10 @@ const STORE_URL = `/@fs/${fileURLToPath(new URL('../packages/store/src/index.ts'
 
 test('a pinned source answers source.list and source.read with its pages', async ({ page }) => {
   test.setTimeout(60000);
-  await fakeEndpoint(page, toolTurns('read source page', [
+  await answerWith(page, toolTurns('read source page', [
     (request) => ({ id: 'list', name: 'source.list', params: { sourceId: sourceIdIn(request) } }),
     (request) => ({ id: 'read', name: 'source.read', params: { sourceId: sourceIdIn(request), from: 1, to: 1 } }),
   ], (request) => (request.tool.includes(FIRST_LINE) ? 'The read returned the first page of the pinned source.' : 'The read returned nothing I can use.')));
-  await useFakeEndpoint(page);
   await importAndDiscuss(page, 'Source Reads Book');
   await askAndExpect(page, 'Read the first page.', 'The read returned the first page of the pinned source.');
 });
@@ -28,10 +26,9 @@ test('a pinned source answers source.list and source.read with its pages', async
 test('source.read without a pin is refused and the refusal reaches the model', async ({ page }) => {
   test.setTimeout(60000);
   let capturedId = '*';
-  await fakeEndpoint(page, toolTurns('read source page', [
+  await answerWith(page, toolTurns('read source page', [
     () => ({ id: 'read', name: 'source.read', params: { sourceId: capturedId, from: 1, to: 1 } }),
   ], (request) => (request.tool.includes('not pinned') ? 'The read was refused because nothing is pinned.' : 'The read went through.')));
-  await useFakeEndpoint(page);
   await openShelf(page, 'Unpinned Read Book');
   await expect(page.locator('.source-text-layer')).toContainText(FIRST_LINE);
   const projectId = await projectIdOf(page);

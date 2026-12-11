@@ -2,13 +2,13 @@ import { expect, type Page } from '@playwright/test';
 import type * as TaskStoreModule from '../apps/desktop/src/app/task-store.js';
 
 import { agent } from './agent-page.js';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint as configureFakeEndpoint } from './endpoint.js';
+import { answerWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
 import { createProject, firstChapter, newScene } from './support.js';
 
 export async function holdCancellingTask(page: Page) {
   const steps = Array.from({ length: 5 }, () => ({ tool: 'scene.draft', params: { doc: 'Scene', instruction: 'Open.', mode: 'draft' }, expect: 'A draft' }));
-  await fakeEndpoint(page, planThenAnswer({ steps }));
-  await configureFakeEndpoint(page);
+  await answerWith(page, planThenAnswer({ steps }));
   await createProject(page, 'Cancellation Book');
   await firstChapter(page);
   await newScene(page, 'Scene');

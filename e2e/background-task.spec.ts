@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { agent } from './agent-page.js';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint as configureEndpoint } from './endpoint.js';
-import { newFolderChapter as newChapter, newTypedScene as newScene } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
+import { newFolderChapter as newChapter, newTypedScene as newScene, answerWith } from './agent-run-support.js';
 import { binderTitle, createProject, idOf, projectTrace } from './support.js';
 
 /**
@@ -17,8 +17,7 @@ const INTENT = 'Write the synopses of all five scenes.';
 /** A project with one chapter of five scenes and its agent open, on a fake endpoint that plans their synopses and drafts `synopsis`. */
 async function fiveScenes(page: Page, project: string, synopsis: string): Promise<void> {
   const plan = { steps: [{ tool: 'synopsis.fill', params: { docs: SCENES, source: 'text', max_words: 20 }, expect: 'Every scene has a synopsis' }] };
-  await fakeEndpoint(page, planThenAnswer(plan, 'Done.', synopsis));
-  await configureEndpoint(page);
+  await answerWith(page, planThenAnswer(plan, 'Done.', synopsis));
   await createProject(page, project);
   await newChapter(page, 'Act one');
   for (const title of SCENES) await newScene(page, title, `${title} has some text.`);

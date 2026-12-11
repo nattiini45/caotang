@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 import { agent } from './agent-page.js';
-import { sampleWith } from './agent-run-support.js';
-import { fakeEndpoint, useFakeEndpoint, type FakeAnswer, type FakeReply } from './endpoint.js';
+import { sampleWith, answerWith } from './agent-run-support.js';
+import type { FakeAnswer, FakeReply } from './endpoint.js';
 import { call } from './story-bible-flow.js';
 import { loose, openSample, projectTrace } from './support.js';
 
@@ -101,7 +101,7 @@ test('a change the agent proposes is a badged step of the planner’s own plan, 
 
 test('chapter helpers start only after the writer approves their combined call allowance', async ({ page }) => {
   let helpers = 0;
-  await fakeEndpoint(page, (request) => {
+  await answerWith(page, (request) => {
     if (request.system.startsWith(SUBAGENT_PREFIX)) {
       helpers += 1;
       return { text: 'Notes from this chapter.' };
@@ -112,7 +112,6 @@ test('chapter helpers start only after the writer approves their combined call a
     }
     return { text: 'The chapter notes are ready.' };
   });
-  await useFakeEndpoint(page);
   await openSample(page, { goto: false });
   await agent(page).send('Read each chapter separately.');
   const card = page.getByTestId('plan-card');
