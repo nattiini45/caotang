@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { NO_OVERRIDES, initialSettings, type PreviewNode } from '../src/import-preview/model.js';
+import { NO_OVERRIDES, initialSettings } from '../src/import-preview/model.js';
+import { flattenTree } from '../src/import-preview/shape.js';
 import type { ReaderOpen } from '../src/import-preview/reader-protocol.js';
 import { scrivenerPreviewSource } from '../src/import-preview/scrivener-source.js';
 import { commitOf, setupImportPreview } from './support/import-preview.js';
@@ -56,15 +57,14 @@ const snapshotProject = (index: string, rtf: string): Record<string, string> => 
   'Book.scriv/Snapshots/F.snapshots/2026-01-02-03-04-05+0000.rtf': rtf,
 });
 
-const flatten = (nodes: readonly PreviewNode[]): PreviewNode[] => nodes.flatMap((node) => [node, ...flatten(node.children ?? [])]);
-const nodesKeywordSecond = (source: ReturnType<typeof scrivenerPreviewSource>, settings: ReturnType<typeof initialSettings>): readonly string[] => flatten(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === 'Second')?.keywords ?? [];
+const nodesKeywordSecond = (source: ReturnType<typeof scrivenerPreviewSource>, settings: ReturnType<typeof initialSettings>): readonly string[] => flattenTree(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === 'Second')?.keywords ?? [];
 
 describe('the Scrivener preview', () => {
   it('shows the binder tree with synopsis, notes, status, label, keywords and compile exclusion', async () => {
     const source = await fixtureSource();
     const settings = initialSettings(source.chips(), source.options());
     const plan = source.plan(settings, NO_OVERRIDES);
-    const nodes = flatten(plan.tree);
+    const nodes = flattenTree(plan.tree);
     const volume = nodes.find((node) => node.title === 'Volume 1');
     const part = nodes.find((node) => node.title === 'Part One: The Salt Road');
     const chapter = nodes.find((node) => node.title === 'Chapter 1: Departure');
@@ -94,7 +94,7 @@ describe('the Scrivener preview', () => {
     const source = await fixtureSource();
     const settings = initialSettings(source.chips(), source.options());
     const plan = source.plan(settings, NO_OVERRIDES);
-    const nodes = flatten(plan.tree);
+    const nodes = flattenTree(plan.tree);
     const root = nodes.find((node) => node.title === 'Snapshots');
     const opening = root?.children?.find((node) => node.title === '01 - Opening');
     expect(root?.place).toBe('research');
@@ -114,14 +114,14 @@ describe('the Scrivener preview', () => {
 
     const off = { ...settings, options: { ...settings.options, 'scrivener-snapshots': false } };
     const offPlan = source.plan(off, NO_OVERRIDES);
-    expect(flatten(offPlan.tree).some((node) => node.title === 'Snapshots')).toBe(false);
+    expect(flattenTree(offPlan.tree).some((node) => node.title === 'Snapshots')).toBe(false);
     expect(offPlan.losses.some((loss) => loss.message.includes('Before agent edits'))).toBe(false);
     expect(source.report?.(offPlan).flatMap((list) => list.lines).join('\n')).toContain('8 snapshots stay out');
 
     const capped = { ...settings, chips: { ...settings.chips, 'scrivener-snapshot-cap': '1' } };
     const cappedPlan = source.plan(capped, NO_OVERRIDES);
     expect(cappedPlan.losses.some((loss) => loss.message.includes('Before agent edits'))).toBe(false);
-    const cappedNodes = flatten(cappedPlan.tree);
+    const cappedNodes = flattenTree(cappedPlan.tree);
     const cappedOpening = cappedNodes.find((node) => node.title === '01 - Opening' && node.children?.some((child) => child.title.includes('snapshot')));
     expect(cappedOpening?.children?.map((node) => node.title)).toEqual(['Third snapshot — 2026-05-08 16:06:22 -0700']);
   });
@@ -129,7 +129,7 @@ describe('the Scrivener preview', () => {
   it('keeps snapshots that belong to a folder item', async () => {
     const index = '<Snapshots Version="1.0"><Snapshot><Title>Folder draft</Title><Date>2026-01-02 03:04:05 +0000</Date></Snapshot></Snapshots>';
     const source = await folderSource('Book.scriv', snapshotProject(index, '{\\rtf1\\ansi folder snapshot words\\par}'));
-    const nodes = flatten(source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES).tree);
+    const nodes = flattenTree(source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES).tree);
     const snapshot = nodes.find((node) => node.title === 'Folder draft — 2026-01-02 03:04:05 +0000');
     expect(snapshot?.body).toBe('folder snapshot words');
   });
@@ -138,7 +138,7 @@ describe('the Scrivener preview', () => {
     const long = 'Long snapshot '.repeat(30).trim();
     const index = `<Snapshots Version="1.0"><Snapshot><Title>${long}</Title><Date>2026-01-02 03:04:05 +0000</Date></Snapshot></Snapshots>`;
     const source = await folderSource('Book.scriv', snapshotProject(index, '{\\rtf1\\ansi snapshot words\\par}'));
-    const leaf = flatten(source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES).tree).find((node) => node.id.includes('scrivener-scrivener-snapshot-'));
+    const leaf = flattenTree(source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES).tree).find((node) => node.id.includes('scrivener-scrivener-snapshot-'));
     expect([...leaf?.title ?? '']).toHaveLength(200);
     expect(leaf?.title.endsWith(' — 2026-01-02 03:04:05 +0000')).toBe(true);
   });
@@ -151,7 +151,7 @@ describe('the Scrivener preview', () => {
     const capped = { ...settings, chips: { ...settings.chips, 'scrivener-snapshot-cap': '1' } };
     const cappedPlan = source.plan(capped, NO_OVERRIDES);
     expect(cappedPlan.losses.some((loss) => loss.message.includes('Missing draft'))).toBe(false);
-    expect(flatten(cappedPlan.tree).some((node) => node.title === 'Kept draft — 2026-01-02 03:04:05 +0000')).toBe(true);
+    expect(flattenTree(cappedPlan.tree).some((node) => node.title === 'Kept draft — 2026-01-02 03:04:05 +0000')).toBe(true);
   });
 
   it('removes image refs when the pictures choice is off', async () => {
@@ -160,10 +160,10 @@ describe('the Scrivener preview', () => {
     const rtf = `{\\rtf1\\ansi Before\\par {\\pict\\pngblip\\picw1\\pich1 ${png}}\\par After\\par}`;
     const source = await folderSource('Book.scriv', { 'Book.scriv/Book.scrivx': xml, 'Book.scriv/Files/Data/A/content.rtf': rtf });
     const settings = initialSettings(source.chips(), source.options());
-    const scene = flatten(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === 'Picture scene');
+    const scene = flattenTree(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === 'Picture scene');
     expect(scene?.body).toContain('](import:');
     const without = { ...settings, options: { ...settings.options, pictures: false } };
-    const stripped = flatten(source.plan(without, NO_OVERRIDES).tree).find((node) => node.title === 'Picture scene');
+    const stripped = flattenTree(source.plan(without, NO_OVERRIDES).tree).find((node) => node.title === 'Picture scene');
     expect(stripped?.body).not.toContain('](import:');
     expect(stripped?.body).toContain('Before');
     expect(stripped?.body).toContain('After');
@@ -179,11 +179,11 @@ describe('the Scrivener preview', () => {
     const chip = source.chips().find((row) => row.id === 'scrivener-project');
     expect(chip?.options.map((option) => option.value)).toEqual(['One.scriv/One.scrivx', 'Two.scriv/Two.scrivx']);
     const settings = initialSettings(source.chips(), source.options());
-    expect(flatten(source.plan(settings, NO_OVERRIDES).tree).some((node) => node.title === 'One')).toBe(true);
+    expect(flattenTree(source.plan(settings, NO_OVERRIDES).tree).some((node) => node.title === 'One')).toBe(true);
     const chosen = { ...settings, chips: { ...settings.chips, 'scrivener-project': 'Two.scriv/Two.scrivx' } };
     await source.prepare?.(chosen, new AbortController().signal);
     expect(source.prepared?.(chosen)).toBe(true);
-    const titles = flatten(source.plan(chosen, NO_OVERRIDES).tree).map((node) => node.title);
+    const titles = flattenTree(source.plan(chosen, NO_OVERRIDES).tree).map((node) => node.title);
     expect(titles).toContain('Two');
     expect(titles).not.toContain('One');
   });
@@ -192,7 +192,7 @@ describe('the Scrivener preview', () => {
     const xml = `<ScrivenerProject Version="2.0"><LabelSettings><Labels><Label ID="1" Color="1 0 0">Red</Label></Labels></LabelSettings><StatusSettings><StatusItems><Status ID="2">Done</Status></StatusItems></StatusSettings><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="O" Type="Folder"><Title>Outer</Title><Children><BinderItem UUID="E" Type="Folder"><Title>Empty child</Title></BinderItem></Children></BinderItem></Children></BinderItem><BinderItem UUID="R" Type="TrashFolder"><Title>Trash</Title><Children><BinderItem UUID="X" Type="Text"><Title>Trashed scene</Title><MetaData><LabelID>1</LabelID><StatusID>2</StatusID></MetaData></BinderItem></Children></BinderItem></Binder></ScrivenerProject>`;
     const source = await folderSource('Book.scriv', { 'Book.scriv/Book.scrivx': xml });
     const plan = source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES);
-    expect(flatten(plan.tree).find((node) => node.title === 'Outer')?.role).toBe('part');
+    expect(flattenTree(plan.tree).find((node) => node.title === 'Outer')?.role).toBe('part');
     expect(source.fields?.().find((field) => field.key === 'Status')?.samples).toContain('Done');
     expect(source.fields?.().find((field) => field.key === 'Label')?.samples).toContain('Red');
   });
@@ -211,8 +211,8 @@ describe('the Scrivener preview', () => {
     expect(characters?.value).toBe('character');
     expect(places?.value).toBe('place');
     const plan = source.plan(settings, NO_OVERRIDES);
-    expect(flatten(plan.tree).some((node) => node.title === 'Characters')).toBe(false);
-    expect(flatten(plan.tree).some((node) => node.title === 'Places')).toBe(false);
+    expect(flattenTree(plan.tree).some((node) => node.title === 'Characters')).toBe(false);
+    expect(flattenTree(plan.tree).some((node) => node.title === 'Places')).toBe(false);
     const rows = source.codexRows?.(settings) ?? [];
     expect(rows.find((row) => row.name === 'Alice')?.type).toBe('character');
     expect(rows.find((row) => row.name === 'Harbour')?.type).toBe('location');
@@ -230,7 +230,7 @@ describe('the Scrivener preview', () => {
     expect(capped.params.codex?.entries[0]?.keywords).toHaveLength(32);
     expect(capped.notices.join('\n')).toContain('2 keywords left out.');
     const asResearch = { ...settings, chips: { ...settings.chips, [characters?.id ?? '']: 'research' } };
-    expect(flatten(source.plan(asResearch, NO_OVERRIDES).tree).some((node) => node.title === 'Characters')).toBe(true);
+    expect(flattenTree(source.plan(asResearch, NO_OVERRIDES).tree).some((node) => node.title === 'Characters')).toBe(true);
     expect((source.codexRows?.(asResearch) ?? []).some((row) => row.name === 'Alice')).toBe(false);
   });
 
@@ -238,7 +238,7 @@ describe('the Scrivener preview', () => {
     const xml = `<ScrivenerProject Version="2.0"><Binder><BinderItem UUID="D" Type="DraftFolder"><Title>Draft</Title><Children><BinderItem UUID="A" ID="77" Type="Text"><Title>First</Title><MetaData><CustomMetaData><MetaDataItem><FieldID>pov</FieldID><Value>Alice</Value></MetaDataItem><MetaDataItem><FieldID>when</FieldID><Value>2026-05-07 10:00:00 +0000</Value></MetaDataItem><MetaDataItem><FieldID>mode</FieldID><Value>2</Value></MetaDataItem></CustomMetaData></MetaData><TextSettings><Target Type="Words">500</Target></TextSettings><References><Reference Destination="https://example.com/map">Map</Reference><Reference BinderID="77" Destination="[Internal Link]">First scene</Reference><Reference Destination="javascript:alert(1)">Bad link</Reference></References></BinderItem><BinderItem UUID="B" Type="Text"><Title>Second</Title><MetaData><CustomMetaData><MetaDataItem><FieldID>when</FieldID><Value>2026-05-09 10:00:00 +0000</Value></MetaDataItem></CustomMetaData></MetaData></BinderItem></Children></BinderItem><BinderItem UUID="R" Type="ResearchFolder"><Title>Research</Title><Children><BinderItem UUID="Q" Type="Text"><Title>Research note</Title><MetaData><CustomMetaData><MetaDataItem><FieldID>pov</FieldID><Value>Alice</Value></MetaDataItem><MetaDataItem><FieldID>when</FieldID><Value>2026-05-10 10:00:00 +0000</Value></MetaDataItem></CustomMetaData></MetaData></BinderItem></Children></BinderItem></Binder><Collections><Collection Type="Arbitrary" ID="C"><Title>To Do</Title><BinderIDs><BinderID>77</BinderID></BinderIDs></Collection><Collection Type="Arbitrary" ID="C2"><Title>Rewrite</Title><BinderUUIDs>B,A</BinderUUIDs></Collection><Collection Type="RecentSearch" ID="S"><Title>Search Results</Title></Collection></Collections><CustomMetaDataSettings><MetaDataField Type="Text" ID="pov"><Title>POV</Title></MetaDataField><MetaDataField Type="Date" ID="when"><Title>Scene date</Title></MetaDataField><MetaDataField Type="List" ID="mode"><Title>POV mode</Title><ListOptions><Option ID="1">First</Option><Option ID="2">Third limited</Option></ListOptions></MetaDataField></CustomMetaDataSettings><ProjectBookmarks><Bookmark BinderUUID="A"/></ProjectBookmarks><ProjectTargets><DraftTarget Type="Words" Deadline="2026-05-05 00:00:00 +0000" IgnoreDeadline="No">50000</DraftTarget><SessionTarget Type="Words">800</SessionTarget></ProjectTargets></ScrivenerProject>`;
     const source = await folderSource('Book.scriv', { 'Book.scriv/Book.scrivx': xml });
     const settings = initialSettings(source.chips(), source.options());
-    const first = flatten(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === 'First');
+    const first = flattenTree(source.plan(settings, NO_OVERRIDES).tree).find((node) => node.title === 'First');
     expect(first?.sceneMeta?.pov).toBe('Alice');
     expect(first?.sceneMeta?.dayOffset).toBeUndefined();
     expect(first?.notes).toContain('Scene date: 2026-05-07');
@@ -255,7 +255,7 @@ describe('the Scrivener preview', () => {
     expect(nodesKeywordSecond(source, settings)).toContain('collection:Rewrite');
     expect(source.options().find((option) => option.id === 'date-fields-as-story-days')?.label).toContain('2 date fields');
     const withDays = { ...settings, options: { ...settings.options, 'date-fields-as-story-days': true } };
-    const nodes = flatten(source.plan(withDays, NO_OVERRIDES).tree);
+    const nodes = flattenTree(source.plan(withDays, NO_OVERRIDES).tree);
     expect(nodes.find((node) => node.title === 'First')?.sceneMeta?.dayOffset).toBe(0);
     expect(nodes.find((node) => node.title === 'Second')?.sceneMeta?.dayOffset).toBe(2);
     expect(nodes.find((node) => node.title === 'First')?.notes).not.toContain('Scene date:');
@@ -276,13 +276,13 @@ describe('the Scrivener preview', () => {
   it('keeps media stubs by default and Trash only after the explicit choice', async () => {
     const source = await fixtureSource();
     const settings = initialSettings(source.chips(), source.options());
-    const initial = flatten(source.plan(settings, NO_OVERRIDES).tree);
+    const initial = flattenTree(source.plan(settings, NO_OVERRIDES).tree);
     expect(initial.some((node) => node.title === 'Standard Manuscript' && node.place === 'research')).toBe(true);
     expect(initial.some((node) => node.title === 'Novel Format')).toBe(false);
     const withTrash = { ...settings, options: { ...settings.options, 'include-trash': true } };
-    const chosen = flatten(source.plan(withTrash, NO_OVERRIDES).tree);
+    const chosen = flattenTree(source.plan(withTrash, NO_OVERRIDES).tree);
     expect(chosen.some((node) => node.title === 'Novel Format' && node.place === 'research')).toBe(true);
     const noStubs = { ...settings, options: { ...settings.options, 'media-stubs': false } };
-    expect(flatten(source.plan(noStubs, NO_OVERRIDES).tree).some((node) => node.title === 'Standard Manuscript')).toBe(false);
+    expect(flattenTree(source.plan(noStubs, NO_OVERRIDES).tree).some((node) => node.title === 'Standard Manuscript')).toBe(false);
   });
 });

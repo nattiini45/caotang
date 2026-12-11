@@ -6,7 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { COMMAND_REGISTRY } from '@caotang/bus';
 
-import { NO_OVERRIDES, initialSettings, type PreviewNode, type PreviewSettings } from '../src/import-preview/model.js';
+import { NO_OVERRIDES, initialSettings, type PreviewSettings } from '../src/import-preview/model.js';
+import { flattenTree } from '../src/import-preview/shape.js';
 import { TEXTBUNDLE_CHIPS, textbundlePreviewSource, textbundleZipPreviewSource } from '../src/import-preview/textbundle-source.js';
 import { textZip } from '../../../packages/import-read/test/zip-fixtures.js';
 import { commitOf, importProject, setupImportPreview } from './support/import-preview.js';
@@ -110,14 +111,7 @@ describe('a Bear backup in the preview', () => {
     });
     const settings = initialSettings(source.chips(), source.options());
     const plan = source.plan(settings, NO_OVERRIDES);
-    const notes: string[] = [];
-    const walk = (nodes: readonly PreviewNode[]): void => {
-      for (const node of nodes) {
-        if (node.notes !== undefined) notes.push(node.notes);
-        walk(node.children ?? []);
-      }
-    };
-    walk(plan.tree);
+    const notes = flattenTree(plan.tree).flatMap((node) => (node.notes === undefined ? [] : [node.notes]));
     const created = notes.join('\n').match(/Created May 1, 2024/g) ?? [];
     expect(created).toHaveLength(1);
   });
@@ -164,14 +158,7 @@ describe('TextBundle front matter in the preview', () => {
     }, 'Book.textbundle');
     const settings = initialSettings(source.chips(), source.options());
     const plan = source.plan(settings, NO_OVERRIDES);
-    const nodes: PreviewNode[] = [];
-    const walk = (entries: readonly PreviewNode[]): void => {
-      for (const node of entries) {
-        nodes.push(node);
-        walk(node.children ?? []);
-      }
-    };
-    walk(plan.tree);
+    const nodes = flattenTree(plan.tree);
     const withMeta = nodes.filter((node) => node.sceneMeta?.pov === 'Elena');
     expect(withMeta).toHaveLength(1);
     expect(withMeta[0]?.sceneMeta).toMatchObject({ pov: 'Elena', dayOffset: 3, storyPart: 'prologue' });
@@ -189,14 +176,7 @@ describe('a mixed Fountain and Markdown container in the preview', () => {
     const source = await open(MIXED, 'mixed.textpack');
     const settings = initialSettings(source.chips(), source.options());
     const plan = source.plan(settings, NO_OVERRIDES);
-    const docs: { title: string; body: string; kind: string | undefined }[] = [];
-    const walk = (nodes: readonly PreviewNode[]): void => {
-      for (const node of nodes) {
-        if (node.body !== undefined) docs.push({ title: node.title, body: node.body, kind: node.kind });
-        walk(node.children ?? []);
-      }
-    };
-    walk(plan.tree);
+    const docs = flattenTree(plan.tree).flatMap((node) => (node.body === undefined ? [] : [{ title: node.title, body: node.body, kind: node.kind }]));
     expect(docs.filter((doc) => doc.kind === 'screenplay')).toHaveLength(1);
     expect(docs.filter((doc) => doc.kind === undefined)).toHaveLength(2);
     const script = docs.find((doc) => doc.kind === 'screenplay');

@@ -15,32 +15,18 @@ function plan(node: PreviewNode): PreviewPlan {
   return { blocks: [], markers: [], tree: [node], counts: { words: 1, parts: 0, chapters: 0, scenes: 1, images: 0, comments: 0, footnotes: 0 }, losses: [], flags: [] };
 }
 
-/** The document a commit of this node under this field mapping writes. */
-const documentOf = (node: PreviewNode, mapping: CommitInput['mapping']) => commitOf(plan(node), { mapping }).params.nodes.find((written) => written.type === 'document');
+/** The scene declaration a commit of this node under this field mapping writes on its document. */
+const sceneMetaOf = (node: PreviewNode, mapping: CommitInput['mapping']): unknown => commitOf(plan(node), { mapping }).params.nodes.find((written) => written.type === 'document')?.sceneMeta;
 
 describe('POV and day field mapping', () => {
-  it('writes mapped POV and day values into the document scene declarations', () => {
-    const node = scene({ 'POV character': 'Mara', 'Story day': '3' });
-    const document = documentOf(node, { 'POV character': 'pov', 'Story day': 'day' });
-    expect(document?.sceneMeta).toEqual({ pov: 'Mara', dayOffset: 3 });
-  });
-
-  it('lets an explicit field mapping replace reader-supplied scene declarations', () => {
-    const node = { ...scene({ 'POV character': 'Mara' }), sceneMeta: { pov: 'Ilena', dayOffset: 8 } };
-    const document = documentOf(node, { 'POV character': 'pov' });
-    expect(document?.sceneMeta).toEqual({ pov: 'Mara', dayOffset: 8 });
-  });
-
-  it('does not keep a reader-supplied day when the writer maps an invalid day field over it', () => {
-    const node = { ...scene({ 'Story day': 'tomorrow' }), sceneMeta: { dayOffset: 8 } };
-    const document = documentOf(node, { 'Story day': 'day' });
-    expect(document?.sceneMeta).toBeUndefined();
-  });
-
-  it('leaves an invalid day out of the commit instead of making the import fail', () => {
-    const node = scene({ 'Story day': 'tomorrow' });
-    const document = documentOf(node, { 'Story day': 'day' });
-    expect(document?.sceneMeta).toBeUndefined();
+  it.each([
+    { name: 'writes mapped POV and day values into the document scene declarations', node: scene({ 'POV character': 'Mara', 'Story day': '3' }), mapping: { 'POV character': 'pov', 'Story day': 'day' }, expected: { pov: 'Mara', dayOffset: 3 } },
+    { name: 'lets an explicit field mapping replace reader-supplied scene declarations', node: { ...scene({ 'POV character': 'Mara' }), sceneMeta: { pov: 'Ilena', dayOffset: 8 } }, mapping: { 'POV character': 'pov' }, expected: { pov: 'Mara', dayOffset: 8 } },
+    { name: 'does not keep a reader-supplied day when the writer maps an invalid day field over it', node: { ...scene({ 'Story day': 'tomorrow' }), sceneMeta: { dayOffset: 8 } }, mapping: { 'Story day': 'day' }, expected: undefined },
+    { name: 'leaves an invalid day out of the commit instead of making the import fail', node: scene({ 'Story day': 'tomorrow' }), mapping: { 'Story day': 'day' }, expected: undefined },
+  ] satisfies { name: string; node: PreviewNode; mapping: CommitInput['mapping']; expected: unknown }[])('$name', ({ node, mapping, expected }) => {
+    // toEqual(undefined) passes only for undefined, as toBeUndefined does.
+    expect(sceneMetaOf(node, mapping)).toEqual(expected);
   });
 
   it('names an unknown POV and an invalid day in the losses report', () => {

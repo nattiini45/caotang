@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import { codexImportCommands, IMPORT_TREE_TEXT_MAX } from '@caotang/bus';
 import { PREVIEW_HELPERS } from '../src/import-preview/helpers.js';
-import { NO_OVERRIDES, importedSentence, initialSettings, type PreviewNode, type PreviewSettings } from '../src/import-preview/model.js';
+import { NO_OVERRIDES, importedSentence, initialSettings, type PreviewSettings } from '../src/import-preview/model.js';
+import { flattenTree } from '../src/import-preview/shape.js';
 import { scapplePreviewSource } from '../src/import-preview/scapple-source.js';
 import { commitOf, setupImportPreview } from './support/import-preview.js';
 
@@ -25,7 +26,6 @@ A smuggler.</String><ConnectedNoteIDs>2,99</ConnectedNoteIDs><PointsToNoteIDs>2,
   </NoteStyles>
 </ScappleDocument>`;
 const bytes = new TextEncoder().encode(xml);
-const flatten = (nodes: readonly PreviewNode[]): PreviewNode[] => nodes.flatMap((node) => [node, ...flatten(node.children ?? [])]);
 
 async function open(input = bytes) {
   const source = scapplePreviewSource('board.scap', input);
@@ -53,7 +53,7 @@ describe('the Scapple preview', () => {
     const plan = source.plan(settings, NO_OVERRIDES);
     const group = plan.tree.find((node) => node.title === 'Scapple group 7');
     expect(group?.children?.map((node) => node.title)).toEqual(['Mara Vale', 'Harbour']);
-    expect(flatten(plan.tree).find((node) => node.title === 'portrait.png')).toMatchObject({ place: 'research', synopsis: '' });
+    expect(flattenTree(plan.tree).find((node) => node.title === 'portrait.png')).toMatchObject({ place: 'research', synopsis: '' });
     const rows = source.codexRows?.(settings) ?? [];
     const commit = commitOf(plan, { codexRows: rows, pictures: source.pictures?.() ?? [] });
     const folderIndex = commit.params.nodes.findIndex((node) => node.title === 'Scapple group 7');
@@ -69,8 +69,8 @@ describe('the Scapple preview', () => {
     expect(rows.map((row) => row.name)).toEqual(['Mara Vale', 'Harbour']);
     expect(rows[0]).toMatchObject({ type: 'character', relations: [{ target: 'Harbour' }] });
     const plan = source.plan(settings, NO_OVERRIDES);
-    expect(flatten(plan.tree).map((node) => node.title)).toContain('portrait.png');
-    expect(flatten(plan.tree).map((node) => node.title)).not.toContain('Mara Vale');
+    expect(flattenTree(plan.tree).map((node) => node.title)).toContain('portrait.png');
+    expect(flattenTree(plan.tree).map((node) => node.title)).not.toContain('Mara Vale');
     const commit = commitOf(plan, { codexRows: rows, pictures: source.pictures?.() ?? [] });
     expect(commit.params.codex?.entries[0]).toMatchObject({ name: 'Mara Vale', relations: [{ target: 'Harbour' }] });
     expect(commit.params.codex?.pages?.map((page) => page.title)).toEqual(['Mara Vale', 'Harbour']);
