@@ -27,11 +27,10 @@ export function useStoreRebase({ session, docId, enabled = true, initial = null,
     if (!enabled) return;
     const mark = { body: stored, revision };
     const seen = slot.current.synced;
-    if (seen !== null && seen.body === stored && seen.revision === revision) {
-      slot.current = stepStoreRebase(slot.current, { type: 'acknowledge', mark });
-      setStatus({ mark, state: 'ready' });
-    } else if (isOwnWrite(session.lastWritten(docId), stored, revision) || callbacks.current.matches?.(mark) === true) {
-      callbacks.current.acknowledge?.(mark);
+    const unchanged = seen !== null && seen.body === stored && seen.revision === revision;
+    if (unchanged || isOwnWrite(session.lastWritten(docId), stored, revision) || callbacks.current.matches?.(mark) === true) {
+      // Text this editor already holds is acknowledged without being applied; only a write it did not see is told to the caller.
+      if (!unchanged) callbacks.current.acknowledge?.(mark);
       slot.current = stepStoreRebase(slot.current, { type: 'acknowledge', mark });
       setStatus({ mark, state: 'ready' });
     } else {
@@ -40,13 +39,16 @@ export function useStoreRebase({ session, docId, enabled = true, initial = null,
       setStatus(null);
       const current = (): boolean => slot.current.kind === 'rebasing' && slot.current.token === token
         && getBody(session.state, docId) === stored && getRevision(session.state, docId) === revision;
+      const fail = (): void => {
+        slot.current = stepStoreRebase(slot.current, { type: 'fail', token });
+        setStatus({ mark, state: 'failed' });
+      };
       void (async () => {
         try {
           const landed = await callbacks.current.apply(mark, current);
           if (!current()) return;
           if (landed === false) {
-            slot.current = stepStoreRebase(slot.current, { type: 'fail', token });
-            setStatus({ mark, state: 'failed' });
+            fail();
             return;
           }
           callbacks.current.acknowledge?.(mark);
@@ -54,8 +56,7 @@ export function useStoreRebase({ session, docId, enabled = true, initial = null,
           setStatus({ mark, state: 'ready' });
         } catch (error: unknown) {
           if (!current()) return;
-          slot.current = stepStoreRebase(slot.current, { type: 'fail', token });
-          setStatus({ mark, state: 'failed' });
+          fail();
           callbacks.current.failed(error);
         }
       })();
