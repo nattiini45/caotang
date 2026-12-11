@@ -230,12 +230,8 @@ function storyOfHtml(story: HtmlElementSlice, index: number): TwineStoryImport |
     });
   }
   const startName = byPid.get(attrs.get('startnode') ?? '');
-  const data: Record<string, unknown> = {
-    ...(attrs.get('format') !== undefined ? { format: attrs.get('format') } : {}),
-    ...(attrs.get('format-version') !== undefined ? { 'format-version': attrs.get('format-version') } : {}),
-    ...(startName !== undefined ? { start: startName } : {}),
-    ...(attrs.get('ifid') !== undefined ? { ifid: attrs.get('ifid') } : {}),
-  };
+  const fields: [string, string | undefined][] = [['format', attrs.get('format')], ['format-version', attrs.get('format-version')], ['start', startName], ['ifid', attrs.get('ifid')]];
+  const data: Record<string, unknown> = Object.fromEntries(fields.filter(([, value]) => value !== undefined));
   const tagColors: Record<string, string> = Object.create(null) as Record<string, string>;
   const tags: string[] = [];
   let tagsCapped = false;

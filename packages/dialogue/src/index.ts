@@ -125,7 +125,6 @@ export {
   dialogueTableTool,
   runDialogueTool,
   type DialogueDraftCheck,
-  type DialogueProposal,
   type DialogueToolContext,
   type DialogueToolEntry,
   type DialogueToolMeta,

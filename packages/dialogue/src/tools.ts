@@ -62,11 +62,6 @@ export interface DialogueToolEntry {
   readonly resultClosed: boolean;
 }
 
-/** The Ink block the agent loop drafted for one `dialogue.draft` call. Staged by the loop, never by the model's params. */
-export interface DialogueProposal {
-  readonly ink: string;
-}
-
 /**
  * The context a dialogue port runs in. It is a subset of the harness's `PortContext`, so a registry passes its
  * own context in: `proposal` arrives as `unknown` and is checked here.
@@ -210,8 +205,8 @@ function refuse(code: CommandErrorCode, message: string, correctiveHint: string,
   return err(refusal(code, message, { correctiveHint, ...(target === undefined ? {} : { target }) }));
 }
 
-/** The proposal as a port context carries it. Anything but an object with Ink text is no proposal. */
-function asDialogueProposal(value: unknown): DialogueProposal | undefined {
+/** The Ink block the agent loop staged for one `dialogue.draft` call. Anything but an object with Ink text is no proposal. */
+function asDialogueProposal(value: unknown): { readonly ink: string } | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
   const ink = (value as { readonly ink?: unknown }).ink;
   return typeof ink === 'string' ? { ink } : undefined;
@@ -368,7 +363,12 @@ export function dialogueDraftTool(params: Readonly<Record<string, unknown>>, con
   return ok(value);
 }
 
+const HANDLERS: Readonly<Record<DialogueToolName, (params: Readonly<Record<string, unknown>>, context: DialogueToolContext) => DialogueToolResult>> = {
+  'dialogue.draft': dialogueDraftTool,
+  'dialogue.table': dialogueTableTool,
+};
+
 /** Runs one dialogue tool by its port name. The registration path calls this for each `port`. */
 export function runDialogueTool(name: DialogueToolName, params: Readonly<Record<string, unknown>>, context: DialogueToolContext): DialogueToolResult {
-  return name === 'dialogue.draft' ? dialogueDraftTool(params, context) : dialogueTableTool(params, context);
+  return HANDLERS[name](params, context);
 }
