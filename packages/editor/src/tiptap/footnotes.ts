@@ -48,7 +48,7 @@ export interface FootnoteOrphan {
  * The words the editor puts on a marker and a note for assistive technology: the two footnote entries of the editor's
  * labels port (`labels.ts`), so the app translates them with the rest and a headless caller gets the English defaults.
  */
-export type FootnoteWords = Pick<EditorLabels, 'footnoteReference' | 'footnoteNote'>;
+type FootnoteWords = Pick<EditorLabels, 'footnoteReference' | 'footnoteNote'>;
 
 /** How far a note's text is shown in a marker's tooltip. */
 const PREVIEW_CHARS = 200;
@@ -206,7 +206,7 @@ export const insertFootnote = (state: EditorState, dispatch: Dispatch): boolean 
  * Ctrl+Shift+6 when it does not insert: from a note back to its first marker, or from
  * a selected marker to its note. `false` when neither applies.
  */
-export const jumpFootnote = (state: EditorState, dispatch: Dispatch): boolean => {
+const jumpFootnote = (state: EditorState, dispatch: Dispatch): boolean => {
   const note = noteAround(state);
   if (note !== null) {
     const ref = findReference(state.doc, labelOf(note));
@@ -222,7 +222,7 @@ export const jumpFootnote = (state: EditorState, dispatch: Dispatch): boolean =>
 };
 
 /** The chord's whole behaviour: jump when there is somewhere to jump, insert otherwise. */
-export const footnoteChord = (state: EditorState, dispatch: Dispatch): boolean =>
+const footnoteChord = (state: EditorState, dispatch: Dispatch): boolean =>
   jumpFootnote(state, dispatch) || insertFootnote(state, dispatch);
 
 /** What answering "delete the note too" did. */

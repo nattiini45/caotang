@@ -98,7 +98,7 @@ const dropRange = (view: EditorView, id: number): void => {
  * how a writer lays out a sequence, and otherwise inline in order. A place inside a code block has no picture in it, so the pictures
  * go in a paragraph after it. The text in `range` is removed in the same transaction, so a slash and its picture are one undo.
  */
-export const insertPicturesTransaction = (state: EditorState, pictures: readonly InsertedPicture[], range?: Range): Transaction | null => {
+const insertPicturesTransaction = (state: EditorState, pictures: readonly InsertedPicture[], range?: Range): Transaction | null => {
   const imageType = state.schema.nodes['image'];
   const paragraph = state.schema.nodes['paragraph'];
   if (imageType === undefined || paragraph === undefined || pictures.length === 0) return null;
