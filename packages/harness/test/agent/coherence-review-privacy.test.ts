@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { addDocument, createEmptyManifest, createProjectState, type CodexEntry, type ProjectState } from '@caotang/store';
+import { addDocument, createEmptyManifest, createProjectState, type ProjectState } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 import { computeReview, emptyCoherenceFile, planReview, type CoherenceModel, type ModelRequest } from '@caotang/coherence';
 import { excludedBy, reviewContextOf, withheldState } from '../../src/index.js';
 
@@ -36,12 +37,10 @@ function captureModel(): CoherenceModel & { calls: ModelRequest[] } {
 describe('a queued review reads only the agent-readable context', () => {
   it('never sends a withheld earlier document gist or a withheld codex description in the payload', async () => {
     const manifest = createEmptyManifest('Fixture', NOW);
-    const secret: CodexEntry = {
-      id: 'c_SECRET0001', name: 'Secret', aliases: [], type: 'character', description: 'SECRET-CODEX-DESCRIPTION',
-      includePolicy: 'always', caseSensitive: false, exclude: [], attachments: ['sB'], keywords: [], origin: 'manual', sources: [],
+    manifest.codex = [codexEntry({
+      id: 'c_SECRET0001', name: 'Secret', description: 'SECRET-CODEX-DESCRIPTION', includePolicy: 'always', attachments: ['sB'],
       createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(),
-    };
-    manifest.codex = [secret];
+    })];
     const state = createProjectState(manifest, { now: NOW });
     addDocument(state, { id: 'sB', parentId: 'manuscript', title: 'Earlier', body: 'SECRET-EARLIER-BODY', synopsis: 'SECRET-EARLIER-SYNOPSIS', now: NOW });
     addDocument(state, { id: 'sA', parentId: 'manuscript', title: 'Focus', body: 'Elena is thirty-four.', now: NOW });

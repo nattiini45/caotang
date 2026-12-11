@@ -8,6 +8,10 @@ import { FRIEND, LANDING, STORM, makeState } from '../fixtures.js';
 
 const ROLE = 'ROLE: the drafting system text.';
 
+const CONTINUE_STORM = { tool: 'scene.draft', instruction: 'Brief: the lamp fails.', focus: STORM, mode: 'continue' } as const;
+
+const HELLO: ContextRequest = { task: { tool: 'meta', instruction: 'Request: hello' }, role: ROLE };
+
 function workerPort(options: Parameters<typeof createContextPort>[0]) {
   const seen: ProjectedContextInput[] = [];
   const port = createContextPort({
@@ -21,15 +25,15 @@ function workerPort(options: Parameters<typeof createContextPort>[0]) {
 }
 
 const requests: { name: string; request: ContextRequest }[] = [
-  { name: 'meta', request: { task: { tool: 'meta', instruction: 'Request: hello' }, role: ROLE } },
-  { name: 'scene.draft continue', request: { task: { tool: 'scene.draft', instruction: 'Brief: the lamp fails.', focus: STORM, mode: 'continue' }, role: ROLE } },
+  { name: 'meta', request: HELLO },
+  { name: 'scene.draft continue', request: { task: CONTINUE_STORM, role: ROLE } },
   { name: 'scene.draft draft', request: { task: { tool: 'scene.draft', instruction: 'Brief: begin.', focus: FRIEND, mode: 'draft' }, role: ROLE } },
   { name: 'synopsis.fill', request: { task: { tool: 'synopsis.fill', instruction: 'Brief: summarise.', focus: LANDING }, role: ROLE } },
   { name: 'continuity.scan', request: { task: { tool: 'continuity.scan', instruction: 'Scan.', scope: [LANDING, STORM] }, role: ROLE } },
   {
     name: 'with history and languages',
     request: {
-      task: { tool: 'scene.draft', instruction: 'Brief: the lamp fails.', focus: STORM, mode: 'continue' },
+      task: CONTINUE_STORM,
       role: ROLE,
       turns: [
         { turnId: 't-1', intent: 'Reorder the first act.', restoredAt: 1_700_000_000_000 },
@@ -65,7 +69,7 @@ describe('the worker seam assembles byte-identically to the synchronous port', (
       config: { formatTime: (ms) => `local-${new Date(ms).toISOString().slice(11, 16)}` },
     });
     const request: ContextRequest = {
-      task: { tool: 'scene.draft', instruction: 'Brief: the lamp fails.', focus: STORM, mode: 'continue' },
+      task: CONTINUE_STORM,
       role: ROLE,
       turns: [{ turnId: 't-1', intent: 'Earlier.', restoredAt: 1_700_000_000_000 }],
     };
@@ -109,8 +113,7 @@ describe('the async method is additive and optional', () => {
   it('a port with a compute executor offers assembleAsync and keeps assemble', async () => {
     const { port } = workerPort({ state: makeState() });
     expect(typeof port.assembleAsync).toBe('function');
-    const request: ContextRequest = { task: { tool: 'meta', instruction: 'Request: hello' }, role: ROLE };
-    expect(port.assemble(request)).toEqual(await port.assembleAsync?.(request));
+    expect(port.assemble(HELLO)).toEqual(await port.assembleAsync?.(HELLO));
   });
 
   it('a rejecting executor rejects the async call; it never falls back to synchronous work', async () => {
@@ -120,17 +123,16 @@ describe('the async method is additive and optional', () => {
         throw new Error('worker unavailable');
       },
     });
-    await expect(port.assembleAsync?.({ task: { tool: 'meta', instruction: 'Request: hello' }, role: ROLE })).rejects.toThrow('worker unavailable');
+    await expect(port.assembleAsync?.(HELLO)).rejects.toThrow('worker unavailable');
   });
 
   it('the projection reads the live state at each call', async () => {
     let current = makeState();
     const { port } = workerPort({ state: () => current });
-    const request: ContextRequest = { task: { tool: 'meta', instruction: 'Request: hello' }, role: ROLE };
-    const before = await port.assembleAsync?.(request);
+    const before = await port.assembleAsync?.(HELLO);
     current = makeState();
     current.manifest.project.name = 'A renamed project';
-    const after = await port.assembleAsync?.(request);
+    const after = await port.assembleAsync?.(HELLO);
     expect(before?.messages[1]?.content).not.toContain('A renamed project');
     expect(after?.messages[1]?.content).toContain('A renamed project');
   });
@@ -140,7 +142,7 @@ describe('assembleProjected is the worker-side computation', () => {
   it('runs the same assembly over a projected input with the restore-time lookup rebuilt', () => {
     const state = makeState();
     const request: ContextRequest = {
-      task: { tool: 'scene.draft', instruction: 'Brief: the lamp fails.', focus: STORM, mode: 'continue' },
+      task: CONTINUE_STORM,
       role: ROLE,
       turns: [{ turnId: 't-1', intent: 'Earlier.', restoredAt: 1_700_000_000_000 }],
       languages: { ui: 'de', project: 'fr' },

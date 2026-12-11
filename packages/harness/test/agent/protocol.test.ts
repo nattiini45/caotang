@@ -40,10 +40,7 @@ describe('parseReply: the two reply shapes', () => {
   });
 
   it('leaves what is not a whole fence as it is', () => {
-    for (const content of ['', '   ', '``````', '```json```', '`````', '```{"reply":"ok"}', '{"reply":"ok"}```']) {
-      const parsed = parseReply(content);
-      expect(parsed.ok).toBe(false);
-    }
+    for (const content of ['', '   ', '``````', '```json```', '`````', '```{"reply":"ok"}', '{"reply":"ok"}```']) expect(parseReply(content).ok).toBe(false);
   });
 
   it('reads a long run of blanks after an opening fence in linear time', () => {
@@ -55,39 +52,31 @@ describe('parseReply: the two reply shapes', () => {
   });
 });
 
+/** Why a reply was refused. Fails the test for a reply that parses. */
+function refusalOfReply(content: string): string {
+  const parsed = parseReply(content);
+  if (parsed.ok) throw new Error(`expected a refusal, got ${JSON.stringify(parsed.value)}`);
+  return parsed.error;
+}
+
 describe('parseReply: refusals name the shape the reply should have had', () => {
-  it('refuses prose, with the shape the model must use', () => {
-    const parsed = parseReply('Sure, I will do that.');
-    expect(parsed.ok).toBe(false);
-    if (!parsed.ok) expect(parsed.error).toContain('not valid JSON');
+  it.each([
+    ['prose, with the shape the model must use', 'Sure, I will do that.', 'not valid JSON'],
+    ['a JSON value that is not an object', '[1,2,3]', 'not a JSON object'],
+    ['an object with neither key', '{"answer":"no"}', 'neither "steps" nor "reply"'],
+  ])('refuses %s', (_name, content, words) => {
+    expect(refusalOfReply(content)).toContain(words);
   });
 
   it('knows nothing of a cut: a reply the provider cut mid-object reads as malformed, and the loop words the cut (issue #97)', () => {
-    const parsed = parseReply('{"steps": [{"tool": "meta.set", "params": {"targets": ["');
-    expect(parsed.ok).toBe(false);
-    if (!parsed.ok) {
-      expect(parsed.error).toContain('not valid JSON');
-      expect(parsed.error).not.toContain('cut');
-    }
-  });
-
-  it('refuses a JSON value that is not an object', () => {
-    const parsed = parseReply('[1,2,3]');
-    expect(parsed.ok).toBe(false);
-    if (!parsed.ok) expect(parsed.error).toContain('not a JSON object');
-  });
-
-  it('refuses an object with neither key', () => {
-    const parsed = parseReply('{"answer":"no"}');
-    expect(parsed.ok).toBe(false);
-    if (!parsed.ok) expect(parsed.error).toContain('neither "steps" nor "reply"');
+    const error = refusalOfReply('{"steps": [{"tool": "meta.set", "params": {"targets": ["');
+    expect(error).toContain('not valid JSON');
+    expect(error).not.toContain('cut');
   });
 
   it('refuses an empty step list and a step with a key the schema does not declare', () => {
     expect(parseReply('{"steps":[]}').ok).toBe(false);
-    const extra = parseReply('{"steps":[{"tool":"meta.set","params":{},"expect":"x","proposal":"injected"}]}');
-    expect(extra.ok).toBe(false);
-    if (!extra.ok) expect(extra.error).toContain('refused');
+    expect(refusalOfReply('{"steps":[{"tool":"meta.set","params":{},"expect":"x","proposal":"injected"}]}')).toContain('refused');
   });
 
   it('refuses a blank reply', () => {
@@ -96,9 +85,7 @@ describe('parseReply: refusals name the shape the reply should have had', () => 
 
   it('refuses a step list over the plan bound, and the schema hint sent with the request declares the same bound', () => {
     const steps = Array.from({ length: PLAN_STEPS_MAX + 1 }, () => ({ tool: 'meta.set', params: { targets: ['x'], label: 'act-2' }, expect: 'labelled' }));
-    const parsed = parseReply(JSON.stringify({ steps }));
-    expect(parsed.ok).toBe(false);
-    if (!parsed.ok) expect(parsed.error).toContain(`at most ${PLAN_STEPS_MAX}`);
+    expect(refusalOfReply(JSON.stringify({ steps }))).toContain(`at most ${PLAN_STEPS_MAX}`);
     // The hint the model reads states the cap too, so a reply aiming at its own schema never trips it.
     const hint = REPLY_SCHEMA_HINT.oneOf[0];
     expect(hint.properties.steps.maxItems).toBe(PLAN_STEPS_MAX);
