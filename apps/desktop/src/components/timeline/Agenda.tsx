@@ -62,6 +62,19 @@ function proposedOr<T>(change: Change<T> | undefined, declared: T | null | undef
   return change === undefined ? declared : change.to;
 }
 
+/** An editable select cell; each option is its value and its words. */
+function ChoiceCell({ label, value, options, onChoose }: { readonly label: string; readonly value: string; readonly options: readonly (readonly [value: string, words: string])[]; readonly onChoose: (value: string) => void }): ReactNode {
+  return (
+    <select aria-label={accessibleText(label)} value={value} onChange={(event) => onChoose(event.target.value)}>
+      {options.map(([option, words]) => (
+        <option key={option} value={option}>
+          {words}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 export function Agenda({ model, lens, labels, language, povName, activeDocId, onOpen, onOpenFindings, edit }: AgendaProps): ReactNode {
   const [sort, setSort] = useState<AgendaSort | undefined>(undefined);
   const [shown, setShown] = useState<Readonly<Record<string, number>>>({});
@@ -163,35 +176,24 @@ export function Agenda({ model, lens, labels, language, povName, activeDocId, on
                       {edit === undefined ? (
                         labels.modeName(item.mode)
                       ) : (
-                        <select
-                          aria-label={accessibleText(t`Mode for ${{ title: item.title }}`)}
+                        <ChoiceCell
+                          label={t`Mode for ${{ title: item.title }}`}
                           value={proposedOr(proposed?.mode, declared?.mode) ?? 'linear'}
-                          onChange={(event) => edit.onMeta(item.nodeId, { mode: event.target.value })}
-                        >
-                          {TIMELINE_MODES.map((mode) => (
-                            <option key={mode} value={mode}>
-                              {modeLabel(mode)}
-                            </option>
-                          ))}
-                        </select>
+                          options={TIMELINE_MODES.map((mode) => [mode, modeLabel(mode)] as const)}
+                          onChoose={(mode) => edit.onMeta(item.nodeId, { mode })}
+                        />
                       )}
                     </td>
                     <td>
                       {edit === undefined ? (
                         item.pov === undefined ? '\u2014' : <UserText value={povName(item.pov)} lang={language} />
                       ) : (
-                        <select
-                          aria-label={accessibleText(t`Point of view for ${{ title: item.title }}`)}
+                        <ChoiceCell
+                          label={t`Point of view for ${{ title: item.title }}`}
                           value={proposedOr(proposed?.pov, declared?.pov) ?? ''}
-                          onChange={(event) => edit.onMeta(item.nodeId, { pov: event.target.value === '' ? null : event.target.value })}
-                        >
-                          <option value="">{t`No point of view declared`}</option>
-                          {edit.povChoices.map((choice) => (
-                            <option key={choice.id} value={choice.id}>
-                              {choice.name}
-                            </option>
-                          ))}
-                        </select>
+                          options={[['', t`No point of view declared`], ...edit.povChoices.map((choice) => [choice.id, choice.name] as const)]}
+                          onChoose={(pov) => edit.onMeta(item.nodeId, { pov: pov === '' ? null : pov })}
+                        />
                       )}
                     </td>
                     <td>
@@ -213,19 +215,12 @@ export function Agenda({ model, lens, labels, language, povName, activeDocId, on
                       {edit === undefined ? (
                         labels.partName(item.part)
                       ) : (
-                        <select
-                          aria-label={accessibleText(t`Story part for ${{ title: item.title }}`)}
+                        <ChoiceCell
+                          label={t`Story part for ${{ title: item.title }}`}
                           value={proposedOr(proposed?.part, declared?.part) ?? ''}
-                          onChange={(event) => edit.onMeta(item.nodeId, { part: event.target.value === '' ? null : (event.target.value as ProposalPart) })}
-                        >
-                          <option value="">{t`Inherit the folder’s part (${{ part: labels.partName(item.part) }})`}</option>
-                          <option value="main">{storyPartLabel('main')}</option>
-                          {STORY_PARTS.map((part) => (
-                            <option key={part} value={part}>
-                              {storyPartLabel(part)}
-                            </option>
-                          ))}
-                        </select>
+                          options={[['', t`Inherit the folder’s part (${{ part: labels.partName(item.part) }})`], ...(['main', ...STORY_PARTS] as const).map((part) => [part, storyPartLabel(part)] as const)]}
+                          onChoose={(part) => edit.onMeta(item.nodeId, { part: part === '' ? null : (part as ProposalPart) })}
+                        />
                       )}
                     </td>
                     {edit === undefined ? null : (
