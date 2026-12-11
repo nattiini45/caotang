@@ -33,22 +33,17 @@
  *
  * ## External callers
  *
- * An external host is handed `harness.external`, not the harness. It binds every call
- * to `source: 'mcp'`, takes no approval from its caller, and has no plan runner, no
- * undo store and no log. A write-auto tool runs for it only where the project has
- * opted in (`externalWrites`, extensibility §9). A write-confirm tool never runs for
- * it in this build, because no approval reaches an external caller. An external
- * turn's id is prefixed, so it cannot share a turn's cache, idempotency record or
- * undo group with a native turn.
+ * An external host is handed `harness.external`, not the harness: every call is bound to `source: 'mcp'`, carries no approval, and runs
+ * under a prefixed turn id (runtime/gate.ts `externalTurnId`). A write-auto tool runs for it only where the project has opted in
+ * (`externalWrites`, extensibility §9); a write-confirm tool never does. Its rows are restamped with its source on the way into the
+ * log (runtime/wiring.ts `taggedLog`).
  *
- * ## The source tag
+ * ## Where the rest lives
  *
- * `ActivityEntry.source` is reserved for the external caller (command-bus §8), and
- * the bus stamps `'native'` on every row it writes. A call from the MCP surface
- * therefore has its rows restamped on the way into the log: the bus is given a
- * log that tags each appended entry with the caller's source. The bus is not
- * changed. The restamp is one line, and it is listed as a cross-scope request so
- * the bus can take the source itself later.
+ * runtime/gate.ts admits a call (identity, the tool gate, the runtime's own refusals); runtime/rules-view.ts reads the agent rules;
+ * runtime/hook-bridge.ts asks the writer's hooks; runtime/port-runner.ts runs an injected port; runtime/awaited.ts runs a call that
+ * waits (an async port, or one the MCP and model hooks watch); runtime/external.ts runs a loaded external tool; runtime/listing.ts,
+ * runtime/macros.ts and runtime/skills.ts say what a turn may be offered; runtime/outcomes.ts settles an answer.
  */
 
 import {
