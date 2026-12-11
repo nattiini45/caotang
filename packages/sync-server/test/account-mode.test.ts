@@ -52,6 +52,9 @@ const runtime = (bindings: Record<string, string> = {}, options: { migrate?: boo
   startWorker({ bindings, hub: hubs, database: options.database, log: options.log }, options.migrate === false ? [] : MIGRATIONS);
 type Harness = Awaited<ReturnType<typeof runtime>>;
 
+/** The status `GET /v1/session` answers `worker` for a request carrying `cookie`. */
+const sessionStatus = async (worker: Harness, cookie: string): Promise<number> => (await worker.dispatch('/v1/session', { headers: { Cookie: cookie } })).status;
+
 type TestHub = {
   nextAlarm(): Promise<number | null>;
   runAlarm(): Promise<void>;
@@ -130,7 +133,7 @@ describe('desktop connection grants', () => {
     const second = await (await post('start', { challenge })).json() as { code: string; connection: string };
     expect((await post('approve', { connection: second.connection, code: second.code, account: 'github:101' }, browser)).status).toBe(204);
     const otherDesktop = (await post('redeem', { connection: second.connection, verifier })).headers.getSetCookie()[0]!.split(';')[0]!;
-    expect((await h.dispatch('/v1/session', { headers: { Cookie: otherDesktop } })).status).toBe(200);
+    expect(await sessionStatus(h, otherDesktop)).toBe(200);
     const desktopSocket = await h.connect(desktop);
     const otherSocket = await h.connect(otherDesktop);
     expect((await h.dispatch('/v1/auth/logout', { method: 'POST', headers: { Cookie: desktop, Origin: ORIGIN } })).status).toBe(204);
@@ -140,19 +143,19 @@ describe('desktop connection grants', () => {
     otherSocket.socket.send('ping');
     await expect.poll(() => otherSocket.messages).toEqual(['pong']);
     otherSocket.socket.terminate();
-    expect((await h.dispatch('/v1/session', { headers: { Cookie: desktop } })).status).toBe(401);
+    expect(await sessionStatus(h, desktop)).toBe(401);
     expect((await h.dispatch('/v1/account', { headers: { Cookie: desktop } })).status).toBe(401);
-    expect((await h.dispatch('/v1/session', { headers: { Cookie: otherDesktop } })).status).toBe(200);
-    expect((await h.dispatch('/v1/session', { headers: { Cookie: browser } })).status).toBe(200);
+    expect(await sessionStatus(h, otherDesktop)).toBe(200);
+    expect(await sessionStatus(h, browser)).toBe(200);
     // A browser's own logout still only clears its cookie, as before: the ticket it held is not tracked on the server.
     const spare = (await h.signIn('reader-one')).session!;
     expect((await h.dispatch('/v1/auth/logout', { method: 'POST', headers: { Cookie: spare, Origin: ORIGIN } })).status).toBe(204);
-    expect((await h.dispatch('/v1/session', { headers: { Cookie: otherDesktop } })).status).toBe(200);
+    expect(await sessionStatus(h, otherDesktop)).toBe(200);
 
     // Signing out everywhere in the browser ends every desktop session at once.
     expect((await h.dispatch('/v1/auth/logout-all', { method: 'POST', headers: { Cookie: browser, Origin: ORIGIN } })).status).toBe(204);
-    expect((await h.dispatch('/v1/session', { headers: { Cookie: desktop } })).status).toBe(401);
-    expect((await h.dispatch('/v1/session', { headers: { Cookie: otherDesktop } })).status).toBe(401);
+    expect(await sessionStatus(h, desktop)).toBe(401);
+    expect(await sessionStatus(h, otherDesktop)).toBe(401);
   });
 
   it('does not accept desktop requests unless an account deployment opts in', async () => {
@@ -495,7 +498,7 @@ describe('the Worker in account mode', () => {
     expect(cleared.headers.getSetCookie()[0]).toContain('Max-Age=0');
     expect((await withoutDatabase.dispatch('/v1/auth/logout', { method: 'POST', headers: { Cookie: cookie } })).status).toBe(503);
     expect((await withoutDatabase.dispatch('/v1/auth/logout', { method: 'POST', headers: { Cookie: `${cookie}x`, Origin: ORIGIN } })).status).toBe(503);
-    expect((await withoutDatabase.dispatch('/v1/session', { headers: { Cookie: cookie } })).status).toBe(503);
+    expect(await sessionStatus(withoutDatabase, cookie)).toBe(503);
   });
 
   it('returns a sanitized 503 when the account database fails and issues no session', async () => {
@@ -521,10 +524,10 @@ describe('the Worker in account mode', () => {
     await h.invite('reader-one');
     const { session: first, accountId: before } = await h.signInAccount('reader-one');
     await h.revoke('reader-one');
-    expect((await h.dispatch('/v1/session', { headers: { Cookie: first } })).status).toBe(401);
+    expect(await sessionStatus(h, first)).toBe(401);
     expect((await h.signIn('reader-one')).finish.status).toBe(403);
     await h.invite('reader-one');
-    expect((await h.dispatch('/v1/session', { headers: { Cookie: first } })).status).toBe(401);
+    expect(await sessionStatus(h, first)).toBe(401);
     expect((await h.signInAccount('reader-one')).accountId).toBe(before);
   });
 
@@ -532,10 +535,10 @@ describe('the Worker in account mode', () => {
     const h = await runtime();
     await h.invite('reader-one');
     const legacy = signed({ purpose: 'session', origin: ORIGIN, expires: Date.now() + 60_000, identity: { id: 'github:101', login: 'reader-one' } });
-    expect((await h.dispatch('/v1/session', { headers: { Cookie: legacy } })).status).toBe(401);
+    expect(await sessionStatus(h, legacy)).toBe(401);
     const account = (await h.signIn('reader-one')).session!;
     const allowlist = await runtime({ AUTHENTICATION_MODE: 'allowlist', ALLOWED_GITHUB_LOGINS: 'reader-one' });
-    expect((await allowlist.dispatch('/v1/session', { headers: { Cookie: account } })).status).toBe(401);
+    expect(await sessionStatus(allowlist, account)).toBe(401);
     expect((await allowlist.dispatch('/v1/account', { headers: { Cookie: legacy } })).status).toBe(404);
     for (const [runtimeUnderTest, cookie] of [[allowlist, account], [h, legacy]] as const) {
       const cleared = await runtimeUnderTest.dispatch('/v1/auth/logout', { method: 'POST', headers: { Cookie: cookie, Origin: ORIGIN } });
@@ -554,7 +557,7 @@ describe('the Worker in account mode', () => {
     const result = await h.dispatch('/v1/auth/logout-all', { method: 'POST', headers: { Cookie: one, Origin: ORIGIN } });
     expect(result.status).toBe(204);
     expect(result.headers.getSetCookie()[0]).toContain('Max-Age=0');
-    for (const session of [one, two]) expect((await h.dispatch('/v1/session', { headers: { Cookie: session } })).status).toBe(401);
+    for (const session of [one, two]) expect(await sessionStatus(h, session)).toBe(401);
     expect((await h.signIn('reader-one')).session).toBeDefined();
   });
 
