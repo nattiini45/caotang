@@ -1,13 +1,12 @@
 /**
  * The contact sheet — storyboard.md §6. The page plan is the part with structure, so most of this file checks
  * positions: what fits on a page, what sits inside the margins, what overlaps, and in what order cards read.
- * The PDF port is exercised with a stand-in emitter: no package wires one into `ContactSheetPdfRenderer`; the PDF the app writes is the exporter's (`contact-sheet-pdf`, which draws the plan over pdf-lib itself), tested there.
+ * The PDF the app writes is the exporter's (`contact-sheet-pdf`, which draws the plan over pdf-lib itself), tested there.
  */
 
 import { describe, expect, it } from 'vitest';
 
 import {
-  ContactSheetPdfRenderer,
   SHEET_LAYOUT,
   planContactSheet,
   sheetSpecRowOf,
@@ -22,13 +21,17 @@ import {
   shotsInBinderOrder,
   paginate,
   wrapText,
-  type ContactSheetDocument,
+  readImage,
+  readShotMeta,
+  shotFieldOf,
+  type ContactSheetOptions,
+  type LoadedImage,
   type PlacedCard,
   type SheetCard,
   type SheetPlan,
 } from '../src/index.js';
 
-import { addFolder } from '@caotang/store';
+import { addFolder, type ArtifactFs, type ProjectState } from '@caotang/store';
 
 import { setNodeKind } from '../src/nodes.js';
 import { CountingFs, NOW, buildFixture, pngBytes } from './fixtures.js';
@@ -356,7 +359,20 @@ describe('fillTemplate: the exporter’s placeholder rule', () => {
   });
 });
 
-describe('the renderer: the page plan, the images, and the PDF port', () => {
+/** The plan with each shot's picture read from assets/ first, as the exporter reads them before it draws. */
+async function sheetOf(fs: ArtifactFs, state: ProjectState, selection?: readonly string[], options: ContactSheetOptions = {}) {
+  const images = new Map<string, LoadedImage>();
+  for (const node of shotsInBinderOrder(state, selection)) {
+    const assetId = readShotMeta(shotFieldOf(node)).meta.image;
+    const loaded = assetId === undefined || images.has(assetId) ? undefined : await readImage(fs, assetId);
+    if (loaded !== undefined) images.set(loaded.assetId, loaded);
+  }
+  const note = (assetId: string): string => `image ${assetId} could not be read from assets/, so its cards draw a placeholder`;
+  const planned = planContactSheet(state, selection, (assetId) => (images.has(assetId) ? { drawn: true } : { drawn: false, note: note(assetId) }), options);
+  return { ...planned, images };
+}
+
+describe('the plan from the project, with the pictures read from assets/', () => {
   async function project() {
     const fixture = buildFixture();
     const fs = new CountingFs();
@@ -381,7 +397,7 @@ describe('the renderer: the page plan, the images, and the PDF port', () => {
 
   it('builds a plan with each card’s picture loaded from assets/, and a placeholder where the file is absent', async () => {
     const { fixture, fs, assetId } = await project();
-    const document = await new ContactSheetPdfRenderer().build(fs, fixture.state, ['board1']);
+    const document = await sheetOf(fs, fixture.state, ['board1']);
     const [first, second] = allCards(document.plan);
     expect(first?.hasImage).toBe(true);
     expect(second?.hasImage).toBe(false);
@@ -392,32 +408,32 @@ describe('the renderer: the page plan, the images, and the PDF port', () => {
 
   it('writes the spec row the card shows, from the same values the CSV reads', async () => {
     const { fixture, fs } = await project();
-    const document = await new ContactSheetPdfRenderer().build(fs, fixture.state, ['board1']);
+    const document = await sheetOf(fs, fixture.state, ['board1']);
     expect(allCards(document.plan)[0]?.spec.map((line) => line.text)).toEqual(['Wide shot (WS) · Low angle · 2.5 s']);
   });
 
   it('numbers the chips the way the CSV does, from 1 in binder order', async () => {
     const { fixture, fs } = await project();
-    const document = await new ContactSheetPdfRenderer().build(fs, fixture.state);
+    const document = await sheetOf(fs, fixture.state);
     expect(allCards(document.plan).map((placed) => placed.chipText.text)).toEqual(['1', '2']);
   });
 
   it('names the header after the one storyboard it draws, or the one its shots sit in, and after all shots otherwise', async () => {
     const { fixture, fs } = await project();
-    const single = await new ContactSheetPdfRenderer().build(fs, fixture.state, ['board1'], { headerTemplate: '{storyboard}' });
-    const whole = await new ContactSheetPdfRenderer().build(fs, fixture.state, undefined, { headerTemplate: '{storyboard}' });
+    const single = await sheetOf(fs, fixture.state, ['board1'], { headerTemplate: '{storyboard}' });
+    const whole = await sheetOf(fs, fixture.state, undefined, { headerTemplate: '{storyboard}' });
     expect(single.plan.pages[0]?.title.text).toBe('Board');
     expect(whole.plan.pages[0]?.title.text).toBe('Board');
     const second = addFolder(fixture.state, { id: 'board2', parentId: 'manuscript', title: 'Second board', now: NOW });
     setNodeKind(second, 'storyboard');
     addShotNode(fixture.state, { parentId: 'board2', title: 'three', stored: {}, id: 'n_SHOTTRE001', now: NOW });
-    const both = await new ContactSheetPdfRenderer().build(fs, fixture.state, undefined, { headerTemplate: '{storyboard}' });
+    const both = await sheetOf(fs, fixture.state, undefined, { headerTemplate: '{storyboard}' });
     expect(both.plan.pages[0]?.title.text).toBe('All shots');
   });
 
   it('fills the header template with the project and the date it is given', async () => {
     const { fixture, fs } = await project();
-    const document = await new ContactSheetPdfRenderer().build(fs, fixture.state, undefined, {
+    const document = await sheetOf(fs, fixture.state, undefined, {
       headerTemplate: '{project} · {storyboard} · {date}',
       project: 'Lighthouse',
       now: new Date('2026-10-08T12:00:00.000Z'),
@@ -427,36 +443,9 @@ describe('the renderer: the page plan, the images, and the PDF port', () => {
 
   it('says so, and draws nothing, when a selection names a node the project does not hold', async () => {
     const { fixture, fs } = await project();
-    const document = await new ContactSheetPdfRenderer().build(fs, fixture.state, ['n_NOPE00001']);
+    const document = await sheetOf(fs, fixture.state, ['n_NOPE00001']);
     expect(allCards(document.plan)).toEqual([]);
     expect(document.notes.join('\n')).toContain('no node "n_NOPE00001"');
-  });
-
-  it('refuses to render a PDF with no engine wired, naming the reason, and never writes an empty file', async () => {
-    const { fixture, fs } = await project();
-    const result = await new ContactSheetPdfRenderer().render(fs, fixture.state, ['board1']);
-    expect(result).toMatchObject({ ok: false, refusal: { code: 'pdf-engine-not-wired' } });
-    expect(result.ok === false && result.refusal.message).toContain('no PDF engine is wired into this renderer');
-  });
-
-  it('hands the plan and the images to the emitter, and returns what the emitter wrote', async () => {
-    const { fixture, fs, assetId } = await project();
-    const seen: ContactSheetDocument[] = [];
-    const emitter = {
-      emit: async (document: ContactSheetDocument): Promise<Uint8Array> => {
-        seen.push(document);
-        return new Uint8Array([0x25, 0x50, 0x44, 0x46]);
-      },
-    };
-    const result = await new ContactSheetPdfRenderer(emitter).render(fs, fixture.state, ['board1']);
-    expect(seen).toHaveLength(1);
-    expect(seen[0]?.images.has(assetId)).toBe(true);
-    expect(result).toMatchObject({ ok: true, value: { pages: 1 } });
-    if (result.ok) expect([...result.value.bytes]).toEqual([0x25, 0x50, 0x44, 0x46]);
-  });
-
-  it('identifies itself as the contact-sheet recipe the exporter will name', () => {
-    expect(new ContactSheetPdfRenderer()).toMatchObject({ id: 'contact-sheet-pdf', mime: 'application/pdf' });
   });
 });
 

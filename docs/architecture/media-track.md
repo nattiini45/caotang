@@ -65,7 +65,7 @@ The unifying idea behind the items above: **a single narrative source compiled t
 | Novel / prose | MD, TXT, DOCX, EPUB | existing `exporter` 📐 (EPUB = client-side, exporter.md §3a) |
 | Screenplay | Fountain, FDX, PDF | [screenplay.md](screenplay.md) §5 (`FountainRenderer` identity + `FdxRenderer` import-first + `PdfRenderer` paginated) |
 | Game narrative | Ink JSON (compiled), dialogue table CSV/XLSX | [dialogue-narrative.md](dialogue-narrative.md) §4 (`DialogueTableRenderer` + inkjs compile passthrough) |
-| Production | Shot list CSV/XLSX + contact-sheet PDF | [storyboard.md](storyboard.md) §6 (`ShotListCsvRenderer` and its XLSX variant + `ContactSheetPdfRenderer`) |
+| Production | Shot list CSV/XLSX + contact-sheet PDF | [storyboard.md](storyboard.md) §6 (`shot-list-csv` and its XLSX variant + `contact-sheet-pdf`) |
 | AI video | Per-vendor shot-prompt pack (JSON/MD/CSV) | [video-prompt-pack.md](video-prompt-pack.md) §5 (`PromptPackRenderer` + vendor templates) |
 | Review | Coherence report (MD/JSON) | [coherence.md](coherence.md) (findings export = the standard report path) |
 | Comics | Comic PDF, CBZ, fixed-layout comic EPUB | [comics.md](comics.md) §5 (`render-comic-pdf.ts`; the browser rasterizer and `ComicInfo.xml`) |
