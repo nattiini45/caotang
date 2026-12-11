@@ -28,8 +28,9 @@ const sources: CitationSource[] = [
   { entryId: 'c_ccc', name: 'No key at all' },
 ];
 
-const style = (): ReturnType<typeof readStyle> =>
-  readStyle('<?xml version="1.0" encoding="utf-8"?>\n<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">\n  <macro name="author"><names variable="author"><name form="short" name-as-sort-order="never" and="text"/></names></macro>\n  <citation><layout prefix="(" suffix=")" delimiter="; "><group delimiter=", "><text macro="author"/><date variable="issued" form="numeric" date-parts="year"/></group></layout></citation>\n  <bibliography><sort><key macro="author"/><key variable="issued"/></sort><layout suffix="."><group delimiter=". "><text macro="author"/><date variable="issued" form="numeric" date-parts="year"/><text variable="title"/><text variable="publisher"/><text variable="container-title"/></group></layout></bibliography>\n</style>');
+const read = readStyle('<?xml version="1.0" encoding="utf-8"?>\n<style xmlns="http://purl.org/net/xbiblio/csl" class="in-text" version="1.0">\n  <macro name="author"><names variable="author"><name form="short" name-as-sort-order="never" and="text"/></names></macro>\n  <citation><layout prefix="(" suffix=")" delimiter="; "><group delimiter=", "><text macro="author"/><date variable="issued" form="numeric" date-parts="year"/></group></layout></citation>\n  <bibliography><sort><key macro="author"/><key variable="issued"/></sort><layout suffix="."><group delimiter=". "><text macro="author"/><date variable="issued" form="numeric" date-parts="year"/><text variable="title"/><text variable="publisher"/><text variable="container-title"/></group></layout></bibliography>\n</style>');
+if (!read.ok) throw new Error('the fixture style is refused');
+const style = read.style;
 
 describe('sourceIndex', () => {
   it('keeps the entries a key names, and leaves an entry with no key out', () => {
@@ -113,13 +114,10 @@ describe('resolveBodies', () => {
 });
 
 describe('renderBodyCitations', () => {
-  const read = style();
-
   it('renders a citation and a bibliography entry from the codex', () => {
-    if (!read.ok) throw new Error('the fixture style is refused');
     const index = sourceIndex(sources);
     const bodies = resolveBodies([{ docId: 'n_1', body: 'One [@example2021] and two [@other2019].' }], index);
-    const rendered = renderBodyCitations(bodies, { style: read.style, locales: { 'en-US': LOCALE_EN } });
+    const rendered = renderBodyCitations(bodies, { style, locales: { 'en-US': LOCALE_EN } });
     expect(rendered.citations.map((c) => c.pieces.map((p) => p.text).join(''))).toEqual(['(Example and Sample, 2021)', '(Placeholder, 2019)']);
     expect(rendered.bibliography.map((entry) => entry.pieces.map((p) => p.text).join(''))).toEqual([
       'Example and Sample. 2021. The made-up book of examples. Imaginary Press.',
@@ -129,17 +127,15 @@ describe('renderBodyCitations', () => {
   });
 
   it('carries a locator through to the citation', () => {
-    if (!read.ok) throw new Error('refused');
     const index = sourceIndex(sources);
     const bodies = resolveBodies([{ docId: 'n_1', body: 'See [@other2019, p. 114].' }], index);
-    const rendered = renderBodyCitations(bodies, { style: read.style, locales: { 'en-US': LOCALE_EN } });
+    const rendered = renderBodyCitations(bodies, { style, locales: { 'en-US': LOCALE_EN } });
     expect(rendered.citations).toHaveLength(1);
   });
 
   it('renders nothing, and says so, when a document cites only keys nothing answers', () => {
-    if (!read.ok) throw new Error('refused');
     const bodies = resolveBodies([{ docId: 'n_1', body: 'Nothing [@nowhere].' }], sourceIndex([]));
-    const rendered = renderBodyCitations(bodies, { style: read.style });
+    const rendered = renderBodyCitations(bodies, { style });
     expect(rendered.citations).toEqual([]);
     expect(rendered.bibliography).toEqual([]);
     expect(rendered.missing.map((m) => m.key)).toEqual(['nowhere']);
