@@ -19,7 +19,7 @@ export function codexScanExtra(rows: readonly PreviewCodexRow[], answers: Readon
   for (const row of rows) {
     const answer = codexAnswerOf(row, answers);
     if (answer.action === 'skip') continue;
-    const name = answer.action === 'rename' && answer.name.trim() !== '' ? answer.name.trim() : row.name;
+    const name = renamedTo(answer) ?? row.name;
     if (answer.action !== 'page') {
       parts.push({ label: name, text: name });
       if (row.description !== undefined && row.description !== '') parts.push({ label: name, text: row.description });
@@ -57,6 +57,15 @@ export type CodexAnswer =
 function codexAnswerOf(row: PreviewCodexRow, answers: Readonly<Record<string, CodexAnswer>>): CodexAnswer {
   return answers[row.id] ?? (row.initialAction === 'skip' ? { action: 'skip' } : { action: 'import' });
 }
+
+/** The name a rename answer gives, trimmed; undefined for any other answer or a blank name. */
+function renamedTo(answer: CodexAnswer | undefined): string | undefined {
+  const name = answer?.action === 'rename' ? answer.name.trim() : '';
+  return name === '' ? undefined : name;
+}
+
+/** Whether a node is a folder in the binder: it has children, or it is a part or a chapter. */
+const isFolderNode = (node: PreviewNode): boolean => (node.children?.length ?? 0) > 0 || node.role === 'part' || node.role === 'chapter';
 
 /** The name a row's codex entry is made under; undefined when its answer makes none (skipped, a page only, a blank rename). */
 function entryNameOf(row: PreviewCodexRow, answers: Readonly<Record<string, CodexAnswer>>): string | undefined {
@@ -96,7 +105,7 @@ export function codexBatchRefusal(rows: readonly PreviewCodexRow[], answers: Rea
   let text = 0;
   for (const row of rows) {
     const answer = codexAnswerOf(row, answers);
-    const entry = answer.action === 'import' || (answer.action === 'rename' && answer.name.trim() !== '');
+    const entry = answer.action === 'import' || renamedTo(answer) !== undefined;
     if (entry) entries += 1;
     if (row.page !== undefined && (entry || answer.action === 'page')) {
       pages += 1;
@@ -234,8 +243,7 @@ export function sceneMappingLosses(
   const walk = (nodes: readonly PreviewNode[], excluded: boolean): void => {
     for (const node of nodes) {
       const out = excluded || edits.excluded.includes(node.id);
-      const document = (node.children?.length ?? 0) === 0 && node.role !== 'part' && node.role !== 'chapter';
-      if (!out && document) {
+      if (!out && !isFolderNode(node)) {
         const seen = new Set<'pov' | 'day'>();
         const directPov = node.sceneMeta?.pov?.trim();
         if (firstMapped(node, mapping, 'pov') === undefined && directPov !== undefined && directPov !== '' && !rules.pov.valid(directPov)) lose(rules.pov.invalid(directPov));
@@ -302,12 +310,10 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
 
   const push = (node: PreviewNode, parent: number | undefined, place: 'research' | undefined): void => {
     if (edits.excluded.includes(node.id)) return;
-    const isFolder = (node.children?.length ?? 0) > 0 || node.role === 'part' || node.role === 'chapter';
     if (node.role === 'front' || node.role === 'back') {
       const where = node.place ?? 'research';
       if (where === 'skip') {
-        const title = node.title;
-        notices.push(t`“${title}” was left out, as chosen in the preview.`);
+        notices.push(t`“${{ title: node.title }}” was left out, as chosen in the preview.`);
         return;
       }
       if (where === 'research') {
@@ -319,7 +325,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
       else addDocument(node, parent, undefined);
       return;
     }
-    if (isFolder) {
+    if (isFolderNode(node)) {
       const folderPlace = parent === undefined && node.place === 'research' ? 'research' : place;
       nodes.push({ type: 'folder', title: node.title, ...(node.kind === undefined ? {} : { kind: node.kind }), ...(parent === undefined ? {} : { parent }), ...(folderPlace === undefined ? {} : { place: folderPlace }), ...metaOf(node) });
       folders += 1;
@@ -364,8 +370,8 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
   // A renamed imported row is the entity a scene declaration means when it uses the row's source name.
   const renamedCodex = new Map<string, string>();
   for (const row of input.codexRows) {
-    const answer = input.codexAnswers[row.id];
-    if (answer?.action === 'rename' && answer.name.trim() !== '') renamedCodex.set(row.name.trim().toLowerCase(), answer.name.trim());
+    const renamed = renamedTo(input.codexAnswers[row.id]);
+    if (renamed !== undefined) renamedCodex.set(row.name.trim().toLowerCase(), renamed);
   }
   const codexRef = (value: string): string => renamedCodex.get(value.trim().toLowerCase()) ?? value;
 
@@ -404,7 +410,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     if (answer.action === 'skip') continue;
     if (answer.action === 'page') {
       if (row.page !== undefined) pages.push({ title: row.page.title, body: canonicalProse(row.page.body, row.page.title) });
-      else { const rowName = row.name; notices.push(t`“${rowName}” has no text of its own, so it was not imported as a page.`); }
+      else notices.push(t`“${{ rowName: row.name }}” has no text of its own, so it was not imported as a page.`);
       continue;
     }
     const name = rowOutcomes.get(row.id);
@@ -452,8 +458,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
       entries.push({ ...base, unattached: true, ...attach });
       continue;
     }
-    const rowName = row.name;
-    notices.push(t`“${rowName}” is not named in the imported text, so its codex entry was not made.`);
+    notices.push(t`“${{ rowName: row.name }}” is not named in the imported text, so its codex entry was not made.`);
   }
 
   if (droppedKeywords > 0) notices.push(plural(droppedKeywords, { one: '# keyword left out.', other: '# keywords left out.' }));
@@ -468,9 +473,7 @@ export function buildCommit(input: CommitInput, helpers: PreviewHelpers): Commit
     if (kept.length === 0) delete entries[index]!.relations;
   }
 
-  if (dropped > 0) {
-    notices.push(plural(dropped, { one: '# relation left out.', other: '# relations left out.' }));
-  }
+  if (dropped > 0) notices.push(plural(dropped, { one: '# relation left out.', other: '# relations left out.' }));
 
   // The pictures the kept bodies use, and only those — codex pages' bodies count too, since an entity page carries
   // its picture.
