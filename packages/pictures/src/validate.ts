@@ -290,7 +290,10 @@ function readEntries<T>(
       return;
     }
     const id = applied.value['id'] as string;
-    const refused = refuse(applied.value, path) ?? (seen.has(id) ? { code: 'duplicate-id', path, message: `${path} repeats the id ${id}, so only the first is used` } : undefined);
+    const duplicate: PictureIssue | undefined = seen.has(id)
+      ? { code: 'duplicate-id', path, message: `${path} repeats the id ${id}, so only the first is used` }
+      : undefined;
+    const refused = refuse(applied.value, path) ?? duplicate;
     if (refused !== undefined) {
       unreadable.push(entry);
       notices.push(refused);

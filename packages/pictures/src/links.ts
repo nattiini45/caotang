@@ -8,7 +8,7 @@ import type { RandomBytes } from '@caotang/ids';
 
 import { mintPrefixedId } from './ids.js';
 import type { AssetLink, AssetLinkRole, AssetTarget, ReadAssetLink } from './model.js';
-import { validateAssetLink, type Validation } from './validate.js';
+import { LINK_ID_PATTERN, validateAssetLink, type Validation } from './validate.js';
 
 export const LINK_ORDER_GAP = 10;
 
@@ -16,7 +16,7 @@ type AnyLink = AssetLink | ReadAssetLink;
 
 /** `l_` and ten Crockford base32 characters, the same family as every other id. */
 export function mintLinkId(taken: ReadonlySet<string>, randomBytes?: RandomBytes): string {
-  return mintPrefixedId('l', taken, randomBytes);
+  return mintPrefixedId('l', taken, randomBytes, LINK_ID_PATTERN);
 }
 
 interface LooseTarget {

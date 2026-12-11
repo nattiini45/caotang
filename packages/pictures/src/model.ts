@@ -15,7 +15,6 @@ export function isOneOf<T extends string>(list: readonly T[], value: unknown): v
   return typeof value === 'string' && (list as readonly string[]).includes(value);
 }
 
-
 /** Bytes plus what a profile needs to know about them (the P1 host contract). */
 export interface PictureBytes {
   bytes: Uint8Array;

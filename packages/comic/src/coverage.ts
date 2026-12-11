@@ -73,7 +73,16 @@ export function checkBalloonCoverage(input: CoverageInput): ComicDraftFinding[] 
         const where = { pageId: entry.id, pageNumber: entry.number, panelId: panel.id, docId: cover.docId };
         const keyBase = `${CHECK}:${entry.id}:${panel.id}:${cover.balloonId ?? `cover${n}`}`;
         const report = (code: string, key: string, message: MessageRef, nextAction: MessageRef, at: ComicFindingWhere): void => {
-          findings.push({ checkId: CHECK, code, severity: 'warning', key: `${keyBase}:${key}`, message, nextAction, evidence: excerpt(cover.anchor.exact), where: at });
+          findings.push({
+            checkId: CHECK,
+            code,
+            severity: 'warning',
+            key: `${keyBase}:${key}`,
+            message,
+            nextAction,
+            evidence: excerpt(cover.anchor.exact),
+            where: at,
+          });
         };
         if (cover.docId !== input.docId) {
           report(
