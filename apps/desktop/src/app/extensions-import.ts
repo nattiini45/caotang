@@ -9,8 +9,9 @@
  */
 
 import { BUNDLE_BYTES_MAX, readBundle, readClaudePlugin, type ExtensionBundle, type ExtensionLoadError } from '@caotang/extensions';
-import { loadZipEngine } from '@caotang/store';
 import { t } from '@lingui/core/macro';
+
+import { unzipUnderCaps } from './zip-caps.js';
 
 /* lingui-set comment="Interpolated values: size is a whole number of megabytes" */
 
@@ -37,29 +38,15 @@ export async function extensionFilesFromZip(bytes: Uint8Array): Promise<Extensio
     const size = EXTENSION_ZIP_MAX_BYTES / (1024 * 1024);
     return { problem: t`That file is larger than ${{ size }} MB, which is more than an extension bundle needs.` };
   }
-  const { unzipSync } = await loadZipEngine();
-  const seen = new Map<string, number>();
-  let entries: Record<string, Uint8Array>;
-  try {
-    entries = unzipSync(bytes, {
-      filter: (entry) => {
-        seen.set(entry.name, entry.originalSize);
-        return !entry.name.endsWith('/') && entry.originalSize <= BUNDLE_BYTES_MAX && seen.size <= EXTENSION_ZIP_MAX_ENTRIES;
-      },
-    });
-  } catch {
-    return { problem: t`That file is not a zip that can be opened.` };
-  }
-  if (seen.size > EXTENSION_ZIP_MAX_ENTRIES) {
-    return { problem: t`That zip holds more files than an extension bundle may.` };
-  }
+  const unzipped = await unzipUnderCaps(bytes, BUNDLE_BYTES_MAX, EXTENSION_ZIP_MAX_ENTRIES);
+  if (unzipped === 'unreadable') return { problem: t`That file is not a zip that can be opened.` };
+  if (unzipped === 'too-many') return { problem: t`That zip holds more files than an extension bundle may.` };
   const files = new Map<string, Uint8Array>();
-  for (const [name] of seen) {
-    if (name.endsWith('/')) continue;
+  for (const name of unzipped.sizes.keys()) {
     if (badBundlePath(name)) {
       return { problem: t`That zip was not opened: a file in it has a path that does not stay inside the bundle.` };
     }
-    const data = entries[name];
+    const data = unzipped.entries[name];
     if (data !== undefined) files.set(name, data);
   }
   return { files };

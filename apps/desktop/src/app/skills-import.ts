@@ -10,12 +10,12 @@
 import { SKILL_LIMITS, skillPathProblem, type SkillFile } from '@caotang/skills';
 import { t } from '@lingui/core/macro';
 import { isolate } from '@caotang/i18n';
-import { loadZipEngine } from '@caotang/store';
 
 /* lingui-set comment="Interpolated values: folder, max, path, reason, size" */
 
 import { findCandidates, importSummary, type OfferedFile } from './skills-model.js';
 import type { ProjectSession } from './session.js';
+import { unzipUnderCaps } from './zip-caps.js';
 
 /** A file the writer picked: where it was picked from, how big it is, and a way to read it. */
 export interface PickedFile extends OfferedFile {
@@ -53,33 +53,21 @@ export async function pickedFromZip(bytes: Uint8Array): Promise<{ readonly files
     const size = ZIP_MAX_BYTES / (1024 * 1024);
     return { problem: t`That zip is larger than ${{ size }} MB, which is more than skills need.` };
   }
-  const { unzipSync } = await loadZipEngine();
-  const seen = new Map<string, number>();
-  let entries: Record<string, Uint8Array>;
-  try {
-    entries = unzipSync(bytes, {
-      // Called with each entry before it is unpacked: an entry over the cap is noted and left packed, and the check below refuses its skill.
-      filter: (entry) => {
-        seen.set(entry.name, entry.originalSize);
-        return !entry.name.endsWith('/') && entry.originalSize <= SKILL_LIMITS.maxFileBytes && seen.size <= ZIP_MAX_ENTRIES;
-      },
-    });
-  } catch {
-    return { problem: t`That file is not a zip that can be opened.` };
-  }
-  if (seen.size > ZIP_MAX_ENTRIES) {
+  // An entry over the cap is left packed, and the check of the picked files refuses its skill.
+  const unzipped = await unzipUnderCaps(bytes, SKILL_LIMITS.maxFileBytes, ZIP_MAX_ENTRIES);
+  if (unzipped === 'unreadable') return { problem: t`That file is not a zip that can be opened.` };
+  if (unzipped === 'too-many') {
     const max = ZIP_MAX_ENTRIES;
     return { problem: t`That zip holds more than ${{ max }} files, which is not a skill or a folder of skills.` };
   }
   const files: PickedFile[] = [];
-  for (const [name, size] of seen) {
-    if (name.endsWith('/')) continue;
+  for (const [name, size] of unzipped.sizes) {
     const bad = skillPathProblem(name);
     if (bad !== undefined) {
       const path = bad.replace(/^the path /u, '');
       return { problem: t`That zip was not opened: a file in it has a path that does not stay inside its folder (${{ path }}).` };
     }
-    const data = entries[name];
+    const data = unzipped.entries[name];
     files.push({ path: name, size, read: async () => data ?? new Uint8Array(0) });
   }
   return { files };
