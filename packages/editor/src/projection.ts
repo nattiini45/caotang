@@ -246,6 +246,15 @@ function topBlocks(doc: PmNode): Array<{ node: PmNode; from: number }> {
   return out;
 }
 
+/** The blocks' spans, given where each one ends in the body; each starts where the one before it ended. */
+const spansEndingAt = (nodes: readonly { node: PmNode; from: number }[], ends: readonly number[]): ProjectionBlock[] =>
+  nodes.map(({ node, from }, i) => ({
+    bodyStart: i === 0 ? 0 : ends[i - 1]!,
+    bodyEnd: ends[i]!,
+    pmFrom: from,
+    pmTo: from + node.nodeSize,
+  }));
+
 /**
  * The prefix algorithm: each block ends at the length of `serialize` of the document truncated to
  * it. Exact by construction and quadratic (6.4 s for 400 paragraphs), so only the fallback and
@@ -253,20 +262,10 @@ function topBlocks(doc: PmNode): Array<{ node: PmNode; from: number }> {
  */
 export const prefixBlockSpans = (doc: PmNode, body: string): ProjectionBlock[] => {
   const nodes = topBlocks(doc);
-  const blocks: ProjectionBlock[] = [];
-  for (const [i, { node, from }] of nodes.entries()) {
-    const bodyEnd =
-      i === nodes.length - 1
-        ? body.length
-        : serialize(docOf(nodes.slice(0, i + 1).map((b) => b.node))).length;
-    blocks.push({
-      bodyStart: i === 0 ? 0 : blocks[i - 1]!.bodyEnd,
-      bodyEnd,
-      pmFrom: from,
-      pmTo: from + node.nodeSize,
-    });
-  }
-  return blocks;
+  const ends = nodes.map((_, i) =>
+    i === nodes.length - 1 ? body.length : serialize(docOf(nodes.slice(0, i + 1).map((b) => b.node))).length,
+  );
+  return spansEndingAt(nodes, ends);
 };
 
 /**
@@ -295,13 +294,7 @@ const blockSpans = (doc: PmNode, nodes: readonly { node: PmNode; from: number }[
   const boundaries = nodes.map(({ node, from }) => from + node.nodeSize);
   const { own } = saveSideOwnTexts(doc, boundaries, nodes.length);
   const ends = spanEnds(body, own);
-  if (ends === null) return prefixBlockSpans(doc, body);
-  return nodes.map(({ node, from }, i) => ({
-    bodyStart: i === 0 ? 0 : ends[i - 1]!,
-    bodyEnd: ends[i]!,
-    pmFrom: from,
-    pmTo: from + node.nodeSize,
-  }));
+  return ends === null ? prefixBlockSpans(doc, body) : spansEndingAt(nodes, ends);
 };
 
 /** §4's map, built. */
