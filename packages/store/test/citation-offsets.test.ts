@@ -1,9 +1,6 @@
 /**
- * A provenance citation whose offsets or timestamp are the wrong type. Before the
- * loader checked them, `from: "zero"` loaded silently and the next save wrote it back
- * as `from: zero`, which is not JSON, so the project could not be opened again. The
- * loader now drops such a citation with a notice, and the writer encodes the offsets
- * as JSON numbers, so a file it writes always parses.
+ * A provenance citation whose offsets or timestamp are the wrong type: the loader drops it with a notice, and the writer encodes
+ * the offsets as JSON numbers, so a file it writes always parses.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -11,10 +8,11 @@ import {
   addDocument,
   createEmptyManifest,
   createProjectState,
-  MemoryArtifactFs,
   readProject,
   writeProject,
+  type MemoryArtifactFs,
 } from '../src/index.js';
+import { savedFolder } from './project-folder-fixture.js';
 
 const NOW = new Date('2026-10-02T15:00:00.000Z');
 const STAMP = '2026-10-01T00:00:00.000Z';
@@ -44,9 +42,7 @@ async function projectCitingBody(): Promise<{ fs: MemoryArtifactFs; docId: strin
       updatedAt: NOW.toISOString(),
     },
   ];
-  const fs = new MemoryArtifactFs();
-  await writeProject(fs, state, { now: NOW });
-  return { fs, docId: node.id };
+  return { fs: await savedFolder(state, NOW), docId: node.id };
 }
 
 /** Rewrite the saved `caotang.json`'s citation, the way a hand-edit or a foreign writer would. */
@@ -75,23 +71,15 @@ describe('a citation with a wrong-typed offset or timestamp (validate.ts, manife
     expect(saved).not.toContain('zero');
   });
 
-  it('drops a citation whose to runs before its from, and one whose extractedAt is not a time', async () => {
-    const backwards = await projectCitingBody();
-    await editCitation(backwards.fs, (citation) => {
-      citation['from'] = 9;
-      citation['to'] = 3;
-    });
-    const backwardsLoaded = await readProject(backwards.fs);
-    expect(backwardsLoaded.notices.some((n) => n.message.includes('to must be a whole offset ≥ 9'))).toBe(true);
-    expect(backwardsLoaded.state.manifest.codex?.[0]?.sources).toEqual([]);
-
-    const stamp = await projectCitingBody();
-    await editCitation(stamp.fs, (citation) => {
-      citation['extractedAt'] = 'yesterday';
-    });
-    const stampLoaded = await readProject(stamp.fs);
-    expect(stampLoaded.notices.some((n) => n.message.includes('extractedAt must be an ISO-8601 time'))).toBe(true);
-    expect(stampLoaded.state.manifest.codex?.[0]?.sources).toEqual([]);
+  it.each([
+    ['whose to runs before its from', { from: 9, to: 3 }, 'to must be a whole offset ≥ 9'],
+    ['whose extractedAt is not a time', { extractedAt: 'yesterday' }, 'extractedAt must be an ISO-8601 time'],
+  ])('drops a citation %s', async (_label, fields, message) => {
+    const { fs } = await projectCitingBody();
+    await editCitation(fs, (citation) => Object.assign(citation, fields));
+    const loaded = await readProject(fs);
+    expect(loaded.notices.some((n) => n.message.includes(message))).toBe(true);
+    expect(loaded.state.manifest.codex?.[0]?.sources).toEqual([]);
   });
 
   it('keeps a citation that has no offsets or timestamp at all, as manifests written before they were kept do', async () => {

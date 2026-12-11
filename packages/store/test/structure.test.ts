@@ -6,7 +6,6 @@
 
 import { describe, expect, it } from 'vitest';
 import {
-  MemoryArtifactFs,
   addDocument,
   addFolder,
   createEmptyManifest,
@@ -19,9 +18,9 @@ import {
   moveNode,
   partFolderIds,
   readProject,
-  writeProject,
   type ProjectState,
 } from '../src/index.js';
+import { savedFolder } from './project-folder-fixture.js';
 
 const NOW = new Date('2026-10-31T09:00:00.000Z');
 
@@ -86,9 +85,7 @@ describe('parts and chapters, read from the tree', () => {
 describe('a project with parts survives a reload and a bundle round trip', () => {
   it('reads back from a folder save with every folder where it was', async () => {
     const state = partsProject();
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, state, { now: NOW });
-    const { state: reloaded, report } = await readProject(fs);
+    const { state: reloaded, report } = await readProject(await savedFolder(state, NOW));
     expect(report.errors).toEqual([]);
     expect(shape(reloaded)).toEqual(shape(state));
     expect([...partFolderIds(reloaded.manifest.tree)].sort()).toEqual(['n_PART000001', 'n_PART000002']);
