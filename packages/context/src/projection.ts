@@ -1,10 +1,10 @@
 import { countBody, getBody, type CodexEntry, type DocumentRecord, type ProjectState, type TreeNode } from '@caotang/store';
 import { focusScope } from '@caotang/codex';
 
-import { resolveFocus, resolveScope } from './assemble.js';
+import { isScopedTool, resolveFocus, resolveScope } from './assemble.js';
 import { overrideIds, pinnedNodes } from './overrides.js';
 import { profileFor, SCOPE_DOCUMENT_LIMIT, TURN_LIMIT } from './profiles.js';
-import { enclosingFolders, earlierSiblings, indexTree, manuscriptDocuments, type TreeIndex } from './tree.js';
+import { aroundInManuscript, enclosingFolders, earlierSiblings, indexTree, leadingInto, type TreeIndex } from './tree.js';
 import { utcClock } from './layers/turns.js';
 import { memoryReadable, summaryPrefix } from './session-summary.js';
 import { entryWithheld, scrubbed, scrubbedRow, scrubbedTurn, withheldReadPolicy } from './withheld.js';
@@ -61,20 +61,13 @@ function synopsisReads(task: AgentTask, state: ProjectState, hidden: ReadonlySet
     for (const node of earlierSiblings(tree, focus)) if (!excluded.has(node.id)) ids.add(node.id);
   }
   if (profile.layers.includes('L4')) {
-    const sequence = manuscriptDocuments(tree);
-    if (task.tool === 'continuity.scan' || task.tool === 'delegate') {
-      const scope = resolveScope(readable, tree);
-      const inScope = new Set(scope.map((node) => node.id));
-      const first = scope[0];
-      const position = first === undefined ? -1 : sequence.findIndex((node) => node.id === first.id);
-      const earlier = position === -1 ? [] : sequence.slice(0, position).filter((node) => !inScope.has(node.id));
-      for (const node of [...scope.slice(SCOPE_DOCUMENT_LIMIT), ...earlier]) if (!excluded.has(node.id)) ids.add(node.id);
-    } else if (focus !== undefined) {
-      const position = sequence.findIndex((node) => node.id === focus.id);
-      const earlier = position === -1 ? [] : sequence.slice(0, position);
-      for (const node of earlier) if (!excluded.has(node.id)) ids.add(node.id);
-      if (task.includeForwardOutline === true && position !== -1) for (const node of sequence.slice(position + 1)) if (!excluded.has(node.id)) ids.add(node.id);
-    }
+    // The synopses L4 sends: past a scope's tail window and leading into it, or around the focus.
+    const scope = isScopedTool(task.tool) ? resolveScope(readable, tree) : [];
+    const around = focus === undefined || isScopedTool(task.tool) ? undefined : aroundInManuscript(tree, focus);
+    const story = around === undefined
+      ? [...scope.slice(SCOPE_DOCUMENT_LIMIT), ...leadingInto(tree, scope)]
+      : [...around.earlier, ...(task.includeForwardOutline === true ? around.later : [])];
+    for (const node of story) if (!excluded.has(node.id)) ids.add(node.id);
   }
   return ids;
 }
