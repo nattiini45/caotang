@@ -5,51 +5,39 @@
  * and each has its own test; a registry with no sink must still produce a fully reversible group.
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   COMMAND_REGISTRY,
-  createUndoStore,
-  execute,
   resolveCommand,
-  type BusContext,
   type Command,
   type ExecutionOutcome,
   type UndoEntry,
   type UndoOutcome,
 } from '@caotang/bus';
-import { command, type CommandOptions, expectRefusal, fixedClock, okValue, type TestBus } from '@caotang/bus/testing';
+import { expectRefusal, okValue, refusalOf, type TestBus } from '@caotang/bus/testing';
 
 import {
-  MemoryIndexedDb,
   SnapshotExistsError,
   createProjectCommandRegistry,
   deleteProject,
   getBody,
   getRevision,
   nodeById,
-  openRuntimeStore,
   readBodySnapshots,
   setBody,
   writeBodySnapshot,
   writeProjectState,
   type BodySnapshot,
   type ProjectState,
-  type RuntimeStore,
 } from '../src/index.js';
-import { projectWith, storeHarness } from '../src/testing.js';
+import { closeOpenedStores, openTestStore, projectWith, storeHarness } from '../src/testing.js';
+import { CHAPTER_ONE, LANDING, LANDING_BODY, OPENED, STORM, TICK, clock, cmd, node } from './command-fixture.js';
 
-const OPENED = new Date('2026-10-02T15:00:00.000Z');
-const CHAPTER_ONE = 'n_CHAPTERONE0';
-const LANDING = 'n_LANDING00000';
-const STORM = 'n_STORM000000';
 const UNKNOWN = 'n_NOSUCHNODE';
+const PROJECT_ID = 'p_9XK2M4Q7RZ';
 
-/** A fixed clock, so a snapshot's `capturedAt` and the `notes.append` divider are assertions. */
-const TICK = 1_760_000_000_000;
+/** The clock's day, which the `notes.append` divider prints. */
 const TICK_DATE = '2025-10-09';
-const clock = fixedClock(TICK);
-
-const LANDING_BODY = 'The ferry was late, as always.';
 const STORM_BODY = 'He counted the ships, and the ships counted him.';
 
 interface Harness extends TestBus<ProjectState> {
@@ -63,7 +51,7 @@ interface Harness extends TestBus<ProjectState> {
 function makeState(): ProjectState {
   return projectWith({
     now: OPENED,
-    projectId: 'p_9XK2M4Q7RZ',
+    projectId: PROJECT_ID,
     nodes: [
       { type: 'folder', title: 'Chapter 1', id: CHAPTER_ONE },
       { parentId: CHAPTER_ONE, title: 'The Landing', body: LANDING_BODY, id: LANDING },
@@ -96,16 +84,14 @@ function harness(): Harness {
   };
 }
 
-const cmd = ({ name, params, ...options }: CommandOptions & Pick<Command, 'name' | 'params'>): Command =>
-  command(name, params, { createdAt: TICK - 1_000, ...options });
-
-function node(state: ProjectState, id: string) {
-  const found = nodeById(state, id);
-  if (!found) throw new Error(`fixture is missing node ${id}`);
-  return found;
-}
-
 // ---------------------------------------------------------------------------
+
+afterEach(closeOpenedStores);
+
+/** A §5.1 snapshot row of The Landing's opening body, with the fields a case names replaced. */
+function snapshotRow(overrides: Partial<BodySnapshot>): BodySnapshot {
+  return { projectId: PROJECT_ID, docId: LANDING, revision: 0, body: LANDING_BODY, capturedAt: TICK, command: 'doc.write', ...overrides };
+}
 
 describe('§5 — a body snapshot is the restore artifact, and it is captured before the write', () => {
   it('doc.write restores the exact prior body, and the prior revision with it', () => {
@@ -115,16 +101,13 @@ describe('§5 — a body snapshot is the restore artifact, and it is captured be
     expect(getBody(h.state, LANDING)).toBe('The ferry came early.');
 
     h.undoGroup(h.undo.groups()[0]!.id);
-    // The body is the claim. The revision is the undo's own write: it bumps like the
-    // write it reverses, so it ends two above where the document started, not back at
-    // the captured number (project-format §4: every mutation bumps the counter).
+    // The revision is the undo's own write, so it ends two above where it started (project-format §4).
     expect(getBody(h.state, LANDING)).toBe(LANDING_BODY);
     expect(getRevision(h.state, LANDING)).toBe(revisionBefore + 2);
   });
 
   it('an undo moves the revision up, so a plan made against the undone text cannot overwrite newer text', () => {
-    // Regression for the ABA case: write A (rev 1), write B (rev 2), undo B (rev 3, body A), type C at rev 3, then a
-    // plan drafted against B at rev 2 must be refused rather than overwriting C.
+    // The ABA case: write A, write B, undo B, type C; a plan drafted against B must not overwrite C.
     const h = harness();
     const start = getRevision(h.state, LANDING);
     h.run(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'First: the ferry was early.', expectedRevision: start } }));
@@ -179,8 +162,6 @@ describe('§5 — a body snapshot is the restore artifact, and it is captured be
   });
 
   it('captures the body each apply observed, not the one it was handed', () => {
-    // `editor.insert`'s offsets are validated against the loaded body, so the splice and the artifact are both computed
-    // from what was there.
     const h = harness();
     // Offset 3 in 'He counted…' is the space before 'counted'.
     h.run(cmd({ name: 'editor.insert', params: { docId: STORM, offset: 3, text: 'X' } }));
@@ -226,8 +207,7 @@ describe('§9 — the two editor primitives splice, and their range arithmetic i
   });
 
   it('an empty range is an insertion, and an empty replacement is a deletion', () => {
-    // Both are the degenerate ends of `from ≤ to`, and both are the cases a
-    // hand-written splice gets wrong by one index.
+    // The degenerate ends of `from ≤ to`.
     const h = harness();
     h.run(
       cmd({
@@ -252,9 +232,7 @@ describe('§9 — the two editor primitives splice, and their range arithmetic i
   });
 
   it('a write that changes nothing still registers a compensation', () => {
-    // §5's registration is unconditional, and a "nothing changed, nothing to register" optimisation would produce a
-    // dispatch the pipeline refuses at step 5 with `registrationRefusal` — a command reporting a failure for work it
-    // correctly declined to do.
+    // §5's registration is unconditional: skipping it would make the pipeline refuse the dispatch at step 5.
     const h = harness();
     const outcome = h.run(
       cmd({ name: 'doc.write', params: { docId: LANDING, body: LANDING_BODY } }),
@@ -270,8 +248,7 @@ describe('§5 + agent-harness §3 — notes are a captured string, and the divid
     h.run(cmd({ name: 'notes.set', params: { nodeId: LANDING, notes: 'Second thoughts.' } }));
     expect(node(h.state, LANDING).notes).toBe('Second thoughts.');
     h.undoGroup(h.undo.groups()[0]!.id);
-    // Empty is not the same as absent, and a restore that wrote `undefined`
-    // would typecheck here and fail every reader downstream.
+    // Empty, not absent.
     expect(node(h.state, LANDING).notes).toBe('');
   });
 
@@ -283,8 +260,7 @@ describe('§5 + agent-harness §3 — notes are a captured string, and the divid
     const appended = node(h.state, LANDING).notes;
     expect(appended).toContain(`— agent, ${TICK_DATE}`);
     expect(appended).toContain('Second note.');
-    // A blank line, so the divider is its own Markdown block (ui-modules §2
-    // renders it as a separator) rather than running into the previous paragraph.
+    // A blank line, so the divider is its own Markdown block (ui-modules §2).
     expect(appended).toBe(`First note.\n\n— agent, ${TICK_DATE}\nSecond note.`);
 
     h.undoGroup(h.undo.groups()[0]!.id);
@@ -303,8 +279,6 @@ describe('§5 + agent-harness §3 — notes are a captured string, and the divid
   });
 
   it('a notes undo restores text, not a truncated body — the two are separate artifacts', () => {
-    // notes and body are different fields on different objects, and a family that captured one for the other would
-    // restore a document's text into the inspector (or the reverse).
     const h = harness();
     node(h.state, LANDING).notes = 'Keep me.';
     const first = h.run(
@@ -333,154 +307,101 @@ describe('§5 + agent-harness §3 — notes are a captured string, and the divid
 
 describe('§5.1 rule 7 — the snapshot lives in the runtime store, never the artifact', () => {
   it('a store binding receives the pre-mutation body, at the revision it was captured', async () => {
-    const { store, close } = await openStore();
-    try {
-      const h = harness();
-      // The sink is fire-and-forget by necessity (A2), so the test has to hold the promise it returns — awaiting
-      // nothing would assert against a store the write has not reached yet, and pass for the wrong reason.
-      const writes: Promise<void>[] = [];
-      const stored = storeHarness({
-        clock,
-        snapshots: (snapshot) => {
-          const pending = writeBodySnapshot(store, snapshot);
-          writes.push(pending);
-          return pending;
-        },
-        state: h.state,
-      });
-      await writeProjectState(store, h.state, { now: OPENED });
-      const revisionBefore = getRevision(h.state, LANDING);
+    const store = await openTestStore();
+    const h = harness();
+    // The sink is fire-and-forget (A2), so the test holds the promise it returns.
+    const writes: Promise<void>[] = [];
+    const stored = storeHarness({
+      clock,
+      snapshots: (snapshot) => {
+        const pending = writeBodySnapshot(store, snapshot);
+        writes.push(pending);
+        return pending;
+      },
+      state: h.state,
+    });
+    await writeProjectState(store, h.state, { now: OPENED });
+    const revisionBefore = getRevision(h.state, LANDING);
 
-      const outcome = stored.execute(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Stored body.' } }));
-      expect(outcome.ok).toBe(true);
-      expect(writes).toHaveLength(1);
-      await Promise.all(writes);
+    const outcome = stored.execute(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Stored body.' } }));
+    expect(outcome.ok).toBe(true);
+    expect(writes).toHaveLength(1);
+    await Promise.all(writes);
 
-      const rows = await readBodySnapshots(store, 'p_9XK2M4Q7RZ');
-      expect(rows).toHaveLength(1);
-      expect(rows[0]!.body).toBe(LANDING_BODY);
-      expect(rows[0]!.revision).toBe(revisionBefore);
-      expect(rows[0]!.docId).toBe(LANDING);
-      expect(rows[0]!.capturedAt).toBe(TICK);
-      expect(rows[0]!.command).toBe('doc.write');
-    } finally {
-      close();
-    }
+    const rows = await readBodySnapshots(store, PROJECT_ID);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.body).toBe(LANDING_BODY);
+    expect(rows[0]!.revision).toBe(revisionBefore);
+    expect(rows[0]!.docId).toBe(LANDING);
+    expect(rows[0]!.capturedAt).toBe(TICK);
+    expect(rows[0]!.command).toBe('doc.write');
   });
 
   it('the same body cannot be captured twice at the same revision — rule 4 as a key', async () => {
-    const { store, close } = await openStore();
-    try {
-      const h = harness();
-      await writeProjectState(store, h.state, { now: OPENED });
-      const row = {
-        projectId: 'p_9XK2M4Q7RZ',
-        docId: LANDING,
-        revision: 0,
-        body: LANDING_BODY,
-        capturedAt: TICK,
-        command: 'doc.write',
-      };
-      await writeBodySnapshot(store, row);
-      // §5.1 rule 4: a body unchanged since the last snapshot is not re-stored.
-      await expect(writeBodySnapshot(store, { ...row, capturedAt: TICK + 1 })).rejects.toBeInstanceOf(
-        SnapshotExistsError,
-      );
-      const rows = await readBodySnapshots(store, 'p_9XK2M4Q7RZ');
-      expect(rows).toHaveLength(1);
-      // The original capture is intact.
-      expect(rows[0]!.capturedAt).toBe(TICK);
-    } finally {
-      close();
-    }
+    const store = await openTestStore();
+    const h = harness();
+    await writeProjectState(store, h.state, { now: OPENED });
+    const row = snapshotRow({});
+    await writeBodySnapshot(store, row);
+    // §5.1 rule 4: a body unchanged since the last snapshot is not re-stored.
+    await expect(writeBodySnapshot(store, { ...row, capturedAt: TICK + 1 })).rejects.toBeInstanceOf(
+      SnapshotExistsError,
+    );
+    const rows = await readBodySnapshots(store, PROJECT_ID);
+    expect(rows).toHaveLength(1);
+    // The original capture is intact.
+    expect(rows[0]!.capturedAt).toBe(TICK);
   });
 
   it('a capture for a document with NO row is accepted and persisted — a measured gap', async () => {
-    const { store, close } = await openStore();
-    try {
-      const h = harness();
-      await writeProjectState(store, h.state, { now: OPENED });
-      // The fixture has no document with this id, and never had one.
-      expect(nodeById(h.state, UNKNOWN)).toBeUndefined();
+    const store = await openTestStore();
+    const h = harness();
+    await writeProjectState(store, h.state, { now: OPENED });
+    // The fixture has no document with this id, and never had one.
+    expect(nodeById(h.state, UNKNOWN)).toBeUndefined();
 
-      await writeBodySnapshot(store, {
-        projectId: 'p_9XK2M4Q7RZ',
-        docId: UNKNOWN,
-        revision: 0,
-        body: 'a body for a document that does not exist',
-        capturedAt: TICK,
-        command: 'doc.write',
-      });
+    await writeBodySnapshot(store, snapshotRow({ docId: UNKNOWN, body: 'a body for a document that does not exist' }));
 
-      const rows = await readBodySnapshots(store, 'p_9XK2M4Q7RZ');
-      expect(rows).toHaveLength(1);
-      expect(rows[0]!.docId).toBe(UNKNOWN);
-    } finally {
-      close();
-    }
+    const rows = await readBodySnapshots(store, PROJECT_ID);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.docId).toBe(UNKNOWN);
   });
 
   it('snapshots read back ordered by document then revision — the count passes nine', async () => {
-    // The lesson applied to this key: a whole-key string comparison puts revision 10 before revision 2, and the
-    // retention sweep reads this order directly rather than sorting.
-    const { store, close } = await openStore();
-    try {
-      const h = harness();
-      await writeProjectState(store, h.state, { now: OPENED });
-      for (const docId of [LANDING, STORM]) {
-        for (let revision = 0; revision < 12; revision += 1) {
-          await writeBodySnapshot(store, {
-            projectId: 'p_9XK2M4Q7RZ',
-            docId,
-            revision,
-            body: `body ${revision}`,
-            capturedAt: TICK + revision,
-            command: 'doc.write',
-          });
-        }
+    // A whole-key string comparison would put revision 10 before 2, and the retention sweep reads this order directly.
+    const store = await openTestStore();
+    const h = harness();
+    await writeProjectState(store, h.state, { now: OPENED });
+    for (const docId of [LANDING, STORM]) {
+      for (let revision = 0; revision < 12; revision += 1) {
+        await writeBodySnapshot(store, snapshotRow({ docId, revision, body: `body ${revision}`, capturedAt: TICK + revision }));
       }
-      const rows = await readBodySnapshots(store, 'p_9XK2M4Q7RZ');
-      expect(rows).toHaveLength(24);
-      expect(rows.map((row) => row.revision)).toEqual(
-        [...Array(12).keys(), ...Array(12).keys()],
-      );
-      expect(rows.map((row) => row.docId)).toEqual(
-        [...Array(12).keys()].map(() => LANDING).concat([...Array(12).keys()].map(() => STORM)),
-      );
-    } finally {
-      close();
     }
+    const rows = await readBodySnapshots(store, PROJECT_ID);
+    expect(rows).toHaveLength(24);
+    expect(rows.map((row) => row.revision)).toEqual(
+      [...Array(12).keys(), ...Array(12).keys()],
+    );
+    expect(rows.map((row) => row.docId)).toEqual(
+      [...Array(12).keys()].map(() => LANDING).concat([...Array(12).keys()].map(() => STORM)),
+    );
   });
 
   it('deleting a project takes its snapshots with it, in the same transaction', async () => {
-    const { store, close } = await openStore();
-    try {
-      const h = harness();
-      await writeProjectState(store, h.state, { now: OPENED });
-      for (const docId of [LANDING, STORM]) {
-        await writeBodySnapshot(store, {
-          projectId: 'p_9XK2M4Q7RZ',
-          docId,
-          revision: 0,
-          body: getBody(h.state, docId),
-          capturedAt: TICK,
-          command: 'doc.write',
-        });
-      }
-      expect(await readBodySnapshots(store, 'p_9XK2M4Q7RZ')).toHaveLength(2);
-
-      await deleteProject(store, 'p_9XK2M4Q7RZ');
-      // §5.1 rule 6 by the other road: a surviving snapshot is a full copy of a body the author deleted, which is the
-      // unbounded growth the rule exists to prevent.
-      expect(await readBodySnapshots(store, 'p_9XK2M4Q7RZ')).toEqual([]);
-    } finally {
-      close();
+    const store = await openTestStore();
+    const h = harness();
+    await writeProjectState(store, h.state, { now: OPENED });
+    for (const docId of [LANDING, STORM]) {
+      await writeBodySnapshot(store, snapshotRow({ docId, body: getBody(h.state, docId) }));
     }
+    expect(await readBodySnapshots(store, PROJECT_ID)).toHaveLength(2);
+
+    await deleteProject(store, PROJECT_ID);
+    // §5.1 rule 6: a surviving snapshot would be a full copy of a body the author deleted.
+    expect(await readBodySnapshots(store, PROJECT_ID)).toEqual([]);
   });
 
   it('a registry with NO binding is still fully reversible — the seam is not load-bearing', () => {
-    // A family whose undo only worked with a store attached would be a family whose correctness depends on a caller
-    // remembering to attach one.
     const h = harness();
     const unbound = storeHarness({ clock, state: h.state });
     const written = okValue(unbound.execute(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Untracked.' } })));
@@ -489,39 +410,23 @@ describe('§5.1 rule 7 — the snapshot lives in the runtime store, never the ar
   });
 
   it('a sink that throws does not fail the dispatch — the artifact is already captured', () => {
-    // A2 means the sink is fire-and-forget, so a rejection cannot be reported to the caller without also abandoning a
-    // write that already landed.
+    // A2: the sink is fire-and-forget, and the write has already landed.
     const h = harness();
-    const registry = createProjectCommandRegistry({
+    const throwing = storeHarness({
       clock,
       snapshots: () => {
         throw new Error('the runtime store is gone');
       },
+      state: h.state,
     });
-    const bus: BusContext<ProjectState> = { ...h.bus, undo: createUndoStore() };
-    const result = execute(
-      cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Still applied.' } }),
-      bus,
-      registry,
-    );
-    expect(result.ok).toBe(true);
+    okValue(throwing.execute(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Still applied.' } })));
     expect(getBody(h.state, LANDING)).toBe('Still applied.');
   });
 
   it('a sink that rejects is swallowed rather than surfacing as an unhandled rejection', async () => {
     const rejection = Promise.reject(new Error('transaction aborted'));
-    const h = harness();
-    const registry = createProjectCommandRegistry({
-      clock,
-      snapshots: () => rejection,
-    });
-    const bus: BusContext<ProjectState> = { ...h.bus, undo: createUndoStore() };
-    const result = execute(
-      cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Applied.' } }),
-      bus,
-      registry,
-    );
-    expect(result.ok).toBe(true);
+    const rejecting = storeHarness({ clock, snapshots: () => rejection, state: harness().state });
+    okValue(rejecting.execute(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Applied.' } })));
     // Attaching a handler is the behaviour under test: an unhandled rejection would fail the run rather than a test.
     await expect(rejection).rejects.toThrow('transaction aborted');
   });
@@ -575,14 +480,10 @@ describe('the registration refusal is never reached, because the captures are co
   ] as const;
 
   it('all five succeed through execute() and register a compensable entry', () => {
-    // The assertion is `ok`, because a `registrationRefusal` IS an `internal` error: if any of these five handed the
-    // bus nothing, or the wrong kind, this fails with the refusal's own message naming the command.
+    // A `registrationRefusal` is an `internal` error, so `okValue` fails with the refusal's own message.
     for (const partial of FIVE) {
       const h = harness();
-      const result = h.execute(cmd(partial));
-      expect(result.ok, partial.name).toBe(true);
-      if (!result.ok) continue;
-      const entry = h.entryOf(result.value.undoGroupId!);
+      const entry = h.entryOf(okValue(h.execute(cmd(partial))).undoGroupId!);
       expect(entry.kind, partial.name).toBe('compensable');
       expect(entry.name, partial.name).toBe(partial.name);
     }
@@ -608,18 +509,11 @@ describe('the registration refusal is never reached, because the captures are co
   it('the bus registry still refuses the five, and the store registry implements every apply that needs no host port', () => {
     // Both halves of the bus/store registry split, extended to these applies.
     for (const partial of FIVE) {
-      const refused = resolveCommand(partial.name);
-      expect(refused.ok, partial.name).toBe(false);
-      if (!refused.ok) {
-        expect(refused.error.message, partial.name).toContain('has no implementation in this build');
-      }
+      expect(refusalOf(resolveCommand(partial.name)).message, partial.name).toContain('has no implementation in this build');
       expect(COMMAND_REGISTRY[partial.name].apply, partial.name).toBeUndefined();
     }
     const registry = createProjectCommandRegistry({ clock });
     const implemented = Object.values(registry).filter((entry) => entry.apply !== undefined);
-    // 5 `view.*` (the three + `view.setExpanded` and `view.setCorkboardScope`) + 6 `inverse` (including
-    // `binder.create`) + 5 `compensable` + `codex.upsert` and `project.deleteNode`, and the two coherence applies
-    // (inverse undo, coherence.md §7.1).
     expect(implemented).toHaveLength(76);
   });
 
@@ -631,11 +525,3 @@ describe('the registration refusal is never reached, because the captures are co
     expect(h.snapshots).toEqual([]);
   });
 });
-
-// ---------------------------------------------------------------------------
-
-async function openStore(): Promise<{ store: RuntimeStore; close: () => void }> {
-  const factory = new MemoryIndexedDb();
-  const store = await openRuntimeStore(factory, 'caotang-compensable-test');
-  return { store, close: () => store.close() };
-}
