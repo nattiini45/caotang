@@ -29,7 +29,7 @@ import type { SseEvent } from '../sse.js';
 import { assertValidMessage, base64Of, textOf } from '../parts.js';
 import type { ChatMessage, ModelInfo, ReasoningBlock, ToolCall, Usage } from '../types.js';
 import { boundaryIndex, partsOf, type CacheSettings } from './cache.js';
-import { eventRecord, finishReader, isAmount, ownValue, presetHeaders, recordOf, schemaHint, strictOf, withAuth } from './common.js';
+import { errorMessage, eventRecord, finishReader, isAmount, ownValue, presetHeaders, recordOf, schemaHint, strictOf, terminalOf, withAuth } from './common.js';
 import { parseModels } from './models.js';
 import type { BodyInput, ProviderAdapter, StreamParser, StreamPiece } from './types.js';
 
@@ -248,7 +248,7 @@ function anthropicStreamParser(): StreamParser {
   /** The pieces each named event contributes; one this table does not name (`ping`, `content_block_stop`) contributes none. */
   const handlers: Readonly<Record<string, (record: Record<string, unknown>, data: string) => StreamPiece[]>> = {
     message_start: (record) => {
-      readUsage((record.message as Record<string, unknown> | undefined)?.usage as Record<string, unknown> | undefined);
+      readUsage(recordOf(recordOf(record.message)?.usage));
       return [];
     },
     content_block_start: (record) => {
@@ -271,15 +271,12 @@ function anthropicStreamParser(): StreamParser {
       return ownValue(deltas, delta.type)?.(acc, delta) ?? [];
     },
     message_delta: (record) => {
-      readUsage(record.usage as Record<string, unknown> | undefined);
-      const finish = mapStopReason((record.delta as Record<string, unknown> | undefined)?.stop_reason);
+      readUsage(recordOf(record.usage));
+      const finish = mapStopReason(recordOf(record.delta)?.stop_reason);
       return [...(finish !== undefined ? [{ finish }] : []), ...usagePiece()];
     },
     message_stop: () => [{ done: true }, ...usagePiece()],
-    error: (record, data) => {
-      const message = recordOf(record.error)?.message;
-      return [{ error: typeof message === 'string' ? message : data }];
-    },
+    error: (record, data) => [{ error: errorMessage(record.error) ?? data }],
   };
 
   return {
@@ -302,10 +299,7 @@ function anthropicStreamParser(): StreamParser {
           reasoning.push({ text: acc.text, raw });
         }
       }
-      return {
-        ...(toolCalls.length > 0 ? { toolCalls } : {}),
-        ...(reasoning.length > 0 ? { reasoning } : {}),
-      };
+      return terminalOf(toolCalls, reasoning);
     },
   };
 }

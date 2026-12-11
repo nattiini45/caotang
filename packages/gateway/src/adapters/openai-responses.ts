@@ -20,7 +20,7 @@ import type { SseEvent } from '../sse.js';
 import { assertValidMessage, dataUrlOf, imagePartsOf, textOf } from '../parts.js';
 import type { FinishReason, ReasoningBlock, ToolCall } from '../types.js';
 import { boundaryIndex, partsOf, type CacheSettings } from './cache.js';
-import { eventRecord, openAiUsage, ownValue, presetHeaders, recordOf, schemaHint, strictOf, withAuth } from './common.js';
+import { errorMessage, eventRecord, openAiUsage, ownValue, presetHeaders, recordOf, schemaHint, strictOf, terminalOf, withAuth } from './common.js';
 import { applyEffort } from './effort.js';
 import { parseModels } from './models.js';
 import type { BodyInput, ProviderAdapter, StreamParser, StreamPiece } from './types.js';
@@ -153,10 +153,7 @@ function responsesStreamParser(): StreamParser {
   const recordReasoning = (item: Record<string, unknown>): void => {
     if (item.type !== 'reasoning') return;
     const summary = Array.isArray(item.summary)
-      ? item.summary
-          .map((s) => (typeof s === 'object' && s !== null ? (s as Record<string, unknown>).text : undefined))
-          .filter((t): t is string => typeof t === 'string')
-          .join('')
+      ? item.summary.map((s) => recordOf(s)?.text).filter((t): t is string => typeof t === 'string').join('')
       : '';
     reasoning.push({ text: summary !== '' ? summary : reasoningText, raw: item });
     reasoningText = '';
@@ -186,22 +183,17 @@ function responsesStreamParser(): StreamParser {
       return [];
     },
     'response.output_item.done': (record) => {
-      if (typeof record.item === 'object' && record.item !== null) {
-        recordCall(record.item as Record<string, unknown>);
-        recordReasoning(record.item as Record<string, unknown>);
+      const item = recordOf(record.item);
+      if (item !== undefined) {
+        recordCall(item);
+        recordReasoning(item);
       }
       return [];
     },
     'response.completed': (record) => ended(record, order.length > 0 ? 'tool_calls' : 'stop'),
     'response.incomplete': (record) => ended(record, 'length'),
-    'response.failed': (record) => {
-      const message = recordOf(recordOf(record.response)?.error)?.message;
-      return [{ error: typeof message === 'string' ? message : 'the response failed' }];
-    },
-    error: (record, data) => {
-      const message = recordOf(record.error)?.message;
-      return [{ error: typeof message === 'string' ? message : data }];
-    },
+    'response.failed': (record) => [{ error: errorMessage(recordOf(record.response)?.error) ?? 'the response failed' }],
+    error: (record, data) => [{ error: errorMessage(record.error) ?? data }],
   };
 
   return {
@@ -214,12 +206,7 @@ function responsesStreamParser(): StreamParser {
     },
     finish() {
       const toolCalls = order.map((id) => calls.get(id)).filter((c): c is ToolCall => c !== undefined && c.id !== '');
-      const reasoningOut = [...reasoning];
-      if (reasoningText !== '') reasoningOut.push({ text: reasoningText });
-      return {
-        ...(toolCalls.length > 0 ? { toolCalls } : {}),
-        ...(reasoningOut.length > 0 ? { reasoning: reasoningOut } : {}),
-      };
+      return terminalOf(toolCalls, reasoningText === '' ? [...reasoning] : [...reasoning, { text: reasoningText }]);
     },
   };
 }

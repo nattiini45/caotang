@@ -3,7 +3,7 @@
  * OpenAI usage envelope, the finish-reason tables and the schema hint (provider-gateway §3).
  */
 
-import type { ChatRequest, FinishReason, ModelCaps, Usage } from '../types.js';
+import type { ChatRequest, FinishReason, ModelCaps, ReasoningBlock, ToolCall, Usage } from '../types.js';
 import type { AdapterContext, CallSecrets, QuirkFlags } from './types.js';
 
 /** A plain object, or undefined for anything else (null, an array, a primitive). */
@@ -13,6 +13,17 @@ export function recordOf(value: unknown): Record<string, unknown> | undefined {
 
 /** A token figure that is an amount: a number, finite and not below zero. Anything else is no usage. */
 export const isAmount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+
+/** The `message` of a wire error object, when it carries a string one. */
+export function errorMessage(error: unknown): string | undefined {
+  const message = recordOf(error)?.message;
+  return typeof message === 'string' ? message : undefined;
+}
+
+/** A stream's terminal fields: the tool calls and reasoning blocks it assembled, each only when there is one. */
+export function terminalOf(toolCalls: ToolCall[], reasoning: ReasoningBlock[]): { toolCalls?: ToolCall[]; reasoning?: ReasoningBlock[] } {
+  return { ...(toolCalls.length > 0 ? { toolCalls } : {}), ...(reasoning.length > 0 ? { reasoning } : {}) };
+}
 
 /** One stream event's JSON object, or undefined when the data is not a JSON object (the adapter reports it as malformed). */
 export function eventRecord(data: string): Record<string, unknown> | undefined {
@@ -84,44 +95,36 @@ export function withBreakdown(usage: Usage, raw: { readonly cached?: unknown; re
   };
 }
 
-/** The OpenAI usage names, in the order each route reads them: its own names first, the other format's after. */
+/** The OpenAI usage names, Chat Completions' first and the Responses format's second; each route reads its own first. */
 const USAGE_NAMES = {
-  chat: {
-    prompt: ['prompt_tokens', 'input_tokens'],
-    completion: ['completion_tokens', 'output_tokens'],
-    promptDetails: ['prompt_tokens_details', 'input_tokens_details'],
-    completionDetails: ['completion_tokens_details', 'output_tokens_details'],
-  },
-  responses: {
-    prompt: ['input_tokens', 'prompt_tokens'],
-    completion: ['output_tokens', 'completion_tokens'],
-    promptDetails: ['input_tokens_details', 'prompt_tokens_details'],
-    completionDetails: ['output_tokens_details', 'completion_tokens_details'],
-  },
+  prompt: ['prompt_tokens', 'input_tokens'],
+  completion: ['completion_tokens', 'output_tokens'],
+  promptDetails: ['prompt_tokens_details', 'input_tokens_details'],
+  completionDetails: ['completion_tokens_details', 'output_tokens_details'],
 } as const;
 
 /**
  * The usage of an OpenAI-shaped envelope (Chat Completions or Responses). The breakdown is a subset of the two totals (issue
  * #78, step 2); Chat Completions also reads DeepSeek's `prompt_cache_hit_tokens` and OpenRouter's `cost`.
  */
-export function openAiUsage(raw: unknown, route: keyof typeof USAGE_NAMES): Usage | undefined {
+export function openAiUsage(raw: unknown, route: 'chat' | 'responses'): Usage | undefined {
   const record = recordOf(raw);
   if (record === undefined) return undefined;
-  const names = USAGE_NAMES[route];
-  const first = (fields: readonly string[]): unknown => fields.map((field) => record[field]).find((value) => value !== undefined && value !== null);
-  const details = (fields: readonly string[]): Record<string, unknown> | undefined =>
-    fields.map((field) => recordOf(record[field])).find((value) => value !== undefined);
-  const prompt = first(names.prompt);
-  const completion = first(names.completion);
-  if (!isAmount(prompt) || !isAmount(completion)) return undefined;
-  const promptDetails = details(names.promptDetails);
   const chat = route === 'chat';
+  const ordered = (fields: readonly string[]): readonly string[] => (chat ? fields : [...fields].reverse());
+  const first = (fields: readonly string[]): unknown => ordered(fields).map((field) => record[field]).find((value) => value !== undefined && value !== null);
+  const details = (fields: readonly string[]): Record<string, unknown> | undefined =>
+    ordered(fields).map((field) => recordOf(record[field])).find((value) => value !== undefined);
+  const prompt = first(USAGE_NAMES.prompt);
+  const completion = first(USAGE_NAMES.completion);
+  if (!isAmount(prompt) || !isAmount(completion)) return undefined;
+  const promptDetails = details(USAGE_NAMES.promptDetails);
   return withBreakdown(
     { promptTokens: prompt, completionTokens: completion, ...(chat && isAmount(record.cost) ? { providerCostUsd: record.cost } : {}) },
     {
       cached: promptDetails?.cached_tokens ?? (chat ? record.prompt_cache_hit_tokens : undefined),
       written: promptDetails?.cache_write_tokens,
-      reasoning: details(names.completionDetails)?.reasoning_tokens,
+      reasoning: details(USAGE_NAMES.completionDetails)?.reasoning_tokens,
     },
   );
 }

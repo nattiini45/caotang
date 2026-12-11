@@ -19,8 +19,8 @@
 
 import type { SseEvent } from '../sse.js';
 import { assertValidMessage, dataUrlOf, imagePartsOf, textOf } from '../parts.js';
-import type { ChatMessage, ContentPart, ModelCaps, ReasoningBlock, ToolCall } from '../types.js';
-import { eventRecord, finishReader, openAiUsage, presetHeaders, recordOf, schemaHint, strictOf, withAuth } from './common.js';
+import type { ChatMessage, ContentPart, ModelCaps, ToolCall } from '../types.js';
+import { errorMessage, eventRecord, finishReader, openAiUsage, presetHeaders, recordOf, schemaHint, strictOf, terminalOf, withAuth } from './common.js';
 import { applyEffort } from './effort.js';
 import { parseModels } from './models.js';
 import type { BodyInput, ProviderAdapter, StreamParser, StreamPiece } from './types.js';
@@ -98,10 +98,7 @@ function wireTools(req: BodyInput['req'], caps: ModelCaps): unknown[] | undefine
 }
 
 function errorText(error: unknown): string {
-  if (typeof error === 'string') return error;
-  const message = recordOf(error)?.message;
-  if (typeof message === 'string') return message;
-  return JSON.stringify(error) ?? 'unknown error';
+  return typeof error === 'string' ? error : errorMessage(error) ?? JSON.stringify(error) ?? 'unknown error';
 }
 
 /** The reasoning channel's field names across chat-compatible providers. */
@@ -164,11 +161,7 @@ function chatStreamParser(): StreamParser {
       const toolCalls: ToolCall[] = [...calls.entries()]
         .sort(([a], [b]) => a - b)
         .map(([, acc]) => ({ id: acc.id, name: acc.name, argumentsJson: acc.args }));
-      const reasoning: ReasoningBlock[] = reasoningText === '' ? [] : [{ text: reasoningText }];
-      return {
-        ...(toolCalls.length > 0 ? { toolCalls } : {}),
-        ...(reasoning.length > 0 ? { reasoning } : {}),
-      };
+      return terminalOf(toolCalls, reasoningText === '' ? [] : [{ text: reasoningText }]);
     },
   };
 }
