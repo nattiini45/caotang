@@ -22,18 +22,12 @@ export interface TimelineMediaProps {
   readonly onOpen: (nodeId: string) => void;
 }
 
-function kindLabel(kind: MediaEntry['kind']): string {
-  switch (kind) {
-    case 'dialogue':
-      return t`Dialogue`;
-    case 'book':
-      return t`Comic book`;
-    case 'shots':
-      return t`Shots`;
-    case 'pages':
-      return t`Pages`;
-  }
-}
+const KIND_LABEL: Readonly<Record<MediaEntry['kind'], () => string>> = {
+  dialogue: () => t`Dialogue`,
+  book: () => t`Comic book`,
+  shots: () => t`Shots`,
+  pages: () => t`Pages`,
+};
 
 /**
  * The words for the media glyphs on a chip. The glyph is `aria-hidden` and shape alone never carries a fact, so the chip's
@@ -58,7 +52,7 @@ function countOf(entry: MediaEntry): string {
 }
 
 function EntryRow({ entry, language, onOpen }: { entry: MediaEntry; language: string | undefined; onOpen: (nodeId: string) => void }): ReactNode {
-  const kind = kindLabel(entry.kind);
+  const kind = KIND_LABEL[entry.kind]();
   const count = countOf(entry);
   if (entry.open === undefined) {
     const ref = entry.ref;

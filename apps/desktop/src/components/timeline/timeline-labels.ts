@@ -26,6 +26,29 @@ export interface LabelCatalogue {
 
 const SEPARATOR = ' \u00b7 ';
 
+/** A mode the timeline has no word for reads as linear. */
+const MODE_NAMES = new Map<string, MessageDescriptor>([
+  ['flashback', msg`flashback`],
+  ['flash-forward', msg`flash-forward`],
+  ['parallel', msg`parallel strand`],
+  ['frame', msg`frame`],
+  ['dream', msg`dream`],
+  ['mythic', msg`mythic`],
+  ['backstory', msg`backstory`],
+  ['simultaneous', msg`simultaneous`],
+  ['circular', msg`circular`],
+  ['time-skip', msg`time skip`],
+]);
+
+/** A mode lane group without a word here is named by its key. */
+const MODE_GROUPS = new Map<string, MessageDescriptor>([
+  ['main', msg`Main`],
+  ['parallel', msg`Parallel strand`],
+  ['frame', msg`Frame`],
+  ['dream', msg`Dream & mythic`],
+  ['backstory', msg`Backstory`],
+]);
+
 /** The shipped catalogue tag for the project's language, or `undefined` when this build has none. */
 export function catalogueTagFor(language: string | undefined, dev: boolean = import.meta.env.DEV): string | undefined {
   if (language === undefined || language === '') return undefined;
@@ -61,32 +84,7 @@ export function useLabelCatalogue(language: string | undefined): LabelCatalogue 
 export function createTimelineLabels(instance: I18n): TimelineLabels {
   const render = (descriptor: MessageDescriptor): string => instance._(descriptor);
   const partName = (part: StoryPart): string => render(part === 'prologue' ? msg`Prologue` : part === 'epilogue' ? msg`Epilogue` : msg`Main story`);
-  const modeName = (mode: string): string => {
-    switch (mode) {
-      case 'flashback':
-        return render(msg`flashback`);
-      case 'flash-forward':
-        return render(msg`flash-forward`);
-      case 'parallel':
-        return render(msg`parallel strand`);
-      case 'frame':
-        return render(msg`frame`);
-      case 'dream':
-        return render(msg`dream`);
-      case 'mythic':
-        return render(msg`mythic`);
-      case 'backstory':
-        return render(msg`backstory`);
-      case 'simultaneous':
-        return render(msg`simultaneous`);
-      case 'circular':
-        return render(msg`circular`);
-      case 'time-skip':
-        return render(msg`time skip`);
-      default:
-        return render(msg`linear`);
-    }
-  };
+  const modeName = (mode: string): string => render(MODE_NAMES.get(mode) ?? msg`linear`);
   return {
     partName,
     modeName,
@@ -98,20 +96,8 @@ export function createTimelineLabels(instance: I18n): TimelineLabels {
       noLocation: render(msg`Unplaced`),
       noThread: render(msg`No thread`),
       modeGroup: (group) => {
-        switch (group) {
-          case 'main':
-            return render(msg`Main`);
-          case 'parallel':
-            return render(msg`Parallel strand`);
-          case 'frame':
-            return render(msg`Frame`);
-          case 'dream':
-            return render(msg`Dream & mythic`);
-          case 'backstory':
-            return render(msg`Backstory`);
-          default:
-            return group;
-        }
+        const name = MODE_GROUPS.get(group);
+        return name === undefined ? group : render(name);
       },
     },
     gapBreak: (days) => render(msg`${plural(days, { one: '+# day', other: '+# days' })}`),

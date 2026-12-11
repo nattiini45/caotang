@@ -12,7 +12,7 @@ import { Trans } from '@lingui/react/macro';
 import type { CalendarLens, StoryPart, TimelineLabels, TimelineModel } from '@caotang/timeline';
 
 import { pictureNameOf } from '../../app/timeline-pictures.js';
-import { SUGGESTIONS_VISIBLE, batchWords, datedInsideMain, pinWithDay, type MetaRow, type MoveRow, type Row, type ShiftRow } from '../../app/timeline-proposals.js';
+import { SUGGESTIONS_VISIBLE, batchWords, datedInsideMain, pinWithDay, type BatchWords, type MetaRow, type MoveRow, type Row, type ShiftRow } from '../../app/timeline-proposals.js';
 import { isTicked } from '../../app/timeline-tray.js';
 import type { WhatIfFinding } from '../../app/timeline-what-if.js';
 import { accessibleText } from '../../i18n/accessible-text.js';
@@ -40,6 +40,7 @@ export interface TimelineTrayProps {
 }
 
 type ModeKey = Parameters<TimelineLabels['modeName']>[0];
+type BatchKind = BatchWords['parts'][number]['kind'];
 
 interface Words {
   readonly text: string;
@@ -56,7 +57,7 @@ export function describeRow(row: Row, session: ProjectSession, model: TimelineMo
   const titleOf = (id: string): string => session.state.manifest.tree.find((node) => node.id === id)?.title || id;
   const item = (id: string) => model.items.find((candidate) => candidate.nodeId === id);
   const dayText = (day: number | null): string => (day === null ? t`no day` : lens.label(day, 'long'));
-  if (row.kind === 'shift') return describeShift(row, labels, lens);
+  if (row.kind === 'shift') return describeShift(row);
   if (row.kind === 'pin') {
     const name = quoted(pictureNameOf(session.state, row.assetId));
     const from = dayText(row.base?.dayOffset ?? null);
@@ -117,9 +118,7 @@ function describeMove(row: MoveRow, title: string, part: StoryPart, titleOf: (id
   return { text, part, notable: false, inside: false };
 }
 
-function describeShift(row: ShiftRow, labels: TimelineLabels, lens: CalendarLens): Words {
-  void labels;
-  void lens;
+function describeShift(row: ShiftRow): Words {
   const count = row.nodeIds.length;
   const delta = row.delta > 0 ? `+${row.delta}` : `\u2212${Math.abs(row.delta)}`;
   return { text: t`Shift ${plural(count, { one: '# scene', other: '# scenes' })} by ${{ delta }} days`, part: 'main', notable: false, inside: false };
@@ -147,7 +146,7 @@ export function TimelineTray(props: TimelineTrayProps): ReactNode {
   const totalAll = proposals.all.built.projection?.counts.total ?? 0;
   const tickedCount = rows.filter((row) => isTicked(proposals.tray, row) && (proposals.selected.built.status.get(row.id)?.state ?? 'skipped') === 'ok').length;
   const words = batchWords(proposals.all.built.projection);
-  const breakdown = words.parts.map((part) => kindWords(part.kind, part.count)).join(', ');
+  const breakdown = words.parts.map((part) => KIND_WORDS[part.kind](part.count)).join(', ');
 
   const run = (only: 'all' | 'selected'): void => {
     const result = proposals.apply(only);
@@ -280,28 +279,17 @@ export function TimelineTray(props: TimelineTrayProps): ReactNode {
   );
 }
 
-function kindWords(kind: 'days' | 'durations' | 'modes' | 'povs' | 'parts' | 'orderings' | 'moves' | 'shifts' | 'pins', count: number): string {
-  switch (kind) {
-    case 'pins':
-      return plural(count, { one: '# picture pin', other: '# picture pins' });
-    case 'days':
-      return plural(count, { one: '# day', other: '# days' });
-    case 'durations':
-      return plural(count, { one: '# length', other: '# lengths' });
-    case 'modes':
-      return plural(count, { one: '# mode', other: '# modes' });
-    case 'povs':
-      return plural(count, { one: '# point of view', other: '# points of view' });
-    case 'parts':
-      return plural(count, { one: '# part', other: '# parts' });
-    case 'orderings':
-      return plural(count, { one: '# ordering', other: '# orderings' });
-    case 'moves':
-      return plural(count, { one: '# move', other: '# moves' });
-    case 'shifts':
-      return plural(count, { one: '# shift', other: '# shifts' });
-  }
-}
+const KIND_WORDS: Readonly<Record<BatchKind, (count: number) => string>> = {
+  pins: (count) => plural(count, { one: '# picture pin', other: '# picture pins' }),
+  days: (count) => plural(count, { one: '# day', other: '# days' }),
+  durations: (count) => plural(count, { one: '# length', other: '# lengths' }),
+  modes: (count) => plural(count, { one: '# mode', other: '# modes' }),
+  povs: (count) => plural(count, { one: '# point of view', other: '# points of view' }),
+  parts: (count) => plural(count, { one: '# part', other: '# parts' }),
+  orderings: (count) => plural(count, { one: '# ordering', other: '# orderings' }),
+  moves: (count) => plural(count, { one: '# move', other: '# moves' }),
+  shifts: (count) => plural(count, { one: '# shift', other: '# shifts' }),
+};
 
 function SuggestionWhy({ row, session }: { row: MetaRow; session: ProjectSession }): ReactNode {
   const names = (row.because ?? []).map((id) => quoted(session.state.manifest.tree.find((node) => node.id === id)?.title || id)).join(', ');

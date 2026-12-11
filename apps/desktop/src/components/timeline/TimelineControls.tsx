@@ -7,7 +7,7 @@ import { type KeyboardEvent, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
-import type { LaneKey, TimelineAxis, Zoom } from '@caotang/timeline';
+import { LANE_KEYS, type LaneKey, type TimelineAxis, type Zoom } from '@caotang/timeline';
 
 import { zoomsOf, type ScopeOption, type TimelineOverlays, type TimelineViewState } from '../../app/timeline-model.js';
 import { accessibleText } from '../../i18n/accessible-text.js';
@@ -16,45 +16,25 @@ import { radioStep } from '../radio-keys.js';
 
 /* lingui-set comment="Controls of the story timeline. Interpolated values: scheduled, total are scene counts." */
 
-const GROUPS: readonly LaneKey[] = ['none', 'pov', 'character', 'mode', 'folder', 'location', 'thread'];
+const GROUP_LABEL: Readonly<Record<LaneKey, () => string>> = {
+  none: () => t`No grouping`,
+  pov: () => t`Point of view`,
+  character: () => t`Character`,
+  mode: () => t`Mode or strand`,
+  folder: () => t`Folder`,
+  location: () => t`Location`,
+  thread: () => t`Thread`,
+};
 
-function groupLabel(key: LaneKey): string {
-  switch (key) {
-    case 'pov':
-      return t`Point of view`;
-    case 'character':
-      return t`Character`;
-    case 'mode':
-      return t`Mode or strand`;
-    case 'folder':
-      return t`Folder`;
-    case 'location':
-      return t`Location`;
-    case 'thread':
-      return t`Thread`;
-    default:
-      return t`No grouping`;
-  }
-}
-
-function zoomLabel(zoom: Zoom): string {
-  switch (zoom) {
-    case 'day':
-      return t`Day`;
-    case 'week':
-      return t`Week`;
-    case 'month':
-      return t`Month`;
-    case 'fit':
-      return t`Fit all`;
-    case 'scene':
-      return t`Scene`;
-    case 'chapter':
-      return t`Chapter`;
-    case 'act':
-      return t`Act`;
-  }
-}
+const ZOOM_LABEL: Readonly<Record<Zoom, () => string>> = {
+  day: () => t`Day`,
+  week: () => t`Week`,
+  month: () => t`Month`,
+  fit: () => t`Fit all`,
+  scene: () => t`Scene`,
+  chapter: () => t`Chapter`,
+  act: () => t`Act`,
+};
 
 interface Option<T extends string> {
   readonly value: T;
@@ -125,7 +105,7 @@ export function TimelineControls(props: TimelineControlsProps): ReactNode {
     { value: 'narrative', label: t`Reading order` },
     { value: 'braid', label: t`Both` },
   ];
-  const zoomOptions: readonly Option<Zoom>[] = zoomsOf(view.axis).map((zoom) => ({ value: zoom, label: zoomLabel(zoom) }));
+  const zoomOptions: readonly Option<Zoom>[] = zoomsOf(view.axis).map((zoom) => ({ value: zoom, label: ZOOM_LABEL[zoom]() }));
   const checkbox = (label: string, checked: boolean, onChange: (on: boolean) => void, disabled = false): ReactNode => (
     <label className="tl-check">
       <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
@@ -148,9 +128,9 @@ export function TimelineControls(props: TimelineControlsProps): ReactNode {
       <label className="tl-field">
         <span>{t`Group by`}</span>
         <select value={view.groupBy} onChange={(event) => props.onGroupBy(event.target.value as LaneKey)}>
-          {GROUPS.map((key) => (
+          {LANE_KEYS.map((key) => (
             <option key={key} value={key}>
-              {groupLabel(key)}
+              {GROUP_LABEL[key]()}
             </option>
           ))}
         </select>
