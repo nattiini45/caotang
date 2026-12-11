@@ -14,23 +14,6 @@
 import type { ModelCaps, ThinkingLevel } from '../types.js';
 import type { EffortStyle } from './types.js';
 
-/**
- * The request fields each effort style writes, so a deny naming one takes the whole thinking control
- * off the wire: the level cannot reach the provider, so no member of the generated structure is sent
- * (provider-gateway §2, "Request parameters"). `withParams` reads the same map to stop offering the
- * levels, and `applyEffort` reads it again at the body, so a caps object built any other way is held
- * to the same rule. `anthropic` is the Messages pair `thinking` + `output_config.effort`.
- */
-export const EFFORT_FIELDS: Readonly<Record<string, readonly string[]>> = {
-  reasoning_effort: ['reasoning_effort'],
-  'reasoning.effort': ['reasoning'],
-  'thinking.type': ['thinking'],
-  'thinking.type+effort': ['thinking', 'reasoning_effort'],
-  'enable_thinking+budget': ['enable_thinking', 'thinking_budget'],
-  'reasoning.enabled': ['reasoning'],
-  anthropic: ['thinking', 'output_config'],
-};
-
 /** The thinking tokens each level stands for: the budget a budget-style route is sent, and the nominal share an estimate adds. */
 const BUDGETS: Record<Exclude<ThinkingLevel, 'off'>, number> = {
   low: 1_024,
@@ -132,68 +115,93 @@ export function effectiveOutput(input: {
   return { maxTokens, level, budget };
 }
 
+/** The row's own wire value for a level (`effortWire`), when it names a non-empty one. */
+function rowWire(level: ThinkingLevel, caps: ModelCaps): string | undefined {
+  const own = caps.effortWire?.[level];
+  return own === undefined || own === '' ? undefined : own;
+}
+
 /**
- * The wire value of a level on the `reasoning_effort` family: the row's own value when it names one (`effortWire`), else the
- * family's default, which tops out at 'high' and calls off 'none'.
+ * The wire value of a level on the `reasoning_effort` family: the row's own value when it names one, else the family's
+ * default, which tops out at 'high' and calls off 'none'.
  */
 function wireLevel(level: ThinkingLevel, caps: ModelCaps): string {
-  const own = caps.effortWire?.[level];
-  if (own !== undefined && own !== '') return own;
-  return level === 'max' || level === 'xhigh' ? 'high' : level === 'off' ? 'none' : level;
+  return rowWire(level, caps) ?? (level === 'max' || level === 'xhigh' ? 'high' : level === 'off' ? 'none' : level);
+}
+
+/** What one effort style is on the wire. */
+interface EffortStyleSpec {
+  /**
+   * The request fields the style writes. A deny naming one takes the whole thinking control off (provider-gateway §2, "Request
+   * parameters"): `withParams` stops offering the levels, and `applyEffort` sends none of it.
+   */
+  readonly fields: readonly string[];
+  /** The value a level goes out as: the effort string, the `thinking.type`, the budget, or the toggle. */
+  value(level: ThinkingLevel, caps: ModelCaps): string;
+  /** The fields a level adds to a body; absent for 'anthropic', whose pair the Messages adapter maps itself. */
+  body?(level: ThinkingLevel, caps: ModelCaps, budget: number | undefined): Record<string, unknown>;
+}
+
+/** 'enabled' unless the row names its own on-value (MiniMax M3: `{ high: 'adaptive' }`); 'disabled' for off. */
+const thinkingType = (level: ThinkingLevel, caps: ModelCaps): string => (level === 'off' ? 'disabled' : rowWire(level, caps) ?? 'enabled');
+
+/** Every effort style, by the name a capability row gives it. */
+const STYLES: Readonly<Record<string, EffortStyleSpec>> = {
+  reasoning_effort: {
+    fields: ['reasoning_effort'],
+    value: wireLevel,
+    body: (level, caps) => ({ reasoning_effort: wireLevel(level, caps) }),
+  },
+  'reasoning.effort': {
+    fields: ['reasoning'],
+    value: wireLevel,
+    body: (level, caps) => ({ reasoning: { effort: wireLevel(level, caps) } }),
+  },
+  'thinking.type': {
+    fields: ['thinking'],
+    value: thinkingType,
+    body: (level, caps) => ({ thinking: { type: thinkingType(level, caps) } }),
+  },
+  'thinking.type+effort': {
+    fields: ['thinking', 'reasoning_effort'],
+    value: (level, caps) => (level === 'off' ? 'disabled' : wireLevel(level, caps)),
+    body: (level, caps) =>
+      level === 'off' ? { thinking: { type: 'disabled' } } : { thinking: { type: 'enabled' }, reasoning_effort: wireLevel(level, caps) },
+  },
+  'enable_thinking+budget': {
+    fields: ['enable_thinking', 'thinking_budget'],
+    value: (level) => (level === 'off' ? 'false' : String(BUDGETS[level])),
+    body: (level, _caps, budget) => (level === 'off' ? { enable_thinking: false } : { enable_thinking: true, thinking_budget: budget ?? BUDGETS[level] }),
+  },
+  'reasoning.enabled': {
+    fields: ['reasoning'],
+    value: (level) => (level === 'off' ? 'false' : 'true'),
+    body: (level) => ({ reasoning: { enabled: level !== 'off' } }),
+  },
+  // The Messages pair `thinking` + `output_config.effort`: the effort, and thinking disabled for off.
+  anthropic: {
+    fields: ['thinking', 'output_config'],
+    value: (level, caps) => (level === 'off' ? 'disabled' : rowWire(level, caps) ?? level),
+  },
+};
+
+/** The request fields each effort style writes ({@link EffortStyleSpec.fields}). */
+export const EFFORT_FIELDS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(
+  Object.entries(STYLES).map(([style, spec]) => [style, spec.fields]),
+);
+
+/** A style's spec, never one inherited from `Object.prototype`. */
+function styleOf(style: string | undefined): EffortStyleSpec | undefined {
+  return style !== undefined && Object.hasOwn(STYLES, style) ? STYLES[style] : undefined;
 }
 
 /**
- * The value `level` goes out as under `style`, as {@link applyEffort} writes it: the effort string, the `thinking.type`
- * ('enabled' unless the row names another, such as MiniMax's 'adaptive'; 'disabled' for off), the budget on a budget route, or
- * the toggle. The provider form's "Sent as" line reads this, so it never disagrees with the body.
+ * The value `level` goes out as under `style`, as {@link applyEffort} writes it; a style the table does not name reads as
+ * 'anthropic'. The provider form's "Sent as" line reads this, so it never disagrees with the body.
  */
 export function effortWireValue(level: ThinkingLevel, caps: ModelCaps, style: string | undefined = caps.effortStyle): string {
-  const on = level !== 'off';
-  const own = caps.effortWire?.[level];
-  switch (style) {
-    case 'reasoning_effort':
-    case 'reasoning.effort':
-      return wireLevel(level, caps);
-    case 'thinking.type':
-      return on ? (own !== undefined && own !== '' ? own : 'enabled') : 'disabled';
-    case 'thinking.type+effort':
-      return on ? wireLevel(level, caps) : 'disabled';
-    case 'enable_thinking+budget':
-      return on ? String(BUDGETS[level]) : 'false';
-    case 'reasoning.enabled':
-      return on ? 'true' : 'false';
-    default:
-      // 'anthropic': output_config.effort, and thinking disabled for off.
-      return on ? (own !== undefined && own !== '' ? own : level) : 'disabled';
-  }
+  return (styleOf(style) ?? (STYLES.anthropic as EffortStyleSpec)).value(level, caps);
 }
-
-type EffortWriter = (body: Record<string, unknown>, level: ThinkingLevel, caps: ModelCaps, budget: number | undefined) => void;
-
-/** How each style writes a level onto a body. 'anthropic' has none: the Messages adapter maps its own pair. */
-const WRITERS: Readonly<Record<string, EffortWriter>> = {
-  reasoning_effort: (body, level, caps) => {
-    body.reasoning_effort = wireLevel(level, caps);
-  },
-  'reasoning.effort': (body, level, caps) => {
-    body.reasoning = { effort: wireLevel(level, caps) };
-  },
-  // 'enabled' unless the row names its own on-value (MiniMax M3: `{ high: 'adaptive' }`).
-  'thinking.type': (body, level, caps) => {
-    body.thinking = { type: effortWireValue(level, caps, 'thinking.type') };
-  },
-  'thinking.type+effort': (body, level, caps) => {
-    body.thinking = { type: level !== 'off' ? 'enabled' : 'disabled' };
-    if (level !== 'off') body.reasoning_effort = wireLevel(level, caps);
-  },
-  'enable_thinking+budget': (body, level, _caps, budget) => {
-    body.enable_thinking = level !== 'off';
-    if (level !== 'off') body.thinking_budget = budget ?? BUDGETS[level];
-  },
-  'reasoning.enabled': (body, level) => {
-    body.reasoning = { enabled: level !== 'off' };
-  },
-};
 
 /**
  * Writes the effort fields for `level` onto `body`, in the shape `style` documents.
@@ -208,11 +216,11 @@ export function applyEffort(
   caps: ModelCaps,
   budget?: number,
 ): void {
-  if (level === undefined || style === undefined || !Object.hasOwn(WRITERS, style)) return;
+  const spec = styleOf(style);
+  if (level === undefined || spec?.body === undefined) return;
   const levels = caps.effortLevels;
   if (levels === undefined || levels.length === 0 || !levels.includes(level)) return;
   // A deny naming a field this style writes takes the whole control off: nothing of it is sent.
-  const fields = EFFORT_FIELDS[style];
-  if (fields !== undefined && fields.some((field) => caps.denylist?.includes(field) === true)) return;
-  WRITERS[style]?.(body, level, caps, budget);
+  if (spec.fields.some((field) => caps.denylist?.includes(field) === true)) return;
+  Object.assign(body, spec.body(level, caps, budget));
 }
