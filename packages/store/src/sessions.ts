@@ -80,24 +80,24 @@ export interface ParsedSessionsLog {
   readonly skipped: number;
 }
 
+/** One line's JSON, or `undefined` when it is not JSON (which `JSON.parse` never returns). */
+function parseLine(line: string): unknown {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Reads `sessions.jsonl` back. Blank lines are not skips, and both `\n` and `\r\n` separate lines. */
 export function parseSessionsLog(text: string): ParsedSessionsLog {
   const records: SessionRecord[] = [];
   let skipped = 0;
   for (const line of text.split(/\r?\n/)) {
     if (line.trim() === '') continue;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(line);
-    } catch {
-      skipped += 1;
-      continue;
-    }
-    if (!isSessionRecord(parsed)) {
-      skipped += 1;
-      continue;
-    }
-    records.push(parsed);
+    const parsed = parseLine(line);
+    if (isSessionRecord(parsed)) records.push(parsed);
+    else skipped += 1;
   }
   return { records, skipped };
 }
@@ -115,7 +115,7 @@ export class SessionsShrinkError extends Error {
     readonly divergesAt: number = -1,
   ) {
     // KNOWN GAP: `divergesAt` indexes the parsed records, so each skipped line above it makes the named line one too low. The
-    // refusal itself is right; fixing the pointer is a behaviour change. Pinned as-is by sessions.test.ts ("a review").
+    // refusal itself is right; fixing the pointer is a behaviour change. Pinned as-is by sessions.test.ts.
     super(
       divergesAt === -1
         ? `refusing to write ${path}: it holds ${existingLines} session lines and the export offers ${offeredLines} — writing it would drop history, and §4 says the log is never rewritten`
@@ -185,7 +185,7 @@ export async function writeSessionsFile(
   if (appended === '') return { ...report, written: false };
 
   // KNOWN GAP: the inserted terminator is a literal `\n`, not `newline` (latent: no caller passes `\r\n`, and the parser reads
-  // both). Pinned as-is by sessions.test.ts ("a review").
+  // both). Pinned as-is by sessions.test.ts.
   await fs.writeAtomic(path, head === '' || head.endsWith('\n') ? `${head}${appended}` : `${head}\n${appended}`);
   return { ...report, written: true };
 }
@@ -245,10 +245,9 @@ export interface SessionTracker {
  */
 export function createSessionTracker(options: SessionTrackerOptions): SessionTracker {
   const now = options.now ?? (() => new Date());
-  /** docId → the first count seen and the last count seen in this session. */
+  /** docId → the first count seen and the last count seen in this session, in first-touch order. */
   const touched = new Map<string, { before: number; after: number }>();
   let startedAt: string | null = null;
-  let order: string[] = [];
 
   function assertCount(value: number, what: string): void {
     if (Number.isInteger(value) && value >= 0) return;
@@ -268,7 +267,7 @@ export function createSessionTracker(options: SessionTrackerOptions): SessionTra
 
   function progress(): SessionProgress | null {
     if (startedAt === null) return null;
-    return { startedAt, wordsWritten: wordsWritten(), docIds: [...order] };
+    return { startedAt, wordsWritten: wordsWritten(), docIds: [...touched.keys()] };
   }
 
   return {
@@ -280,7 +279,6 @@ export function createSessionTracker(options: SessionTrackerOptions): SessionTra
       }
       startedAt = now().toISOString();
       touched.clear();
-      order = [];
     },
 
     noteWrite(write: SessionWrite): void {
@@ -295,12 +293,8 @@ export function createSessionTracker(options: SessionTrackerOptions): SessionTra
       assertCount(write.wordsBefore, `words before "${write.docId}"`);
       assertCount(write.wordsAfter, `words after "${write.docId}"`);
       const existing = touched.get(write.docId);
-      if (existing) {
-        existing.after = write.wordsAfter;
-        return;
-      }
-      touched.set(write.docId, { before: write.wordsBefore, after: write.wordsAfter });
-      order.push(write.docId);
+      if (existing) existing.after = write.wordsAfter;
+      else touched.set(write.docId, { before: write.wordsBefore, after: write.wordsAfter });
     },
 
     async endSession(): Promise<SessionRecord | null> {
@@ -309,13 +303,12 @@ export function createSessionTracker(options: SessionTrackerOptions): SessionTra
         startedAt,
         endedAt: now().toISOString(),
         wordsWritten: wordsWritten(),
-        docIds: [...order],
+        docIds: [...touched.keys()],
       };
       // Handed over before the session is forgotten, so a rejected append leaves it open to retry.
       await options.append({ projectId: options.projectId, record });
       startedAt = null;
       touched.clear();
-      order = [];
       return record;
     },
 
