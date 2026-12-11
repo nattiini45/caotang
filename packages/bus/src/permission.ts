@@ -23,18 +23,9 @@ export type AgentRisk = 'read' | 'write-auto' | 'write-confirm' | 'never';
  * §4's hard-deny classes, one per clause of its closing bullet — all four, though only `deletion` has a command yet: the
  * list is the gate's own vocabulary, and `test/permission.test.ts` reads §4's bullet back to prove all four are named.
  */
-export type HardDenyClass =
-  | 'network-egress'
-  | 'deletion'
-  | 'provider-profile'
-  | 'project-scope';
+export const HARD_DENY_CLASSES = ['network-egress', 'deletion', 'provider-profile', 'project-scope'] as const;
 
-export const HARD_DENY_CLASSES: readonly HardDenyClass[] = [
-  'network-egress',
-  'deletion',
-  'provider-profile',
-  'project-scope',
-];
+export type HardDenyClass = (typeof HARD_DENY_CLASSES)[number];
 
 /**
  * Which registered names perform a hard-deny class. The membership is asserted, so the list cannot quietly grow. Each is
@@ -104,9 +95,17 @@ const HARD_DENY_HINT_REFS: Readonly<Record<HardDenyClass, MessageRef>> = {
   },
 };
 
+/** A gate refusal carrying its corrective path, whose I7 reference's `message` is also the model-facing hint. */
+function refused(
+  error: Omit<CommandError, 'correctiveHint' | 'correctiveHintRef'>,
+  hint: MessageRef,
+): Result<never, CommandError> {
+  return err({ ...error, correctiveHint: hint.message, correctiveHintRef: hint });
+}
+
 /** The hard-deny refusal. Checked before `agentRisk`, so nothing below can rescue it. */
 function hardDenied(name: CommandName, hardDeny: HardDenyClass): Result<never, CommandError> {
-  return err({
+  return refused({
     code: 'hard-denied',
     message: `"${name}" is hard-denied for an agent (${hardDeny}) — the bus refused it, it was not dispatched, and nothing was written. No approved plan, confirm card or permission mode can approve this class.`,
     target: name,
@@ -117,9 +116,7 @@ function hardDenied(name: CommandName, hardDeny: HardDenyClass): Result<never, C
         '"{command}" is hard-denied for an agent ({class}) — the bus refused it, it was not dispatched, and nothing was written. No approved plan, confirm card or permission mode can approve this class.',
       values: { command: name, class: hardDeny },
     },
-    correctiveHint: HARD_DENY_HINT_REFS[hardDeny].message,
-    correctiveHintRef: HARD_DENY_HINT_REFS[hardDeny],
-  });
+  }, HARD_DENY_HINT_REFS[hardDeny]);
 }
 
 /** The other refusals' corrective paths, each an I7 reference whose `message` is also the model-facing English. */
@@ -154,7 +151,7 @@ function agentStatusRefusal(name: CommandName, params: unknown): Result<never, C
   const status = typeof params === 'object' && params !== null ? (params as Record<string, unknown>)['status'] : undefined;
   if (status === 'fixed') return undefined;
   if (status === 'dismissed') {
-    return err({
+    return refused({
       code: 'hard-denied',
       message:
         '"coherence.setFindingStatus" with status "dismissed" is hard-denied for an agent: dismissal is a writer judgment. The bus refused it; nothing was written, and no plan, card or grant can approve it.',
@@ -165,11 +162,9 @@ function agentStatusRefusal(name: CommandName, params: unknown): Result<never, C
         message:
           '"coherence.setFindingStatus" with status "dismissed" is hard-denied for an agent: dismissal is a writer judgment. The bus refused it; nothing was written, and no plan, card or grant can approve it.',
       },
-      correctiveHint: DISMISS_FINDING_HINT.message,
-      correctiveHintRef: DISMISS_FINDING_HINT,
-    });
+    }, DISMISS_FINDING_HINT);
   }
-  return err({
+  return refused({
     code: 'hard-denied',
     message: `"coherence.setFindingStatus" with status ${JSON.stringify(status ?? null)} is refused for an agent: the agent may set only "fixed". The bus refused it; nothing was written.`,
     target: name,
@@ -180,14 +175,12 @@ function agentStatusRefusal(name: CommandName, params: unknown): Result<never, C
         '"{command}" with status {status} is refused for an agent: the agent may set only "fixed". The bus refused it; nothing was written.',
       values: { command: name, status: JSON.stringify(status ?? null) },
     },
-    correctiveHint: FINDING_STATUS_HINT.message,
-    correctiveHintRef: FINDING_STATUS_HINT,
-  });
+  }, FINDING_STATUS_HINT);
 }
 
 /** §4's `never`: refused with a model-facing error naming the corrective path. */
 function neverRefused(name: CommandName, risk: AgentRisk): Result<never, CommandError> {
-  return err({
+  return refused({
     code: 'permission-denied',
     message: `"${name}" is a ${risk}-class command and an agent may not emit it directly. The bus refused it; nothing was written.`,
     target: name,
@@ -197,14 +190,12 @@ function neverRefused(name: CommandName, risk: AgentRisk): Result<never, Command
       message: '"{command}" is a {class}-class command and an agent may not emit it directly. The bus refused it; nothing was written.',
       values: { command: name, class: risk },
     },
-    correctiveHint: NEVER_HINT.message,
-    correctiveHintRef: NEVER_HINT,
-  });
+  }, NEVER_HINT);
 }
 
 /** §4's `write-confirm`: allowed only inside an approved plan or a confirm card. */
 function confirmRequired(name: CommandName): Result<never, CommandError> {
-  return err({
+  return refused({
     code: 'permission-denied',
     message: `"${name}" is a write-confirm command, so it may run only inside an approved plan or behind a one-step confirm card. The bus refused it; nothing was written.`,
     target: name,
@@ -215,9 +206,7 @@ function confirmRequired(name: CommandName): Result<never, CommandError> {
         '"{command}" is a write-confirm command, so it may run only inside an approved plan or behind a one-step confirm card. The bus refused it; nothing was written.',
       values: { command: name },
     },
-    correctiveHint: CONFIRM_REQUIRED_HINT.message,
-    correctiveHintRef: CONFIRM_REQUIRED_HINT,
-  });
+  }, CONFIRM_REQUIRED_HINT);
 }
 
 function grant(risk: AgentRisk, via: PermissionVia, requiresUserConfirm = false): PermissionGrant {
