@@ -26,6 +26,18 @@ export class OpenRequest extends OpenRequestBase {
     this.factory.queueOpen(this.name, () => this.run());
   }
 
+  /** Delivers `success`, or `error` with `error` set, and lets the next queued open of this name run. */
+  private settle(error: Error | null): void {
+    this.error = error as DOMException | null;
+    this.setDone();
+    try {
+      if (error === null) this.onsuccess?.call(this, this.fire('success'));
+      else this.onerror?.call(this, this.fire('error'));
+    } finally {
+      this.factory.finishOpen(this.name);
+    }
+  }
+
   private upgrade(): FakeTransaction {
     return this.result.transaction(Array.from(this.result.objectStoreNames), 'versionchange') as FakeTransaction;
   }
@@ -36,16 +48,7 @@ export class OpenRequest extends OpenRequestBase {
     const target = this.requested ?? (current === 0 ? 1 : current);
 
     if (this.requested !== undefined && this.requested < current) {
-      this.setDone();
-      this.error = domError(
-        'VersionError',
-        `requested version ${this.requested} is below the current version ${current}`,
-      ) as DOMException;
-      try {
-        this.onerror?.call(this, this.fire('error'));
-      } finally {
-        this.factory.finishOpen(this.name);
-      }
+      this.settle(domError('VersionError', `requested version ${this.requested} is below the current version ${current}`));
       return;
     }
 
@@ -65,15 +68,7 @@ export class OpenRequest extends OpenRequestBase {
     const data = existing ?? this.factory.createData(this.name, target);
     data.version = target;
     this.result = new FakeDatabase(this.factory, this.name, data);
-
-    const success = () => {
-      this.setDone();
-      try {
-        this.onsuccess?.call(this, this.fire('success'));
-      } finally {
-        this.factory.finishOpen(this.name);
-      }
-    };
+    const success = () => this.settle(null);
 
     if (target > current) {
       // The upgrade transaction runs to completion before `success` is delivered, so `onupgradeneeded` can create object stores.
@@ -92,15 +87,7 @@ export class OpenRequest extends OpenRequestBase {
         }
         if (existing === undefined) this.factory.dropData(this.name);
         this.result.close();
-        queueMicrotask(() => {
-          this.error = domError('AbortError', 'the version upgrade was aborted') as DOMException;
-          this.setDone();
-          try {
-            this.onerror?.call(this, this.fire('error'));
-          } finally {
-            this.factory.finishOpen(this.name);
-          }
-        });
+        queueMicrotask(() => this.settle(domError('AbortError', 'the version upgrade was aborted')));
       });
       try {
         tx.runActive(() => {

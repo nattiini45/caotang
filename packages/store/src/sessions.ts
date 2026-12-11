@@ -11,6 +11,7 @@
  * Markdown counter here would count front matter and headings into a log kept forever. The tracker owns only the aggregation.
  */
 
+import { isRecord } from '@caotang/ids';
 import type { ArtifactFs } from './artifact-fs.js';
 import { SESSIONS_FILE } from './paths.js';
 
@@ -35,14 +36,9 @@ function isNonEmptyString(value: unknown): value is string {
  * must be a whole count, because §2.1 sums it.
  */
 export function isSessionRecord(value: unknown): value is SessionRecord {
-  if (typeof value !== 'object' || value === null) return false;
-  const candidate = value as Record<string, unknown>;
-  if (!isNonEmptyString(candidate.startedAt)) return false;
-  if (!isNonEmptyString(candidate.endedAt)) return false;
-  if (!Number.isInteger(candidate.wordsWritten)) return false;
-  if ((candidate.wordsWritten as number) < 0) return false;
-  if (!Array.isArray(candidate.docIds)) return false;
-  return candidate.docIds.every(isNonEmptyString);
+  return isRecord(value) && isNonEmptyString(value['startedAt']) && isNonEmptyString(value['endedAt'])
+    && Number.isInteger(value['wordsWritten']) && (value['wordsWritten'] as number) >= 0
+    && Array.isArray(value['docIds']) && value['docIds'].every(isNonEmptyString);
 }
 
 /** Refuses a record on the write side too: a line no reader accepts would be skipped by every later read of the history. */
@@ -175,51 +171,23 @@ export async function writeSessionsFile(
   options: WriteSessionsOptions = {},
 ): Promise<WriteSessionsReport> {
   const path = options.path ?? SESSIONS_FILE;
-  const newline = options.newline ?? '\n';
-
-  let existingText: string | null = null;
-  if (await fs.exists(path)) {
-    existingText = await fs.read(path);
-  }
-  const existing = parseSessionsLog(existingText ?? '');
+  const head = (await fs.exists(path)) ? await fs.read(path) : '';
+  const existing = parseSessionsLog(head);
   const kept = existing.records.length;
 
-  // A shorter offer and a different offer are both refused.
-  if (kept > records.length) {
-    throw new SessionsShrinkError(path, kept, records.length);
-  }
-  for (let i = 0; i < kept; i += 1) {
-    if (!sameSessionLine(existing.records[i]!, records[i]!)) {
-      throw new SessionsShrinkError(path, kept, records.length, i);
-    }
-  }
+  if (kept > records.length) throw new SessionsShrinkError(path, kept, records.length);
+  const divergesAt = existing.records.findIndex((line, i) => !sameSessionLine(line, records[i]!));
+  if (divergesAt !== -1) throw new SessionsShrinkError(path, kept, records.length, divergesAt);
 
+  const report = { path, lines: records.length, existingLines: kept, existingSkipped: existing.skipped };
   // Nothing new: no write, so the file's bytes and mtime stay as they are.
-  const appended = serializeSessionsLog(records.slice(kept), { newline });
-  if (appended === '') {
-    return {
-      path,
-      written: false,
-      lines: records.length,
-      existingLines: kept,
-      existingSkipped: existing.skipped,
-    };
-  }
+  const appended = serializeSessionsLog(records.slice(kept), options);
+  if (appended === '') return { ...report, written: false };
 
-  // The existing bytes, verbatim, then only what is new.
-  const head = existingText ?? '';
   // KNOWN GAP: the inserted terminator is a literal `\n`, not `newline` (latent: no caller passes `\r\n`, and the parser reads
   // both). Pinned as-is by sessions.test.ts ("a review").
-  const text = head === '' || head.endsWith('\n') ? `${head}${appended}` : `${head}\n${appended}`;
-
-  await fs.writeAtomic(path, text);
-  return {
-    path,
-    written: true,
-    lines: records.length,
-    existingLines: kept,
-    existingSkipped: existing.skipped,
-  };
+  await fs.writeAtomic(path, head === '' || head.endsWith('\n') ? `${head}${appended}` : `${head}\n${appended}`);
+  return { ...report, written: true };
 }
 
 /** One write's contribution, as counts rather than a delta, so the tracker can take a per-document net (docs/decisions.md). */
