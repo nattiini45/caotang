@@ -37,6 +37,13 @@ const MERGED = corpusEntry('strike-in-emphasis');
 const codes = (warnings: { code: string; mdastType: string }[]): string[] =>
   warnings.map((w) => `${w.code}:${w.mdastType}`);
 
+/** The codes a load of `body` warns with. */
+const warningCodes = async (body: string): Promise<string[]> =>
+  codes((await parseWithDiagnostics(body)).warnings);
+
+const paragraphOf = (...texts: PmNode[]): PmNode =>
+  caotangSchema.nodes.paragraph!.create(null, Fragment.fromArray(texts));
+
 /** Every text node with its mark names, so a run count also says which marks survived. */
 const textRuns = (doc: PmNode): string[] => {
   const runs: string[] = [];
@@ -54,25 +61,19 @@ describe('the engine cannot hold the shape this row would preserve', () => {
   // The capability first: the engine coalesces same-mark runs, and mixed marks are the control.
   it('coalesces three adjacent same-mark runs into one, and keeps three mixed ones', () => {
     const em = caotangSchema.marks.em!.create();
-    const same = caotangSchema.nodes.paragraph!.create(
-      null,
-      Fragment.fromArray([
-        caotangSchema.text('a', [em]),
-        caotangSchema.text('b', [em]),
-        caotangSchema.text('c', [em]),
-      ]),
+    const same = paragraphOf(
+      caotangSchema.text('a', [em]),
+      caotangSchema.text('b', [em]),
+      caotangSchema.text('c', [em]),
     );
     // `textContent` is the join, so one run with all three characters is the collapse.
     expect(same.childCount).toBe(1);
     expect(same.textContent).toBe('abc');
 
-    const mixed = caotangSchema.nodes.paragraph!.create(
-      null,
-      Fragment.fromArray([
-        caotangSchema.text('a', [em]),
-        caotangSchema.text('b', [caotangSchema.marks.strong!.create()]),
-        caotangSchema.text('c', [em]),
-      ]),
+    const mixed = paragraphOf(
+      caotangSchema.text('a', [em]),
+      caotangSchema.text('b', [caotangSchema.marks.strong!.create()]),
+      caotangSchema.text('c', [em]),
     );
     // The control: 3 here is a measurement of preservation.
     expect(mixed.childCount).toBe(3);
@@ -81,13 +82,10 @@ describe('the engine cannot hold the shape this row would preserve', () => {
   it('refuses the empty separator that would otherwise split two same-mark runs', () => {
     // The one workaround the engine might offer for splitting a coalesced run.
     expect(() =>
-      caotangSchema.nodes.paragraph!.create(
-        null,
-        Fragment.fromArray([
-          caotangSchema.text('a', [caotangSchema.marks.em!.create()]),
-          caotangSchema.text('', []),
-          caotangSchema.text('b', [caotangSchema.marks.em!.create()]),
-        ]),
+      paragraphOf(
+        caotangSchema.text('a', [caotangSchema.marks.em!.create()]),
+        caotangSchema.text('', []),
+        caotangSchema.text('b', [caotangSchema.marks.em!.create()]),
       ),
     ).toThrow(RangeError);
   });
@@ -180,12 +178,8 @@ describe('the load declares the loss', () => {
 describe('the condition is nesting, and the controls are what prove it', () => {
   it('warns on `strong` and on `delete` nesting, the other two types the row names', async () => {
     // A rule keyed on `emphasis` alone would miss these.
-    expect(codes((await parseWithDiagnostics('**a **b** c**')).warnings)).toEqual([
-      'lossy-structure:strong',
-    ]);
-    expect(codes((await parseWithDiagnostics('~~a ~~b~~ c~~')).warnings)).toEqual([
-      'lossy-structure:delete',
-    ]);
+    expect(await warningCodes('**a **b** c**')).toEqual(['lossy-structure:strong']);
+    expect(await warningCodes('~~a ~~b~~ c~~')).toEqual(['lossy-structure:delete']);
   });
 
   it('stays silent for sibling marks, which lose nothing', async () => {
