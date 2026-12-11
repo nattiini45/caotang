@@ -1,7 +1,6 @@
 import { ProviderError } from '@caotang/gateway';
 
 import { renderRef, titleValues } from '../i18n/render-ref.js';
-import { assertNever } from '@caotang/machine';
 
 export interface ProbeFailure {
   readonly cause: 'auth' | 'models' | 'network' | 'timeout' | 'unreadable' | 'rate-limit' | 'provider' | 'unknown';
@@ -14,21 +13,24 @@ export function gatewayText(error: { readonly message: string; readonly messageR
   return error.messageRef === undefined ? error.message : renderRef(error.messageRef, { userValues: titleValues(error.messageRef) });
 }
 
+type Cause = ProbeFailure['cause'];
+
+/** The cause a gateway failure is reported as; a network failure reads its reason first. */
+const CAUSE_OF_KIND = {
+  auth: 'auth',
+  endpoint: 'models',
+  protocol: 'models',
+  network: 'network',
+  rate_limit: 'rate-limit',
+  provider: 'provider',
+  context_length: 'provider',
+} as const satisfies Record<ProviderError['kind'], Cause>;
+
+const NETWORK_CAUSE: Readonly<Partial<Record<string, Cause>>> = { timeout: 'timeout', 'model-list-unreadable': 'unreadable' };
+
 export function probeFailureOf(error: unknown): ProbeFailure {
   if (!(error instanceof ProviderError)) return { cause: 'unknown' };
-  let cause: ProbeFailure['cause'];
-  switch (error.kind) {
-    case 'auth': cause = 'auth'; break;
-    case 'endpoint':
-    case 'protocol': cause = 'models'; break;
-    case 'network':
-      cause = error.reason === 'timeout' ? 'timeout' : error.reason === 'model-list-unreadable' ? 'unreadable' : 'network';
-      break;
-    case 'rate_limit': cause = 'rate-limit'; break;
-    case 'provider':
-    case 'context_length': cause = 'provider'; break;
-    default: return assertNever(error.kind);
-  }
+  const cause = error.kind === 'network' ? (NETWORK_CAUSE[error.reason ?? ''] ?? 'network') : CAUSE_OF_KIND[error.kind];
   return {
     cause,
     ...(error.providerReply === undefined ? {} : { providerReply: error.providerReply }),
