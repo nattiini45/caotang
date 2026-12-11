@@ -11,37 +11,19 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { createProductHarness, type Harness, type ToolOutcome } from '@caotang/harness';
+import type { Harness, ToolOutcome } from '@caotang/harness';
 import { readProject, writeProject } from '@caotang/store';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { FolderChangedError, MCP_VOICE, NodeArtifactFs, openFolder, type OpenFolder } from '../src/folder-api.js';
-import { LANDING, LANDING_BODY, OPENED, STORM, seedProject, removeDir, tempDir } from './fixture.js';
+import { FolderChangedError, NodeArtifactFs } from '../src/folder-api.js';
+import { LANDING, LANDING_BODY, OPENED, STORM } from './fixture.js';
+import { setupSessions } from './folder-session.js';
 
 const APP_SAVED_LANDING = 'The ferry was early, for once.';
 const APP_SAVED_STORM = 'Rain.\n\n***\n\nThe lamp held.';
 
-interface Opened {
-  readonly folder: OpenFolder;
-  readonly harness: Harness;
-  readonly root: string;
-}
-
-const made: string[] = [];
-
-afterEach(() => {
-  for (const root of made.splice(0)) removeDir(root);
-});
-
 /** A project open through the folder session the MCP server and the SDK share, with the model-free harness over it. */
-async function opened(label = 'sdk-reload', report: (line: string) => void = () => {}): Promise<Opened> {
-  const root = tempDir(label);
-  made.push(root);
-  await seedProject(root);
-  const folder = await openFolder({ root, voice: MCP_VOICE, writeCoherence: true, report });
-  const harness = createProductHarness({ state: folder.state, registry: folder.registry, externalWrites: true, ports: 'external' });
-  return { folder, harness, root };
-}
+const opened = setupSessions();
 
 /** One document's text as the harness answers it, read as an external caller reads it. */
 function readText(harness: Harness, doc: string, callId: string): string {
@@ -65,7 +47,7 @@ async function saveElsewhere(root: string, bodies: Record<string, string>): Prom
 
 describe('reading the folder again after another program saved it', () => {
   it('takes what the folder holds, answers reads from it, and lets the writes start again', async () => {
-    const project = await opened();
+    const project = await opened('sdk-reload');
     expect(readText(project.harness, LANDING, 'before')).toBe(LANDING_BODY);
 
     await saveElsewhere(project.root, { [LANDING]: APP_SAVED_LANDING });
@@ -109,7 +91,7 @@ describe('reading the folder again after another program saved it', () => {
 
   it('leaves the session as it was when the folder can no longer be read, and says so', async () => {
     const reports: string[] = [];
-    const { folder, root } = await opened('sdk-reload-unreadable', (line) => reports.push(line));
+    const { folder, root } = await opened('sdk-reload-unreadable', { report: (line) => reports.push(line) });
     writeFileSync(join(root, 'caotang.json'), '{"app":"caotang","tree":');
 
     expect(await folder.reload()).toBe(false);

@@ -11,13 +11,14 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { serializeCoherenceFile, emptyCoherenceFile, type CoherenceFile, type Finding, type SceneMeta } from '@caotang/coherence';
-import { createProductHarness, type Harness, type ToolOutcome } from '@caotang/harness';
+import type { ToolOutcome } from '@caotang/harness';
 import { readProject } from '@caotang/store';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { FolderChangedError, MCP_VOICE, NodeArtifactFs, openFolder, type OpenFolder, type TimelineWriteResult } from '../src/folder-api.js';
+import { FolderChangedError, NodeArtifactFs, type TimelineWriteResult } from '../src/folder-api.js';
 import { declarationsWritten } from '../src/timeline-persistence.js';
-import { folderBytes, OPENED, seedProject, CHAPTER_ONE, CHAPTER_TWO, ELENA as ENTRY, LANDING, STORM, removeDir, tempDir } from './fixture.js';
+import { folderBytes, OPENED, CHAPTER_ONE, CHAPTER_TWO, ELENA as ENTRY, LANDING, STORM } from './fixture.js';
+import { setupSessions, type OpenedFolder as Opened } from './folder-session.js';
 
 type Result = TimelineWriteResult<ToolOutcome>;
 
@@ -53,31 +54,11 @@ function appFile(sceneMeta: Record<string, SceneMeta> = {}): CoherenceFile {
   };
 }
 
-interface Opened {
-  readonly folder: OpenFolder;
-  readonly harness: Harness;
-  readonly root: string;
-}
-
-const made: Opened[] = [];
-
-afterEach(async () => {
-  for (const project of made.splice(0)) {
-    await project.folder.close();
-    removeDir(project.root);
-  }
-});
+const openSession = setupSessions();
 
 /** A project folder with the app's coherence.json in it, open through the SDK's own folder session. */
-async function opened(label: string, file: CoherenceFile = appFile()): Promise<Opened> {
-  const root = tempDir(`sdk-timeline-${label}`);
-  await seedProject(root);
-  writeFileSync(join(root, 'coherence.json'), serializeCoherenceFile(file));
-  const folder = await openFolder({ root, voice: MCP_VOICE, writeCoherence: true, report: () => {} });
-  const harness = createProductHarness({ state: folder.state, registry: folder.registry, externalWrites: true, ports: 'external' });
-  const project = { folder, harness, root };
-  made.push(project);
-  return project;
+function opened(label: string, file: CoherenceFile = appFile()): Promise<Opened> {
+  return openSession(`timeline-${label}`, { before: (root) => writeFileSync(join(root, 'coherence.json'), serializeCoherenceFile(file)) });
 }
 
 /** The app saves its coherence.json again while the host's dialog is open, with `sceneMeta` over its declarations. */
