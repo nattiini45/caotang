@@ -67,11 +67,11 @@ function setMeta(state: ProjectState, nodeId: string, record: SceneMetaRecord): 
   (state.coherence as { sceneMeta: Record<string, SceneMetaRecord> }).sceneMeta[nodeId] = record;
 }
 
-/** B, then A after it, which starts before B ends: an open relation problem. */
-const relation = (): ProjectState =>
+/** B over days 5–6, then A after it on `aDay`: by default A starts before B ends, an open relation problem. */
+const relation = (aDay = 6): ProjectState =>
   book([
     { id: 'b', meta: { dayOffset: 5, durationDays: 2 } },
-    { id: 'a', meta: { dayOffset: 6, after: ['b'] } },
+    { id: 'a', meta: { dayOffset: aDay, after: ['b'] } },
   ]);
 
 /** An open finding made from the check's own draft for the relation problem in `state`, with the draft's evidence unless `fields` names some. */
@@ -354,10 +354,7 @@ test.describe('the what-if delta', () => {
   });
 
   test('a day that breaks a link raises a new finding; a finding the proposal leaves alone is neither resolved nor new', () => {
-    const state = book([
-      { id: 'b', meta: { dayOffset: 5, durationDays: 2 } },
-      { id: 'a', meta: { dayOffset: 9, after: ['b'] } },
-    ]);
+    const state = relation(9);
     const file = fileOf(state);
     const set = proposeMeta(EMPTY_PROPOSALS, state, 'b', { day: 12 });
     const built = buildBatch(state, set.rows, SELECT_ALL(set));
@@ -369,10 +366,7 @@ test.describe('the what-if delta', () => {
   test('a finding the last scan left open but the project no longer produces is not called resolved by a proposal', () => {
     const state = relation();
     const stale = asFinding(state, fileOf(state));
-    const fixed = book([
-      { id: 'b', meta: { dayOffset: 5, durationDays: 2 } },
-      { id: 'a', meta: { dayOffset: 8, after: ['b'] } },
-    ]);
+    const fixed = relation(8);
     const withStale: CoherenceFile = { ...fileOf(fixed), findings: [stale] };
     const set = proposeMeta(EMPTY_PROPOSALS, fixed, 'a', { day: 9 });
     const built = buildBatch(fixed, set.rows, SELECT_ALL(set));
@@ -392,7 +386,6 @@ test.describe('the what-if delta', () => {
     for (let at = 0; at < runs; at += 1) whatIf(state, file, built.projection!, keys);
     const each = (performance.now() - started) / runs;
     test.info().annotations.push({ type: 'what-if at 2,000 scenes (ms)', description: each.toFixed(1) });
-    console.log(`what-if at 2,000 scenes: ${each.toFixed(1)} ms per run`);
     expect(each).toBeLessThan(1000);
   });
 });
