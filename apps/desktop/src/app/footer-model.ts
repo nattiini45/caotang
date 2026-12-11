@@ -8,9 +8,7 @@
  */
 /* lingui-set comment="Interpolated values: about, by, clock, count, day, degree, perDay, target, title" */
 
-import type { ProjectGoal } from '@caotang/furniture';
-import { SPRINT_MAX_MINUTES, SPRINT_MIN_MINUTES } from '@caotang/furniture';
-import type { GoalState } from '@caotang/furniture';
+import { SPRINT_MAX_MINUTES, SPRINT_MIN_MINUTES, type GoalState, type ProjectGoal } from '@caotang/furniture';
 import { dateTimeFormat, isolate, numberFormat } from '@caotang/i18n';
 import { i18n, type MessageDescriptor } from '@lingui/core';
 import { msg, plural, select, selectOrdinal, t } from '@lingui/core/macro';
