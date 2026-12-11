@@ -33,7 +33,7 @@ async function modernScene(page: Page, name = 'Ferry Book'): Promise<Locator> {
   await waitForSaved(page);
   // Choosing the scene closed the unpinned sidebar on the editor; the pointer leaves it too, so nothing lies over the page.
   await leaveBinder(page);
-  // The storage notice sits at the top centre, over the title capsule, until #311 places notices.
+  // The storage notice sits at the top centre, over the title capsule.
   await dismissStorageNotice(page);
   return surface;
 }
@@ -59,15 +59,14 @@ test('Write, Board and Codex are one radio group with a lens; the keys choose, a
   // A selection inside the words (the hook reports a range, not a collapsed caret): the last word but its full stop.
   await surface.focus();
   await page.keyboard.press('End');
-  await expect.poll(() => surface.evaluate(() => {
-    const selection = window.getSelection();
-    return [selection?.anchorOffset, selection?.focusOffset];
-  })).toEqual([11, 11]);
+  const caret = (): Promise<(number | undefined)[]> =>
+    surface.evaluate(() => {
+      const selection = window.getSelection();
+      return [selection?.anchorOffset, selection?.focusOffset];
+    });
+  await expect.poll(caret).toEqual([11, 11]);
   await page.keyboard.press('ArrowLeft');
-  await expect.poll(() => surface.evaluate(() => {
-    const selection = window.getSelection();
-    return [selection?.anchorOffset, selection?.focusOffset];
-  })).toEqual([10, 10]);
+  await expect.poll(caret).toEqual([10, 10]);
   for (let step = 0; step < 4; step += 1) await page.keyboard.press('Shift+ArrowLeft');
   await expect.poll(async () => {
     const selection = await selectionOf(page);

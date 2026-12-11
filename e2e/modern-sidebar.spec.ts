@@ -126,19 +126,14 @@ test('a click, Enter or Space opens it with focus on the current row; Escape clo
   await modernProject(page);
   const current = sidebar(page).getByRole('treeitem', { name: 'The ticket' });
 
-  await manuscript(page).click();
-  await expectOpen(page);
-  await expect(current).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expectClosed(page);
-  await expect(manuscript(page)).toBeFocused();
-
-  await page.keyboard.press('Enter');
-  await expectOpen(page);
-  await expect(current).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expectClosed(page);
-  await expect(manuscript(page)).toBeFocused();
+  for (const open of [() => manuscript(page).click(), () => page.keyboard.press('Enter')]) {
+    await open();
+    await expectOpen(page);
+    await expect(current).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expectClosed(page);
+    await expect(manuscript(page)).toBeFocused();
+  }
 
   await page.keyboard.press(' ');
   await expectOpen(page);
@@ -314,19 +309,14 @@ test('every control of the tab bar and the sidebar, and every tree row, is at le
     keepOpen(page),
     sidebar(page).getByRole('button', { name: 'Goals and sprint' }),
   ];
-  for (const target of targets) {
+  const rows = sidebar(page).getByRole('treeitem');
+  expect(await rows.count()).toBeGreaterThan(2);
+  for (const target of [...targets, ...(await rows.all())]) {
     const box = await target.boundingBox();
     const label = (await target.textContent()) ?? '';
     expect(box, label).not.toBeNull();
     expect(px(box?.width), label).toBeGreaterThanOrEqual(44);
     expect(px(box?.height), label).toBeGreaterThanOrEqual(44);
-  }
-  const rows = sidebar(page).getByRole('treeitem');
-  expect(await rows.count()).toBeGreaterThan(2);
-  for (const row of await rows.all()) {
-    const box = await row.boundingBox();
-    expect(px(box?.height)).toBeGreaterThanOrEqual(44);
-    expect(px(box?.width)).toBeGreaterThanOrEqual(44);
   }
 });
 
