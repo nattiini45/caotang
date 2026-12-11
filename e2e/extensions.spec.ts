@@ -51,6 +51,8 @@ interface Extensions {
   readonly card: Locator;
   /** Picks a bundle file in the section's file input. */
   pick(path: string): Promise<void>;
+  /** Picks a bundle file and waits for its review card. */
+  review(path: string): Promise<void>;
 }
 
 /** Settings on the projects screen, at its Extensions section. */
@@ -58,22 +60,27 @@ async function openExtensions(page: Page): Promise<Extensions> {
   const dialog = await openSettings(page, { goto: true, tab: 'extensions' });
   const section = dialog.getByTestId('extensions-section');
   await expect(section).toBeVisible();
+  const card = dialog.getByTestId('extension-review-card');
+  const pick = (path: string): Promise<void> => section.getByTestId('extension-zip-input').setInputFiles(path);
   return {
     dialog,
     section,
-    card: dialog.getByTestId('extension-review-card'),
-    pick: (path) => section.getByTestId('extension-zip-input').setInputFiles(path),
+    card,
+    pick,
+    review: async (path) => {
+      await pick(path);
+      await expect(card).toBeVisible();
+    },
   };
 }
 
 test('an extension is read on the card, installed, listed and removed, and its server is added turned off', async ({ page }, testInfo) => {
-  const { dialog, section, card, pick } = await openExtensions(page);
+  const { dialog, section, card, review } = await openExtensions(page);
   await expect(section.getByText('No extensions are installed.')).toBeVisible();
 
   // The pick opens the card, not an install: the summary, the unverified author, and the whole bundle as plain text.
   const zip = await bundleZip(testInfo, '1.0.0');
-  await pick(zip);
-  await expect(card).toBeVisible();
+  await review(zip);
   await expect(card.getByTestId('extension-card-summary')).toContainText('1 skill');
   await expect(card.getByTestId('extension-card-summary')).toContainText('1 suggested MCP server');
   await expect(card).toContainText('unverified author: Example Author');
@@ -86,8 +93,7 @@ test('an extension is read on the card, installed, listed and removed, and its s
   await expect(section.getByText('No extensions are installed.')).toBeVisible();
 
   // The install: the row is listed, on.
-  await pick(zip);
-  await expect(card).toBeVisible();
+  await review(zip);
   await card.getByTestId('extension-approve').click();
   const row = dialog.locator('[data-extension="screenplay-coverage"]');
   await expect(row).toBeVisible();
@@ -111,7 +117,7 @@ test('an extension is read on the card, installed, listed and removed, and its s
 });
 
 test('an update shows its diff, names a downgrade, and keeps the old version until approved', async ({ page }, testInfo) => {
-  const { dialog, card, pick } = await openExtensions(page);
+  const { dialog, card, pick, review } = await openExtensions(page);
   const first = await bundleZip(testInfo, '1.0.0');
   await pick(first);
   await card.getByTestId('extension-approve').click();
@@ -120,16 +126,14 @@ test('an update shows its diff, names a downgrade, and keeps the old version unt
 
   // The update card names what changed.
   const second = await bundleZip(testInfo, '1.1.0', '\nAnd the pacing.\n');
-  await pick(second);
-  await expect(card).toBeVisible();
+  await review(second);
   await expect(card.getByTestId('extension-diff')).toContainText('Changed:');
   await expect(card.getByTestId('extension-diff')).toContainText('skills/coverage/SKILL.md');
   await card.getByTestId('extension-approve').click();
   await expect(row).toContainText('1.1.0');
 
   // A downgrade is named, not refused.
-  await pick(first);
-  await expect(card).toBeVisible();
+  await review(first);
   await expect(card.getByTestId('extension-downgrade')).toBeVisible();
   await card.getByTestId('extension-cancel').click();
   await expect(row).toContainText('1.1.0');
@@ -158,10 +162,8 @@ async function clashingZip(testInfo: TestInfo): Promise<string> {
 }
 
 test('the card’s plain text never scrolls the dialog sideways, and its buttons stay inside it', async ({ page }, testInfo) => {
-  const { dialog, card, pick } = await openExtensions(page);
-  const zip = await bundleZip(testInfo, '1.0.0');
-  await pick(zip);
-  await expect(card).toBeVisible();
+  const { dialog, card, review } = await openExtensions(page);
+  await review(await bundleZip(testInfo, '1.0.0'));
 
   // Every part open: the one-line 204-character manifest.json is exactly the text that must wrap inside its own pane.
   for (const summary of await card.locator('details summary').all()) await summary.click();
@@ -185,20 +187,16 @@ test('the card’s plain text never scrolls the dialog sideways, and its buttons
 });
 
 test('a skill name two extensions carry is reported on the card and in the list, never silently resolved', async ({ page }, testInfo) => {
-  const { dialog, card, pick } = await openExtensions(page);
+  const { dialog, card, review } = await openExtensions(page);
 
   // The first extension installs cleanly — no clash to report yet.
-  const first = await bundleZip(testInfo, '1.0.0');
-  await pick(first);
-  await expect(card).toBeVisible();
+  await review(await bundleZip(testInfo, '1.0.0'));
   await expect(card.getByTestId('extension-card-clash')).toHaveCount(0);
   await card.getByTestId('extension-approve').click();
   await expect(dialog.locator('[data-extension="screenplay-coverage"]')).toBeVisible();
 
   // The second bundle carries a skill of the same name: the card says so before anything lands, naming the extension that wins.
-  const second = await clashingZip(testInfo);
-  await pick(second);
-  await expect(card).toBeVisible();
+  await review(await clashingZip(testInfo));
   const cardClash = card.getByTestId('extension-card-clash');
   await expect(cardClash).toHaveCount(1);
   await expect(cardClash).toContainText('coverage');
@@ -230,11 +228,10 @@ async function pluginZip(testInfo: TestInfo): Promise<string> {
 }
 
 test('a Claude Code plugin reads as a bundle: the import is named, the skipped parts are listed, the command becomes a skill', async ({ page }, testInfo) => {
-  const { dialog, card, pick } = await openExtensions(page);
+  const { dialog, card, review } = await openExtensions(page);
 
   const zip = await pluginZip(testInfo);
-  await pick(zip);
-  await expect(card).toBeVisible();
+  await review(zip);
 
   // The card names the import and lists what does not carry over, with the reason.
   await expect(card.getByTestId('extension-plugin-note')).toContainText('This is a Claude Code plugin');
@@ -254,8 +251,7 @@ test('a Claude Code plugin reads as a bundle: the import is named, the skipped p
   await expect(row).toBeVisible();
   await expect(row).toContainText('1.0.0');
 
-  await pick(zip);
-  await expect(card).toBeVisible();
+  await review(zip);
   await expect(card.getByTestId('extension-diff')).not.toContainText('Added:');
   await expect(card.getByTestId('extension-diff')).not.toContainText('Removed:');
   await expect(card.getByTestId('extension-diff')).not.toContainText('Changed:');

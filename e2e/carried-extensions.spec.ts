@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 import { exportProjectZip } from '../packages/store/src/index.js';
 import { projectWith } from '../packages/store/src/testing.js';
@@ -24,7 +24,9 @@ const MANIFEST = JSON.stringify({
   permissions: ['skills'],
 });
 
-async function carriedBundle(path: string): Promise<void> {
+/** Writes the carried bundle under `file` in the test's output, opens it from the projects screen, and returns its path. */
+async function openCarried(page: Page, testInfo: TestInfo, file: string): Promise<string> {
+  const path = testInfo.outputPath(file);
   const now = new Date('2026-10-01T09:00:00.000Z');
   const state = projectWith({ title: 'The Carried Book', now, identity: { locale: 'en-US' }, nodes: [{ title: 'Chapter 1', body: 'The keeper lit the lamp.\n' }] });
   const enc = new TextEncoder();
@@ -32,20 +34,19 @@ async function carriedBundle(path: string): Promise<void> {
     { path: 'manifest.json', bytes: enc.encode(MANIFEST) },
     { path: 'skills/coverage/SKILL.md', bytes: enc.encode(SKILL_MD) },
   ]);
-  const bundle = await exportProjectZip(state, { now });
-  writeFileSync(path, bundle.bytes);
+  writeFileSync(path, (await exportProjectZip(state, { now })).bytes);
+  await page.goto('/');
+  await openBundle(page, path);
+  return path;
 }
 
 async function openBundle(page: Page, path: string): Promise<void> {
-  await page.goto('/');
   await page.getByTestId('bundle-input').setInputFiles(path);
   await expect(page.getByRole('heading', { name: 'The Carried Book', level: 1 })).toBeVisible();
 }
 
 test('a carried extension the writer has not reviewed is named in the banner, reviews over its own bytes, and installs in app scope', async ({ page }, testInfo) => {
-  const path = testInfo.outputPath('carried.caotang');
-  await carriedBundle(path);
-  await openBundle(page, path);
+  const path = await openCarried(page, testInfo, 'carried.caotang');
 
   // The banner names it — never a silent inactivity.
   const banner = page.getByTestId('carried-extension-notice');
@@ -73,15 +74,12 @@ test('a carried extension the writer has not reviewed is named in the banner, re
 
   // Reopening the project shows no banner: the carried pin matches the reviewed install.
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await page.getByTestId('bundle-input').setInputFiles(path);
-  await expect(page.getByRole('heading', { name: 'The Carried Book', level: 1 })).toBeVisible();
+  await openBundle(page, path);
   await expect(page.getByTestId('carried-extension-notice')).toHaveCount(0);
 });
 
 test('Escape closes the review card as its Cancel does, and Review opens it again', async ({ page }, testInfo) => {
-  const path = testInfo.outputPath('carried-escape.caotang');
-  await carriedBundle(path);
-  await openBundle(page, path);
+  await openCarried(page, testInfo, 'carried-escape.caotang');
 
   const banner = page.getByTestId('carried-extension-notice');
   await expect(banner).toBeVisible();
@@ -99,9 +97,7 @@ test('Escape closes the review card as its Cancel does, and Review opens it agai
 });
 
 test('a browser-imported project keeps its carried extension through a reload, and the banner is there when it is opened again', async ({ page }, testInfo) => {
-  const path = testInfo.outputPath('carried-stored.caotang');
-  await carriedBundle(path);
-  await openBundle(page, path);
+  await openCarried(page, testInfo, 'carried-stored.caotang');
   await expect(page.getByTestId('carried-extension-notice')).toBeVisible();
 
   // No re-import: the stored browser project itself is opened again, and the banner must still be there (extensions.md §7).
