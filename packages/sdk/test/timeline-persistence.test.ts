@@ -17,8 +17,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { FolderChangedError, MCP_VOICE, NodeArtifactFs, openFolder, type OpenFolder } from '../src/folder-api.js';
 import { declarationsWritten } from '../src/timeline-persistence.js';
-import { folderBytes, OPENED, seedProject, CHAPTER_ONE, CHAPTER_TWO, LANDING, STORM } from './fixture.js';
-import { removeDir, tempDir } from './support.js';
+import { folderBytes, OPENED, seedProject, CHAPTER_ONE, CHAPTER_TWO, LANDING, STORM, removeDir, tempDir } from './fixture.js';
 
 const ENTRY = 'c_HANNE00001';
 

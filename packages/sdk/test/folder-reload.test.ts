@@ -16,8 +16,7 @@ import { readProject, writeProject } from '@caotang/store';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { FolderChangedError, MCP_VOICE, NodeArtifactFs, openFolder, type OpenFolder } from '../src/folder-api.js';
-import { LANDING, OPENED, STORM, seedProject } from './fixture.js';
-import { removeDir, tempDir } from './support.js';
+import { LANDING, OPENED, STORM, seedProject, removeDir, tempDir } from './fixture.js';
 
 const LANDING_BODY = 'The ferry was late, as always.';
 const APP_SAVED_LANDING = 'The ferry was early, for once.';

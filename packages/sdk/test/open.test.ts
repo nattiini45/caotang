@@ -13,8 +13,7 @@ import type { AgentEvent, TurnReport } from '@caotang/harness';
 
 import { FolderChangedError, LOCK_FILE, ProjectLockedError, openProject, type ApprovalPolicy, type CaotangProject, type DecisionRecord, type OpenOptions } from '../src/index.js';
 import { DRAFT_THE_FRIEND, TEST_PROFILE, endpoint } from './endpoint.js';
-import { FRIEND, LANDING, folderBytes, seedProject } from './fixture.js';
-import { removeDir, tempDir } from './support.js';
+import { FRIEND, LANDING, folderBytes, seedProject, removeDir, tempDir } from './fixture.js';
 
 let root = '';
 beforeEach(async () => {

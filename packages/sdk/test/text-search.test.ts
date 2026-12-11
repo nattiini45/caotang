@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import { openProject } from '../src/index.js';
-import { folderBytes, LANDING, seedProject } from './fixture.js';
-import { removeDir, tempDir } from './support.js';
+import { folderBytes, LANDING, seedProject, removeDir, tempDir } from './fixture.js';
 
 it('finds passages through the Node folder harness without changing any file', async () => {
   const root = tempDir('text-search');

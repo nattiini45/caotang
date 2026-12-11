@@ -14,8 +14,7 @@ import { addDocument, addFolder, createEmptyManifest, createProjectState, writeP
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { coherenceFileOf, MCP_VOICE, NodeArtifactFs, openFolder, scopeNodeOf, timelineCsvOf, timelineModelOf } from '../src/folder-api.js';
-import { folderBytes, OPENED } from './fixture.js';
-import { removeDir, tempDir } from './support.js';
+import { folderBytes, OPENED, removeDir, tempDir } from './fixture.js';
 
 const PROLOGUE_FOLDER = 'n_BEFR000001';
 const CHAPTER = 'n_CHAPTR0001';

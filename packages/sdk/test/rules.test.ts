@@ -16,8 +16,7 @@ import type { AgentEvent } from '@caotang/harness';
 
 import { openProject, type ApprovalPolicy, type CaotangProject, type OpenOptions } from '../src/index.js';
 import { endpoint, TEST_PROFILE } from './endpoint.js';
-import { FRIEND, LANDING, STORM, folderBytes, seedProject } from './fixture.js';
-import { removeDir, tempDir } from './support.js';
+import { FRIEND, LANDING, STORM, folderBytes, seedProject, removeDir, tempDir } from './fixture.js';
 
 let root = '';
 beforeEach(async () => {

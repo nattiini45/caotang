@@ -6,8 +6,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { FRIEND, seedProject } from './fixture.js';
-import { removeDir, tempDir } from './support.js';
+import { FRIEND, seedProject, removeDir, tempDir } from './fixture.js';
 
 let root = '';
 beforeEach(async () => {
