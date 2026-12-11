@@ -73,8 +73,7 @@ export function createHttpLease(options: HttpLeaseOptions): ProjectLease {
   return {
     take: async (takeOptions): Promise<LeaseState> => {
       const extra: Record<string, string> = {};
-      if (takeOptions?.takeover === true) extra['X-Caotang-Takeover'] = '1';
-      if (takeOptions?.takeover === 'idle') extra['X-Caotang-Takeover'] = 'idle';
+      if (takeOptions?.takeover) extra['X-Caotang-Takeover'] = takeOptions.takeover === true ? '1' : 'idle';
       if (takeOptions?.active !== undefined && Number.isFinite(takeOptions.active)) {
         extra['X-Caotang-Active'] = String(Math.min(Math.max(0, Math.round(takeOptions.active)), 86_400_000));
       }

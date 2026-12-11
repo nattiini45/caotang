@@ -141,14 +141,16 @@ export class BatchedSave implements ArtifactFs {
   async commit(): Promise<void> {
     this.#open();
     await this.#inner.commitChanges(this.changes(), { dirs: this.directories });
-    this.#closed = true;
-    this.#files.clear();
-    this.#dirs.clear();
+    this.#close();
   }
 
   /** Throws this save away. Nothing reached the server, so there is nothing to undo. */
   discard(): void {
     this.#open();
+    this.#close();
+  }
+
+  #close(): void {
     this.#closed = true;
     this.#files.clear();
     this.#dirs.clear();
