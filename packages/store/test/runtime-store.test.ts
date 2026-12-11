@@ -580,7 +580,7 @@ describe('the decline a load recorded survives the store round-trip', () => {
     const { store } = await freshStore();
     const loaded = await readProject(source, { now: OPENED });
     await writeProjectState(store, loaded.state, { now: OPENED });
-    return { source, store, projectId: loaded.state.manifest.project.id };
+    return { source, store, state: loaded.state, projectId: loaded.state.manifest.project.id };
   }
 
   it('a state read back out of the store still declines the file, so saving over the project keeps it', async () => {
@@ -598,9 +598,9 @@ describe('the decline a load recorded survives the store round-trip', () => {
 
   it('a structural commit does not clear it — the record belongs to the load, not the commit', async () => {
     // A blind `put` would drop the field here, and the *next* export would prune the file.
-    const { store, projectId } = await storedWithStrayFile();
+    const { store, state, projectId } = await storedWithStrayFile();
 
-    await commitProject(store, { projectId, manifest: (await reload(store, projectId)).manifest, now: EDITED });
+    await commitProject(store, { projectId, manifest: state.manifest, now: EDITED });
 
     expect([...(await reload(store, projectId)).declinedCodexFiles]).toEqual(['c_VANSHED002.md']);
   });
