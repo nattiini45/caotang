@@ -9,8 +9,8 @@
  * profile id and the endpoint origin, so a key cannot be read as another profile's, or as the same provider at another
  * address — a bug or an altered manifest inside the page fails the same way an altered byte does.
  */
-import { KEY_BYTES, NONCE_BYTES, TAG_BYTES, aeadOpenWith, aeadSealWith, associatedData } from './aead.js';
-import { buf, type RandomBytes } from './bytes.js';
+import { NONCE_BYTES, TAG_BYTES, aeadOpenWith, aeadSealWith, aesKey, associatedData } from './aead.js';
+import { type RandomBytes } from './bytes.js';
 import { CryptoError } from './errors.js';
 import { deriveVaultKey, type SecretKey } from './keys.js';
 import { FRAME_BYTES, frame, paddedLength, unframe } from './seal.js';
@@ -97,9 +97,7 @@ export function sealedVaultLength(plaintextLength: number): number {
  * `crypto.subtle.exportKey` on the result throws.
  */
 export async function importVaultKey(master: SecretKey): Promise<CryptoKey> {
-  const raw = await deriveVaultKey(master);
-  if (raw.length !== KEY_BYTES) throw new CryptoError('invalid-argument', `an AES-256 key is ${KEY_BYTES} bytes, not ${raw.length}`);
-  return globalThis.crypto.subtle.importKey('raw', buf(raw), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return aesKey(await deriveVaultKey(master), 'encrypt', 'decrypt');
 }
 
 /** {@link sealVaultEntry} for a host holding the imported key rather than the master key. */
