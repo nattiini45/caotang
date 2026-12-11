@@ -90,23 +90,23 @@ export const VIEW_WIDTH: Readonly<Record<ModernView, number>> = {
   sources: 1120,
 };
 
-export function viewWidth(view: ModernView, viewportWidth: number): number {
+function viewWidth(view: ModernView, viewportWidth: number): number {
   const base = VIEW_WIDTH[view];
   return base + Math.min(base * 0.55, Math.round(Math.max(0, viewportWidth - 1920) * 0.34));
 }
 
-export const NARROW_BELOW = 960;
+const NARROW_BELOW = 960;
 /** From this width down the windows overlap the page. */
-export const OVERLAY_AT = 1280;
+const OVERLAY_AT = 1280;
 export const MIN_PAGE_WIDTH = 480;
 export const GUTTER = 32;
 export const NARROW_GUTTER = 8;
 export const SIDEBAR_WIDTH = 300;
 /** The binder tab bar (#307, binder-sidebar.css): its inset from the edge, its width, the gap to the sidebar, and that sidebar's width. */
-export const BINDER_INSET = 16;
-export const BINDER_BAR_WIDTH = 88;
-export const BINDER_GAP = 8;
-export const BINDER_SIDEBAR_WIDTH = 340;
+const BINDER_INSET = 16;
+const BINDER_BAR_WIDTH = 88;
+const BINDER_GAP = 8;
+const BINDER_SIDEBAR_WIDTH = 340;
 /** The agent window's width: companion-model.ts's (#309). */
 export const AGENT_WIDTH = COMPANION_WIDTH;
 /** A docked Scene info's width: scene-info.css's `--scene-info-w` (#308), so the page moves over exactly as far as the panel is wide. */

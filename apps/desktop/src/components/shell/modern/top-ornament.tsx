@@ -70,7 +70,7 @@ function toolbarControls(toolbar: HTMLElement): HTMLElement[] {
  * The APG toolbar's roving tab stop over every control in `ref`, including ones another component draws there (the save state's
  * **Export a backup**): one is in the tab order (the one last used), the arrow keys, Home and End move between them.
  */
-export function useRovingToolbar(ref: RefObject<HTMLElement | null>): void {
+function useRovingToolbar(ref: RefObject<HTMLElement | null>): void {
   useLayoutEffect(() => {
     const toolbar = ref.current;
     if (toolbar === null) return;

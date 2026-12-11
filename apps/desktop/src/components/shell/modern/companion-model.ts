@@ -11,9 +11,9 @@ export function companionWidth(viewportWidth: number): number {
 /** The gap between the window and the stage's edge, and between the window and the page. */
 export const COMPANION_GUTTER = 32;
 /** From this width down (inclusive) the window overlaps the page as a sheet with a scrim, instead of pushing it (§8.4). */
-export const COMPANION_SHEET_MAX = 1280;
+const COMPANION_SHEET_MAX = 1280;
 /** Below this width (`NARROW_QUERY`, 959 px and less) the window is a full-width sheet (§13). */
-export const COMPANION_NARROW_BELOW = 960;
+const COMPANION_NARROW_BELOW = 960;
 
 /** How the window sits: beside the page (which moves over), over it as a sheet, or as a full-width sheet in a narrow window. */
 export type CompanionPlacement = 'beside' | 'sheet' | 'full';

@@ -14,12 +14,12 @@ export const DESKTOP_KINDS = ['document', 'board', 'timeline', 'codex', 'picture
 export type DesktopKind = (typeof DESKTOP_KINDS)[number];
 
 /** The kinds the taskbar always shows, open or closed, in its order (W-1); any other kind shows while its window is open. */
-export const PINNED_KINDS = ['binder', 'document', 'inspector', 'agent'] as const satisfies readonly DesktopKind[];
+const PINNED_KINDS = ['binder', 'document', 'inspector', 'agent'] as const satisfies readonly DesktopKind[];
 
 /** The first document window: the page of the first arrangement. */
-export const FIRST_DOCUMENT = windowId('document', '1');
+const FIRST_DOCUMENT = windowId('document', '1');
 
-export function isDesktopKind(kind: SurfaceKind): kind is DesktopKind {
+function isDesktopKind(kind: SurfaceKind): kind is DesktopKind {
   return (DESKTOP_KINDS as readonly SurfaceKind[]).includes(kind);
 }
 

@@ -150,7 +150,7 @@ function frameMenu(record: WindowRecord, pinnable: boolean): readonly (readonly 
   ];
 }
 
-export function WindowFrame({
+function WindowFrame({
   record,
   title,
   focused,

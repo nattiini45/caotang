@@ -17,7 +17,7 @@ export const POPOVER_WIDTH = 400;
 export const POPOVER_GAP = 12;
 export const VIEWPORT_MARGIN = 16;
 /** Below this much room under the opener, the popover opens above it when there is more room there. */
-export const POPOVER_MIN_ROOM = 280;
+const POPOVER_MIN_ROOM = 280;
 
 export interface Box {
   readonly left: number;

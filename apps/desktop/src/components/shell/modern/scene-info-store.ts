@@ -115,7 +115,7 @@ export function setSceneInfoDocked(on: boolean): void {
 }
 
 /** Registers the title capsule. Returns the function that unregisters it. */
-export function registerSceneInfoOpener(element: HTMLElement): () => void {
+function registerSceneInfoOpener(element: HTMLElement): () => void {
   capsule = element;
   set({ hasCapsule: true });
   return () => {
