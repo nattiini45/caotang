@@ -9,7 +9,7 @@ import * as realFs from 'node:fs/promises';
 import type { FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { acquireProjectLock, LOCK_FILE, LOCK_TAKEOVER_FILE, ProjectLockedError } from '../src/folder-api.js';
 import type * as lockModule from '../src/lock.js';
@@ -91,15 +91,6 @@ function clearLock(root: string): void {
   }
 }
 
-/** Runs a case and clears the lock and the marker after it, however it ended. */
-async function thenClear(root: string, run: () => Promise<void>): Promise<void> {
-  try {
-    await run();
-  } finally {
-    clearLock(root);
-  }
-}
-
 /** The body of a lock or a takeover marker, as a writer this test speaks for leaves it. */
 function lockBody(pid: number, token: string): string {
   return JSON.stringify({ pid, token, startedAt: new Date().toISOString() });
@@ -159,9 +150,12 @@ function scriptedLockReads(path: string, answer: (read: number) => string): type
 
 const CLEAR_ADVICE = /no other Caotang or MCP process is using the folder/;
 
-describe('the project lock', () => {
-  const folder = setupFolder('lock', { seed: false, per: 'file' });
+const folder = setupFolder('lock', { seed: false, per: 'file' });
 
+// Every case starts from a folder with no lock and no marker in it, however the case before it ended.
+afterEach(() => clearLock(folder.root));
+
+describe('the project lock', () => {
   it('is created while held, and removed on release', async () => {
     const path = join(folder.root, LOCK_FILE);
     const lock = await acquireProjectLock(folder.root);
@@ -173,11 +167,8 @@ describe('the project lock', () => {
 
   it('refuses a second writer while the first is alive, and names the holder', async () => {
     const first = await acquireProjectLock(folder.root);
-    try {
-      expect((await refusalOf(REAL, folder.root)).holderPid).toBe(process.pid);
-    } finally {
-      await first.release();
-    }
+    expect((await refusalOf(REAL, folder.root)).holderPid).toBe(process.pid);
+    await first.release();
   });
 
   it('takes over a lock whose holder has exited', async () => {
@@ -195,35 +186,30 @@ describe('the project lock', () => {
     expect(existsSync(path)).toBe(true);
     lock.releaseSync();
     expect(existsSync(path)).toBe(true);
-    writeFileSync(path, '');
   });
 
   it('refuses a lock it cannot read, and says how to clear it, because nothing proves whose it is', async () => {
     const path = join(folder.root, LOCK_FILE);
     writeFileSync(path, '{"pid":');
-    await thenClear(folder.root, async () => {
-      const error = await refusalOf(REAL, folder.root);
-      expect(error.refusal.unreadableLock).toBe(path);
-      expect(error.message).toContain(path);
-      expect(error.message).toMatch(/delete that file/);
-      expect(error.message).toMatch(CLEAR_ADVICE);
-      // The lock is left alone: a writer that is writing it right now would lose it.
-      expect(existsSync(path)).toBe(true);
-    });
+    const error = await refusalOf(REAL, folder.root);
+    expect(error.refusal.unreadableLock).toBe(path);
+    expect(error.message).toContain(path);
+    expect(error.message).toMatch(/delete that file/);
+    expect(error.message).toMatch(CLEAR_ADVICE);
+    // The lock is left alone: a writer that is writing it right now would lose it.
+    expect(existsSync(path)).toBe(true);
   });
 
   it('refuses a lock it cannot read whatever its age is, so no clock decides it', async () => {
     const path = join(folder.root, LOCK_FILE);
     writeFileSync(path, '{"pid":');
-    await thenClear(folder.root, async () => {
-      // An old lock whose body is lost, and a lock whose time is in the future because the clock
-      // was stepped back. Neither is proof of a dead holder, and neither is taken over.
-      for (const offset of [-60_000, 60_000]) {
-        touch(path, offset);
-        expect((await refusalOf(REAL, folder.root)).refusal.unreadableLock).toBe(path);
-      }
-      expect(existsSync(path)).toBe(true);
-    });
+    // An old lock whose body is lost, and a lock whose time is in the future because the clock
+    // was stepped back. Neither is proof of a dead holder, and neither is taken over.
+    for (const offset of [-60_000, 60_000]) {
+      touch(path, offset);
+      expect((await refusalOf(REAL, folder.root)).refusal.unreadableLock).toBe(path);
+    }
+    expect(existsSync(path)).toBe(true);
   });
 
   it('gives a stale lock to exactly one of the writers that race for it', async () => {
@@ -252,24 +238,20 @@ describe('the project lock', () => {
 });
 
 describe('a lock name that is taken', () => {
-  const folder = setupFolder('lock-name-taken', { seed: false, per: 'file' });
-
   it('refuses the folder for the live holder when the exclusive create finds the name taken', async () => {
     // The create finds a readable lock held by this live process, so the caller re-reads the lock
     // and refuses the folder for its holder rather than take it over or fail with the raw error.
     const lock = join(folder.root, LOCK_FILE);
     writeFileSync(lock, lockBody(process.pid, 'held'));
     const refusal = refusedExclusiveCreate(lock, 'EEXIST', 'always');
-    await thenClear(folder.root, async () => {
-      await withFs({ open: refusal.open }, async (lockModule) => {
-        const error = await refusalOf(lockModule, folder.root);
-        expect(error.holderPid).toBe(process.pid);
-        expect(error.refusal.takeoverMarker).toBeUndefined();
-      });
-      // No second create and no takeover, and the live holder's lock was left where it was.
-      expect(refusal.attempts()).toBe(1);
-      expect(JSON.parse(readFileSync(lock, 'utf8'))).toMatchObject({ pid: process.pid, token: 'held' });
+    await withFs({ open: refusal.open }, async (lockModule) => {
+      const error = await refusalOf(lockModule, folder.root);
+      expect(error.holderPid).toBe(process.pid);
+      expect(error.refusal.takeoverMarker).toBeUndefined();
     });
+    // No second create and no takeover, and the live holder's lock was left where it was.
+    expect(refusal.attempts()).toBe(1);
+    expect(JSON.parse(readFileSync(lock, 'utf8'))).toMatchObject({ pid: process.pid, token: 'held' });
   });
 
   it('tries the lock again when the name has vanished by the time the lock is re-read', async () => {
@@ -277,21 +259,17 @@ describe('a lock name that is taken', () => {
     // over, so the caller tries the lock again and takes it.
     const lock = join(folder.root, LOCK_FILE);
     const refusal = refusedExclusiveCreate(lock, 'EEXIST', 'once');
-    await thenClear(folder.root, async () => {
-      await withFs({ open: refusal.open }, async (lockModule) => {
-        const held = await lockModule.acquireProjectLock(folder.root);
-        expect(holderPidOf(lock)).toBe(process.pid);
-        await held.release();
-      });
-      expect(refusal.attempts()).toBe(2);
-      expect(existsSync(lock)).toBe(false);
+    await withFs({ open: refusal.open }, async (lockModule) => {
+      const held = await lockModule.acquireProjectLock(folder.root);
+      expect(holderPidOf(lock)).toBe(process.pid);
+      await held.release();
     });
+    expect(refusal.attempts()).toBe(2);
+    expect(existsSync(lock)).toBe(false);
   });
 });
 
 describe('a name Windows refuses while another writer is deleting it', () => {
-  const folder = setupFolder('lock-deleting', { seed: false, per: 'file' });
-
   it('refuses the folder for the marked takeover, and does not fail with the refusal of the name', async () => {
     // A stale lock, and the marker of a takeover of it that died and left the marker behind. The
     // marker is being removed at that moment: the first create is refused with `EPERM`, and the
@@ -299,31 +277,27 @@ describe('a name Windows refuses while another writer is deleting it', () => {
     const { lock, marker, pid } = await staleLock(folder.root);
     writeFileSync(marker, lockBody(pid, 'marker'));
     const refusal = refusedExclusiveCreate(marker, 'EPERM', 'once');
-    await thenClear(folder.root, async () => {
-      await withFs({ open: refusal.open }, async (lockModule) => {
-        const error = await refusalOf(lockModule, folder.root);
-        expect(error.refusal.takeoverMarker).toBe(marker);
-        expect(error.message).toContain(marker);
-      });
-      // The create was tried once more, and neither file was the loser's to remove.
-      expect(refusal.attempts()).toBe(2);
-      expect(existsSync(lock)).toBe(true);
-      expect(existsSync(marker)).toBe(true);
+    await withFs({ open: refusal.open }, async (lockModule) => {
+      const error = await refusalOf(lockModule, folder.root);
+      expect(error.refusal.takeoverMarker).toBe(marker);
+      expect(error.message).toContain(marker);
     });
+    // The create was tried once more, and neither file was the loser's to remove.
+    expect(refusal.attempts()).toBe(2);
+    expect(existsSync(lock)).toBe(true);
+    expect(existsSync(marker)).toBe(true);
   });
 
   it('takes the lock when its own name is refused for a moment while it is being removed', async () => {
     const lock = join(folder.root, LOCK_FILE);
     const refusal = refusedExclusiveCreate(lock, 'EPERM', 'once');
-    await thenClear(folder.root, async () => {
-      await withFs({ open: refusal.open }, async (lockModule) => {
-        const held = await lockModule.acquireProjectLock(folder.root);
-        expect(holderPidOf(lock)).toBe(process.pid);
-        await held.release();
-      });
-      expect(refusal.attempts()).toBe(2);
-      expect(existsSync(lock)).toBe(false);
+    await withFs({ open: refusal.open }, async (lockModule) => {
+      const held = await lockModule.acquireProjectLock(folder.root);
+      expect(holderPidOf(lock)).toBe(process.pid);
+      await held.release();
     });
+    expect(refusal.attempts()).toBe(2);
+    expect(existsSync(lock)).toBe(false);
   });
 
   it("reports a refusal that outlasts the tries as the folder's, rather than as lock contention", async () => {
@@ -347,36 +321,30 @@ describe('a name Windows refuses while another writer is deleting it', () => {
 });
 
 describe('a takeover marker left behind by a writer that died', () => {
-  const folder = setupFolder('lock-takeover', { seed: false, per: 'file' });
-
   it('refuses the folder while a takeover is marked, and says which file is in the way and how to clear it', async () => {
     const { marker, pid } = await staleLock(folder.root);
     writeFileSync(marker, lockBody(pid, 'marker'));
-    await thenClear(folder.root, async () => {
-      const error = await refusalOf(REAL, folder.root);
-      expect(error.refusal.takeoverMarker).toBe(marker);
-      expect(error.message).toContain(marker);
-      expect(error.message).toMatch(/delete that file/);
-      expect(error.message).toMatch(CLEAR_ADVICE);
-      // The marker in the way is left where it is: it is not the writer's to remove.
-      expect(existsSync(marker)).toBe(true);
-    });
+    const error = await refusalOf(REAL, folder.root);
+    expect(error.refusal.takeoverMarker).toBe(marker);
+    expect(error.message).toContain(marker);
+    expect(error.message).toMatch(/delete that file/);
+    expect(error.message).toMatch(CLEAR_ADVICE);
+    // The marker in the way is left where it is: it is not the writer's to remove.
+    expect(existsSync(marker)).toBe(true);
   });
 
   it('names the writer that marked a takeover, so the person can tell a live takeover from one that died', async () => {
     const { marker } = await staleLock(folder.root);
     writeFileSync(marker, lockBody(process.pid, 'marker'));
-    await thenClear(folder.root, async () => {
-      const error = await refusalOf(REAL, folder.root);
-      expect(error.refusal.takeoverPid).toBe(process.pid);
-      expect(error.message).toContain(`pid ${process.pid}`);
-      // The writer that marked it is still running, so the advice is to wait for it; the way out is
-      // named as well, because a pid is reused.
-      expect(error.message).toMatch(/still running/);
-      expect(error.message).toMatch(/wait for it to finish/);
-      expect(error.message).toMatch(CLEAR_ADVICE);
-      expect(error.message).not.toMatch(/the next writer takes the lock over/);
-    });
+    const error = await refusalOf(REAL, folder.root);
+    expect(error.refusal.takeoverPid).toBe(process.pid);
+    expect(error.message).toContain(`pid ${process.pid}`);
+    // The writer that marked it is still running, so the advice is to wait for it; the way out is
+    // named as well, because a pid is reused.
+    expect(error.message).toMatch(/still running/);
+    expect(error.message).toMatch(/wait for it to finish/);
+    expect(error.message).toMatch(CLEAR_ADVICE);
+    expect(error.message).not.toMatch(/the next writer takes the lock over/);
   });
 
   it('waits for a takeover whose marker is still being written, and does not tell the person to delete it', async () => {
@@ -385,27 +353,23 @@ describe('a takeover marker left behind by a writer that died', () => {
     const { marker } = await staleLock(folder.root);
     writeFileSync(marker, '');
     touch(marker, 60_000);
-    await thenClear(folder.root, async () => {
-      const error = await refusalOf(REAL, folder.root);
-      expect(error.refusal.takeoverMarker).toBe(marker);
-      expect(error.refusal.takeoverPid).toBeUndefined();
-      expect(error.message).toMatch(/being marked right now/);
-      expect(error.message).not.toMatch(/delete that file/);
-    });
+    const error = await refusalOf(REAL, folder.root);
+    expect(error.refusal.takeoverMarker).toBe(marker);
+    expect(error.refusal.takeoverPid).toBeUndefined();
+    expect(error.message).toMatch(/being marked right now/);
+    expect(error.message).not.toMatch(/delete that file/);
   });
 
   it('names a marker whose body says nothing and that has been there for a while, and says how to clear it', async () => {
     const { marker } = await staleLock(folder.root);
     writeFileSync(marker, '{"pid":');
     touch(marker, -60_000);
-    await thenClear(folder.root, async () => {
-      const error = await refusalOf(REAL, folder.root);
-      expect(error.refusal.takeoverMarker).toBe(marker);
-      expect(error.refusal.takeoverPid).toBeUndefined();
-      expect(error.message).not.toMatch(/being marked right now/);
-      expect(error.message).toMatch(/delete that file/);
-      expect(error.message).toMatch(CLEAR_ADVICE);
-    });
+    const error = await refusalOf(REAL, folder.root);
+    expect(error.refusal.takeoverMarker).toBe(marker);
+    expect(error.refusal.takeoverPid).toBeUndefined();
+    expect(error.message).not.toMatch(/being marked right now/);
+    expect(error.message).toMatch(/delete that file/);
+    expect(error.message).toMatch(CLEAR_ADVICE);
   });
 
   it('takes the lock in a folder that holds only a marker, and leaves the marker where it is', async () => {
@@ -423,16 +387,12 @@ describe('a takeover marker left behind by a writer that died', () => {
     const marker = join(folder.root, LOCK_TAKEOVER_FILE);
     writeFileSync(marker, lockBody(pid, 'marker'));
     const lock = await acquireProjectLock(folder.root);
-    try {
-      const error = await refusalOf(REAL, folder.root);
-      expect(error.holderPid).toBe(process.pid);
-      expect(error.refusal.takeoverMarker).toBe(marker);
-      expect(error.message).toContain(marker);
-      expect(error.message).toMatch(CLEAR_ADVICE);
-    } finally {
-      await lock.release();
-      clearLock(folder.root);
-    }
+    const error = await refusalOf(REAL, folder.root);
+    expect(error.holderPid).toBe(process.pid);
+    expect(error.refusal.takeoverMarker).toBe(marker);
+    expect(error.message).toContain(marker);
+    expect(error.message).toMatch(CLEAR_ADVICE);
+    await lock.release();
   });
 
   it('names a marker it could not read, because a read that failed is not a marker that is gone', async () => {
@@ -445,22 +405,18 @@ describe('a takeover marker left behind by a writer that died', () => {
       if (String(target).endsWith(LOCK_TAKEOVER_FILE)) throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
       return realFs.readFile(target, options as never);
     }) as unknown as typeof realFs.readFile;
-    await thenClear(folder.root, async () => {
-      await withFs({ readFile }, async (lock) => {
-        const error = await refusalOf(lock, folder.root);
-        expect(error.refusal.takeoverMarker).toBe(marker);
-        expect(error.message).toContain(marker);
-        expect(error.refusal.takeoverPid).toBeUndefined();
-        expect(error.message).toMatch(/being marked right now/);
-        expect(error.message).not.toMatch(/still running/);
-      });
+    await withFs({ readFile }, async (lock) => {
+      const error = await refusalOf(lock, folder.root);
+      expect(error.refusal.takeoverMarker).toBe(marker);
+      expect(error.message).toContain(marker);
+      expect(error.refusal.takeoverPid).toBeUndefined();
+      expect(error.message).toMatch(/being marked right now/);
+      expect(error.message).not.toMatch(/still running/);
     });
   });
 });
 
 describe('a takeover that finds a lock another writer is writing', () => {
-  const folder = setupFolder('lock-winner', { seed: false, per: 'file' });
-
   it('leaves the lock of the writer that won alone, and refuses the folder instead', async () => {
     // The first read is the judgment, and sees the stale lock. Every later one is the takeover's
     // re-read, and sees the winner's lock: created, and not yet written.
