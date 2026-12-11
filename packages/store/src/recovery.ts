@@ -1,31 +1,14 @@
 /**
- * The §5 recovery contract — [project-format.md §5](docs/architecture/project-format.md).
+ * The §5 recovery contract — [project-format.md §5](docs/architecture/project-format.md): (1) try `caotang.json.bak.1` → `.bak.2`
+ * → `.bak.3`, then the legacy `caotang.json.bak`, and say which won; (2) failing those, offer a rebuild from front matter, with
+ * consent; (3) write the result as a new manifest and keep the corrupt original as `caotang.json.corrupt-<timestamp>`; (4) the
+ * rebuild also scans `codex/*.md` (codex.md §3).
  *
- * The spec is four numbered steps, and this module is those four steps and
- * nothing else:
- *
- *   1. Try `caotang.json.bak.1` → `.bak.2` → `.bak.3` (legacy `caotang.json.bak`
- *      tolerated) — first parse wins, offer the load, say which path won.
- *   2. Both dead → rebuild from front matter, with explicit user consent.
- *   3. After any recovery, write the rebuilt project as a *new* manifest and
- *      preserve the corrupt original as `caotang.json.corrupt-<timestamp>`.
- *   4. The rebuild also scans `codex/*.md` (codex.md §3).
- *
- * Two design points that the spec does not spell out and that a wrong answer
- * would quietly undo:
- *
- *   - **Recovery never writes.** {@link recoverProject} only reads and reports.
- *     §5.1 says "offer load" and §5.2 says "explicit consent", so the decision to
- *     commit belongs to the caller, in {@link commitRecovery}. A loader that
- *     silently rewrites a manifest it did not like is how a recoverable project
- *     becomes an unrecoverable one.
- *   - **The corrupt manifest is preserved *before* the new one is written, and
- *     removed rather than rotated.** `writeProject` rotates whatever is at
- *     `caotang.json` into `bak.1`; doing that with a *corrupt* manifest would push
- *     the corruption to the top of the ladder and the next open would find it
- *     first. So the bytes go to `caotang.json.corrupt-<timestamp>`, the path is
- *     cleared, and the write finds no predecessor to rotate — leaving the three
- *     good generations exactly where they were.
+ * Two points the spec does not spell out:
+ *   - **Recovery never writes.** {@link recoverProject} only reads and reports; committing is the caller's decision, in
+ *     {@link commitRecovery}, because a loader that rewrites a manifest it did not like makes a recoverable project unrecoverable.
+ *   - **The corrupt manifest is moved aside, not rotated.** `writeProject` rotates `caotang.json` into `bak.1`, which would put the
+ *     corruption at the top of the ladder; so its bytes are preserved and the path cleared before the write.
  */
 
 import type { ArtifactFs } from './artifact-fs.js';
@@ -63,21 +46,13 @@ export interface RecoveryOffer {
   /** §5.2: what is unrecoverable, stated as the honest bound of one manifest. */
   loss: string[];
   notices: LoadNotice[];
-  /**
-   * Every file the load behind this offer found whose bytes are not UTF-8
-   * text — the same report `readProject` returns (`LoadResult.encodingIssues`),
-   * carried through whichever rung produced the state.
-   */
+  /** `LoadResult.encodingIssues` of whichever rung produced the state. */
   encodingIssues: EncodingIssue[];
   /** `docs/*.md` imported as Recovered documents. */
   recoveredDocuments: string[];
   /** `codex/*.md` imported as codex entries. */
   recoveredCodex: string[];
-  /**
-   * The unusable `caotang.json`, kept as bytes. {@link commitRecovery} writes
-   * these to `caotang.json.corrupt-<timestamp>` before replacing the file, which
-   * is §5.3's "the corrupt original is preserved".
-   */
+  /** The unusable `caotang.json`, which {@link commitRecovery} preserves as `caotang.json.corrupt-<timestamp>` (§5.3). */
   corruptManifest?: { path: string; contents: string };
 }
 
@@ -120,25 +95,23 @@ async function tryLoad(fs: ArtifactFs, path: string, now: Date, format: FormatCo
   }
 }
 
-/** A loaded rung as an offer: a snapshot's carries the corrupt manifest and a first notice that says which rung won. */
-function loadedOffer(result: LoadResult, source: Extract<RecoverySource, { path: string }>, recovered?: { corrupt: RecoveryOffer['corruptManifest']; from: string }): RecoveryResult {
+/** What a rung produced: a load's result, or the rebuild's. */
+type Loaded = Pick<LoadResult, 'state' | 'notices' | 'encodingIssues' | 'orphans' | 'orphanCodex'>;
+
+/** An offer from what a rung produced; a recovered one carries the corrupt manifest and a first notice that says which rung won. */
+function offerFrom(loaded: Loaded, source: RecoverySource, recovered?: { corrupt: RecoveryOffer['corruptManifest']; notice: LoadNotice }): RecoveryOffer {
+  const rebuild = source.kind === 'rebuild';
   return {
-    status: 'ok',
-    offer: {
-      state: result.state,
-      source,
-      recovered: recovered !== undefined,
-      requiresConsent: false,
-      loss: [],
-      notices:
-        recovered === undefined
-          ? result.notices
-          : [{ path: source.path, message: `${MANIFEST_FILE} was unusable; recovered from ${recovered.from} (project-format §5.1)` }, ...result.notices],
-      encodingIssues: result.encodingIssues,
-      recoveredDocuments: result.orphans,
-      recoveredCodex: result.orphanCodex,
-      ...(recovered === undefined ? {} : { corruptManifest: recovered.corrupt }),
-    },
+    state: loaded.state,
+    source,
+    recovered: recovered !== undefined,
+    requiresConsent: rebuild,
+    loss: rebuild ? [...REBUILD_LOSS] : [],
+    notices: recovered === undefined ? loaded.notices : [recovered.notice, ...loaded.notices],
+    encodingIssues: loaded.encodingIssues,
+    recoveredDocuments: loaded.orphans,
+    recoveredCodex: loaded.orphanCodex,
+    ...(recovered === undefined ? {} : { corruptManifest: recovered.corrupt }),
   };
 }
 
@@ -165,14 +138,17 @@ export async function recoverProject(
 
   // Step 0: the healthy path — "the manifest was fine" is an answer the ladder must be able to return.
   const primary = await tryLoad(fs, MANIFEST_FILE, now, format);
-  if (primary) return loadedOffer(primary, { kind: 'manifest', path: MANIFEST_FILE });
+  if (primary) return { status: 'ok', offer: offerFrom(primary, { kind: 'manifest', path: MANIFEST_FILE }) };
 
   const corrupt = { path: MANIFEST_FILE, contents: await safeRead(fs, MANIFEST_FILE) };
   attempts.push(`${MANIFEST_FILE}: ${corrupt.contents === '' ? 'unreadable' : 'unusable'}`);
 
   for (const { source, from } of SNAPSHOT_RUNGS) {
     const candidate = await tryLoad(fs, source.path, now, format);
-    if (candidate) return loadedOffer(candidate, source, { corrupt, from });
+    if (candidate) {
+      const notice = { path: source.path, message: `${MANIFEST_FILE} was unusable; recovered from ${from} (project-format §5.1)` };
+      return { status: 'ok', offer: offerFrom(candidate, source, { corrupt, notice }) };
+    }
     attempts.push(`${source.path}: ${(await fs.exists(source.path)) ? 'unusable' : 'absent'}`);
   }
 
@@ -183,27 +159,11 @@ export async function recoverProject(
     return { status: 'unrecoverable', attempts };
   }
 
-  return {
-    status: 'needs-consent',
-    offer: {
-      state: rebuild.state,
-      source: { kind: 'rebuild' },
-      recovered: true,
-      requiresConsent: true,
-      loss: [...REBUILD_LOSS],
-      notices: [
-        {
-          path: MANIFEST_FILE,
-          message: `${MANIFEST_FILE} and all three snapshot generations are unusable; offering a rebuild from redundancy files (project-format §5.2)`,
-        },
-        ...rebuild.notices,
-      ],
-      encodingIssues: rebuild.encodingIssues,
-      recoveredDocuments: rebuild.documents,
-      recoveredCodex: rebuild.codex,
-      corruptManifest: corrupt,
-    },
+  const notice = {
+    path: MANIFEST_FILE,
+    message: `${MANIFEST_FILE} and all three snapshot generations are unusable; offering a rebuild from redundancy files (project-format §5.2)`,
   };
+  return { status: 'needs-consent', offer: offerFrom(rebuild, { kind: 'rebuild' }, { corrupt, notice }) };
 }
 
 async function safeRead(fs: ArtifactFs, path: string): Promise<string> {
@@ -218,16 +178,7 @@ async function safeRead(fs: ArtifactFs, path: string): Promise<string> {
  * §5.2's front-matter rebuild plus §5.4's codex pass, through the ordinary load's own imports over an empty manifest
  * (read-orphans.ts). Null when there is nothing to rebuild from: this folder was never a project.
  */
-async function rebuildFromRedundancy(
-  fs: ArtifactFs,
-  now: Date,
-): Promise<{
-  state: ProjectState;
-  notices: LoadNotice[];
-  encodingIssues: EncodingIssue[];
-  documents: string[];
-  codex: string[];
-} | null> {
+async function rebuildFromRedundancy(fs: ArtifactFs, now: Date): Promise<Loaded | null> {
   // Prose `.md`, screenplay `.fountain` and dialogue `.ink` (screenplay.md §2.1, dialogue-narrative.md §2.1).
   const docFiles = (await fs.listFiles(DOCS_DIR)).filter(isBodyFileName);
   const codexFiles = (await fs.listFiles(CODEX_DIR)).filter((n) => n.endsWith('.md'));
@@ -241,13 +192,13 @@ async function rebuildFromRedundancy(
   const notices: LoadNotice[] = [];
   const encodingIssues: EncodingIssue[] = [];
 
-  const documents = await importOrphanDocuments(fs, state, [...docFiles].sort(), notices, now, encodingIssues);
-  const codex = await importOrphanCodex(fs, state, notices, encodingIssues);
+  const orphans = await importOrphanDocuments(fs, state, [...docFiles].sort(), notices, now, encodingIssues);
+  const orphanCodex = await importOrphanCodex(fs, state, notices, encodingIssues);
   await importSkills(fs, state, notices);
   await importCarried(fs, state, notices);
   await importAgentFiles(fs, state, notices, encodingIssues);
 
-  return { state, notices, encodingIssues, documents, codex };
+  return { state, notices, encodingIssues, orphans, orphanCodex };
 }
 
 export interface RecoveryCommit {
