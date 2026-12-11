@@ -3,7 +3,8 @@ import { GOAL_VERIFIER_LIMITS, getBody, type ProjectState, type TreeNode } from 
 
 import { codePointLength, firstCodePoints, isRecord } from '../util.js';
 import { heldFile } from '../tools/coherence.js';
-import { documentsInScope, sharedEnds } from './checks.js';
+import { documentsInScope } from './checks.js';
+import { sharedEnds } from './run-checks.js';
 import type { AssembledCall, ContextPort, LanguagePolicy } from './context.js';
 
 export interface GoalVerifierSpec {
