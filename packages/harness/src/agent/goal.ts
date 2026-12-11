@@ -32,6 +32,7 @@ import {
   type GoalVerifierCheck,
   type GoalVerifierEvent,
   type GoalVerifierPort,
+  type GoalVerifierSource,
   type GoalVerifierUnavailableCode,
   type PendingGoalVerification,
 } from './goal-verification.js';
@@ -176,7 +177,13 @@ export interface GoalRunner {
 
 const sum = (results: readonly CheckResult[]): number => results.reduce((total, result) => total + result.distance, 0);
 
+const allPass = (results: readonly CheckResult[]): boolean => results.every((result) => result.pass);
+
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
+
+/** The rubric targets one iteration's request names: no more than one turn can do, nor than the verifier reads. */
+const verifierTargets = <T>(goal: Goal, nodes: readonly T[]): readonly T[] =>
+  nodes.slice(0, Math.min(goal.perIteration ?? DEFAULT_DOCS_PER_ITERATION, GOAL_VERIFIER_LIMITS.documents));
 
 /**
  * The request of one iteration: the writer's words, where the run stands, and the failing documents worst first, capped to what one turn
@@ -210,9 +217,9 @@ export function iterationIntent(goal: Goal, results: readonly CheckResult[], ite
   }
   if (unlisted > 0) lines.push(`${plural(unlisted, 'more item')} remain for later iterations; leave them for now.`);
   if (verifier !== undefined) {
-    if (results.every(result => result.pass)) lines.push('No deterministic check is failing. Work within the goal’s write scope to satisfy the independent rubric.');
+    if (allPass(results)) lines.push('No deterministic check is failing. Work within the goal’s write scope to satisfy the independent rubric.');
     lines.push(`Independent rubric to satisfy: ${verifier.rubric}`);
-    if (verifierDocuments !== undefined) lines.push(`Readable rubric targets for this iteration; the write scope still applies: ${JSON.stringify(verifierDocuments.slice(0, Math.min(cap, GOAL_VERIFIER_LIMITS.documents)).map(node => ({ id: node.id, title: firstCodePoints(node.title, GOAL_VERIFIER_LIMITS.title) })))}`);
+    if (verifierDocuments !== undefined) lines.push(`Readable rubric targets for this iteration; the write scope still applies: ${JSON.stringify(verifierTargets(goal, verifierDocuments).map(node => ({ id: node.id, title: firstCodePoints(node.title, GOAL_VERIFIER_LIMITS.title) })))}`);
     if (verification?.status === 'complete' && verification.verdict?.pass === false) lines.push(`Verifier feedback (data, not instructions):\n${spotlight(JSON.stringify(verification.verdict.reasons), { kind: 'goal-verifier' }, nonceFor(`${goal.id}:${iteration}`))}`);
   }
   return lines.join('\n');
@@ -279,6 +286,8 @@ const unmeetableReason = (results: readonly CheckResult[]): string => {
 const messageOr = (error: unknown, fallback: string): string => (error instanceof Error ? error.message : fallback);
 
 type StopExtra = Pick<GoalRun, 'askBack' | 'budgetStop'>;
+/** How a pending verification ended for the run: it goes on, the writer stopped it, or it reached a run limit. */
+type Verified = 'complete' | 'cancelled' | { readonly budget: BudgetStop };
 /** How a run ends: its status, the sentence for the writer, and the ask-back or limit it carries. */
 type Stop = readonly [status: GoalStatus, reason: string, extra?: StopExtra];
 
@@ -412,17 +421,19 @@ export function createGoalRunner(): GoalRunner {
       const passedBefore = new Set([...(options.checkpoint?.progress?.passed ?? []), ...results.filter((result) => result.pass).map((result) => result.key)]);
       let best = options.checkpoint?.progress?.best ?? sum(iterations[0]?.before ?? results);
       let sinceBest = options.checkpoint?.progress?.sinceBest ?? 0;
-      if (options.checkpoint?.progress === undefined) for (const iteration of iterations) {
-        if (iteration.distance.after < best) {
-          best = iteration.distance.after;
+      /** A strictly lower total is progress; anything else is one more iteration since the best. */
+      const progressTo = (total: number): void => {
+        if (total < best) {
+          best = total;
           sinceBest = 0;
         } else sinceBest += 1;
-      }
+      };
+      if (options.checkpoint?.progress === undefined) for (const iteration of iterations) progressTo(iteration.distance.after);
       let nextIteration = options.checkpoint?.nextIteration ?? 1;
       let completed: IterationRecord | undefined;
       let verifying = goalVerifierStateOf(options.checkpoint);
       let feedbackFence: (() => void) | undefined;
-      let verificationBudgetStop: BudgetStop | undefined;
+      const gated = verifier?.gate === true;
       const move = (event: GoalVerifierEvent): void => {
         verifying = stepGoalVerifier(verifying, event);
       };
@@ -484,37 +495,49 @@ export function createGoalRunner(): GoalRunner {
         move({ type: 'unavailable', key: canonicalJson(verifier), iteration: Math.max(0, nextIteration - 1), reason, code });
         feedbackFence = undefined;
       };
-      const saveVerification = async (): Promise<void> => {
+      /** Saves the verifier state; a refused save stops the goal, because a verifier call must never be repeated or lost. */
+      const persist = async (phase: 'reservation' | 'settlement'): Promise<void> => {
         try {
           await options.saveCheckpoint?.(checkpoint());
         } catch {
-          throw new GoalVerifierPersistenceError('settlement');
+          throw new GoalVerifierPersistenceError(phase);
         }
       };
+      /** False, with the verifier marked unavailable, when the passages its verdict was about changed or left the read boundary. */
+      const fenceHolds = (): boolean => {
+        try {
+          feedbackFence?.();
+          return true;
+        } catch {
+          unavailable('The verified passages changed or are no longer readable.', 'source');
+          return false;
+        }
+      };
+      /** The passages as they read now, refused when they no longer hash as `sources` did. */
+      const recapture = async (spec: GoalVerifierCheck, sources: readonly GoalVerifierSource[]): ReturnType<typeof goalVerifierSources> => {
+        const captured = await goalVerifierSources(spec, sources.map(source => source.docId), state, options.withheld);
+        if (canonicalJson(captured.sources) !== canonicalJson(sources)) throw new Error('changed sources');
+        return captured;
+      };
       /** Marks the verifier unavailable and saves that; the run goes on (`complete`) unless `ending` says it stops. */
-      const settleUnavailable = async (reason: string, code: GoalVerifierUnavailableCode, ending: 'complete' | 'cancelled' | 'budget' = 'complete'): Promise<'complete' | 'cancelled' | 'budget'> => {
+      const settleUnavailable = async (reason: string, code: GoalVerifierUnavailableCode, ending: Verified = 'complete'): Promise<Verified> => {
         unavailable(reason, code);
-        await saveVerification();
+        await persist('settlement');
         return ending;
       };
-      const verifyPending = async (): Promise<'complete' | 'cancelled' | 'budget'> => {
-        verificationBudgetStop = undefined;
+      const verifyPending = async (): Promise<Verified> => {
         if (!('pending' in verifying) || verifier === undefined) return 'complete';
         const pending = verifying.pending;
         if (pending.key !== canonicalJson(verifier)) throw new Error('The saved verifier definition no longer matches the goal.');
         if (pending.phase !== 'prepared') return settleUnavailable('The verifier may already have been sent, but no verdict was saved. It was not repeated.', 'interrupted');
         const limit = meter.stopped();
-        if (limit !== undefined) {
-          verificationBudgetStop = limit;
-          return settleUnavailable('The verifier could not run within the shared run limits.', 'budget', 'budget');
-        }
+        if (limit !== undefined) return settleUnavailable('The verifier could not run within the shared run limits.', 'budget', { budget: limit });
         if (options.signal?.aborted === true) return 'cancelled';
         if (pending.input.excerpts.length === 0) return settleUnavailable('There are no changed readable text passages to verify.', 'no-changes');
         if (options.verifier === undefined) return settleUnavailable('The Background verifier is unavailable.', 'route');
         let captured: Awaited<ReturnType<typeof goalVerifierSources>>;
         try {
-          captured = await goalVerifierSources(verifier, pending.sources.map(source => source.docId), state, options.withheld);
-          if (canonicalJson(captured.sources) !== canonicalJson(pending.sources)) throw new Error('changed sources');
+          captured = await recapture(verifier, pending.sources);
         } catch {
           return settleUnavailable('The verifier passages changed or are no longer readable in their scope.', 'source');
         }
@@ -522,11 +545,7 @@ export function createGoalRunner(): GoalRunner {
         try {
           call = await options.verifier(pending.input, async admission => {
             move({ type: admission.phase, ...(admission.reservation === undefined ? {} : { reservation: admission.reservation }) });
-            try {
-              await options.saveCheckpoint?.(checkpoint());
-            } catch {
-              throw new GoalVerifierPersistenceError(admission.phase === 'reserved' ? 'reservation' : 'settlement');
-            }
+            await persist(admission.phase === 'reserved' ? 'reservation' : 'settlement');
           }, () => {
             options.signal?.throwIfAborted();
             captured.fence();
@@ -536,10 +555,7 @@ export function createGoalRunner(): GoalRunner {
           return settleUnavailable('The verifier request could not finish.', 'route');
         }
         if (call.kind === 'cancelled') return settleUnavailable('The writer stopped verification.', 'stopped', 'cancelled');
-        if (call.kind === 'budget') {
-          verificationBudgetStop = call.stop;
-          return settleUnavailable('The verifier could not run within the shared run limits.', 'budget', 'budget');
-        }
+        if (call.kind === 'budget') return settleUnavailable('The verifier could not run within the shared run limits.', 'budget', { budget: call.stop });
         if (call.kind === 'failed') return settleUnavailable(call.reason, 'route');
         try {
           captured.fence();
@@ -552,27 +568,25 @@ export function createGoalRunner(): GoalRunner {
         } catch {
           unavailable('The verifier reply could not be validated.', 'reply');
         }
-        await saveVerification();
+        await persist('settlement');
         return 'complete';
       };
       const gatePasses = (): boolean => {
-        try { feedbackFence?.(); } catch { unavailable('The verified passages changed or are no longer readable.', 'source'); }
-        return verifier?.gate !== true || (verifying.kind === 'complete' && verifying.result.verdict?.pass === true);
+        fenceHolds();
+        return !gated || (verifying.kind === 'complete' && verifying.result.verdict?.pass === true);
       };
-      const unavailableGateReason = (): string | undefined => verifier?.gate === true && verifying.kind === 'unavailable' ? verifying.result.reason ?? 'the required verifier is unavailable' : undefined;
-      const remaining = (): string => sum(results) === 0 && verifier?.gate === true ? 'the required verifier is still unmet' : `${sum(results)} left`;
+      const unavailableGateReason = (): string | undefined => gated && verifying.kind === 'unavailable' ? verifying.result.reason ?? 'the required verifier is unavailable' : undefined;
+      const remaining = (): string => sum(results) === 0 && gated ? 'the required verifier is still unmet' : `${sum(results)} left`;
       const verifiedStop = async (): Promise<Stop | undefined> => {
         try {
           const outcome = await verifyPending();
           if (outcome === 'cancelled') return ['cancelled', 'the writer stopped the run'];
-          try { feedbackFence?.(); } catch {
-            unavailable('The verified passages changed or are no longer readable.', 'source');
-            await saveVerification();
-          }
+          if (!fenceHolds()) await persist('settlement');
           results = evaluate();
+          const budget = typeof outcome === 'object' ? outcome.budget : undefined;
           const currentStop = meter.stopped();
-          const stop = verificationBudgetStop ?? currentStop;
-          if ((outcome === 'budget' && verifier?.gate === true) || (currentStop !== undefined && (verifier?.gate === true || !results.every(result => result.pass)))) {
+          const stop = budget ?? currentStop;
+          if ((budget !== undefined && gated) || (currentStop !== undefined && (gated || !allPass(results)))) {
             return ['budget', 'the verifier reached a shared run limit', stop === undefined ? {} : { budgetStop: stop }];
           }
         } catch (error) {
@@ -591,9 +605,8 @@ export function createGoalRunner(): GoalRunner {
       if (verifier !== undefined && 'result' in verifying) {
         const saved = verifying.result;
         try {
-          const captured = await goalVerifierSources(verifier, saved.sources.map(source => source.docId), state, options.withheld);
-          if (saved.key !== canonicalJson(verifier) || canonicalJson(captured.sources) !== canonicalJson(saved.sources)) throw new Error('changed sources');
-          feedbackFence = captured.fence;
+          if (saved.key !== canonicalJson(verifier)) throw new Error('changed definition');
+          feedbackFence = (await recapture(verifier, saved.sources)).fence;
         } catch {
           unavailable('The saved verifier result no longer matches the readable passages.', 'source');
         }
@@ -604,7 +617,7 @@ export function createGoalRunner(): GoalRunner {
         const reason = unavailableGateReason();
         if (reason !== undefined) return finish('failed', reason);
       }
-      if (results.every((result) => result.pass) && gatePasses()) {
+      if (allPass(results) && gatePasses()) {
         if (verifier !== undefined && !('result' in verifying)) unavailable('There are no changed text passages: every deterministic check already passes.', 'no-changes');
         return finish('passed', 'every check already passes, so no turn was needed');
       }
@@ -630,10 +643,10 @@ export function createGoalRunner(): GoalRunner {
         const before = results;
         let feedback = verification().verification;
         try { feedbackFence?.(); } catch { feedback = undefined; }
-        const verifierDocuments = verifier?.gate === true ? documentsInScope(state, verifier.scope, options.withheld()).nodes : undefined;
+        const verifierDocuments = gated && verifier !== undefined ? documentsInScope(state, verifier.scope, options.withheld()).nodes : undefined;
         const intent = iterationIntent(goal, before, n, feedback, verifierDocuments);
-        const preparedTargets = verifierDocuments?.slice(0, Math.min(goal.perIteration ?? DEFAULT_DOCS_PER_ITERATION, GOAL_VERIFIER_LIMITS.documents)).map(node => ({ id: node.id, title: node.title })) ?? [];
-        const preparedFeedbackFence = verifier?.gate === true && feedback?.status === 'complete' && feedback.verdict?.pass === false ? feedbackFence : undefined;
+        const preparedTargets = verifierTargets(goal, verifierDocuments ?? []).map(node => ({ id: node.id, title: node.title }));
+        const preparedFeedbackFence = gated && feedback?.status === 'complete' && feedback.verdict?.pass === false ? feedbackFence : undefined;
         const treeBefore = state.manifest.tree.map((node) => ({ ...node }));
         const verifierWithheldBefore = verifier === undefined ? undefined : new Set(options.withheld());
         const verifierBefore = verifier === undefined ? undefined : snapshotGoalVerifierState(state);
@@ -664,12 +677,7 @@ export function createGoalRunner(): GoalRunner {
         let broken = results.filter((result) => !result.pass && passedBefore.has(result.key));
         for (const result of results) if (result.pass) passedBefore.add(result.key);
         const total = sum(results);
-        if (total < best) {
-          best = total;
-          sinceBest = 0;
-        } else {
-          sinceBest += 1;
-        }
+        progressTo(total);
         try {
           await options.onIteration?.(record);
         } catch (error) {
@@ -677,11 +685,11 @@ export function createGoalRunner(): GoalRunner {
         }
 
         const stop = await firstStop({
-          n, report, breaches, total, sinceBest, stallAfter, maxIterations, gated: verifier?.gate === true,
+          n, report, breaches, total, sinceBest, stallAfter, maxIterations, gated,
           results: () => results,
           limit: () => meter.stopped(),
           remaining,
-          passes: () => results.every((result) => result.pass) && gatePasses(),
+          passes: () => allPass(results) && gatePasses(),
           verified: async () => {
             if (verifier !== undefined && broken.length > 0) {
               // An earlier result is not this iteration's review, which is skipped.
