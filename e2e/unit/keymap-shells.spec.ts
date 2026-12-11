@@ -48,6 +48,15 @@ const MODERN_CHORDS: Readonly<Record<string, string>> = { j: 'agent-toggle', k: 
 /** Modern's own chords with the command modifier and Shift: Ctrl+Shift+N (Cmd+Shift+N) opens + New (#483). */
 const MODERN_SHIFT_CHORDS: Readonly<Record<string, string>> = { n: 'new-menu' };
 
+/** Calls `visit` with every key and every modifier set in every context, and where that is, for a message. */
+function eachChord(visit: (where: string, facts: KeyFacts, context: KeyContext) => void): void {
+  for (const [name, context] of Object.entries(CONTEXTS)) {
+    for (const key of KEYS) {
+      for (const mods of modifierSets()) visit(`${name} ${JSON.stringify(mods)} ${key}`, keys(key, mods), context);
+    }
+  }
+}
+
 function isModernChord(facts: KeyFacts): string | null {
   const command = facts.ctrl || facts.meta;
   if (!command || facts.alt || facts.altGraph || facts.composing === true) return null;
@@ -57,38 +66,28 @@ function isModernChord(facts: KeyFacts): string | null {
 test.describe('the keymap in both shells', () => {
   test('Classic resolves every key exactly as the keymap did before shells, in every context', () => {
     const changed: string[] = [];
-    for (const [name, context] of Object.entries(CONTEXTS)) {
-      for (const key of KEYS) {
-        for (const mods of modifierSets()) {
-          const facts = keys(key, mods);
-          const before = resolveKey(facts, context);
-          const classic = resolveKey(facts, { ...context, shell: 'classic' });
-          if (classic !== before) changed.push(`${name} ${JSON.stringify(mods)} ${key}: ${String(before)} → ${String(classic)}`);
-        }
-      }
-    }
+    eachChord((where, facts, context) => {
+      const before = resolveKey(facts, context);
+      const classic = resolveKey(facts, { ...context, shell: 'classic' });
+      if (classic !== before) changed.push(`${where}: ${String(before)} → ${String(classic)}`);
+    });
     expect(changed).toEqual([]);
   });
 
   test('Modern adds its own chords and changes nothing else', () => {
     const changed: string[] = [];
     let added = 0;
-    for (const [name, context] of Object.entries(CONTEXTS)) {
-      for (const key of KEYS) {
-        for (const mods of modifierSets()) {
-          const facts = keys(key, mods);
-          const before = resolveKey(facts, context);
-          const modern = resolveKey(facts, { ...context, shell: 'modern' });
-          const own = isModernChord(facts);
-          if (own !== null) {
-            added += 1;
-            if (modern !== own) changed.push(`${name} ${JSON.stringify(mods)} ${key}: expected ${own}, got ${String(modern)}`);
-          } else if (modern !== before) {
-            changed.push(`${name} ${JSON.stringify(mods)} ${key}: ${String(before)} → ${String(modern)}`);
-          }
-        }
+    eachChord((where, facts, context) => {
+      const before = resolveKey(facts, context);
+      const modern = resolveKey(facts, { ...context, shell: 'modern' });
+      const own = isModernChord(facts);
+      if (own !== null) {
+        added += 1;
+        if (modern !== own) changed.push(`${where}: expected ${own}, got ${String(modern)}`);
+      } else if (modern !== before) {
+        changed.push(`${where}: ${String(before)} → ${String(modern)}`);
       }
-    }
+    });
     expect(changed).toEqual([]);
     // Each of Modern's chords (Ctrl+J, Ctrl+K, Ctrl+Shift+N) as Ctrl, Cmd and Ctrl+Cmd, lower and upper case, in every context: the
     // matrix did reach every new chord.
