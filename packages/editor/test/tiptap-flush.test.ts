@@ -9,10 +9,10 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAutosave } from '@caotang/store';
-import type { Autosave, DocumentWriter } from '@caotang/store';
+import type { Autosave } from '@caotang/store';
 import * as seam from '../src/seam.js';
 import type * as SeamModule from '../src/seam.js';
-import { focusDom, mountInto, selectDom, textNodeWith, tiptapOf } from './tiptap-harness.js';
+import { acceptingWriter, focusDom, mountInto, selectDom, textNodeWith, tiptapOf } from './tiptap-harness.js';
 
 vi.mock('../src/seam.js', async () => {
   const actual = await vi.importActual<typeof SeamModule>('../src/seam.js');
@@ -32,7 +32,7 @@ afterEach(() => {
 describe('a flush builds no offset map', () => {
   it('a keystroke and the write it leads to serialize the body and build no map', async () => {
     vi.useFakeTimers();
-    const write = vi.fn<DocumentWriter>(async (request) => ({ revision: request.expectedRevision + 1, changed: true }));
+    const write = acceptingWriter();
     autosave = createAutosave({ projectId: 'project-1', source: 'write', write });
     const built = vi.mocked(seam.buildProjectionMap);
     built.mockClear();

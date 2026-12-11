@@ -17,14 +17,12 @@
 import type { Editor } from '@tiptap/core';
 import type { Node as PmNode } from '@tiptap/pm/model';
 import { TextSelection } from '@tiptap/pm/state';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Mock } from 'vitest';
-import { countBody, createAutosave, domFlushSignals } from '@caotang/store';
-import type { Autosave, DocumentWriter } from '@caotang/store';
+import { describe, expect, it, vi } from 'vitest';
+import { countBody } from '@caotang/store';
 import { caotangSchema, parseWithDiagnostics, serialize } from '../src/index.js';
 import { createReview, diffHunks, loadEngine, loadSuggestionLayer } from '../src/tiptap/suggestions.js';
 import type { DiffEngine } from '../src/tiptap/suggestions.js';
-import { focusDom, mountInto, pressUndo, tiptapOf } from './tiptap-harness.js';
+import { focusDom, mountInto, pressUndo, scheduler, tiptapOf } from './tiptap-harness.js';
 
 const BEFORE =
   'The rain kept falling on the harbour.\n\n' +
@@ -36,26 +34,6 @@ const AFTER =
   'The rain kept falling on the harbour.\n\n' +
   'The clerk counted the crates slowly, and nobody trusted the manifest.\n\n' +
   'The ship had already gone.\n';
-
-const schedulers: Autosave[] = [];
-afterEach(() => {
-  for (const autosave of schedulers.splice(0)) autosave.dispose();
-});
-
-const acceptingWriter = (): Mock<DocumentWriter> =>
-  vi.fn<DocumentWriter>(async (request) => ({ revision: request.expectedRevision + 1, changed: true }));
-
-const scheduler = (): { autosave: Autosave; write: Mock<DocumentWriter> } => {
-  const write = acceptingWriter();
-  const autosave = createAutosave({
-    projectId: 'project-1',
-    source: 'write',
-    write,
-    signals: domFlushSignals({ visibility: document, page: window }),
-  });
-  schedulers.push(autosave);
-  return { autosave, write };
-};
 
 const mountReview = async (body: string, extra: Parameters<typeof mountInto>[1] = {}) =>
   mountInto(body, { agentEditMode: 'suggestions', ...extra });

@@ -14,7 +14,7 @@ import {
   type HistoryPort,
   type TiptapEditorInstance,
 } from '../src/tiptap/index.js';
-import { focusDom, mountInto, pressUndo, tiptapOf } from './tiptap-harness.js';
+import { focusDom, mountInto, pressUndo, tiptapOf, typeAtStart } from './tiptap-harness.js';
 
 /** What the app does with a journal: kept as text, read back as a new object. */
 const persisted = (journal: HistoryJournal | null): HistoryJournal => {
@@ -32,12 +32,6 @@ const portWith = (journal?: HistoryJournal): HistoryPort & { told: number } => {
     },
   };
   return port;
-};
-
-/** The writer types at the start of the scene: one Lane 1 transaction. */
-const typeAtStart = (instance: TiptapEditorInstance, text: string): void => {
-  instance.revealRange({ from: 0, to: 0 });
-  instance.insertAtSelection(text);
 };
 
 /** Destroys the editor and opens the same body again with the journal it kept (none, when it kept none): a reload. */

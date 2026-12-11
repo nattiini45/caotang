@@ -14,8 +14,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { createAutosave } from '@caotang/store';
-import type { DocumentWriter } from '@caotang/store';
-import { mountInto, focusDom, ghostDom, ghostRegion, selectDom, textNodeWith, tiptapOf } from './tiptap-harness.js';
+import { acceptingWriter, mountInto, focusDom, ghostDom, ghostRegion, selectDom, textNodeWith, tiptapOf, typeAtStart } from './tiptap-harness.js';
 
 const PLAIN = '# Title\n\nSome _emphasis_ and **strong** text.\n';
 
@@ -110,8 +109,7 @@ describe('the ghost is in neither undo lane (§7, §8)', () => {
     vi.useFakeTimers();
     try {
       const { host, instance } = await mountInto('Hello.\n');
-      instance.revealRange({ from: 0, to: 0 });
-      instance.insertAtSelection('Mine ');
+      typeAtStart(instance, 'Mine ');
       instance.ghost.append('Streamed.');
       expect(instance.undo()).toBe(true);
       expect(instance.getContent()).toBe('Hello.\n');
@@ -126,7 +124,7 @@ describe('the ghost is in neither undo lane (§7, §8)', () => {
 
   it('a ghost append is not a change to the document: onChange and the autosave stay silent', async () => {
     vi.useFakeTimers();
-    const write = vi.fn<DocumentWriter>(async (request) => ({ revision: request.expectedRevision + 1, changed: true }));
+    const write = acceptingWriter();
     const autosave = createAutosave({ projectId: 'project-1', source: 'write', write });
     try {
       const onChange = vi.fn();
