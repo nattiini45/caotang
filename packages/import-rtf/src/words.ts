@@ -70,7 +70,7 @@ export const INFO_FIELDS: ReadonlyMap<string, string> = new Map([
 const isOn = (param: number | undefined): boolean => param === undefined || param !== 0;
 
 /** What a property word does to the group it stands in, given its parameter. */
-export type PropertyWord = (g: Group, param: number | undefined) => void;
+type PropertyWord = (g: Group, param: number | undefined) => void;
 
 const chr =
   <K extends keyof CharProps>(key: K, value: (param: number | undefined) => CharProps[K]): PropertyWord =>

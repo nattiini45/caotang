@@ -20,77 +20,83 @@ interface Destination {
   readonly close?: (r: Reader, g: Group, parent: Group) => void;
 }
 
+type Opener = (r: Reader, g: Group) => void;
+
+const skip: Opener = (_r, g) => {
+  g.dest = 'skip';
+};
+
+const opensAs =
+  (dest: Dest, collecting: boolean): Opener =>
+  (_r, g) => {
+    g.dest = dest;
+    if (collecting) g.collect = { text: '' };
+  };
+
+/** What each destination word does to the fresh group it opens. */
+const OPENERS: ReadonlyMap<string, Opener> = new Map<string, Opener>([
+  ...[...SKIPPED].map((word): [string, Opener] => [word, skip]),
+  ...[...HEADERS].map((word): [string, Opener] => [word, (r, g) => {
+    skip(r, g);
+    r.loss('unsupported', 'Page headers and footers are not imported.');
+  }]),
+  ...[...PLAIN_DESTS].map(([word, dest]): [string, Opener] => [word, opensAs(dest, false)]),
+  ...[...COLLECT_DESTS].map(([word, dest]): [string, Opener] => [word, opensAs(dest, true)]),
+  ['footnote', (r, g) => {
+    if (g.sink.kind === 'note') g.dest = 'skip';
+    else r.openFootnote();
+  }],
+  ['annotation', (r) => {
+    r.openNote('annotation', newSink('note', { blockIndex: r.blocks.length, ...(r.pendingAuthor === undefined ? {} : { author: r.pendingAuthor }) }));
+    r.pendingAuthor = undefined;
+  }],
+  ['field', (_r, g) => {
+    g.field = { inst: '' };
+  }],
+  ['fldrslt', (_r, g) => {
+    if (g.field === undefined) return;
+    g.field.start = { para: g.sink.para, run: g.sink.para.runs.length };
+    g.sink.para.barrier = g.sink.para.runs.length;
+    if (/^\s*TOC\b/i.test(g.field.inst)) g.inToc = true;
+  }],
+  ['pict', (_r, g) => {
+    g.dest = 'pict';
+    g.pict = newPict();
+  }],
+  ['shppict', () => undefined],
+  ...['shp', 'shpgrp'].map((word): [string, Opener] => [word, (r, g) => {
+    skip(r, g);
+    r.loss('text-box', 'Text boxes and drawn shapes are not imported.');
+  }]),
+  ['object', (r, g) => {
+    g.dest = 'object';
+    r.loss('embedded-object', 'Embedded objects are kept as the picture or text the file shows for them, where it has one.');
+  }],
+  ['result', (_r, g) => {
+    if (g.dest === 'object') g.dest = 'body';
+  }],
+]);
+
 /** The first control word of a fresh group can make it a destination. Returns true when it did (the word is then consumed). */
 export function openDestination(r: Reader, g: Group, word: string): boolean {
   if (g.dest === 'skip') return true;
-  if (SKIPPED.has(word)) {
+  const open = OPENERS.get(word);
+  if (open !== undefined) {
+    open(r, g);
+    return true;
+  }
+  const key = g.dest === 'info' ? INFO_FIELDS.get(word) : undefined;
+  if (key !== undefined) {
+    g.dest = 'infofield';
+    g.key = key;
+    g.collect = { text: '' };
+    return true;
+  }
+  if (g.dest === 'info' || g.starred) {
     g.dest = 'skip';
     return true;
   }
-  if (HEADERS.has(word)) {
-    g.dest = 'skip';
-    r.loss('unsupported', 'Page headers and footers are not imported.');
-    return true;
-  }
-  const plain = PLAIN_DESTS.get(word);
-  const collecting = COLLECT_DESTS.get(word);
-  if (plain !== undefined || collecting !== undefined) {
-    g.dest = plain ?? (collecting as Dest);
-    if (collecting !== undefined) g.collect = { text: '' };
-    return true;
-  }
-  switch (word) {
-    case 'footnote':
-      if (g.sink.kind === 'note') g.dest = 'skip';
-      else r.openFootnote();
-      return true;
-    case 'annotation':
-      r.openNote('annotation', newSink('note', { blockIndex: r.blocks.length, ...(r.pendingAuthor === undefined ? {} : { author: r.pendingAuthor }) }));
-      r.pendingAuthor = undefined;
-      return true;
-    case 'field':
-      g.field = { inst: '' };
-      return true;
-    case 'fldrslt':
-      if (g.field !== undefined) {
-        g.field.start = { para: g.sink.para, run: g.sink.para.runs.length };
-        g.sink.para.barrier = g.sink.para.runs.length;
-        if (/^\s*TOC\b/i.test(g.field.inst)) g.inToc = true;
-      }
-      return true;
-    case 'pict':
-      g.dest = 'pict';
-      g.pict = newPict();
-      return true;
-    case 'shppict':
-      return true;
-    case 'shp':
-    case 'shpgrp':
-      g.dest = 'skip';
-      r.loss('text-box', 'Text boxes and drawn shapes are not imported.');
-      return true;
-    case 'object':
-      g.dest = 'object';
-      r.loss('embedded-object', 'Embedded objects are kept as the picture or text the file shows for them, where it has one.');
-      return true;
-    case 'result':
-      if (g.dest === 'object') g.dest = 'body';
-      return true;
-    default: {
-      const key = g.dest === 'info' ? INFO_FIELDS.get(word) : undefined;
-      if (key !== undefined) {
-        g.dest = 'infofield';
-        g.key = key;
-        g.collect = { text: '' };
-        return true;
-      }
-      if (g.dest === 'info' || g.starred) {
-        g.dest = 'skip';
-        return true;
-      }
-      return false;
-    }
-  }
+  return false;
 }
 
 /** Words in body text and notes: a property of the group, the document's code page, a symbol, or a word that acts. */

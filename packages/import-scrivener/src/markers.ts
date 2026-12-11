@@ -45,7 +45,7 @@ function markerText(text: string): string {
 }
 
 /** Inline annotations become notes (with the words before them as the anchor) and inline footnotes numbered references. */
-export function stripScrivenerMarkers(markdown: string, startFootnote: number): { body: string; notes: string[]; nextFootnote: number } {
+function stripScrivenerMarkers(markdown: string, startFootnote: number): { body: string; notes: string[]; nextFootnote: number } {
   const notes: string[] = [];
   const definitions: string[] = [];
   let nextFootnote = startFootnote;
@@ -150,7 +150,7 @@ function anchorOccurrence(blockTexts: readonly string[], link: RtfLink): number 
 }
 
 /** Linked comments: a footnote comment becomes a numbered reference at its anchor, any other comment a note. */
-export function applyLinkedComments(markdown: string, links: readonly RtfLink[], blockTexts: readonly string[], comments: readonly LinkedScrivenerComment[], startFootnote: number): { body: string; notes: string[]; nextFootnote: number; missing: number } {
+function applyLinkedComments(markdown: string, links: readonly RtfLink[], blockTexts: readonly string[], comments: readonly LinkedScrivenerComment[], startFootnote: number): { body: string; notes: string[]; nextFootnote: number; missing: number } {
   let body = markdown;
   const notes: string[] = [];
   const definitions: string[] = [];

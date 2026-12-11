@@ -49,7 +49,7 @@ export function validIndex(i: number, n: number): boolean {
   return Number.isInteger(i) && i >= 0 && i < n;
 }
 
-export function commentNote(cm: { md: string; author?: string }): string {
+function commentNote(cm: { md: string; author?: string }): string {
   return cm.author ? `${cm.author}: ${cm.md}` : cm.md;
 }
 

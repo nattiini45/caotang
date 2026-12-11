@@ -22,7 +22,7 @@ export const newPict = (): Pict => ({ kind: 'unknown', bytes: new Uint8Array(0),
 export const PICT_KINDS: ReadonlySet<string> = new Set(['pngblip', 'jpegblip', 'emfblip', 'wmetafile', 'macpict', 'pmmetafile', 'dibitmap', 'wbitmap']);
 
 /** How the loss names the formats this import cannot read. */
-export const PICT_NAMES: ReadonlyMap<string, string> = new Map([
+const PICT_NAMES: ReadonlyMap<string, string> = new Map([
   ['emfblip', 'Windows enhanced metafiles (EMF)'],
   ['wmetafile', 'Windows metafiles (WMF)'],
   ['pmmetafile', 'OS/2 metafiles'],

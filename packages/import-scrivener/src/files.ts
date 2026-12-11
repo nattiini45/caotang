@@ -19,7 +19,7 @@ export const wordsIn = (text: string): number => text.split(/\s+/).filter((word)
 export const cap = (text: string, max: number): { text: string; truncated: boolean } => (text.length <= max ? { text, truncated: false } : { text: text.slice(0, max), truncated: true });
 
 /** A member's bytes, or undefined when it is absent or cannot be read. */
-export async function readEntry(archive: ImportArchive, path: string): Promise<Uint8Array | undefined> {
+async function readEntry(archive: ImportArchive, path: string): Promise<Uint8Array | undefined> {
   if (archive.entry(path) === undefined) return undefined;
   const read = await archive.read(path);
   return read.ok ? read.value : undefined;
