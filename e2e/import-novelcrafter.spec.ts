@@ -4,58 +4,16 @@
  * writes the documents and the codex entry as one `binder.importTree`. Cancel writes nothing.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { bodyOf, createProject, traceNames, treeOf, waitForSaved } from './support.js';
+import { chaptersOf, chooseFile, expectCancelWritesNothing, expectOneStepImport, scenesOf } from './import-support.js';
+import { bodyByTitle, bodyOf, createProject, treeOf, waitForSaved } from './support.js';
+import { expect, test } from './test.js';
+import { storedZip } from './zip-entries.js';
 
-/** A zip whose entries are stored, not compressed: enough to hand the app an export without a zip tool. */
-function storedZip(entries: Record<string, string>): Buffer {
-  const crcTable = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const crc32 = (data: Buffer): number => {
-    let c = 0xffffffff;
-    for (const byte of data) c = (crcTable[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const locals: Buffer[] = [];
-  const centrals: Buffer[] = [];
-  let offset = 0;
-  for (const [name, text] of Object.entries(entries)) {
-    const data = Buffer.from(text);
-    const path = Buffer.from(name);
-    const crc = crc32(data);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(path.length, 26);
-    locals.push(local, path, data);
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(20, 4);
-    central.writeUInt16LE(20, 6);
-    central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(data.length, 20);
-    central.writeUInt32LE(data.length, 24);
-    central.writeUInt16LE(path.length, 28);
-    central.writeUInt32LE(offset, 42);
-    centrals.push(central, path);
-    offset += 30 + path.length + data.length;
-  }
-  const directory = Buffer.concat(centrals);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(Object.keys(entries).length, 8);
-  end.writeUInt16LE(Object.keys(entries).length, 10);
-  end.writeUInt32LE(directory.length, 12);
-  end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, directory, end]);
-}
+const LABEL = 'NovelCrafter export zip';
+const zip = (name: string, entries: Record<string, string>) => ({ name, mimeType: 'application/zip', buffer: storedZip(entries) });
+const markdown = (text: string) => ({ name: 'novel.md', mimeType: 'text/markdown', buffer: Buffer.from(text) });
 
 const EXPORT: Record<string, string> = {
   'novel.md': '# Chapter One\n\nThe ferry came at noon.\n\n# Chapter Two\n\nThe letter arrived on a Tuesday.\n',
@@ -64,9 +22,7 @@ const EXPORT: Record<string, string> = {
   'characters/Elena/notes.md': 'She keeps the ledger.\n',
 };
 
-const choose = async (page: Page): Promise<void> => {
-  await page.locator('input[type="file"][aria-label="NovelCrafter export zip"]').setInputFiles({ name: 'export.zip', mimeType: 'application/zip', buffer: storedZip(EXPORT) });
-};
+const choose = (page: Page): Promise<void> => chooseFile(page, LABEL, zip('export.zip', EXPORT));
 
 test('a NovelCrafter export opens with its manuscript and a codex row, and Import writes the documents and the codex entry as one step', async ({ page }) => {
   await createProject(page, 'NovelCrafter Import');
@@ -83,34 +39,25 @@ test('a NovelCrafter export opens with its manuscript and a codex row, and Impor
   await expect(dialog.getByRole('combobox', { name: 'What to do with Elena', exact: true })).toBeVisible();
 
   // Cancel writes nothing.
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  expect(await traceNames(page)).not.toContain('binder.importTree');
+  await expectCancelWritesNothing(page, dialog);
 
   await choose(page);
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Import 2 chapters' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-  const tree = await treeOf(page);
-  const chapters = tree.filter((node) => node.parentId === 'manuscript' && node.type === 'folder').map((node) => node.title);
-  expect(chapters).toEqual(expect.arrayContaining(['Chapter One', 'Chapter Two']));
-  const one = tree.find((node) => node.title === 'Chapter One');
-  const scenes = tree.filter((node) => node.parentId === one?.id && node.type === 'document');
-  const body = await bodyOf(page, scenes[0]?.id ?? '');
+  const tree = await expectOneStepImport(page, dialog, { button: 'Import 2 chapters' });
+  expect(chaptersOf(tree)).toEqual(expect.arrayContaining(['Chapter One', 'Chapter Two']));
+  const body = await bodyOf(page, scenesOf(tree, 'Chapter One')[0]?.id ?? '');
   expect(body).toContain('The ferry came at noon.');
   // The codex entry the manuscript does not name is kept as a research page of its own.
   expect(tree.some((node) => node.type === 'document' && node.title === 'Elena')).toBe(true);
 });
+
 test('a codex-only export commits its entries as Research pages without a manuscript placeholder', async ({ page }) => {
   await createProject(page, 'NovelCrafter Codex');
   const codexOnly: Record<string, string> = {
     'characters/Elena/entry.md': '---\nname: Elena\naliases: [El]\n---\nElena is the ferry captain.\n',
     'places/The Rock/entry.md': '---\nname: The Rock\n---\nGrey stone above the harbour.\n',
   };
-  await page.locator('input[type="file"][aria-label="NovelCrafter export zip"]').setInputFiles({ name: 'codex.zip', mimeType: 'application/zip', buffer: storedZip(codexOnly) });
+  await chooseFile(page, LABEL, zip('codex.zip', codexOnly));
 
   const dialog = page.getByRole('dialog', { name: 'Import “codex.zip”' });
   await expect(dialog).toBeVisible();
@@ -118,14 +65,9 @@ test('a codex-only export commits its entries as Research pages without a manusc
   await expect(dialog.getByRole('combobox', { name: 'What to do with Elena', exact: true })).toBeVisible();
 
   // The entries land as Research pages; the shared commit takes codex pages with no document nodes (import-preview.md §5).
-  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-  const tree = await treeOf(page);
+  const tree = await expectOneStepImport(page, dialog, { button: /^Import$/, chapters: [] });
   expect(tree.filter((node) => node.parentId === 'research' && node.type === 'document').map((node) => node.title)).toEqual(['Elena', 'The Rock']);
-  expect(tree.filter((node) => node.parentId === 'manuscript' && node.type === 'folder')).toEqual([]);
-  expect(await bodyOf(page, tree.find((node) => node.title === 'Elena')?.id ?? '')).toContain('Elena is the ferry captain.');
+  expect(await bodyByTitle(page, 'Elena')).toContain('Elena is the ferry captain.');
 });
 
 test('one Undo takes back the whole export, its codex entry and its research page included', async ({ page }) => {
@@ -152,27 +94,16 @@ test('a manuscript picked beside the codex zip imports with it, in one step', as
     'characters/Elena/entry.md': '---\nname: Elena\naliases: [El]\n---\nElena is the ferry captain.\n',
   };
   const novel = '# Chapter One\n\nThe ferry came at noon.\n\n# Chapter Two\n\nThe letter arrived on a Tuesday.\n';
-  await page.locator('input[type="file"][aria-label="NovelCrafter export zip"]').setInputFiles([
-    { name: 'codex.zip', mimeType: 'application/zip', buffer: storedZip(codexOnly) },
-    { name: 'novel.md', mimeType: 'text/markdown', buffer: Buffer.from(novel) },
-  ]);
+  await page.locator(`input[type="file"][aria-label="${LABEL}"]`).setInputFiles([zip('codex.zip', codexOnly), markdown(novel)]);
 
   const dialog = page.getByRole('dialog', { name: 'Import “codex.zip”' });
   await expect(dialog).toBeVisible();
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 chapters');
   await expect(dialog.locator('.import-preview-detected')).toContainText('1 codex row');
 
-  await dialog.getByRole('button', { name: 'Import 2 chapters' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-  const tree = await treeOf(page);
-  const chapters = tree.filter((node) => node.parentId === 'manuscript' && node.type === 'folder').map((node) => node.title);
-  expect(chapters).toEqual(['Chapter One', 'Chapter Two']);
-  const one = tree.find((node) => node.title === 'Chapter One');
-  const scenes = tree.filter((node) => node.parentId === one?.id && node.type === 'document');
-  expect(await bodyOf(page, scenes[0]?.id ?? '')).toContain('The ferry came at noon.');
-  expect(await bodyOf(page, tree.find((node) => node.title === 'Elena')?.id ?? '')).toContain('Elena is the ferry captain.');
+  const tree = await expectOneStepImport(page, dialog, { button: 'Import 2 chapters', chapters: ['Chapter One', 'Chapter Two'] });
+  expect(await bodyOf(page, scenesOf(tree, 'Chapter One')[0]?.id ?? '')).toContain('The ferry came at noon.');
+  expect(await bodyByTitle(page, 'Elena')).toContain('Elena is the ferry captain.');
 });
 
 test('the export’s own manuscript is named when a file is picked beside it', async ({ page }) => {
@@ -182,10 +113,7 @@ test('the export’s own manuscript is named when a file is picked beside it', a
     'old-novel.md': '# An Earlier Draft\n\nThis one is not the manuscript.\n',
   };
   const novel = '# Chapter One\n\nThe ferry came at noon.\n';
-  await page.locator('input[type="file"][aria-label="NovelCrafter export zip"]').setInputFiles([
-    { name: 'codex.zip', mimeType: 'application/zip', buffer: storedZip(withBoth) },
-    { name: 'novel.md', mimeType: 'text/markdown', buffer: Buffer.from(novel) },
-  ]);
+  await page.locator(`input[type="file"][aria-label="${LABEL}"]`).setInputFiles([zip('codex.zip', withBoth), markdown(novel)]);
 
   const dialog = page.getByRole('dialog', { name: 'Import “codex.zip”' });
   await expect(dialog).toBeVisible();

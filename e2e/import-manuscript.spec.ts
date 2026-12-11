@@ -4,9 +4,11 @@
  * documents are in the binder. Cancel writes nothing.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { bodyOf, createProject, traceNames, treeOf, waitForSaved } from './support.js';
+import { chaptersOf, chooseFile, expectCancelWritesNothing, expectOneStepImport, scenesOf } from './import-support.js';
+import { bodyOf, createProject, treeOf, waitForSaved } from './support.js';
+import { expect, test } from './test.js';
 
 const MANUSCRIPT = [
   "THE KEEPER'S DAUGHTER",
@@ -55,9 +57,8 @@ const RTF = [
   '}',
 ].join('\n');
 
-async function choose(page: Page, label: string, name: string, text: string): Promise<void> {
-  await page.locator(`input[type="file"][aria-label="${label}"]`).setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text, 'utf8') });
-}
+const choose = (page: Page, label: string, name: string, text: string): Promise<void> =>
+  chooseFile(page, label, { name, mimeType: 'text/plain', buffer: Buffer.from(text, 'utf8') });
 
 test('a plain-text manuscript opens split into chapters and scenes, and Import puts its documents in the binder as one step', async ({ page }) => {
   await createProject(page, 'Keeper Import');
@@ -71,22 +72,13 @@ test('a plain-text manuscript opens split into chapters and scenes, and Import p
   await expect(dialog.getByRole('note', { name: 'Split: scene, because scene break “* * *”' })).toHaveCount(2);
 
   // Cancel writes nothing.
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  expect(await traceNames(page)).not.toContain('binder.importTree');
+  await expectCancelWritesNothing(page, dialog);
 
   await choose(page, 'Plain text file', 'keeper.txt', MANUSCRIPT);
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Import 3 chapters' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-  const tree = await treeOf(page);
-  const chapters = tree.filter((node) => node.parentId === 'manuscript' && node.type === 'folder').map((node) => node.title);
-  expect(chapters).toEqual(expect.arrayContaining(['CHAPTER ONE', 'CHAPTER TWO', 'CHAPTER THREE']));
-  const one = tree.find((node) => node.title === 'CHAPTER ONE');
-  const scenes = tree.filter((node) => node.parentId === one?.id && node.type === 'document');
+  const tree = await expectOneStepImport(page, dialog, { button: 'Import 3 chapters' });
+  expect(chaptersOf(tree)).toEqual(expect.arrayContaining(['CHAPTER ONE', 'CHAPTER TWO', 'CHAPTER THREE']));
+  const scenes = scenesOf(tree, 'CHAPTER ONE');
   expect(scenes.map((node) => node.title)).toEqual(['CHAPTER ONE · 1', 'CHAPTER ONE · 2']);
   expect(await bodyOf(page, scenes[0]?.id ?? '')).toContain('The ferry came at noon, as it always did, and Mara watched it cross the grey water from the lamp room.');
   // The text before chapter 1 goes to Research, never dropped.

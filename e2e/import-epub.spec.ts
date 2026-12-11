@@ -4,58 +4,12 @@
  * `binder.importTree`. Cancel writes nothing.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { bodyOf, createProject, traceNames, treeOf, waitForSaved } from './support.js';
-
-/** A zip whose entries are stored, not compressed: enough to hand the app a book without a zip tool. */
-function storedZip(entries: Record<string, string | Buffer>): Buffer {
-  const crcTable = Array.from({ length: 256 }, (_, n) => {
-    let c = n;
-    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    return c >>> 0;
-  });
-  const crc32 = (data: Buffer): number => {
-    let c = 0xffffffff;
-    for (const byte of data) c = (crcTable[(c ^ byte) & 0xff] ?? 0) ^ (c >>> 8);
-    return (c ^ 0xffffffff) >>> 0;
-  };
-  const locals: Buffer[] = [];
-  const centrals: Buffer[] = [];
-  let offset = 0;
-  for (const [name, text] of Object.entries(entries)) {
-    const data = typeof text === 'string' ? Buffer.from(text) : text;
-    const path = Buffer.from(name);
-    const crc = crc32(data);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50, 0);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(path.length, 26);
-    locals.push(local, path, data);
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50, 0);
-    central.writeUInt16LE(20, 4);
-    central.writeUInt16LE(20, 6);
-    central.writeUInt32LE(crc, 16);
-    central.writeUInt32LE(data.length, 20);
-    central.writeUInt32LE(data.length, 24);
-    central.writeUInt16LE(path.length, 28);
-    central.writeUInt32LE(offset, 42);
-    centrals.push(central, path);
-    offset += 30 + path.length + data.length;
-  }
-  const directory = Buffer.concat(centrals);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50, 0);
-  end.writeUInt16LE(Object.keys(entries).length, 8);
-  end.writeUInt16LE(Object.keys(entries).length, 10);
-  end.writeUInt32LE(directory.length, 12);
-  end.writeUInt32LE(offset, 16);
-  return Buffer.concat([...locals, directory, end]);
-}
+import { chooseFile, expectCancelWritesNothing, expectOneStepImport, scenesOf } from './import-support.js';
+import { bodyOf, createProject } from './support.js';
+import { expect, test } from './test.js';
+import { storedZip } from './zip-entries.js';
 
 /** A 1×1 PNG, so the picture pipeline accepts the cover. */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
@@ -86,9 +40,7 @@ const BOOK: Record<string, string | Buffer> = {
   'OEBPS/text/ch2.xhtml': page('<h1>Salt</h1><p>The letter arrived on a Tuesday.</p>'),
 };
 
-const choose = async (page: Page): Promise<void> => {
-  await page.locator('input[type="file"][aria-label="EPUB file"]').setInputFiles({ name: 'keeper.epub', mimeType: 'application/epub+zip', buffer: storedZip(BOOK) });
-};
+const choose = (page: Page): Promise<void> => chooseFile(page, 'EPUB file', { name: 'keeper.epub', mimeType: 'application/epub+zip', buffer: storedZip(BOOK) });
 
 test('an EPUB opens named from its contents, and Import writes the documents as one step', async ({ page }) => {
   await createProject(page, 'EPUB Import');
@@ -103,22 +55,12 @@ test('an EPUB opens named from its contents, and Import writes the documents as 
   await expect(dialog.getByRole('list', { name: 'What the import removed' })).toContainText('1 script was removed');
 
   // Cancel writes nothing.
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  expect(await traceNames(page)).not.toContain('binder.importTree');
+  await expectCancelWritesNothing(page, dialog);
 
   await choose(page);
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Import 2 chapters' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-  const tree = await treeOf(page);
-  const chapters = tree.filter((node) => node.parentId === 'manuscript' && node.type === 'folder').map((node) => node.title);
-  expect(chapters).toEqual(['Chapter One: The Landing', 'Chapter Two: Salt']);
-  const one = tree.find((node) => node.title === 'Chapter One: The Landing');
-  const scenes = tree.filter((node) => node.parentId === one?.id && node.type === 'document');
+  const tree = await expectOneStepImport(page, dialog, { button: 'Import 2 chapters', chapters: ['Chapter One: The Landing', 'Chapter Two: Salt'] });
+  const scenes = scenesOf(tree, 'Chapter One: The Landing');
   expect(scenes).toHaveLength(2);
   const body = await bodyOf(page, scenes[0]?.id ?? '');
   expect(body).toContain('The ferry came at noon.');

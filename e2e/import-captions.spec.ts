@@ -4,9 +4,11 @@
  * Every wait is on published state (`data-state`, the dialog's own live regions), never a sleep or a retry.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
+import { chooseFile, expectCancelWritesNothing, expectOneStepImport } from './import-support.js';
 import { bodyOf, createProject, traceNames, treeOf, waitForSaved } from './support.js';
+import { expect, test } from './test.js';
 
 const VTT = [
   'WEBVTT - The Lighthouse Keeper',
@@ -26,9 +28,8 @@ const VTT = [
 
 const SRT = ['1', '00:00:01,000 --> 00:00:04,000', 'Ada: We lit the lamp.', '', '2', '00:00:04,500 --> 00:00:06,000', 'And then we waited.', ''].join('\r\n');
 
-async function choose(page: Page, name: string, text: string): Promise<void> {
-  await page.locator('input[type="file"][aria-label="Captions file"]').setInputFiles({ name, mimeType: 'text/vtt', buffer: Buffer.from(text, 'utf8') });
-}
+const choose = (page: Page, name: string, text: string): Promise<void> =>
+  chooseFile(page, 'Captions file', { name, mimeType: 'text/vtt', buffer: Buffer.from(text, 'utf8') });
 
 test('a WebVTT file opens as one episode, and Import writes the show and the episode as one step', async ({ page }) => {
   await createProject(page, 'Keeper Captions');
@@ -42,18 +43,11 @@ test('a WebVTT file opens as one episode, and Import writes the show and the epi
   await expect(report).toContainText('Every duration comes from the file');
 
   // Cancel writes nothing.
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  expect(await traceNames(page)).not.toContain('binder.importTree');
+  await expectCancelWritesNothing(page, dialog);
 
   await choose(page, 'episode-12.vtt', VTT);
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Import the episode' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-  const tree = await treeOf(page);
+  const tree = await expectOneStepImport(page, dialog, { button: 'Import the episode' });
   const show = tree.find((node) => node.title === 'The Lighthouse Keeper' && node.type === 'folder');
   expect(show?.kind).toBe('show');
   const episode = tree.find((node) => node.parentId === show?.id && node.type === 'document');

@@ -9,9 +9,11 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { bodyOf, createProject, traceNames, treeOf, waitForSaved } from './support.js';
+import { chaptersOf, chooseFile, expectCancelWritesNothing, expectOneStepImport } from './import-support.js';
+import { bodyOf, createProject, treeOf, waitForSaved } from './support.js';
+import { expect, test } from './test.js';
 
 declare global {
   interface Window {
@@ -34,6 +36,14 @@ function bigRtf(chapters: number, paras: number): string {
   }
   parts.push('}');
   return parts.join('\n');
+}
+
+const BIG_RTF = Buffer.from(bigRtf(24, 500), 'utf8');
+
+/** Chooses the large RTF as `big.rtf`; resolves to its preview. */
+async function chooseBigRtf(page: Page) {
+  await chooseFile(page, 'RTF file', { name: 'big.rtf', mimeType: 'application/rtf', buffer: BIG_RTF });
+  return page.getByRole('dialog', { name: 'Import “big.rtf”' });
 }
 
 async function startTicker(page: Page): Promise<void> {
@@ -66,11 +76,8 @@ test('a large RTF reads in a Worker: the main thread stays responsive and the CS
   await createProject(page, 'Big Import');
   await startTicker(page);
 
-  const rtf = bigRtf(24, 500);
   const started = Date.now();
-  await page.locator('input[type="file"][aria-label="RTF file"]').setInputFiles({ name: 'big.rtf', mimeType: 'application/rtf', buffer: Buffer.from(rtf, 'utf8') });
-
-  const dialog = page.getByRole('dialog', { name: 'Import “big.rtf”' });
+  const dialog = await chooseBigRtf(page);
   await expect(dialog.locator('.import-preview-detected')).toContainText('24 chapters', { timeout: 30_000 });
   const readMs = Date.now() - started;
   const { maxGap, csp } = await stopTicker(page);
@@ -80,22 +87,15 @@ test('a large RTF reads in a Worker: the main thread stays responsive and the CS
   // with the measured read so a slow runner does not flake, and a main-thread parse (a stall as long as the read) would fail it.
   expect(maxGap).toBeLessThan(Math.max(150, readMs * 0.4));
 
-  await dialog.getByRole('button', { name: 'Import 24 chapters' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-  const tree = await treeOf(page);
-  expect(tree.filter((node) => node.parentId === 'manuscript' && node.type === 'folder')).toHaveLength(24);
+  const tree = await expectOneStepImport(page, dialog, { button: 'Import 24 chapters' });
+  expect(chaptersOf(tree)).toHaveLength(24);
 });
 
 test('cancelling a read in flight closes the preview and writes nothing', async ({ page }) => {
   await createProject(page, 'Cancelled Import');
-  await page.locator('input[type="file"][aria-label="RTF file"]').setInputFiles({ name: 'big.rtf', mimeType: 'application/rtf', buffer: Buffer.from(bigRtf(24, 500), 'utf8') });
-  const dialog = page.getByRole('dialog', { name: 'Import “big.rtf”' });
+  const dialog = await chooseBigRtf(page);
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  expect(await traceNames(page)).not.toContain('binder.importTree');
+  await expectCancelWritesNothing(page, dialog);
 });
 
 test('an RTFD package folder imports its text and its picture', async ({ page, browserName }) => {

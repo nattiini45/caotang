@@ -5,9 +5,11 @@
 
 import { readFileSync } from 'node:fs';
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { bodyOf, createProject, traceNames, treeOf, waitForSaved } from './support.js';
+import { expectCancelWritesNothing, expectOneStepImport } from './import-support.js';
+import { bodyOf, codexOf, createProject, traceNames, treeOf, waitForSaved } from './support.js';
+import { expect, test } from './test.js';
 
 const SAMPLE = readFileSync('apps/desktop/test/fixtures/scapple-sample.scap');
 
@@ -15,31 +17,27 @@ const chooseBoard = async (page: Page, bytes: Uint8Array | Buffer = SAMPLE, name
   await page.locator('input[accept=".scap,text/xml"]').setInputFiles({ name, mimeType: 'text/xml', buffer: Buffer.from(bytes) });
 };
 
-async function codexOf(page: Page): Promise<{ id: string; name: string; type: string; relations?: { targetId: string }[] }[]> {
-  return page.evaluate(() => (globalThis as unknown as { __caotang?: { codex(): { id: string; name: string; type: string; relations?: { targetId: string }[] }[] } }).__caotang?.codex() ?? []);
-}
-
-test('the default board mode imports one Research document, its connections and its picture as one undo step', async ({ page }) => {
-  await createProject(page, 'Scapple Board');
+/** A new project named `project` with the sample board chosen in it; resolves to its preview, shown. */
+async function previewBoard(page: Page, project: string) {
+  await createProject(page, project);
   await chooseBoard(page);
   const dialog = page.getByRole('dialog', { name: 'Import “board.scap”' });
   await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+test('the default board mode imports one Research document, its connections and its picture as one undo step', async ({ page }) => {
+  const dialog = await previewBoard(page, 'Scapple Board');
   await expect(dialog.getByRole('list', { name: 'What the board carried' })).toContainText('3 notes');
   await expect(dialog.getByRole('list', { name: 'What the board carried' })).toContainText('1 embedded image');
   await expect(dialog.getByText('Positions, colours, borders, fonts and alignment')).toBeVisible();
   await expect(dialog.getByText(/missing notes 99/)).toBeVisible();
 
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  expect(await traceNames(page)).not.toContain('binder.importTree');
+  await expectCancelWritesNothing(page, dialog);
 
   await chooseBoard(page);
   await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: /Import \d+ document/ }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-  const tree = await treeOf(page);
+  const tree = await expectOneStepImport(page, dialog, { button: /Import \d+ document/ });
   const doc = tree.find((node) => node.title === 'Scapple: board');
   expect(doc?.parentId).toBe('research');
   expect(await bodyOf(page, doc?.id ?? '')).toContain('assets/');
@@ -50,36 +48,25 @@ test('the default board mode imports one Research document, its connections and 
 });
 
 test('card mode groups notes by their background shape', async ({ page }) => {
-  await createProject(page, 'Scapple Cards');
-  await chooseBoard(page);
-  const dialog = page.getByRole('dialog', { name: 'Import “board.scap”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewBoard(page, 'Scapple Cards');
   await dialog.locator('label', { hasText: 'Scapple notes become' }).locator('select').selectOption('cards');
   await expect(dialog.getByRole('treeitem', { name: /Scapple group 7/ })).toBeVisible();
   await expect(dialog.getByRole('treeitem', { name: /portrait.png/ })).toBeVisible();
-  await dialog.getByRole('button', { name: /Import \d+ document/ }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  const tree = await treeOf(page);
+  const tree = await expectOneStepImport(page, dialog, { button: /Import \d+ document/ });
   const group = tree.find((node) => node.title === 'Scapple group 7');
   expect(group?.parentId).toBe('research');
   for (const title of ['Mara Vale', 'Harbour']) expect(tree.find((node) => node.title === title)?.parentId).toBe(group?.id);
 });
 
 test('codex mode classifies the chosen style and writes arrows as typed relations', async ({ page }) => {
-  await createProject(page, 'Scapple Codex');
-  await chooseBoard(page);
-  const dialog = page.getByRole('dialog', { name: 'Import “board.scap”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewBoard(page, 'Scapple Codex');
   await dialog.locator('label', { hasText: 'Scapple notes become' }).locator('select').selectOption('codex');
   await dialog.locator('label', { hasText: 'Classify style' }).locator('select').selectOption('Red Text');
   await dialog.locator('label', { hasText: 'As codex type' }).locator('select').selectOption('character');
   const codex = dialog.getByRole('region', { name: 'Codex rows' });
   await expect(codex).toContainText('Mara Vale');
   await expect(codex).toContainText('Harbour');
-  await dialog.getByRole('button', { name: /Import \d+ document/ }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
+  await expectOneStepImport(page, dialog, { button: /Import \d+ document/ });
 
   const rows = await codexOf(page);
   const mara = rows.find((entry) => entry.name === 'Mara Vale');
