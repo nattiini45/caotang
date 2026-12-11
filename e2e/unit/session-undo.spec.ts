@@ -17,88 +17,75 @@ import { standInPageEvents } from './page-events.js';
 
 standInPageEvents();
 
-
 /** A codex entry with the fields a detection pass reads. Only the name matters to these tests. */
 const keeper = (id: string, name: string): CodexEntry => codexEntry({ id, name, description: 'Keeps the lighthouse.' });
 
-test('an older change cannot be undone while a later one stands, and the later text is kept', async () => {
-  const session = await sessionFor(project());
-  try {
-    session.dispatch('doc.write', { docId: IDS.sceneA, body: 'one' });
-    session.dispatch('doc.write', { docId: IDS.sceneA, body: 'one two' });
-    const groups = session.undo.groups();
-    const older = groups[0]!.id;
-    const newer = groups[1]!.id;
-    expect(session.newestUndoGroupId()).toBe(newer);
+test('an older change cannot be undone while a later one stands, and the later text is kept', async ({ track }) => {
+  const session = track(await sessionFor(project()));
+  session.dispatch('doc.write', { docId: IDS.sceneA, body: 'one' });
+  session.dispatch('doc.write', { docId: IDS.sceneA, body: 'one two' });
+  const groups = session.undo.groups();
+  const older = groups[0]!.id;
+  const newer = groups[1]!.id;
+  expect(session.newestUndoGroupId()).toBe(newer);
 
-    // Taking back the first write would restore the body from before it, and so delete the second write's text.
-    expect(await session.undoGroup(older)).toEqual({ kind: 'failed', message: expect.stringContaining('Undo the later changes first') });
-    expect(getBody(session.state, IDS.sceneA)).toBe('one two');
+  // Taking back the first write would restore the body from before it, and so delete the second write's text.
+  expect(await session.undoGroup(older)).toEqual({ kind: 'failed', message: expect.stringContaining('Undo the later changes first') });
+  expect(getBody(session.state, IDS.sceneA)).toBe('one two');
 
-    expect(await session.undoGroup(newer)).toEqual({ kind: 'done' });
-    expect(getBody(session.state, IDS.sceneA)).toBe('one');
-    expect(await session.undoGroup(older)).toEqual({ kind: 'done' });
-    expect(getBody(session.state, IDS.sceneA)).toBe('Four little words here');
+  expect(await session.undoGroup(newer)).toEqual({ kind: 'done' });
+  expect(getBody(session.state, IDS.sceneA)).toBe('one');
+  expect(await session.undoGroup(older)).toEqual({ kind: 'done' });
+  expect(getBody(session.state, IDS.sceneA)).toBe('Four little words here');
 
-    // A group taken back is gone from the store, and asking for it again says so rather than failing quietly.
-    expect(await session.undoGroup(older)).toEqual({ kind: 'failed', message: expect.stringContaining('already been undone') });
-  } finally {
-    session.close();
-  }
+  // A group taken back is gone from the store, and asking for it again says so rather than failing quietly.
+  expect(await session.undoGroup(older)).toEqual({ kind: 'failed', message: expect.stringContaining('already been undone') });
 });
 
-test('an undo followed by new text is counted from the new text, at a revision the undo moved past', async () => {
+test('an undo followed by new text is counted from the new text, at a revision the undo moved past', async ({ track }) => {
   const state = project();
   const elena = keeper('c_ELENA00001', 'Elena');
   state.manifest.codex = [elena];
-  const session = await sessionFor(state);
-  try {
-    session.dispatch('doc.write', { docId: IDS.sceneA, body: 'Elena walked and sat.' });
-    const written = getRevision(session.state, IDS.sceneA);
-    const counted = session.mentions.countsIn(session.state, IDS.sceneA, session.mentions.entriesOf(session.state));
-    expect(counted.get(elena.id)).toBe(1);
+  const session = track(await sessionFor(state));
+  session.dispatch('doc.write', { docId: IDS.sceneA, body: 'Elena walked and sat.' });
+  const written = getRevision(session.state, IDS.sceneA);
+  const counted = session.mentions.countsIn(session.state, IDS.sceneA, session.mentions.entriesOf(session.state));
+  expect(counted.get(elena.id)).toBe(1);
 
-    expect(await session.undoLast()).toEqual({ kind: 'done' });
-    // The undo is a write, so the revision is one above the count's and the text is the earlier one again.
-    expect(getRevision(session.state, IDS.sceneA)).toBe(written + 1);
+  expect(await session.undoLast()).toEqual({ kind: 'done' });
+  // The undo is a write, so the revision is one above the count's and the text is the earlier one again.
+  expect(getRevision(session.state, IDS.sceneA)).toBe(written + 1);
 
-    session.dispatch('doc.write', { docId: IDS.sceneA, body: 'Lena sat.' });
-    // Two above the count's revision, over text that does not name her: a revision the count never saw.
-    expect(getRevision(session.state, IDS.sceneA)).toBe(written + 2);
-    const recounted = session.mentions.countsIn(session.state, IDS.sceneA, session.mentions.entriesOf(session.state));
-    expect(recounted.get(elena.id) ?? 0).toBe(0);
-  } finally {
-    session.close();
-  }
+  session.dispatch('doc.write', { docId: IDS.sceneA, body: 'Lena sat.' });
+  // Two above the count's revision, over text that does not name her: a revision the count never saw.
+  expect(getRevision(session.state, IDS.sceneA)).toBe(written + 2);
+  const recounted = session.mentions.countsIn(session.state, IDS.sceneA, session.mentions.entriesOf(session.state));
+  expect(recounted.get(elena.id) ?? 0).toBe(0);
 });
 
-test('restoring to before a change takes back every later change, newest first, and leaves the older ones standing', async () => {
-  const session = await sessionFor(project());
-  try {
-    session.dispatch('doc.write', { docId: IDS.sceneA, body: 'one' });
-    session.dispatch('doc.write', { docId: IDS.sceneA, body: 'one two' });
-    session.dispatch('doc.write', { docId: IDS.sceneA, body: 'one two three' });
-    const [older, turn, later] = session.undo.groups().map((group) => group.id);
+test('restoring to before a change takes back every later change, newest first, and leaves the older ones standing', async ({ track }) => {
+  const session = track(await sessionFor(project()));
+  session.dispatch('doc.write', { docId: IDS.sceneA, body: 'one' });
+  session.dispatch('doc.write', { docId: IDS.sceneA, body: 'one two' });
+  session.dispatch('doc.write', { docId: IDS.sceneA, body: 'one two three' });
+  const [older, turn, later] = session.undo.groups().map((group) => group.id);
 
-    // The turn is the middle change: the typing after it is a change made later, and it goes back with the turn.
-    expect(session.laterChangesAfter(turn!)).toHaveLength(1);
-    expect(await session.restoreBefore(turn!)).toEqual({ ok: true, later: 1, undone: [later, turn] });
-    expect(getBody(session.state, IDS.sceneA)).toBe('one');
-    expect(session.undo.group(later!)).toBeUndefined();
-    expect(session.undo.group(older!)).toBeDefined();
+  // The turn is the middle change: the typing after it is a change made later, and it goes back with the turn.
+  expect(session.laterChangesAfter(turn!)).toHaveLength(1);
+  expect(await session.restoreBefore(turn!)).toEqual({ ok: true, later: 1, undone: [later, turn] });
+  expect(getBody(session.state, IDS.sceneA)).toBe('one');
+  expect(session.undo.group(later!)).toBeUndefined();
+  expect(session.undo.group(older!)).toBeDefined();
 
-    // The change before the turn is still on the stack, and it is the newest now, so it can be taken back in its turn.
-    expect(session.newestUndoGroupId()).toBe(older);
-    expect(await session.undoLast()).toEqual({ kind: 'done' });
-    expect(getBody(session.state, IDS.sceneA)).toBe('Four little words here');
+  // The change before the turn is still on the stack, and it is the newest now, so it can be taken back in its turn.
+  expect(session.newestUndoGroupId()).toBe(older);
+  expect(await session.undoLast()).toEqual({ kind: 'done' });
+  expect(getBody(session.state, IDS.sceneA)).toBe('Four little words here');
 
-    // A turn taken back is gone from the stack, and asking again says so rather than changing anything.
-    expect(await session.restoreBefore(turn!)).toEqual({
-      ok: false,
-      message: 'That change has already been undone, so there is nothing to take back.',
-      undone: [],
-    });
-  } finally {
-    session.close();
-  }
+  // A turn taken back is gone from the stack, and asking again says so rather than changing anything.
+  expect(await session.restoreBefore(turn!)).toEqual({
+    ok: false,
+    message: 'That change has already been undone, so there is nothing to take back.',
+    undone: [],
+  });
 });

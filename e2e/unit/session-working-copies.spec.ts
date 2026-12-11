@@ -1,9 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
 
 import { getBody, getRevision } from '../../packages/store/src/index.js';
 
-
-import { IDS, project, sessionFor } from './fixtures.js';
+import { IDS, project, sessionFor, test } from './fixtures.js';
 import { standInPageEvents } from './page-events.js';
 
 /**
@@ -14,45 +13,36 @@ import { standInPageEvents } from './page-events.js';
 
 standInPageEvents();
 
-
 const INLINE = 'The lamp. ![The lamp](../assets/a_LAMP000001.jpg)';
 
-test('typing that cannot be saved refuses the working copies, and no body or record is touched', async () => {
+test('typing that cannot be saved refuses the working copies, and no body or record is touched', async ({ track }) => {
   const state = project();
-  const session = await sessionFor(state);
-  try {
-    session.dispatch('doc.write', { docId: IDS.sceneA, body: INLINE });
-    const stored = getBody(session.state, IDS.sceneA);
-    const assets = JSON.stringify(session.state.manifest.assets ?? []);
-    // The editor slot is behind the store (revision 0), so the flush cannot store what was typed into it.
-    session.autosave.open(IDS.sceneA, { body: '', revision: 0 });
-    session.autosave.noteEdit(IDS.sceneA, `${INLINE} Typed words that never reached the store.`);
+  const session = track(await sessionFor(state));
+  session.dispatch('doc.write', { docId: IDS.sceneA, body: INLINE });
+  const stored = getBody(session.state, IDS.sceneA);
+  const assets = JSON.stringify(session.state.manifest.assets ?? []);
+  // The editor slot is behind the store (revision 0), so the flush cannot store what was typed into it.
+  session.autosave.open(IDS.sceneA, { body: '', revision: 0 });
+  session.autosave.noteEdit(IDS.sceneA, `${INLINE} Typed words that never reached the store.`);
 
-    const result = await session.storeWorkingCopies(['a_LAMP000001']);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('revision-conflict');
-    expect(result.error.message).toContain('no working copy was stored and nothing was changed');
-    expect(getBody(session.state, IDS.sceneA)).toBe(stored);
-    expect(JSON.stringify(session.state.manifest.assets ?? [])).toBe(assets);
-    // The typing is still the editor's, unsaved, for the writer to keep.
-    expect(session.autosave.dirtyDocIds()).toContain(IDS.sceneA);
-  } finally {
-    session.close();
-  }
+  const result = await session.storeWorkingCopies(['a_LAMP000001']);
+  expect(result.ok).toBe(false);
+  if (result.ok) return;
+  expect(result.error.code).toBe('revision-conflict');
+  expect(result.error.message).toContain('no working copy was stored and nothing was changed');
+  expect(getBody(session.state, IDS.sceneA)).toBe(stored);
+  expect(JSON.stringify(session.state.manifest.assets ?? [])).toBe(assets);
+  // The typing is still the editor's, unsaved, for the writer to keep.
+  expect(session.autosave.dirtyDocIds()).toContain(IDS.sceneA);
 });
 
-test('typing that can be saved is stored before the working copies run, so the rewrite starts from it', async () => {
-  const session = await sessionFor(project());
-  try {
-    session.dispatch('doc.write', { docId: IDS.sceneA, body: INLINE });
-    session.autosave.open(IDS.sceneA, { body: getBody(session.state, IDS.sceneA), revision: getRevision(session.state, IDS.sceneA) });
-    session.autosave.noteEdit(IDS.sceneA, `${INLINE} Typed and not yet saved.`);
+test('typing that can be saved is stored before the working copies run, so the rewrite starts from it', async ({ track }) => {
+  const session = track(await sessionFor(project()));
+  session.dispatch('doc.write', { docId: IDS.sceneA, body: INLINE });
+  session.autosave.open(IDS.sceneA, { body: getBody(session.state, IDS.sceneA), revision: getRevision(session.state, IDS.sceneA) });
+  session.autosave.noteEdit(IDS.sceneA, `${INLINE} Typed and not yet saved.`);
 
-    await session.storeWorkingCopies(['a_LAMP000001']);
-    expect(session.autosave.dirtyDocIds()).not.toContain(IDS.sceneA);
-    expect(getBody(session.state, IDS.sceneA)).toBe(`${INLINE} Typed and not yet saved.`);
-  } finally {
-    session.close();
-  }
+  await session.storeWorkingCopies(['a_LAMP000001']);
+  expect(session.autosave.dirtyDocIds()).not.toContain(IDS.sceneA);
+  expect(getBody(session.state, IDS.sceneA)).toBe(`${INLINE} Typed and not yet saved.`);
 });
