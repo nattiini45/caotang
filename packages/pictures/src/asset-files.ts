@@ -11,7 +11,7 @@ import { EXR_SIGNATURE, FTYP, PSD_SIGNATURE, ascii, startsWith } from './bytes.j
 import { formatOfMime, IMAGE_FORMATS, isHeif, isSvg, sniffImage } from './files.js';
 import { walkJpeg, walkWebp } from './containers.js';
 import { pixelSize } from './dimensions.js';
-import { LARGE_PHOTO_BYTES, LARGE_PHOTO_PIXELS, PICTURE_MAX_BYTES, PICTURE_MAX_PIXELS, WORKING_COPY_EDGE } from './limits.js';
+import { LARGE_PHOTO_BYTES, LARGE_PHOTO_PIXELS, PICTURE_MAX_BYTES, PICTURE_MAX_PIXELS, WORKING_COPY_EDGE, megabytes } from './limits.js';
 import { readOrientation, type Orientation } from './metadata.js';
 import type { PictureExtension, PictureMime } from './model.js';
 
@@ -105,10 +105,6 @@ export type ImportDecision =
   | { readonly action: 'ask'; readonly because: readonly ('pixels' | 'bytes')[] }
   | { readonly action: 'accept' };
 
-function mib(bytes: number): string {
-  return `${Math.round((bytes / (1024 * 1024)) * 10) / 10} MB`;
-}
-
 /**
  * The size rules, as one pure decision. The byte cap is checked first, so a file over 16 MiB is refused
  * without reading its header; `width` and `height` are optional for that reason. Every threshold is
@@ -119,7 +115,7 @@ export function decideImportSize(input: { bytes: number; width?: number; height?
     return {
       action: 'refuse',
       reason: 'too-many-bytes',
-      message: `This picture is ${mib(input.bytes)}, and a picture may be at most ${PICTURE_MAX_BYTES / (1024 * 1024)} MB. Shrink or export it smaller first.`,
+      message: `This picture is ${megabytes(input.bytes)}, and a picture may be at most ${megabytes(PICTURE_MAX_BYTES)}. Shrink or export it smaller first.`,
     };
   }
   const pixels = input.width !== undefined && input.height !== undefined ? input.width * input.height : undefined;

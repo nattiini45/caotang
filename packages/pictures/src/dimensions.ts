@@ -5,8 +5,8 @@
  * side does not swap it.
  */
 
-import { u16, u24le, u32 } from './bytes.js';
-import { sniffImage } from './files.js';
+import { ascii, u16, u24le, u32 } from './bytes.js';
+import { sniffImage, type ImageFormat } from './files.js';
 import { LARGE_PHOTO_BYTES, LARGE_PHOTO_PIXELS } from './limits.js';
 
 export interface PixelSize {
@@ -46,13 +46,13 @@ function jpegSize(bytes: Uint8Array): PixelSize | undefined {
 
 function pngSize(bytes: Uint8Array): PixelSize | undefined {
   // The IHDR chunk is first: length (4), "IHDR" (4), width (4), height (4).
-  if (bytes.length < 24 || String.fromCharCode(...bytes.subarray(12, 16)) !== 'IHDR') return undefined;
+  if (bytes.length < 24 || ascii(bytes, 12, 4) !== 'IHDR') return undefined;
   return { width: u32(bytes, 16, false), height: u32(bytes, 20, false) };
 }
 
 function webpSize(bytes: Uint8Array): PixelSize | undefined {
   if (bytes.length < 30) return undefined;
-  const chunk = String.fromCharCode(...bytes.subarray(12, 16));
+  const chunk = ascii(bytes, 12, 4);
   if (chunk === 'VP8X') return { width: u24le(bytes, 24) + 1, height: u24le(bytes, 27) + 1 };
   if (chunk === 'VP8 ') {
     // The key frame's start code, then two 14-bit sizes.
@@ -70,10 +70,12 @@ function webpSize(bytes: Uint8Array): PixelSize | undefined {
   return undefined;
 }
 
+const SIZE_READERS: Readonly<Record<ImageFormat, (bytes: Uint8Array) => PixelSize | undefined>> = { png: pngSize, jpeg: jpegSize, webp: webpSize };
+
 /** The pixel size a PNG, JPEG or WebP file's header states, or `undefined` when the header cannot be read. */
 export function pixelSize(bytes: Uint8Array): PixelSize | undefined {
   const format = sniffImage(bytes);
-  const size = format === 'png' ? pngSize(bytes) : format === 'jpeg' ? jpegSize(bytes) : format === 'webp' ? webpSize(bytes) : undefined;
+  const size = format === undefined ? undefined : SIZE_READERS[format](bytes);
   if (size === undefined || size.width <= 0 || size.height <= 0) return undefined;
   return size;
 }
