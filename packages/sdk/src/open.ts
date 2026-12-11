@@ -34,14 +34,13 @@ import {
   type TurnReport,
 } from '@caotang/harness';
 import type { ExporterService } from '@caotang/exporter';
-import type { ThinkingLevel } from '@caotang/gateway';
 import { messageOf } from '@caotang/ids';
 import { cloneProjectState, type LoadNotice, type ProjectState } from '@caotang/store';
 
 import { allowsAutoWrites, askBackFor, explainDecision, withAskBack, withoutAutoWrites, type ApprovalPolicy, type DecisionRecord } from './approval.js';
 import { diffFolder, renderOwned, type FileChange } from './diff.js';
 import { openFolder } from './folder.js';
-import { createNodeProviders, type NodeProviders, type ProviderConfig } from './providers.js';
+import { createNodeProviders, type ModelChoice, type NodeProviders, type ProviderConfig } from './providers.js';
 import { projectRules } from './rules.js';
 import { createEventQueue, type AgentRun } from './run.js';
 import { MCP_VOICE, type FolderVoice } from './voice.js';
@@ -134,17 +133,9 @@ const SDK_VOICE: FolderVoice = {
 /** The answer for a card nobody approved: the turn ends as a cancelled one, with a report. */
 const CANCEL: Decision = { action: 'cancel' };
 
-/** The model and thinking level the caller named, as every request of this project carries them (absent ones left out). */
-function modelChoiceOf(providers: NodeProviders): { readonly model?: string; readonly thinking?: ThinkingLevel } {
-  return {
-    ...(providers.model === undefined ? {} : { model: providers.model }),
-    ...(providers.thinking === undefined ? {} : { thinking: providers.thinking }),
-  };
-}
-
 /** Where a headless replay is sent: the one profile this project was opened with, which is a destination the caller named. */
-function replayTargetOf(providers: NodeProviders): { readonly profileId: string; readonly model?: string; readonly thinking?: ThinkingLevel } {
-  return { profileId: providers.profile.id, ...modelChoiceOf(providers) };
+function replayTargetOf(providers: NodeProviders): { readonly profileId: string } & ModelChoice {
+  return { profileId: providers.profile.id, ...providers.choice };
 }
 
 /** A report whose `export.compile` steps carry their finished job: an export that failed fails its step and the turn. */
@@ -225,7 +216,7 @@ export async function openProject(options: OpenOptions): Promise<CaotangProject>
       rules,
       coherence: {
         // The review runs through the caller's model, read at each call.
-        model: () => gatewayCoherenceModel(providers.gateway, providers.profile, modelChoiceOf(providers)),
+        model: () => gatewayCoherenceModel(providers.gateway, providers.profile, providers.choice),
       },
     });
     const harness = policy === 'read-only' ? withoutAutoWrites(base) : base;
@@ -277,7 +268,7 @@ export async function openProject(options: OpenOptions): Promise<CaotangProject>
       emit: (event) => current?.emit(event),
       role: providers.role,
       profileId: providers.profile.id,
-      ...modelChoiceOf(providers),
+      ...providers.choice,
       ...(options.maxModelCalls === undefined ? {} : { maxModelCalls: options.maxModelCalls }),
       clock,
     });
@@ -316,7 +307,7 @@ export async function openProject(options: OpenOptions): Promise<CaotangProject>
       root: folder.root,
       provider: {
         preset: providers.profile.kind === 'mock' ? 'mock' : (providers.profile.preset ?? 'generic'),
-        model: providers.model ?? providers.profile.defaultModel,
+        model: providers.choice.model ?? providers.profile.defaultModel,
       },
       state,
       notices: folder.notices,
