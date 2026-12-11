@@ -1,3 +1,4 @@
+import type { ProjectState } from '@caotang/store';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -7,9 +8,11 @@ import {
   publishReview,
   reviewCheckpointEvidenceOk,
   type ReviewCheckpoint,
+  type ReviewExecutionPlan,
 } from '../src/index.js';
 
 import { pairKey, pairSequence } from '../src/llm/pairs.js';
+import type { ReviewComputeOptions } from '../src/llm/review.js';
 
 import { ELENA, NOW, buildState, entry } from './fixtures.js';
 import {
@@ -30,6 +33,10 @@ import {
   wholeBody,
 } from './llm-fixtures.js';
 
+/** An approved `computeReview` over an empty coherence file. */
+const compute = (state: ProjectState, plan: ReviewExecutionPlan, options: Omit<ReviewComputeOptions, 'approved'>) =>
+  computeReview(state, emptyCoherenceFile(), plan, { approved: true, ...options });
+
 const TWO_BODIES = new Map([['sA', 'Elena is thirty-four.'], ['sB', 'Elena is forty-one.']]);
 
 describe('computeReview checkpoints', () => {
@@ -38,7 +45,7 @@ describe('computeReview checkpoints', () => {
     const plan = planFull(state);
     const { checkpoints, onCheckpoint } = recorder();
     const first = reviewing('contradictory', 'age differs');
-    const computed = await computeReview(state, emptyCoherenceFile(), plan, { model: first, approved: true, onCheckpoint });
+    const computed = await compute(state, plan, { model: first, onCheckpoint });
     expect(computed.status).toBe('complete');
     expect(first.calls).toHaveLength(3);
     expect(checkpoints).toHaveLength(3);
@@ -46,7 +53,7 @@ describe('computeReview checkpoints', () => {
     expect(checkpoints[0]?.verifiedBatches).toBe(0);
 
     const resumed = reviewing();
-    const again = await computeReview(state, emptyCoherenceFile(), plan, { model: resumed, approved: true, resumeFrom: checkpoints[0] });
+    const again = await compute(state, plan, { model: resumed, resumeFrom: checkpoints[0] });
     expect(again.status).toBe('complete');
     expect(resumed.calls).toHaveLength(2);
     expect(resumed.calls[0]?.user).toContain('docId: sB');
@@ -58,9 +65,8 @@ describe('computeReview checkpoints', () => {
     const state = twoDocs();
     const model = reviewing();
     let calls = 0;
-    const computed = await computeReview(state, emptyCoherenceFile(), planFull(state), {
+    const computed = await compute(state, planFull(state), {
       model,
-      approved: true,
       beforeCall: () => { calls += 1; if (calls === 2) throw new Error('the read rules changed'); },
     });
     expect(computed.status).toBe('partial');
@@ -74,7 +80,7 @@ describe('resume revalidates the checkpoint evidence', () => {
     const state = twoDocs();
     const plan = planFull(state);
     const { checkpoints, onCheckpoint } = recorder();
-    await computeReview(state, emptyCoherenceFile(), plan, { model: reviewing(), approved: true, onCheckpoint });
+    await compute(state, plan, { model: reviewing(), onCheckpoint });
     return { state, plan, checkpoints };
   }
 
@@ -89,7 +95,7 @@ describe('resume revalidates the checkpoint evidence', () => {
     const base = checkpoints[0]!;
     const tampered = { ...base, spans: base.spans.map((span, index) => (index === 0 ? { ...span, quote: 'not in the document' } : span)) };
     const model = reviewing();
-    const again = await computeReview(state, emptyCoherenceFile(), plan, { model, approved: true, resumeFrom: tampered });
+    const again = await compute(state, plan, { model, resumeFrom: tampered });
     expect(model.calls).toHaveLength(3);
     expect(model.calls[0]?.user).toContain('docId: sA');
     expect(again.status).toBe('complete');
@@ -108,7 +114,7 @@ describe('resume revalidates the checkpoint evidence', () => {
     };
     expect(await reviewCheckpointEvidenceOk(plan, TWO_BODIES, forgedEvidence)).toBe(false);
     const model = reviewing();
-    const again = await computeReview(state, emptyCoherenceFile(), plan, { model, approved: true, resumeFrom: unknownPair });
+    const again = await compute(state, plan, { model, resumeFrom: unknownPair });
     expect(model.calls).toHaveLength(3);
     expect(again.status).toBe('complete');
   });
@@ -143,9 +149,8 @@ describe('resume revalidates the checkpoint evidence', () => {
     expect(yields).toBeGreaterThan(0);
 
     const model = reviewing();
-    await expect(computeReview(state, emptyCoherenceFile(), plan, {
+    await expect(compute(state, plan, {
       model,
-      approved: true,
       resumeFrom: checkpoint,
       yieldToHost: async () => { throw new Error('cancelled while the checkpoint was checked'); },
     })).rejects.toThrow('cancelled while the checkpoint was checked');
@@ -156,7 +161,7 @@ describe('resume revalidates the checkpoint evidence', () => {
 describe('publishReview merges into the current file', () => {
   it('keeps intervening findings, statuses and runs, and is idempotent by run identity', async () => {
     const state = twoDocs();
-    const computed = await computeReview(state, emptyCoherenceFile(), planFull(state), { model: reviewing(), approved: true });
+    const computed = await compute(state, planFull(state), { model: reviewing() });
 
     const current = emptyCoherenceFile();
     current.findings.push({
@@ -181,7 +186,7 @@ describe('publishReview merges into the current file', () => {
   it('a complete run with zero findings is completed, and a partial run leaves review state due', async () => {
     const state = twoDocs();
     const plan = planFull(state);
-    const consistent = await computeReview(state, emptyCoherenceFile(), plan, { model: reviewing('consistent'), approved: true });
+    const consistent = await compute(state, plan, { model: reviewing('consistent') });
     const zero = publishReview(emptyCoherenceFile(), consistent, { now: NOW, runId: 'r_ZERO000001' });
     expect(zero.status).toBe('complete');
     expect(zero.file.findings).toHaveLength(0);
@@ -189,7 +194,7 @@ describe('publishReview merges into the current file', () => {
     expect(Object.keys(zero.file.reviewState)).toEqual(['sA', 'sB']);
 
     const failing = fake((request) => (isExtraction(request) ? ageClaim(request) : new Error('provider down')));
-    const partial = await computeReview(state, emptyCoherenceFile(), plan, { model: failing, approved: true });
+    const partial = await compute(state, plan, { model: failing });
     expect(partial.status).toBe('partial');
     const partialPublished = publishReview(emptyCoherenceFile(), partial, { now: NOW, runId: 'r_PARTIAL001' });
     expect(partialPublished.status).toBe('partial');
@@ -215,7 +220,7 @@ describe('a resume recomposes the pairs the new spans form', () => {
     const plan = planFull(state);
     const { checkpoints, onCheckpoint } = recorder();
     const model = extractingExcept(failDocId, 'first pass age differs');
-    const computed = await computeReview(state, emptyCoherenceFile(), plan, { model, approved: true, onCheckpoint });
+    const computed = await compute(state, plan, { model, onCheckpoint });
     expect(computed.status).toBe('partial');
     return { plan, checkpoint: checkpoints.at(-1)! };
   }
@@ -227,7 +232,7 @@ describe('a resume recomposes the pairs the new spans form', () => {
     expect(checkpoint.extractedDocIds).toEqual(['sA', 'sB']);
 
     const resumed = extractingExcept('none', 'second pass age differs');
-    const again = await computeReview(state, emptyCoherenceFile(), plan, { model: resumed, approved: true, resumeFrom: checkpoint });
+    const again = await compute(state, plan, { model: resumed, resumeFrom: checkpoint });
     expect(resumed.calls).toHaveLength(2);
     expect(resumed.calls[1]?.user).toContain('[pair p2]');
     expect(resumed.calls[1]?.user).toContain('[pair p3]');
@@ -241,7 +246,7 @@ describe('a resume recomposes the pairs the new spans form', () => {
     expect(checkpoint.verdicts.map((verdict) => verdict.pairId)).toEqual(['p1']);
 
     const resumed = extractingExcept('none', 'second pass age differs');
-    const again = await computeReview(state, emptyCoherenceFile(), plan, { model: resumed, approved: true, resumeFrom: checkpoint });
+    const again = await compute(state, plan, { model: resumed, resumeFrom: checkpoint });
     const carried = again.drafts.find((draft) => draft.reasoning === 'first pass age differs');
     expect(carried?.evidence.map((passage) => passage.docId)).toEqual(['sB', 'sC']);
     expect(again.drafts).toHaveLength(3);
@@ -253,7 +258,7 @@ describe('a resume recomposes the pairs the new spans form', () => {
     const { plan, checkpoint } = await stoppedBefore('sA', state);
     const { checkpoints, onCheckpoint } = recorder();
     const resumed = extractingExcept('none', 'second pass age differs');
-    await computeReview(state, emptyCoherenceFile(), plan, { model: resumed, approved: true, resumeFrom: checkpoint, onCheckpoint });
+    await compute(state, plan, { model: resumed, resumeFrom: checkpoint, onCheckpoint });
     const bodies = new Map([['sA', 'Elena is twenty-two.'], ['sB', 'Elena is forty-one.'], ['sC', 'Elena is thirty-four.']]);
     for (const next of checkpoints) expect(await reviewCheckpointEvidenceOk(plan, bodies, next)).toBe(true);
   });
@@ -263,13 +268,13 @@ describe('a resume recomposes the pairs the new spans form', () => {
     const { plan, checkpoint } = await stoppedBefore('sC', state);
     const { checkpoints: interrupted, onCheckpoint } = recorder();
     const extracting = fake((request) => (isExtraction(request) ? wholeBody(request) : new Error('provider down')));
-    await computeReview(state, emptyCoherenceFile(), plan, { model: extracting, approved: true, resumeFrom: checkpoint, onCheckpoint });
+    await compute(state, plan, { model: extracting, resumeFrom: checkpoint, onCheckpoint });
     const mid = interrupted.at(-1)!;
     expect(mid.extractedDocIds).toEqual(['sA', 'sB', 'sC']);
     expect(mid.verifiedBatches).toBe(0);
 
     const resumed = extractingExcept('none', 'second pass age differs');
-    const again = await computeReview(state, emptyCoherenceFile(), plan, { model: resumed, approved: true, resumeFrom: mid });
+    const again = await compute(state, plan, { model: resumed, resumeFrom: mid });
     expect(resumed.calls).toHaveLength(1);
     expect(resumed.calls[0]?.user).toContain('[pair p2]');
     expect(resumed.calls[0]?.user).toContain('[pair p3]');
@@ -287,7 +292,7 @@ describe('a resume recomposes the pairs the new spans form', () => {
       spans: [...checkpoint.spans, ...spansOver('sC', ['Elena is thirty-four.'])],
     };
     const resumed = extractingExcept('none', 'second pass age differs');
-    const again = await computeReview(state, emptyCoherenceFile(), plan, { model: resumed, approved: true, resumeFrom: mid });
+    const again = await compute(state, plan, { model: resumed, resumeFrom: mid });
     expect(resumed.calls).toHaveLength(1);
     expect(again.drafts).toHaveLength(3);
     expect(again.status).toBe('complete');
@@ -303,12 +308,12 @@ describe('a resume that finishes the missing work completes', () => {
       if (!isExtraction(request)) return JSON.stringify({ verdicts: [] });
       return docIdOf(request.user) === 'sB' ? 'not json at all' : wholeBody(request);
     });
-    const stopped = await computeReview(state, emptyCoherenceFile(), plan, { model: malformed, approved: true, onCheckpoint });
+    const stopped = await compute(state, plan, { model: malformed, onCheckpoint });
     expect(stopped.status).toBe('partial');
     expect(checkpoints.at(-1)?.status).toBe('partial');
 
     const resumed = reviewing();
-    const again = await computeReview(state, emptyCoherenceFile(), plan, { model: resumed, approved: true, resumeFrom: checkpoints.at(-1)! });
+    const again = await compute(state, plan, { model: resumed, resumeFrom: checkpoints.at(-1)! });
     expect(resumed.calls[0]?.user).toContain('docId: sB');
     expect(again.status).toBe('complete');
     expect(again.drafts).toHaveLength(1);
@@ -327,7 +332,7 @@ describe('a resume that finishes the missing work completes', () => {
       verificationCalls += 1;
       return verificationCalls === 1 ? 'not json at all' : JSON.stringify({ verdicts: [] });
     });
-    const stopped = await computeReview(state, emptyCoherenceFile(), plan, { model: malformed, approved: true, onCheckpoint });
+    const stopped = await compute(state, plan, { model: malformed, onCheckpoint });
     expect(stopped.status).toBe('partial');
     expect(stopped.notes.some((note) => note.includes('a verification batch was unusable'))).toBe(true);
     expect(checkpoints.at(-1)?.verifiedBatches).toBe(0);
@@ -336,7 +341,7 @@ describe('a resume that finishes the missing work completes', () => {
       if (isExtraction(request)) throw new Error('extraction must not run again');
       return verdictsFor(pairIdsOf(request));
     });
-    const again = await computeReview(state, emptyCoherenceFile(), plan, { model: resumed, approved: true, resumeFrom: checkpoints.at(-1)! });
+    const again = await compute(state, plan, { model: resumed, resumeFrom: checkpoints.at(-1)! });
     expect(resumed.calls).toHaveLength(5);
     expect(resumed.calls[0]?.user).toContain('[pair p1]');
     expect(again.status).toBe('complete');
@@ -353,7 +358,7 @@ describe('a resume that finishes the missing work completes', () => {
       evaluated: ['sA'],
     });
     const resumed = reviewing();
-    const again = await computeReview(state, emptyCoherenceFile(), planFull(state), { model: resumed, approved: true, resumeFrom: legacy });
+    const again = await compute(state, planFull(state), { model: resumed, resumeFrom: legacy });
     expect(resumed.calls[0]?.user).toContain('docId: sB');
     expect(again.status).toBe('complete');
     expect(again.drafts).toHaveLength(1);
@@ -373,7 +378,7 @@ describe('a verification reply must judge every pair it was sent', () => {
     const plan = planFull(state);
     const { checkpoints, onCheckpoint } = recorder();
     const model = fake((request) => (isExtraction(request) ? factsOf(scenes)(request) : reply(pairIdsOf(request))));
-    const computed = await computeReview(state, emptyCoherenceFile(), plan, { model, approved: true, onCheckpoint });
+    const computed = await compute(state, plan, { model, onCheckpoint });
     return { state, plan, computed, checkpoints, model };
   }
 
@@ -389,7 +394,7 @@ describe('a verification reply must judge every pair it was sent', () => {
     expect(last.verdicts).toHaveLength(2);
     expect(last.promptTokens).toBe(300);
 
-    const again = await computeReview(state, emptyCoherenceFile(), plan, { model: full, approved: true, resumeFrom: last });
+    const again = await compute(state, plan, { model: full, resumeFrom: last });
     expect(full.calls).toHaveLength(5);
     expect(full.calls[0]?.user).toContain('[pair p1]');
     expect(again.status).toBe('complete');
@@ -400,7 +405,7 @@ describe('a verification reply must judge every pair it was sent', () => {
     expect(computed.status).toBe('partial');
     expect(computed.notes.some((note) => note.includes('judged 0 of 10'))).toBe(true);
     expect(checkpoints.at(-1)?.verifiedPairs).toEqual([]);
-    const again = await computeReview(state, emptyCoherenceFile(), plan, { model: full, approved: true, resumeFrom: checkpoints.at(-1)! });
+    const again = await compute(state, plan, { model: full, resumeFrom: checkpoints.at(-1)! });
     expect(again.status).toBe('complete');
   });
 
@@ -462,7 +467,7 @@ describe('a verification reply must judge every pair it was sent', () => {
       if (docId === 'sA') spans.push({ docId: 'sB', from: 0, to: 5, quote: 'Elena', category: 'characterization', note: '' });
       return JSON.stringify({ spans });
     });
-    const computed = await computeReview(state, emptyCoherenceFile(), planFull(state), { model, approved: true });
+    const computed = await compute(state, planFull(state), { model });
     expect(computed.status).toBe('complete');
     expect(computed.notes.some((note) => note.includes('names another document'))).toBe(true);
     expect(computed.evaluated).toEqual(['sA', 'sB']);
@@ -474,7 +479,7 @@ describe('a verification reply must judge every pair it was sent', () => {
     const state = buildState({ scenes: [{ id: 'sA', title: 'One', body: quotes.join(' ') }], entries: [] });
     const { checkpoints, onCheckpoint } = recorder();
     const model = fake((request) => JSON.stringify(isExtraction(request) ? { spans } : { verdicts: [] }));
-    const computed = await computeReview(state, emptyCoherenceFile(), planFull(state), { model, approved: true, onCheckpoint });
+    const computed = await compute(state, planFull(state), { model, onCheckpoint });
     expect(computed.notes.some((note) => note.includes('only the first 20'))).toBe(true);
     expect(checkpoints[0]?.spans).toHaveLength(20);
     expect(computed.status).toBe('partial');
@@ -487,7 +492,7 @@ describe('a verification reply must judge every pair it was sent', () => {
       if (isExtraction(request)) return wholeBody(request);
       return JSON.stringify({ verdicts: [{ pairId: 'p1', verdict: 'contradictory', reasoning: 'age differs', factGroup: { entity: 'Elena', attribute: 'age' }, evidence: [passage, passage] }] });
     });
-    const computed = await computeReview(state, emptyCoherenceFile(), planFull(state), { model, approved: true });
+    const computed = await compute(state, planFull(state), { model });
     expect(computed.status).toBe('complete');
     expect(computed.drafts).toHaveLength(1);
     expect(computed.drafts[0]?.evidence.map((evidence) => evidence.docId)).toEqual(['sA', 'sB']);
@@ -508,12 +513,7 @@ describe('a verification reply must judge every pair it was sent', () => {
   it('a pair judged before an incomplete batch is not judged twice in the checkpoint', async () => {
     const { state, plan, checkpoints } = await firstBatch((ids) => verdictsFor(ids.slice(0, 2)));
     const resumed = recorder();
-    const again = await computeReview(state, emptyCoherenceFile(), plan, {
-      model: full,
-      approved: true,
-      resumeFrom: checkpoints.at(-1)!,
-      onCheckpoint: resumed.onCheckpoint,
-    });
+    const again = await compute(state, plan, { model: full, resumeFrom: checkpoints.at(-1)!, onCheckpoint: resumed.onCheckpoint });
     expect(again.status).toBe('complete');
     const last = resumed.checkpoints.at(-1)!;
     expect(last.verdicts).toHaveLength(45);
@@ -529,7 +529,7 @@ describe('a verification reply must judge every pair it was sent', () => {
       const scene = scenes.find((candidate) => candidate.id === docIdOf(request.user))!;
       return JSON.stringify({ spans: [...scene.spans].reverse().concat(scene.spans) });
     });
-    const computed = await computeReview(state, emptyCoherenceFile(), planFull(state), { model, approved: true, onCheckpoint });
+    const computed = await compute(state, planFull(state), { model, onCheckpoint });
     expect(computed.status).toBe('complete');
     expect(model.calls).toHaveLength(7);
     expect(checkpoints.at(-1)?.spans).toHaveLength(10);
@@ -562,7 +562,7 @@ describe('a recovered checkpoint must prove every pair it claims verified', () =
     const { state, plan, checkpoint } = legacyCheckpoint(2, true);
     const { checkpoints, onCheckpoint } = recorder();
     const model = judgingAll();
-    const again = await computeReview(state, emptyCoherenceFile(), plan, { model, approved: true, resumeFrom: checkpoint, onCheckpoint });
+    const again = await compute(state, plan, { model, resumeFrom: checkpoint, onCheckpoint });
     expect(model.calls).toHaveLength(5);
     expect(model.calls[0]?.user).toContain('[pair p3]');
     expect(model.calls[0]?.user).not.toContain('[pair p1]');
@@ -576,7 +576,7 @@ describe('a recovered checkpoint must prove every pair it claims verified', () =
   it('a legacy count checkpoint with an incomplete verified batch re-verifies every pair', async () => {
     const { state, plan, checkpoint } = legacyCheckpoint(2, false);
     const model = judgingAll();
-    const again = await computeReview(state, emptyCoherenceFile(), plan, { model, approved: true, resumeFrom: checkpoint });
+    const again = await compute(state, plan, { model, resumeFrom: checkpoint });
     expect(model.calls).toHaveLength(5);
     expect(model.calls[0]?.user).toContain('[pair p1]');
     expect(again.status).toBe('complete');
@@ -586,7 +586,7 @@ describe('a recovered checkpoint must prove every pair it claims verified', () =
     const { state, plan, checkpoint: base } = legacyCheckpoint(2, true);
     const checkpoint = { ...base, verdicts: [...base.verdicts, ...base.verdicts] };
     const { checkpoints, onCheckpoint } = recorder();
-    await computeReview(state, emptyCoherenceFile(), plan, { model: judgingAll(), approved: true, resumeFrom: checkpoint, onCheckpoint });
+    await compute(state, plan, { model: judgingAll(), resumeFrom: checkpoint, onCheckpoint });
     const last = checkpoints.at(-1)!;
     expect(last.verdicts).toHaveLength(45);
     expect(new Set(last.verdicts.map((verdict) => verdict.pairId)).size).toBe(45);
@@ -629,7 +629,7 @@ describe('a checkpoint keeps evidence only for the documents it evaluated', () =
     expect(await reviewCheckpointEvidenceOk(plan, TWO_BODIES, checkpoint)).toBe(true);
     const { checkpoints, onCheckpoint } = recorder();
     const resumed = reviewing();
-    const again = await computeReview(state, emptyCoherenceFile(), plan, { model: resumed, approved: true, resumeFrom: checkpoint, onCheckpoint });
+    const again = await compute(state, plan, { model: resumed, resumeFrom: checkpoint, onCheckpoint });
     const extractions = resumed.calls.filter(isExtraction).map((call) => docIdOf(call.user));
     return { again, resumed, checkpoints, extractions };
   }
