@@ -22,14 +22,7 @@ const OPENED = new Date('2026-09-28T01:00:00.000Z');
 const EDITED = new Date('2026-09-28T01:30:00.000Z');
 const REORGED = new Date('2026-09-28T01:45:00.000Z');
 
-/**
- * Deterministic projection of everything the artifact is supposed to carry.
- *
- * `revision` is deliberately excluded: §4 makes it in-memory concurrency state
- * for the agent tools, and it is not in `caotang.json`, so it must not be part of
- * the round-trip diff. There is a separate assertion below that a reload
- * starts revisions at zero.
- */
+/** Everything the artifact carries. `revision` is in-memory concurrency state (§4), so it is left out. */
 function diffable(state: ProjectState): unknown {
   return {
     project: state.manifest.project,
@@ -110,7 +103,6 @@ describe('§8 acceptance — lossless round-trip', () => {
     const fs = new MemoryArtifactFs();
     const state = buildProject();
 
-    // 1. Export the opened project, read it back, mutate, export again.
     await writeProject(fs, state, { now: OPENED });
     const opened = (await readProject(fs)).state;
     expect(diffable(opened)).toEqual(diffable(state));
@@ -128,11 +120,9 @@ describe('§8 acceptance — lossless round-trip', () => {
       id: 'n_NEWSCNE001',
     });
 
-    // 2. Export the mutated project and re-read it.
     await writeProject(fs, opened, { now: EDITED });
     const exported = (await readProject(fs)).state;
 
-    // 3. The diff: the artifact is the state, not a lossy shadow of it.
     expect(diffable(exported)).toEqual(diffable(opened));
   });
 
@@ -143,13 +133,10 @@ describe('§8 acceptance — lossless round-trip', () => {
     await writeProject(fs, state, { now: OPENED });
     const first = (await readProject(fs)).state;
     expect(bodies(first)).toEqual(bodies(state));
-    // Captured *before* the reorg: `first` is mutated in place below, so
-    // comparing it to `second` afterwards would compare the reorg to itself.
+    // Captured before the reorg, which mutates `first` in place.
     const shapeBeforeReorg = treeShape(first);
 
-    // The reorg: a chapter is renamed, a scene is dragged to another chapter,
-    // and a sibling order is rewritten. No content is touched — that is the
-    // point of opaque ids (§1).
+    // Rename a chapter, drag a scene to another chapter, rewrite a sibling order: no content is touched (§1).
     const chapterTwo = nodeById(first, 'n_CHAPTRS02B');
     if (!chapterTwo) throw new Error('fixture lost chapter 2');
     chapterTwo.title = 'Chapter Two: The Light';
@@ -160,13 +147,10 @@ describe('§8 acceptance — lossless round-trip', () => {
     await writeProject(fs, first, { now: REORGED });
     const second = (await readProject(fs)).state;
 
-    // Second round-trip, unchanged in between.
     await writeProject(fs, second, { now: REORGED });
     const third = (await readProject(fs)).state;
 
-    // Docs content: byte-identical across the reorg, and the reorg is visible
-    // in the structure. If the tree had *not* changed, this test would pass
-    // vacuously — which is why both halves are asserted.
+    // Bodies are identical across the reorg, and the reorg is visible in the structure.
     expect(bodies(second)).toEqual(bodies(first));
     expect(bodies(third)).toEqual(bodies(first));
     expect(treeShape(second)).not.toEqual(shapeBeforeReorg);
