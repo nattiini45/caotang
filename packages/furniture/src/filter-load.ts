@@ -21,13 +21,7 @@ import { FILTER_ROOTS, type FilterCriteria, type FilterRoot } from './criteria.j
 import { readCriteria } from './criteria-read.js';
 import { isGiven, isStamp, keptValues, noticeText, readManifestList, unknownFieldNotice } from './guards.js';
 
-/**
- * A saved filter as this package reads and writes it (binder-filters §2).
- *
- * CROSS-SCOPE REQUEST (packages/store): the store's `SavedFilter` in manifest.ts has no `root`,
- * and its `savedFilter()` serializer drops the field, so a scope set in this build is lost on
- * save. The request is recorded as a KNOWN GAP in test/known-gaps.test.ts.
- */
+/** A saved filter as this package reads and writes it (binder-filters §2); test/known-gaps.test.ts pins its manifest round trip. */
 export interface SavedFilter {
   readonly id: string;
   readonly name: string;

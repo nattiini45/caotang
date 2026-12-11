@@ -169,15 +169,7 @@ function dayOfNumber(day: number): LocalDay {
   return new Date(day * MILLISECONDS_PER_DAY).toISOString().slice(0, 10);
 }
 
-/**
- * A project goal as this package reads and writes it (goals-progress §2.2).
- *
- * CROSS-SCOPE REQUEST (packages/store): the store's `ProjectGoal` in manifest.ts is the
- * pre-spec shape `{id, name, target, createdAt, updatedAt}`, and its `projectGoal()`
- * serializer writes `"name": undefined` for a goal of this shape, which is not valid JSON.
- * Nothing here writes a goal to the store until the store takes this shape. The request
- * is recorded as a KNOWN GAP in test/known-gaps.test.ts.
- */
+/** A project goal as this package reads and writes it (goals-progress §2.2); test/known-gaps.test.ts pins its manifest round trip. */
 export interface ProjectGoal {
   readonly id: string;
   /** The manuscript root or any folder. A dangling id is kept and flagged, never dropped. */
