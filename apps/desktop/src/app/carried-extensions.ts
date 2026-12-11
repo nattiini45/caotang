@@ -29,6 +29,13 @@ async function walk(fs: CarriedFs, dir: string, into: string[]): Promise<void> {
 
 const CARRIED_DIR = '.agents/extensions';
 
+function readOf(name: string, files: ReadonlyMap<string, Uint8Array>): CarriedExtensionRead {
+  const read = readBundle(files);
+  return { name, ...(read.bundle === undefined ? {} : { bundle: read.bundle }), errors: read.errors };
+}
+
+const byName = (reads: CarriedExtensionRead[]): readonly CarriedExtensionRead[] => reads.sort((a, b) => a.name.localeCompare(b.name));
+
 /**
  * Reads every carried bundle of the project. A folder that fails the reader comes back with its errors and no bundle — the
  * caller ignores it exactly like an unknown file, but the read itself never throws the project open away.
@@ -43,17 +50,13 @@ export async function readCarriedExtensions(fs: CarriedFs): Promise<readonly Car
   if (names.length === 0) return [];
   const paths: string[] = [];
   for (const name of names) await walk(fs, `${CARRIED_DIR}/${name}`, paths);
-  const groups = carriedGroups(paths);
   const out: CarriedExtensionRead[] = [];
-  for (const [name, inner] of groups) {
+  for (const [name, inner] of carriedGroups(paths)) {
     const files = new Map<string, Uint8Array>();
-    for (const path of inner) {
-      files.set(path, await fs.readBytes(`${CARRIED_DIR}/${name}/${path}`));
-    }
-    const read = readBundle(files);
-    out.push({ name, ...(read.bundle === undefined ? {} : { bundle: read.bundle }), errors: read.errors });
+    for (const path of inner) files.set(path, await fs.readBytes(`${CARRIED_DIR}/${name}/${path}`));
+    out.push(readOf(name, files));
   }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
+  return byName(out);
 }
 
 export type CarriedReview =
@@ -81,12 +84,7 @@ export function carriedFilesMap(files: readonly { readonly path: string; readonl
  * a picked folder. Nothing is cached across sessions and nothing here touches disk — the state already holds the bytes.
  */
 export function readCarriedState(carried: ReadonlyMap<string, readonly { readonly path: string; readonly bytes: Uint8Array }[]>): readonly CarriedExtensionRead[] {
-  const out: CarriedExtensionRead[] = [];
-  for (const [name, files] of carried) {
-    const read = readBundle(carriedFilesMap(files));
-    out.push({ name, ...(read.bundle === undefined ? {} : { bundle: read.bundle }), errors: read.errors });
-  }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
+  return byName([...carried].map(([name, files]) => readOf(name, carriedFilesMap(files))));
 }
 
 export interface CarriedNoticeView {

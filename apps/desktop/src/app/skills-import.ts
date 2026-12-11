@@ -31,16 +31,8 @@ const ZIP_MAX_ENTRIES = 2000;
 export function nameFromFile(fileName: string): string {
   const dot = fileName.lastIndexOf('.');
   const stem = dot > 0 ? fileName.slice(0, dot) : fileName;
-  let out = '';
-  let gap = false;
-  for (const ch of stem.toLowerCase()) {
-    if ((ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')) {
-      if (gap && out !== '') out += '-';
-      gap = false;
-      out += ch;
-    } else gap = true;
-  }
-  out = out.slice(0, SKILL_LIMITS.maxNameChars);
+  const words = stem.toLowerCase().split(/[^a-z0-9]+/u).filter((word) => word !== '');
+  let out = words.join('-').slice(0, SKILL_LIMITS.maxNameChars);
   while (out.endsWith('-')) out = out.slice(0, -1);
   return out;
 }

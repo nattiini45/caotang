@@ -127,10 +127,7 @@ export class McpApp {
       resolveBearer: (ref) => options.keys.reveal(ref),
       ...(options.elicit === undefined ? {} : { elicit: options.elicit }),
       onChange: (mcp) => this.settings.update({ mcp }, { publishAfterSave: true }),
-      // A credential that a change dropped is taken out of the vault: the settings no longer name
-      // it, and a token that nothing names is a token that is kept for ever. The removal is
-      // awaited, like the removals below it: a vault that cannot be written is then the caller's
-      // to see, and not a rejection that vanishes and leaves the sealed token behind.
+      // A token nothing names would be kept for ever. The removal is awaited, so a vault that cannot be written is the caller's to see.
       onTokenDropped: (ref) => options.keys.remove(ref),
     });
   }
