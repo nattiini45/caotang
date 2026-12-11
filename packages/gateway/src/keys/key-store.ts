@@ -146,13 +146,48 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
     await port.putEntry(profileId, await encrypt(profileId, payload));
   };
 
-  const revisionOf = async (entry: Awaited<ReturnType<KeyVaultPort['getEntry']>>): Promise<string> => {
+  const revisionOf = async (entry: SealedEntry | undefined): Promise<string> => {
     if (entry === undefined) return 'empty';
     const sealed = new Uint8Array(entry.iv.length + entry.ciphertext.length);
     sealed.set(entry.iv);
     sealed.set(entry.ciphertext, entry.iv.length);
     const digest = await subtle.digest('SHA-256', sealed);
     return btoa(String.fromCharCode(...new Uint8Array(digest)));
+  };
+
+  /** The entry's plaintext, or undefined when the wrapping key is gone or the tag check fails: a corrupt entry, or one moved between profiles. */
+  const decrypt = async (profileId: string, entry: SealedEntry): Promise<string | undefined> => {
+    const key = await port.getWrappingKey();
+    if (key === undefined) return undefined;
+    try {
+      const opened = await subtle.decrypt(
+        { name: 'AES-GCM', iv: entry.iv, additionalData: additionalData(profileId) },
+        key,
+        entry.ciphertext,
+      );
+      return decoder.decode(opened);
+    } catch {
+      return undefined;
+    }
+  };
+
+  /** The v1 → v2 lazy rewrite under a fresh IV. A failed rewrite leaves the readable v1 entry where it was, for the next reveal to retry. */
+  const migrate = async (profileId: string, entry: SealedEntry, payload: KeyPayload): Promise<void> => {
+    try {
+      const next = await encrypt(profileId, payload);
+      if (port.replaceEntryIf === undefined) {
+        await port.putEntry(profileId, next);
+        return;
+      }
+      if (!await port.replaceEntryIf(profileId, entry, next)) return;
+      const previous = await revisionOf(entry);
+      const rewritten = await revisionOf(next);
+      const known = resealed.get(profileId);
+      if (known?.from === previous) known.to.add(rewritten);
+      else resealed.set(profileId, { from: previous, to: new Set([rewritten]) });
+    } catch {
+      // The reveal still answered.
+    }
   };
 
   const open = async (profileId: string, expectedRevision?: string): Promise<KeyPayload | undefined> => {
@@ -165,45 +200,13 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
       }
     }
     if (entry === undefined) return undefined;
-    const key = await port.getWrappingKey();
-    let plain: string | undefined;
-    if (key !== undefined) {
-      try {
-        const opened = await subtle.decrypt(
-          { name: 'AES-GCM', iv: entry.iv, additionalData: additionalData(profileId) },
-          key,
-          entry.ciphertext,
-        );
-        plain = decoder.decode(opened);
-      } catch {
-        // A failed tag check means the entry is corrupt or was moved between profiles.
-        // Either way the honest answer is "no usable key", not a partial one.
-      }
-    }
+    const plain = await decrypt(profileId, entry);
     if (plain === undefined) {
       if (expectedRevision !== undefined) throw new EgressDeniedError('The approved provider credentials cannot be read. No request was sent.');
       return undefined;
     }
     const { payload, legacy } = decodePayload(plain);
-    if (legacy && expectedRevision === undefined) {
-      // v1 → v2 lazy migration: re-seal under a fresh IV. A failed rewrite leaves the
-      // readable v1 entry where it was, which is safe to try again next time.
-      try {
-        const next = await encrypt(profileId, payload);
-        if (port.replaceEntryIf === undefined) {
-          await port.putEntry(profileId, next);
-          return payload;
-        }
-        if (!await port.replaceEntryIf(profileId, entry, next)) return payload;
-        const previous = await revisionOf(entry);
-        const rewritten = await revisionOf(next);
-        const known = resealed.get(profileId);
-        if (known?.from === previous) known.to.add(rewritten);
-        else resealed.set(profileId, { from: previous, to: new Set([rewritten]) });
-      } catch {
-        // The reveal still answered; the migration retries on the next reveal.
-      }
-    }
+    if (legacy && expectedRevision === undefined) await migrate(profileId, entry, payload);
     return payload;
   };
 

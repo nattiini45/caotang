@@ -34,20 +34,17 @@ async function answer(request: ChatRequest, scripts = appScripts): Promise<{ rea
   return { text: chunks.map((chunk) => chunk.delta ?? '').join(''), error };
 }
 
-/** The demo refused the call: no text, and the demo's words. */
+/** The demo refused the call: no text, and a provider error in the demo's words. */
 async function expectRefused(request: ChatRequest): Promise<void> {
   const { text, error } = await answer(request);
   expect(text).toBe('');
-  expect((error as ProviderError | undefined)?.message).toBe(DEMO_REFUSAL);
+  expect(error).toBeInstanceOf(ProviderError);
+  expect(error).toMatchObject({ kind: 'provider', message: DEMO_REFUSAL });
 }
 
 describe('the zero-key demo refuses what its three intents do not answer', () => {
   it('refuses a drafting call for any other brief with the demo words, and no text', async () => {
-    const { text, error } = await answer(draftingCall('Name the POV character.'));
-    expect(text).toBe('');
-    expect(error).toBeInstanceOf(ProviderError);
-    expect((error as ProviderError).kind).toBe('provider');
-    expect((error as ProviderError).message).toBe(DEMO_REFUSAL);
+    await expectRefused(draftingCall('Name the POV character.'));
   });
 
   it('never answers a drafting call with the echo of its prompt, so a project overview cannot become a draft', async () => {
