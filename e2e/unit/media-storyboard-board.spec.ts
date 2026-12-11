@@ -7,7 +7,7 @@ import { addShotNode, addStoryboardFolder, enumLabelOf } from '../../packages/st
 import { addDocument, nodeById, type ProjectState, type TreeNode } from '../../packages/store/src/index.js';
 
 /**
- * The shot board's view model (storyboard.md §2.1, §3.1 and §4): the words the picture
+ * The shot board's view model (storyboard.md §2.1, §3.1 and §4): the labels the shot editor shows, the words the picture
  * picker uses while the picture list loads, the status and label a card names, and the storyboard folder a scene's shots live in,
  * which decides whether the scene offers to derive them. Pure over the project state, so no browser is needed.
  */
@@ -33,6 +33,24 @@ function nodeOf(state: ProjectState, id: string): TreeNode {
   if (node === undefined) throw new Error(`no node ${id}`);
   return node;
 }
+
+test.describe('the labels the shot editor shows', () => {
+  test('a value of a list reads as its label, and the stored value is untouched', () => {
+    expect(enumLabelOf('cameraAngle', 'birds')).toBe('Bird’s-eye view');
+    expect(enumLabelOf('cameraMovement', 'dolly-in')).toBe('Dolly in');
+    expect(enumLabelOf('transition', 'match-on-action')).toBe('Match on action');
+    expect(enumLabelOf('shotSize', 'MCU')).toBe('Medium close-up (MCU)');
+  });
+
+  test('a value the list does not have is shown as it is, so the writer sees what the file holds', () => {
+    expect(enumLabelOf('cameraAngle', 'tilted-sideways')).toBe('tilted-sideways');
+  });
+
+  test('a name that only the object prototype has is not mistaken for a label', () => {
+    expect(enumLabelOf('cameraAngle', 'constructor')).toBe('constructor');
+    expect(enumLabelOf('transition', 'toString')).toBe('toString');
+  });
+});
 
 test.describe('the card row and the editor speak one language', () => {
   test('a card’s row is the words the editor’s dropdown shows for the stored values, lens and transition included', () => {
