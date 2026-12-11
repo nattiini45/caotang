@@ -11,6 +11,7 @@ import type { QueuedReviewApproval } from '../src/app/queued-review.js';
 import { TaskStore, type TaskRecord, type TaskReviewReport } from '../src/app/task-store.js';
 import type { PlanOffer, PlanOfferReview, PlanStep } from '@caotang/harness';
 import { mockProviders, setupAgentTeardown, track } from './support/agent.js';
+import { expectOk } from './support/narrow.js';
 import { memoryDb, openSession } from './support/session.js';
 
 setupAgentTeardown();
@@ -66,15 +67,10 @@ async function fixture(seed?: (db: ReturnType<typeof memoryDb>, state: ProjectSt
   };
 }
 
-async function idle(controller: AgentController): Promise<void> {
-  await controller.tasksIdle();
-}
-
 it('queues the held approval, not a caller-mutated preview, and acknowledges the report without a project write', async () => {
   const f = await fixture();
   const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'full' }, maxFindings: 50 });
-  expect(prepared.ok).toBe(true);
-  if (!prepared.ok) return;
+  expectOk(prepared);
   const preview = prepared.preview;
   const originalCap = preview.callBound.extractCalls + preview.callBound.verifyCallsAtMost;
   const originalMaxFindings = preview.plan.maxFindings;
@@ -87,8 +83,7 @@ it('queues the held approval, not a caller-mutated preview, and acknowledges the
   preview.plan.scopeDocIds.length = 0;
 
   const queued = await f.controller.queuePreparedReview(preview);
-  expect(queued.ok).toBe(true);
-  if (!queued.ok) return;
+  expectOk(queued);
   const stored = f.db.rows.get(`task:${f.state.manifest.project.id}:${queued.task.id}`) as TaskRecord;
   expect(stored.cap).toBe(originalCap);
   expect(stored.review?.maxFindings).toBe(originalMaxFindings);
@@ -98,7 +93,7 @@ it('queues the held approval, not a caller-mutated preview, and acknowledges the
   expect(JSON.stringify(stored)).not.toContain('BEGIN DOCUMENT');
   expect(prepared.preview.plan.promptPreview.length).toBeGreaterThan(0);
 
-  await idle(f.controller);
+  await f.controller.tasksIdle();
   const task = f.controller.taskViews().find((view) => view.id === queued.task.id);
   expect(task?.status).toBe('completed');
   expect(task?.report?.outcome).toBe('complete');
@@ -202,8 +197,7 @@ it('refuses a queued review cancelled while its initial save is held, before any
     return originalPut(key, value);
   });
   const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'full' }, maxFindings: 50 });
-  expect(prepared.ok).toBe(true);
-  if (!prepared.ok) return;
+  expectOk(prepared);
   const abort = new AbortController();
   const pending = f.controller.queuePreparedReview(prepared.preview, abort.signal);
   await started;
@@ -255,14 +249,13 @@ it('does not invalidate an approval when a future document or a never codex entr
   const storm = f.state.manifest.tree.find((node) => node.type === 'document' && node.title === 'The Storm')!;
   const friend = f.state.manifest.tree.find((node) => node.type === 'document' && node.title === 'The Friend')!;
   const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'doc', docIds: [storm.id] }, maxFindings: 50 });
-  expect(prepared.ok).toBe(true);
-  if (!prepared.ok) return;
+  expectOk(prepared);
   friend.synopsis = 'A later chapter changes.';
   const secret = f.state.manifest.codex!.find((entry) => entry.name === 'Secret')!;
   secret.description = 'A never entry changes.';
   const queued = await f.controller.queuePreparedReview(prepared.preview);
   expect(queued.ok).toBe(true);
-  await idle(f.controller);
+  await f.controller.tasksIdle();
 });
 
 it('invalidates an approval when a used codex entry or an earlier document changes', async () => {
@@ -275,15 +268,13 @@ it('invalidates an approval when a used codex entry or an earlier document chang
   const elena = f.state.manifest.codex!.find((entry) => entry.name === 'Elena')!;
 
   const first = await f.controller.prepareQueuedReview({ scope: { mode: 'doc', docIds: [storm.id] }, maxFindings: 50 });
-  expect(first.ok).toBe(true);
-  if (!first.ok) return;
+  expectOk(first);
   elena.description = 'The keeper, rewritten.';
   const refusedCodex = await f.controller.queuePreparedReview(first.preview);
   expect(refusedCodex.ok).toBe(false);
 
   const second = await f.controller.prepareQueuedReview({ scope: { mode: 'doc', docIds: [storm.id] }, maxFindings: 50 });
-  expect(second.ok).toBe(true);
-  if (!second.ok) return;
+  expectOk(second);
   landing.synopsis = 'A different opening.';
   const refusedStory = await f.controller.queuePreparedReview(second.preview);
   expect(refusedStory.ok).toBe(false);
@@ -328,19 +319,17 @@ it('queues the canonical offer approval, not a mutated offer snapshot', async ()
 
   const mutated: PlanOffer = { ...offer, reviews: [{ ...review, callBound: { extractCalls: 999, verifyCallsAtMost: 999 }, scopeDocIds: ['n_FAKE000001'], maxFindings: 1, plan: { ...review.plan, estimate: { ...review.plan.estimate, extractCalls: 999 } } }] };
   const queued = await f.controller.queuePlanOffer(mutated);
-  expect(queued.ok).toBe(true);
-  if (queued.ok) {
-    const stored = f.db.rows.get(`task:${f.state.manifest.project.id}:${queued.task.id}`) as TaskRecord;
-    expect(stored.cap).toBe(canonicalCap);
-    expect(stored.review?.scopeDocIds).toEqual(canonicalScope);
-    expect(stored.review?.maxFindings).toBe(review.maxFindings);
-  }
+  expectOk(queued);
+  const stored = f.db.rows.get(`task:${f.state.manifest.project.id}:${queued.task.id}`) as TaskRecord;
+  expect(stored.cap).toBe(canonicalCap);
+  expect(stored.review?.scopeDocIds).toEqual(canonicalScope);
+  expect(stored.review?.maxFindings).toBe(review.maxFindings);
 
   expect((await f.controller.queuePlanOffer(mutated)).ok).toBe(false);
 
   await f.controller.answerOffer('cancel');
   await running;
-  await idle(f.controller);
+  await f.controller.tasksIdle();
 });
 
 async function completedReview(f: Awaited<ReturnType<typeof fixture>>) {
@@ -348,9 +337,20 @@ async function completedReview(f: Awaited<ReturnType<typeof fixture>>) {
   if (!prepared.ok) throw new Error(prepared.reason);
   const queued = await f.controller.queuePreparedReview(prepared.preview);
   if (!queued.ok) throw new Error(queued.reason);
-  await idle(f.controller);
+  await f.controller.tasksIdle();
   const key = `task:${f.state.manifest.project.id}:${queued.task.id}`;
   return { key, id: queued.task.id, stored: f.db.rows.get(key) as TaskRecord };
+}
+
+/** Reopens the project (on a fresh ledger or the same one), resumes the task once it is listed, and waits until it completes. */
+async function resumedAfterReopen(f: Awaited<ReturnType<typeof fixture>>, id: string, freshLedger: boolean) {
+  const again = await f.reopen(freshLedger);
+  await vi.waitFor(() => { expect(again.controller.taskViews().some((view) => view.id === id)).toBe(true); });
+  await again.controller.resumeTask(id);
+  await again.controller.tasksIdle();
+  const task = again.controller.taskViews().find((view) => view.id === id);
+  expect(task?.status).toBe('completed');
+  return { again, task };
 }
 
 function interruptedAfterFirstExtraction(stored: TaskRecord, withAccounting: boolean): TaskRecord {
@@ -391,12 +391,7 @@ it('resume carries persisted request accounting on an empty ledger without doubl
   const total = stored.reviewCheckpoint!.modelCalls!;
   expect(total).toBeGreaterThan(1);
   f.db.rows.set(key, interruptedAfterFirstExtraction(stored, true));
-  const again = await f.reopen(true);
-  await vi.waitFor(() => { expect(again.controller.taskViews().some((view) => view.id === id)).toBe(true); });
-  await again.controller.resumeTask(id);
-  await again.controller.tasksIdle();
-  const task = again.controller.taskViews().find((view) => view.id === id);
-  expect(task?.status).toBe('completed');
+  const { task } = await resumedAfterReopen(f, id, true);
   expect(task?.report?.usage.modelCalls).toBe(total);
   expect(task?.report?.usage.source).toBe('reported');
 });
@@ -420,12 +415,7 @@ it('a resumed checkpoint without accounting stays unknown rather than inventing 
   const f = await fixture();
   const { key, id, stored } = await completedReview(f);
   f.db.rows.set(key, interruptedAfterFirstExtraction(stored, false));
-  const again = await f.reopen(true);
-  await vi.waitFor(() => { expect(again.controller.taskViews().some((view) => view.id === id)).toBe(true); });
-  await again.controller.resumeTask(id);
-  await again.controller.tasksIdle();
-  const task = again.controller.taskViews().find((view) => view.id === id);
-  expect(task?.status).toBe('completed');
+  const { task } = await resumedAfterReopen(f, id, true);
   expect(task?.report?.usage.source).toBe('unknown');
 });
 
@@ -434,12 +424,7 @@ it('resume keeps an estimated source estimated even when later requests report u
   const { key, id, stored } = await completedReview(f);
   const truncated = interruptedAfterFirstExtraction(stored, true);
   f.db.rows.set(key, { ...truncated, reviewCheckpoint: { ...truncated.reviewCheckpoint!, usageSource: 'estimated' } });
-  const again = await f.reopen(true);
-  await vi.waitFor(() => { expect(again.controller.taskViews().some((view) => view.id === id)).toBe(true); });
-  await again.controller.resumeTask(id);
-  await again.controller.tasksIdle();
-  const task = again.controller.taskViews().find((view) => view.id === id);
-  expect(task?.status).toBe('completed');
+  const { task } = await resumedAfterReopen(f, id, true);
   expect(task?.report?.usage.source).toBe('estimated');
 });
 
@@ -450,16 +435,14 @@ it('invalidates an approval when the focus document is renamed, but not for a do
   const outsider = documents[documents.length - 1]!;
   expect(outsider.id).not.toBe(focus.id);
   const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'doc', docIds: [focus.id] }, maxFindings: 50 });
-  expect(prepared.ok).toBe(true);
-  if (!prepared.ok) return;
+  expectOk(prepared);
   outsider.title = 'A renamed later chapter';
   const stillQueued = await f.controller.queuePreparedReview(prepared.preview);
   expect(stillQueued.ok).toBe(true);
-  await idle(f.controller);
+  await f.controller.tasksIdle();
 
   const second = await f.controller.prepareQueuedReview({ scope: { mode: 'doc', docIds: [focus.id] }, maxFindings: 50 });
-  expect(second.ok).toBe(true);
-  if (!second.ok) return;
+  expectOk(second);
   focus.title = 'A renamed focus';
   const refused = await f.controller.queuePreparedReview(second.preview);
   expect(refused.ok).toBe(false);
@@ -470,8 +453,7 @@ it('invalidates an approval when a scoped document is archived, even the first w
   const f = await fixture();
   const focus = f.state.manifest.tree.filter((node) => node.type === 'document')[0]!;
   const prepared = await f.controller.prepareQueuedReview({ scope: { mode: 'doc', docIds: [focus.id] }, maxFindings: 50 });
-  expect(prepared.ok).toBe(true);
-  if (!prepared.ok) return;
+  expectOk(prepared);
   focus.status = 'archived';
   const refused = await f.controller.queuePreparedReview(prepared.preview);
   expect(refused.ok).toBe(false);
@@ -491,16 +473,14 @@ it('queues the held offer steps, not a caller-mutated steps array', async () => 
     steps: [{ tool: 'coherence.review', params: { scope: { mode: 'doc', docIds: ['n_FAKE000001'] }, maxFindings: 1 }, expect: 'A mutated review' }],
   };
   const queued = await f.controller.queuePlanOffer(mutated);
-  expect(queued.ok).toBe(true);
-  if (queued.ok) {
-    const stored = f.db.rows.get(`task:${f.state.manifest.project.id}:${queued.task.id}`) as TaskRecord;
-    expect(stored.steps).toEqual(canonicalSteps);
-    expect(stored.review?.scopeDocIds).toEqual(offer.reviews![0]!.scopeDocIds);
-    expect(stored.review?.maxFindings).toBe(offer.reviews![0]!.maxFindings);
-  }
+  expectOk(queued);
+  const stored = f.db.rows.get(`task:${f.state.manifest.project.id}:${queued.task.id}`) as TaskRecord;
+  expect(stored.steps).toEqual(canonicalSteps);
+  expect(stored.review?.scopeDocIds).toEqual(offer.reviews![0]!.scopeDocIds);
+  expect(stored.review?.maxFindings).toBe(offer.reviews![0]!.maxFindings);
   await f.controller.answerOffer('cancel');
   await running;
-  await idle(f.controller);
+  await f.controller.tasksIdle();
 });
 
 it('refuses a draft-only offer that is no longer held', async () => {
@@ -526,12 +506,7 @@ it('a tampered checkpoint is not resumed: the review restarts within the remaini
     },
   };
   f.db.rows.set(key, tampered);
-  const again = await f.reopen(true);
-  await vi.waitFor(() => { expect(again.controller.taskViews().some((view) => view.id === id)).toBe(true); });
-  await again.controller.resumeTask(id);
-  await again.controller.tasksIdle();
-  const task = again.controller.taskViews().find((view) => view.id === id);
-  expect(task?.status).toBe('completed');
+  const { again, task } = await resumedAfterReopen(f, id, true);
   expect(task?.report?.usage.modelCalls).toBe(total + 1);
   expect(again.gateway.ledger.turnTotals(`${id}.review`).requests).toBe(total);
   expect(task!.used).toBeLessThanOrEqual(stored.cap);
