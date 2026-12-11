@@ -325,11 +325,12 @@ describe('§4 — the dispatch option routes a flush through doc.write', () => {
 });
 
 describe('§4 — flush on visibilitychange / pagehide / beforeunload', () => {
-  it.each([
-    { type: 'visibilitychange', title: 'flushes on visibilitychange without waiting out the debounce' },
-    { type: 'pagehide', title: 'flushes on pagehide too' },
-    { type: 'beforeunload', title: 'flushes on beforeunload, the earliest teardown event of a reload' },
-  ] as const)('$title', async ({ type }) => {
+  // A loop rather than it.each: vitest cuts an interpolated title at 40 characters.
+  for (const [type, title] of [
+    ['visibilitychange', 'flushes on visibilitychange without waiting out the debounce'],
+    ['pagehide', 'flushes on pagehide too'],
+    ['beforeunload', 'flushes on beforeunload, the earliest teardown event of a reload'],
+  ] as const) it(title, async () => {
     const { writer, typed, signal } = harness();
     typed();
 
