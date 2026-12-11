@@ -276,8 +276,14 @@ interface Kept {
   readonly index: number;
 }
 
+interface Admitted {
+  readonly kept: readonly Kept[];
+  readonly ignored: string[];
+  readonly byPath: ReadonlyMap<string, Kept>;
+}
+
 /** Applies the path, residue, duplicate and size rules to a list of candidates. Shared by the zip and the folder. */
-function admit(candidates: readonly Candidate[], limits: ArchiveLimits, checkRatio: boolean): ArchiveResult<{ kept: Kept[]; ignored: string[] }> {
+function admit(candidates: readonly Candidate[], limits: ArchiveLimits, checkRatio: boolean): ArchiveResult<Admitted> {
   if (candidates.length > limits.maxEntries) return refuse('too-many-entries', `It holds ${candidates.length} entries, more than the ${limits.maxEntries} this import takes`);
   const kept: Kept[] = [];
   const ignored: string[] = [];
@@ -301,7 +307,12 @@ function admit(candidates: readonly Candidate[], limits: ArchiveLimits, checkRat
     if (total > limits.maxTotalBytes) return refuse('total-too-large', `Its files add up to more than ${limits.maxTotalBytes} bytes`, path);
     kept.push({ entry: { path, size: c.size, compressedSize: c.compressedSize }, index: c.archiveIndex ?? index });
   }
-  return { ok: true, value: { kept, ignored } };
+  return { ok: true, value: { kept, ignored, byPath: new Map(kept.map((k) => [k.entry.path, k])) } };
+}
+
+/** The archive over the admitted entries, read by `reader`. */
+function archiveOf(kind: ImportArchive['kind'], { kept, ignored, byPath }: Admitted, reader: Pick<ImportArchive, 'read' | 'readMany'>): ImportArchive {
+  return { kind, entries: kept.map((k) => k.entry), ignored, entry: (path) => byPath.get(path)?.entry, ...reader };
 }
 
 /**
@@ -363,15 +374,14 @@ export async function openZip(bytes: Uint8Array, overrides?: Partial<ArchiveLimi
     // A chunk that 404s after a redeploy, or one a policy refuses, is about the app, not the file: say so by name.
     return refuse('reader-unavailable', `The unzip reader could not be loaded: ${messageOf(cause)}`);
   }
-  const byPath = new Map<string, Kept>(admitted.value.kept.map((k) => [k.entry.path, k]));
+  const { byPath } = admitted.value;
 
   const readMany = async (paths: readonly string[]): Promise<ArchiveResult<ReadonlyMap<string, Uint8Array>>> => {
     const wanted = new Map<number, string>();
     for (const path of paths) {
       const kept = byPath.get(path);
-      if (kept === undefined) return refuse('not-found', `The archive holds no ${path}`, path);
-      const record = records[kept.index];
-      if (record === undefined) return refuse('not-found', `The archive holds no ${path}`, path);
+      const record = kept === undefined ? undefined : records[kept.index];
+      if (kept === undefined || record === undefined) return refuse('not-found', `The archive holds no ${path}`, path);
       if ((record.flags & 0x1) !== 0) return refuse('encrypted', `${path} is encrypted`, path);
       if (record.method !== 0 && record.method !== 8) {
         return refuse('unsupported-compression', `${path} is compressed with method ${record.method}, which this reader does not know`, path);
@@ -411,20 +421,13 @@ export async function openZip(bytes: Uint8Array, overrides?: Partial<ArchiveLimi
     return { ok: true, value: out };
   };
 
-  const archive: ImportArchive = {
-    kind: 'zip',
-    entries: admitted.value.kept.map((k) => k.entry),
-    ignored: admitted.value.ignored,
-    entry: (path) => byPath.get(path)?.entry,
-    read: async (path) => {
-      const many = await readMany([path]);
-      if (!many.ok) return many;
-      const data = many.value.get(path);
-      return data === undefined ? refuse('not-found', `The archive holds no ${path}`, path) : { ok: true, value: data };
-    },
-    readMany,
+  const read = async (path: string): Promise<ArchiveResult<Uint8Array>> => {
+    const many = await readMany([path]);
+    if (!many.ok) return many;
+    const data = many.value.get(path);
+    return data === undefined ? refuse('not-found', `The archive holds no ${path}`, path) : { ok: true, value: data };
   };
-  return { ok: true, value: archive };
+  return { ok: true, value: archiveOf('zip', admitted.value, { read, readMany }) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -451,10 +454,9 @@ export function openFolder(files: readonly FolderFile[], overrides?: Partial<Arc
     false,
   );
   if (!admitted.ok) return admitted;
-  const byPath = new Map<string, Kept>(admitted.value.kept.map((k) => [k.entry.path, k]));
 
   const read = async (path: string): Promise<ArchiveResult<Uint8Array>> => {
-    const kept = byPath.get(path);
+    const kept = admitted.value.byPath.get(path);
     const file = kept === undefined ? undefined : files[kept.index];
     if (kept === undefined || file === undefined) return refuse('not-found', `The folder holds no ${path}`, path);
     let data: Uint8Array;
@@ -469,23 +471,14 @@ export function openFolder(files: readonly FolderFile[], overrides?: Partial<Arc
     return { ok: true, value: data };
   };
 
-  return {
-    ok: true,
-    value: {
-      kind: 'folder',
-      entries: admitted.value.kept.map((k) => k.entry),
-      ignored: admitted.value.ignored,
-      entry: (path) => byPath.get(path)?.entry,
-      read,
-      readMany: async (paths) => {
-        const out = new Map<string, Uint8Array>();
-        for (const path of paths) {
-          const one = await read(path);
-          if (!one.ok) return one;
-          out.set(path, one.value);
-        }
-        return { ok: true, value: out };
-      },
-    },
+  const readMany = async (paths: readonly string[]): Promise<ArchiveResult<ReadonlyMap<string, Uint8Array>>> => {
+    const out = new Map<string, Uint8Array>();
+    for (const path of paths) {
+      const one = await read(path);
+      if (!one.ok) return one;
+      out.set(path, one.value);
+    }
+    return { ok: true, value: out };
   };
+  return { ok: true, value: archiveOf('folder', admitted.value, { read, readMany }) };
 }
