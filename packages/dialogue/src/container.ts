@@ -52,10 +52,11 @@ export type ContainerResolution =
   | { readonly ok: true; readonly node: TreeNode; readonly body: string }
   | { readonly ok: false; readonly error: CommandError };
 
+/** How a refusal names a node that is not a container; any other type is `<type> node`. */
+const KIND_NAMES: Readonly<Record<string, string>> = { document: 'prose document', folder: 'folder' };
+
 function kindOf(node: TreeNode): string {
-  if (node.type === 'document') return 'prose document';
-  if (node.type === 'folder') return 'folder';
-  return `${node.type} node`;
+  return KIND_NAMES[node.type] ?? `${node.type} node`;
 }
 
 function keyOf(text: string): string {

@@ -48,7 +48,7 @@ export function isDialogueNodeType(type: string): type is DialogueNodeType {
  * tree node has no `kind` field yet, so this reads whatever object the caller holds.
  */
 export function isBranchingContainer(node: unknown): boolean {
-  return typeof node === 'object' && node !== null && (node as { readonly kind?: unknown }).kind === DIALOGUE_KIND;
+  return isRecord(node) && node.kind === DIALOGUE_KIND;
 }
 
 /** A copy of a node with §2.1's branching marker set. The copy is the caller's to write: nothing here mutates the node. */
