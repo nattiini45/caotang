@@ -509,7 +509,11 @@ describe('bearer references handed back to the vault', () => {
   // The record is written first: a saved record that still named the token would leave the server without the credential its own
   // settings name, or a dangling reference at the next start for a token the vault has already let go of.
   it.each([
-    ['an address change', (client: McpClient) => client.updateServer(KEY, { url: MOVED }), (record: McpSettings | undefined) => expect(record?.servers[0]?.auth).toEqual({ kind: 'none' })],
+    [
+      'an address change',
+      async (client: McpClient) => expect((await client.updateServer(KEY, { url: MOVED })).ok).toBe(true),
+      (record: McpSettings | undefined) => expect(record?.servers[0]?.auth).toEqual({ kind: 'none' }),
+    ],
     ['a removal', (client: McpClient) => client.removeServer(KEY), (record: McpSettings | undefined) => expect(record?.servers).toEqual([])],
   ])('writes the record before it hands the reference back on %s', async (_label, change, check) => {
     const saved: McpSettings[] = [];
