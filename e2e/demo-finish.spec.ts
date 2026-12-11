@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { DEMO_INTENTS, DEMO_REFUSAL } from '../packages/gateway/src/mock/index.js';
 
 import { NO_PIN } from './classic-pin.js';
-import { bodyOf, idOf, trace } from './support.js';
+import { bodyOf, idOf, trace, treeOf } from './support.js';
 
 test.use({ storageState: NO_PIN });
 
@@ -61,10 +61,7 @@ for (const demo of [
       const friend = await idOf(page, 'The Friend');
       expect(await bodyOf(page, friend)).toContain(demo.output);
     } else {
-      const synopsis = await page.evaluate(() => {
-        const hook = (globalThis as unknown as { __caotang?: { tree(): { title: string; synopsis: string }[] } }).__caotang;
-        return hook?.tree().find((node) => node.title === 'The Storm')?.synopsis;
-      });
+      const synopsis = (await treeOf(page)).find((node) => node.title === 'The Storm')?.synopsis;
       expect(synopsis).toContain(demo.output);
     }
   });

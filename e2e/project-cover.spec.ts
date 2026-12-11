@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { createProject, waitForSaved } from './support.js';
+import { PNG as COVER_PNG } from './storyboard-support.js';
+import { createProject, reopenProject, waitForSaved } from './support.js';
 
 /**
  * epub-metadata.md's cover row, as the Project panel words it. A cover chosen in a browser is kept in that browser (the asset
@@ -8,12 +9,6 @@ import { createProject, waitForSaved } from './support.js';
  * with the project. A cover whose image has gone is said so, rather than the panel saying a cover is set when the EPUB would
  * have none.
  */
-
-/** A 1×1 PNG: the cover import checks the file's signature, and nothing else about it. */
-const COVER_PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-  'base64',
-);
 
 test('a cover is kept in this browser, so it is still set after a reload, and the panel says so', async ({ page }) => {
   await createProject(page, 'Cover Tab');
@@ -27,10 +22,7 @@ test('a cover is kept in this browser, so it is still set after a reload, and th
   await waitForSaved(page);
 
   // The project keeps its cover across a reload: the image is in the browser's copy, and the panel finds it there.
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'Cover Tab' }).getByRole('button', { name: 'Open' }).click();
-  // The projects screen stays up, with its buttons disabled, until the project has opened: wait for the binder first.
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await reopenProject(page, 'Cover Tab');
   await page.getByRole('button', { name: 'Cover Tab' }).click();
   const reopened = page.getByRole('dialog', { name: 'Project' });
   await expect(reopened).toContainText('A cover image is set and goes into EPUB files');

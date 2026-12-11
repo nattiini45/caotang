@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 import { newEntry } from './codex-support.js';
+import { PNG as COVER_PNG } from './storyboard-support.js';
 import { createProject, reopenProject, waitForSaved } from './support.js';
 
 /**
@@ -8,12 +9,6 @@ import { createProject, reopenProject, waitForSaved } from './support.js';
  * the entry through a reload, and taken off again. The picture is the project's cover, which the Project panel keeps in the project's
  * `assets/` folder, so it is one of the pictures the picker lists.
  */
-
-/** A 1×1 PNG: the cover import checks the file's signature, and nothing else about it. */
-const COVER_PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-  'base64',
-);
 
 test('a picture of the project is chosen as a visual reference, kept through a reload, and taken off again', async ({ page }) => {
   await createProject(page, 'Picture Book');
