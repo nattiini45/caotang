@@ -9,9 +9,6 @@
  * Each operation runs in its own transaction and resolves when the transaction
  * commits, not when the request succeeds. A write that a later abort rolls back is
  * then reported as a failure, which is the answer a caller needs.
- *
- * The store's own `MemoryIndexedDb` is the headless stand-in for this file in tests,
- * because the store's README makes the same argument about browser code in general.
  */
 
 import { sameEntry, type KeyVaultPort, type SealedEntry } from './vault.js';
@@ -21,11 +18,7 @@ const STORE_ENTRIES = 'entries';
 const WRAP_KEY_ID = 'wrapping-key';
 const DB_VERSION = 1;
 
-/**
- * Both stores use in-line keys (`keyPath`), so every record carries its own key. That is
- * the one form every IndexedDB implementation accepts, including the headless binding the
- * tests run against, which refuses out-of-line keys.
- */
+/** Both stores use in-line keys (`keyPath`): the one form every IndexedDB implementation, the headless one included, accepts. */
 interface WrapRecord {
   id: string;
   key: CryptoKey;

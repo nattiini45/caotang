@@ -417,8 +417,7 @@ export function createProfileStore(options: ProfileStoreOptions): ProfileStore {
     }
     const written: KeyPayload = { apiKey: key, ...(headers === undefined ? {} : { customHeaders: headers }) };
     const origin = originOf(fields.baseUrl);
-    // The key the writer entered again is for the endpoint they just named, so it takes the new address with it. A
-    // key that stays where it was is only ever stored for the address it already belongs to (#864).
+    // Only a key the writer entered again may take the new address with it (#864).
     if (originMoved && patch.apiKey !== undefined) await keys.putPayloadForNewOrigin(id, written, origin);
     else await keys.putPayload(id, written, origin);
     return { hasKey: key !== '', written };
@@ -432,12 +431,10 @@ export function createProfileStore(options: ProfileStoreOptions): ProfileStore {
       const preset = kind === 'endpoint' ? presetFor(input.preset ?? 'generic') : undefined;
       const key = kind === 'endpoint' ? checkKey(input.apiKey ?? '', preset?.keyOptional === true) : '';
       const id = freshId();
-      // The key is sealed before the record exists, so a failed seal leaves no profile
-      // that claims a key it does not have. Custom headers ride inside the same payload —
-      // they are secrets, and the vault is where secrets live.
+      // The key, and the custom headers that are secrets beside it, are sealed before the record exists, so a failed seal
+      // leaves no profile that claims a key it does not have.
       const payload: KeyPayload | null =
         key !== '' || customHeaders !== undefined ? { apiKey: key, ...(customHeaders === undefined ? {} : { customHeaders }) } : null;
-      // The key is stored for the address it was entered for, and the host records that pairing (#864).
       if (payload !== null) await keys.putPayload(id, payload, originOf(stored.baseUrl));
 
       // Re-read the active state after the await: another create may have landed meanwhile.
@@ -496,8 +493,6 @@ export function createProfileStore(options: ProfileStoreOptions): ProfileStore {
       const rec = requireRecord(id);
       // A headers-only payload has no key, so `hasKey` alone would leave it behind.
       if (rec.kind === 'endpoint') await keys.remove(id);
-      // Record removal and promotion happen in one synchronous step, so the invariant
-      // never has a gap.
       records.delete(id);
       if (rec.isActive) {
         const next = records.values().next().value;

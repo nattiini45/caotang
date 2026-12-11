@@ -20,10 +20,8 @@ import type { OsKeyVault } from './os-vault.js';
 import { payloadOf } from './vault-payload.js';
 
 /**
- * What the host's vault does: the keychain's own methods that the main process must offer for the page to have a key store at
- * all. The host's own reads of a secret (`read`, `readFor`) and of where a key belongs are not here, because they happen inside
- * the host, where no page can ask for them. `putHeaders` is what a headers-only edit uses: the page hands back the payload it was
- * given, whose key is the handle, and sealing that handle over the real key would destroy it (the handle names a secret).
+ * The keychain methods the main process must offer for the page to have a key store. The host's own reads of a secret (`read`,
+ * `readFor`) and of where a key belongs stay inside the host, where no page can ask for them.
  */
 export type NativeKeyVault = Pick<
   OsKeyVault,
@@ -32,11 +30,7 @@ export type NativeKeyVault = Pick<
 
 /** What `reveal` answers for a stored key: a handle, never the key. */
 export function nativeKeyStore(vault: NativeKeyVault): KeyStore {
-  /**
-   * The key a page is answered with, or undefined for an id that holds nothing. A headers-only entry holds an empty key, and that
-   * is the key it answers with (#868): a handle names a secret, and there is none, so a caller would put that handle in a request
-   * for the host to swap for nothing.
-   */
+  /** The key a page is answered with: the handle, a headers-only entry's empty key (#868), or undefined for an id that holds nothing. */
   const shownKey = async (id: string): Promise<string | undefined> => {
     const state = await vault.keyState(id);
     return state === 'none' ? undefined : state === 'empty' ? '' : keyHandle(id);
@@ -50,9 +44,8 @@ export function nativeKeyStore(vault: NativeKeyVault): KeyStore {
     },
 
     async putPayload(id, payload, origin) {
-      // Reading a payload and writing it back is how an edit that touches only the headers arrives: its key is this store's own
-      // handle. The stored secret stays, and only the headers move (native-key-store.test.ts, #863). A headers-only entry comes
-      // back with its empty key instead, and storing that payload again keeps the entry and its headers (#868).
+      // A headers-only edit hands back the payload it read, whose key is this store's handle: the stored secret stays and only the
+      // headers move (#863). Sealing the handle over the real key would destroy it.
       if (payload.apiKey === keyHandle(id)) {
         await vault.putHeaders(id, payload.customHeaders ?? {});
         return;

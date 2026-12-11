@@ -149,7 +149,6 @@ export function nativeEgressTargets(entries: readonly unknown[]): ReadonlyMap<st
  * port reaches.
  */
 export function normalizeOrigin(raw: string, local = false): string | undefined {
-  // An origin carries no path, query or fragment: `https://api.example.com/v1` is a base URL, not an origin.
   const url = parseUrl(raw);
   if (url === undefined || !isBareOrigin(url)) return undefined;
   if (local) {
@@ -318,10 +317,8 @@ const REDACTED = new TextEncoder().encode(REDACTED_SECRET);
 export { REDACTED_SECRET };
 
 /**
- * `text` with every one of `secrets` replaced by {@link REDACTED_SECRET}, once each, longest first and without reading what it
- * wrote. The answer's body goes through {@link createSecretScrubber}, which holds a chunk boundary together; a header value and
- * the reason phrase are strings already read whole, so this is their form of the same rule — a provider that echoes a key in a
- * header must not reach the page with it.
+ * `text` with every one of `secrets` replaced by {@link REDACTED_SECRET}: {@link createSecretScrubber}'s rule for a header value or
+ * a reason phrase, which arrive already read whole.
  */
 export function redactSecrets(text: string, secrets: readonly string[]): string {
   return redactLiterals(text, secrets);
@@ -333,10 +330,8 @@ export function redactSecrets(text: string, secrets: readonly string[]): string 
  * back; this is what keeps "a key never reaches a log" true once the key lives here.
  *
  * Bytes are matched as bytes, so a multi-byte character split across two chunks is unaffected. The tail of each chunk is held
- * back by one byte less than the longest secret, because a secret can start there and finish in the next chunk — and what is
- * held is the provider's own bytes, never a replacement this pass wrote. A replacement goes straight to the sink: kept in the
- * buffer, the next chunk would read the marker as candidate text, redact it into itself and pass on an answer nobody sent
- * (#870, #877).
+ * back by one byte less than the longest secret, because a secret can start there and finish in the next chunk. Only the
+ * provider's own bytes are held; a replacement goes straight to the sink, so no later pass reads it as candidate text (#870, #877).
  */
 export function createSecretScrubber(secrets: readonly string[], sink: EgressSink): { write(bytes: Uint8Array): void; end(): void } {
   // Longest first, so a secret that carries a shorter one's text goes as a whole.

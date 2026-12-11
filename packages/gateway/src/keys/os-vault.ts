@@ -154,8 +154,7 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
       const payload: unknown = JSON.parse(await host.open(sealed));
       return isRecord(payload) && typeof payload.apiKey === 'string' ? openedPayload(payload.apiKey, payload.customHeaders) : undefined;
     } catch {
-      // A value this machine cannot open is a value this machine cannot open: the profile is named as one without a key rather
-      // than the app failing to start.
+      // A value this machine cannot open costs its key, never the app's start.
       return undefined;
     }
   };
@@ -191,14 +190,10 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
   const store = async (id: string, payload: OsVaultPayload, origin: string | undefined): Promise<void> => {
     if (!await host.available()) throw new Error('The operating system keychain is not available.');
     const before = entries;
-    // The undo is the entry this write replaces — secret and address together — so nothing a restore puts back can pair one
-    // write's secret with another write's address, and a write that fails has nothing of its own to put back.
     undo.set(id, before[id]);
     const sealed = await host.seal(JSON.stringify(payload));
-    // One write of the whole record: the sealed value and its address reach the disk in the same turn, or neither does.
     await writeEntry(id, origin === undefined ? { sealed } : { sealed, origin });
-    // A key is stored when it can be read back, not when the file said so: reading it again is the one operation that proves
-    // the seal, the file and the opener all work for what was just written, and a failure puts the earlier file back.
+    // Stored means read back: only that proves the seal, the file and the opener all work for what was just written.
     const match = await open(id);
     if (!samePayload(match, payload)) {
       await write(before);
@@ -245,8 +240,7 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
       await serialize(async () => {
         if (entries[id] === undefined) return;
         await writeEntry(id, undefined);
-        // A removal is final: an undo outliving the entry it named could put the secret back with no address beside it, and
-        // reading that back is the one thing no restore may do.
+        // A removal is final: no undo may put the secret back without its address.
         undo.delete(id);
       });
     },
@@ -259,15 +253,13 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
       if (!undo.has(id)) throw new Error('There is nothing to put back for this key.');
       const previous = undo.get(id);
       undo.delete(id);
-      // The entry went in as a pair, so it comes back as one: the secret and the address it was stored for.
       await serialize(() => writeEntry(id, previous));
     },
 
     async revision(id) {
       const sealed = entries[id]?.sealed;
       if (sealed === undefined) return 'empty';
-      // A digest of what is stored, not of the secret: the same key stored twice is two revisions, and the digest says nothing
-      // about the key to anyone who reads it.
+      // A digest of what is stored, not of the secret: the same key stored twice is two revisions.
       const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(sealed));
       return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
     },
@@ -281,8 +273,6 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
     readFor: (origin, ids) => serialize(async () => {
       const secrets = new Map<string, OsVaultPayload>();
       for (const id of ids) {
-        // The address is the entry's own, read in the same turn as the secret: a key is only ever handed over for the address
-        // it is stored for at this moment.
         if (entries[id]?.origin !== origin) return undefined;
         const payload = await open(id);
         if (payload === undefined) return undefined;
