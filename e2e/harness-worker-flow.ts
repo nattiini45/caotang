@@ -1,5 +1,6 @@
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 
+import { holdRoute } from './agent-run-support.js';
 import { binderTitle, createProject, firstChapter, newScene } from './support.js';
 import type { HarnessWorkerRequest } from '../apps/desktop/src/workers/harness-protocol.js';
 
@@ -21,22 +22,6 @@ export async function scanProject(page: Page, shell: 'classic' | 'modern', theme
   if (shell === 'modern') await page.getByRole('navigation', { name: 'Binder' }).getByRole('button', { name: 'Findings', exact: true }).click();
   else await page.getByRole('tab', { name: 'Findings', exact: true }).click();
   await page.getByRole('combobox', { name: 'Scope of the scan and the review' }).selectOption('full');
-}
-
-/** Holds every request matching `pattern` until `release()`, and counts them; `started` settles at the first. */
-export async function holdRoute(context: BrowserContext, pattern: RegExp) {
-  let release = (): void => {};
-  let entered = (): void => {};
-  const held = new Promise<void>((resolve) => { release = resolve; });
-  const started = new Promise<void>((resolve) => { entered = resolve; });
-  let starts = 0;
-  await context.route(pattern, async (route) => {
-    starts++;
-    entered();
-    await held;
-    await route.continue();
-  });
-  return { started, release, starts: () => starts };
 }
 
 export async function holdHarnessWorker(page: Page, context: BrowserContext) {

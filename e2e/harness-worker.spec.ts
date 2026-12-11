@@ -1,21 +1,14 @@
-import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
 import { test } from './test.js';
-import type * as UiAgentModule from '../apps/desktop/test/ui-agent-fixture.js';
 
-import { holdHarnessWorker, holdRoute, scanProject, scanStartupCancellation } from './harness-worker-flow.js';
+import { holdRoute, pressThroughSdk } from './agent-run-support.js';
+import { holdHarnessWorker, scanProject, scanStartupCancellation } from './harness-worker-flow.js';
 import { waitForSaved } from './support.js';
-type UiAgent = typeof UiAgentModule;
-
-const uiAgentUrl = `/@fs/${fileURLToPath(new URL('../apps/desktop/test/ui-agent-fixture.ts', import.meta.url)).replaceAll('\\', '/').replace(/^\/+/, '')}`;
 
 for (const shell of ['classic', 'modern'] as const) {
   test(`${shell}: scan startup stays cancellable and leaves typing and findings intact`, { tag: shell === 'modern' ? '@modern' : [] }, async ({ page, context }, testInfo) => {
     const agentCancel = shell === 'modern' ? async (target: typeof page): Promise<void> => {
-      const entries = await target.evaluate(async (url) => (await import(/* @vite-ignore */ url) as UiAgent).agent.snapshot(), uiAgentUrl);
-      const cancel = entries.find((entry) => entry.label === 'Cancel scan');
-      expect(cancel).toBeDefined();
-      const result = await target.evaluate(async ({ url, ref }) => (await import(/* @vite-ignore */ url) as UiAgent).agent.act({ steps: [{ ref, action: 'press' }] }), { url: uiAgentUrl, ref: cancel!.ref });
+      const { result } = await pressThroughSdk(target, 'Cancel scan');
       expect(result.ok, JSON.stringify(result)).toBe(true);
     } : undefined;
     await scanStartupCancellation(page, context, shell, agentCancel, testInfo.outputPath(`${shell}-pending-scan.png`));
