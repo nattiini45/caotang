@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { binderRow, createProject, waitForSaved } from './support.js';
+import { binderRow, createProject, downloadOf, waitForSaved } from './support.js';
 
 /**
  * What a writer in Firefox or Safari (WebKit) gets: no folder picker, so the project lives in the browser and leaves it as a bundle
@@ -27,15 +27,11 @@ test('an open project offers no Save to folder, and its bundle exports and impor
 
   await page.getByRole('button', { name: 'Projects' }).click();
   await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Export Bundle Only as a bundle' }).click(),
-  ]);
-  expect(download.suggestedFilename()).toMatch(/\.caotang$/);
-  const path = await download.path();
-  expect(path).not.toBeNull();
+  const bundle = await downloadOf(page, () => page.getByRole('button', { name: 'Export Bundle Only as a bundle' }).click());
+  expect(bundle.name).toMatch(/\.caotang$/);
+  expect(bundle.path).not.toBeNull();
 
-  await page.getByTestId('bundle-input').setInputFiles(path ?? '');
+  await page.getByTestId('bundle-input').setInputFiles(bundle.path);
   await expect(page.getByRole('heading', { name: 'Bundle Only', level: 1 })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'separate copy' })).toBeVisible();
   await expect(binderRow(page, 'Chapter 1')).toBeVisible();

@@ -1,10 +1,10 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 import { ZIP_ENGINE } from '../packages/store/src/index.js';
 
-import { binderRow, bodyOf, createProject, hasTitle, idOf, waitForSaved } from './support.js';
+import { binderRow, bodyOf, downloadOf, hasTitle, idOf, projectWithScene } from './support.js';
 
 /**
  * project-format §5, through the app: a bundle whose `caotang.json` will not load is offered its recovery, and nothing is written
@@ -14,12 +14,8 @@ import { binderRow, bodyOf, createProject, hasTitle, idOf, waitForSaved } from '
 
 /** The bundle the app exports for the open project, as bytes. */
 async function exportedBundle(page: Page): Promise<Uint8Array> {
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Export bundle', exact: true }).click(),
-  ]);
-  const path = await download.path();
-  return new Uint8Array(readFileSync(path ?? ''));
+  const bundle = await downloadOf(page, () => page.getByRole('button', { name: 'Export bundle', exact: true }).click());
+  return new Uint8Array(bundle.bytes);
 }
 
 /** The bundle with its manifest cut short, and with or without an older good copy of the manifest beside it. */
@@ -35,19 +31,8 @@ async function damagedBundle(testInfo: TestInfo, bytes: Uint8Array, backup: bool
   return path;
 }
 
-/** A project with one chapter and one scene carrying the given text, saved. */
-async function bookWithScene(page: Page, name: string, text: string): Promise<void> {
-  await createProject(page, name);
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Opening');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill(text);
-  await waitForSaved(page);
-}
-
 test('a bundle whose manifest will not load offers its backup copy, and opens it once the writer says so', async ({ page }, testInfo) => {
-  await bookWithScene(page, 'Ladder Book', 'Words to keep.');
+  await projectWithScene(page, 'Ladder Book', 'Opening', 'Words to keep.');
   const bundle = await exportedBundle(page);
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
@@ -68,7 +53,7 @@ test('a bundle whose manifest will not load offers its backup copy, and opens it
 });
 
 test('a bundle with no readable manifest copy is rebuilt only with a yes, and cancelling changes nothing', async ({ page }, testInfo) => {
-  await bookWithScene(page, 'Rebuild Book', 'Rebuilt words.');
+  await projectWithScene(page, 'Rebuild Book', 'Opening', 'Rebuilt words.');
   const bundle = await exportedBundle(page);
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
