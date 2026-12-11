@@ -45,10 +45,9 @@ import type { ToolTargets } from '../targets.js';
 import { briefBaseParts } from '../results.js';
 import { param, type ObjectSpec } from '../schema.js';
 import { fitsCap } from '../tokens.js';
-import { isRecord } from '../util.js';
-import { excludedBy, fitGroups, heldFile } from './coherence.js';
+import { canonicalJson, isRecord } from '../util.js';
+import { coherenceAnswer, excludedBy, fitGroups, heldFile, omittedGroupsNote } from './coherence.js';
 import { BRIEF_REPLY_MAX_CHARS } from './ports.js';
-import { canonicalJson } from '../util.js';
 import { briefIdParam, changedSinceBrief, contextChanged, defineHostPair, FRAMING, NO_NAMES, otherBrief, type BriefLedger, type BriefPortOptions, type BriefRecord } from './briefs.js';
 import type { CallParams, PortContext, ToolPort, ToolValue } from '../types.js';
 
@@ -220,16 +219,15 @@ type ExtractionPrompt = {
 
 function coherenceScopeRefine(params: CallParams): CommandError | undefined {
   const scope = params['scope'];
-  if (typeof scope !== 'object' || scope === null) return undefined;
-  const record = scope as Record<string, unknown>;
-  if (record['mode'] === 'doc') {
-    if (!Array.isArray(record['docIds']) || record['docIds'].length !== 1) {
+  if (!isRecord(scope)) return undefined;
+  if (scope['mode'] === 'doc') {
+    if (!Array.isArray(scope['docIds']) || scope['docIds'].length !== 1) {
       return refusal('invalid-params', 'scope mode "doc" names exactly one document in docIds', { correctiveHint: 'name one document id in scope.docIds, or use mode "changed" or "full"', target: 'params.scope' });
     }
     return undefined;
   }
-  if (record['docIds'] !== undefined) {
-    return refusal('invalid-params', `scope mode "${String(record['mode'])}" takes no docIds; use mode "doc" for one document`, { correctiveHint: 'remove scope.docIds, or use mode "doc"', target: 'params.scope' });
+  if (scope['docIds'] !== undefined) {
+    return refusal('invalid-params', `scope mode "${String(scope['mode'])}" takes no docIds; use mode "doc" for one document`, { correctiveHint: 'remove scope.docIds, or use mode "doc"', target: 'params.scope' });
   }
   return undefined;
 }
@@ -584,38 +582,27 @@ function completePhase(input: ApplyInput, params: CallParams, context: PortConte
   const upserted = new Set(upsertedIds);
   const groups = groupFindings(published.file.findings.filter((finding) => upserted.has(finding.id)));
   const fitted = fitGroups({ phase: 'complete', runId: published.run.id, status: published.status, findingsUpserted: upsertedIds.length, groups, notes }, COHERENCE_APPLY_RESPONSE_CAP);
-  const responseNotes = [
-    ...notes,
-    ...(fitted.omitted === 0
-      ? []
-      : [`${fitted.omitted} of the ${groups.length} finding groups are left out of this answer to keep it within its cap. The findings inbox shows them all.`]),
-  ];
+  const responseNotes = [...notes, ...omittedGroupsNote(fitted.omitted, groups.length)];
   context.state.coherence = published.file;
   context.recordEffect();
   context.logRow(`coherence.apply recorded ${upsertedIds.length} review ${upsertedIds.length === 1 ? 'finding' : 'findings'}`);
-  return ok({
-    data: { ...fitted.data, notes: responseNotes },
-    summary: `Review ${published.status}: ${upsertedIds.length} finding(s) recorded by the host model.`,
-    affected: [],
-    ...(responseNotes.length === 0 ? {} : { notes: responseNotes }),
-  });
+  return ok(coherenceAnswer({ ...fitted.data, notes: responseNotes }, `Review ${published.status}: ${upsertedIds.length} finding(s) recorded by the host model.`, responseNotes));
 }
 
 function coherenceScopeTarget(access: 'reads' | 'both'): ToolTargets {
   return (params, state, withheld = NO_NAMES) => {
     const scope = params['scope'];
     const touched = (ids: string[]) => ok({ reads: ids, writes: access === 'both' && params['verification'] !== undefined ? ids : [] });
-    if (typeof scope !== 'object' || scope === null) return touched([]);
-    const record = scope as Record<string, unknown>;
-    if (record['mode'] === 'doc') return touched(Array.isArray(record['docIds']) ? (record['docIds'] as string[]) : []);
-    if (record['mode'] !== 'changed' && record['mode'] !== 'full') return touched([]);
+    if (!isRecord(scope)) return touched([]);
+    if (scope['mode'] === 'doc') return touched(Array.isArray(scope['docIds']) ? (scope['docIds'] as string[]) : []);
+    if (scope['mode'] !== 'changed' && scope['mode'] !== 'full') return touched([]);
     try {
       const file = heldFile(state);
       const excluded = excludedBy(withheld);
       const snapshot = snapshotManuscript(state, file, {
         ...(excluded === undefined ? {} : { isExcluded: excluded }),
       });
-      return touched(resolveScope(snapshot, file, { mode: record['mode'] }).map((scene) => scene.docId));
+      return touched(resolveScope(snapshot, file, { mode: scope['mode'] }).map((scene) => scene.docId));
     } catch {
       return touched([]);
     }

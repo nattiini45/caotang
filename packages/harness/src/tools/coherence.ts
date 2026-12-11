@@ -17,10 +17,6 @@
  *   `coherence.setFindingStatus` under the tool's own grant (`dispatchInherited`), so the change is
  *   undoable and logged. The gate refuses a dismissal before the grant is read (permission.ts).
  *
- * A scope over the document guard is refused, with the way a read caller can proceed: one document at
- * a time. The engine's own sentence offers a confirmation, but this port has no confirmation to pass it
- * (`PortContext` carries none), so the port does not repeat the offer.
- *
  * `coherence.review` has no port here. Its pipeline awaits a model call, and a port is synchronous, so the review
  * is an async tool (`asyncPorts`, runtime.ts): the agent runs it after the writer approves its plan card, and the app
  * supplies the model (coherence.md §5.3, §7 tool 16).
@@ -57,7 +53,7 @@ import type { ProjectState, TreeNode } from '@caotang/store';
 import { failure, refusal } from '../errors.js';
 import { capOf } from '../metadata.js';
 import { fitsCap } from '../tokens.js';
-import type { AsyncToolPort, CallParams, PortToolName, ToolPort, ToolValue } from '../types.js';
+import type { AsyncToolPort, CallParams, PortContext, PortToolName, ToolPort, ToolValue } from '../types.js';
 
 /**
  * What the app tells the coherence tools about its own settings and data, read at each call so a change in Settings applies to
@@ -187,6 +183,28 @@ export function fitGroups<T extends { readonly groups: readonly unknown[] }>(dat
   return { data: { ...data, groups: data.groups.slice(0, low) }, omitted: data.groups.length - low };
 }
 
+/** The note for the finding groups an answer left out to stay within its cap, if it left any out; `where` says where they all are. */
+export function omittedGroupsNote(omitted: number, total: number, where = 'The findings inbox shows them all.'): string[] {
+  return omitted === 0 ? [] : [`${omitted} of the ${total} finding groups are left out of this answer to keep it within its cap. ${where}`];
+}
+
+/** A coherence answer: its data, its summary and its notes, with nothing in the bus's affected list. */
+export function coherenceAnswer(data: Record<string, unknown>, summary: string, notes: readonly string[]): ToolValue {
+  return { data, summary, affected: [], ...(notes.length === 0 ? {} : { notes }) };
+}
+
+/**
+ * The appender side-effect of coherence.md §7 tools 15 and 16: the run and its findings join the held file. The change is held state
+ * the bus does not see, so it is reported as an effect and the answer is cached by callId. Then the turn report's row (§9).
+ */
+function holdRun(context: PortContext, outcome: { readonly file?: CoherenceFile; readonly summary: string }): void {
+  if (outcome.file !== undefined) {
+    context.state.coherence = outcome.file;
+    context.recordEffect();
+  }
+  context.logRow(outcome.summary);
+}
+
 /**
  * The two engine-backed ports, keyed by tool name. `clock` stamps the run and the status change, so
  * a test reads the same times the rest of the harness reads.
@@ -218,14 +236,7 @@ export function coherencePorts(clock: () => number, source: CoherenceSource = {}
       ...(excluded === undefined ? {} : { isExcluded: excluded }),
     });
     if (!outcome.ok) return failure(refusalOf(outcome, 'coherence.scan'));
-    // The appender side-effect of coherence.md §7 tool 15: the run and its findings join the held file. The
-    // change is held state the bus does not see, so it is reported as an effect and the answer is cached by callId.
-    if (outcome.file !== undefined) {
-      context.state.coherence = outcome.file;
-      context.recordEffect();
-    }
-    // The turn report's row (coherence.md §9): the run, in one line, under the turn that asked for it.
-    context.logRow(outcome.summary);
+    holdRun(context, outcome);
     // The answer is fitted to its cap here, after the run is held. The runtime measures a read's answer
     // only when nothing was written, so an over-cap answer would be refused after its run was recorded.
     const fitted = fitGroups(outcome.data, capOf('coherence.scan'));
@@ -233,28 +244,15 @@ export function coherencePorts(clock: () => number, source: CoherenceSource = {}
       ...(runnable.skipped.length === 0
         ? []
         : [`These checks are turned off in Settings, so this scan did not run them: ${runnable.skipped.join(', ')}.`]),
-      ...(fitted.omitted === 0
-        ? []
-        : [
-            `${fitted.omitted} of the ${outcome.data.groups.length} finding groups are left out of this answer to keep it within its cap. The run and every finding are recorded in full, and the findings inbox shows them.`,
-          ]),
+      ...omittedGroupsNote(fitted.omitted, outcome.data.groups.length, 'The run and every finding are recorded in full, and the findings inbox shows them.'),
     ];
-    const value: ToolValue = {
-      data: { ...fitted.data },
-      summary: outcome.summary,
-      affected: [],
-      ...(notes.length === 0 ? {} : { notes }),
-    };
-    return ok(value);
+    return ok(coherenceAnswer({ ...fitted.data }, outcome.summary, notes));
   };
 
   const setStatus: ToolPort = (params, context) => {
     const outcome = setFindingStatusTool(params, { state: context.state, file: heldFile(context.state), now: new Date(clock()), detector: countIn });
     if (!outcome.ok) return failure(refusalOf(outcome, 'coherence.setFindingStatus'));
-    if (outcome.data.alreadyFixed) {
-      const value: ToolValue = { data: { ...outcome.data }, summary: outcome.summary, affected: [] };
-      return ok(value);
-    }
+    if (outcome.data.alreadyFixed) return ok(coherenceAnswer({ ...outcome.data }, outcome.summary, []));
     // The engine has accepted the change, so the bus command makes it, under the tool's grant.
     const note = typeof params['note'] === 'string' ? params['note'] : undefined;
     const dispatched = context.dispatchInherited('coherence.setFindingStatus', {
@@ -263,13 +261,12 @@ export function coherencePorts(clock: () => number, source: CoherenceSource = {}
       ...(note === undefined ? {} : { note }),
     });
     if (!dispatched.ok) return failure(dispatched.error);
-    const value: ToolValue = {
+    return ok({
       data: { ...outcome.data },
       summary: outcome.summary,
       affected: [...dispatched.value.affected],
       ...(dispatched.value.undoGroupId === undefined ? {} : { undoGroupId: dispatched.value.undoGroupId }),
-    };
-    return ok(value);
+    });
   };
 
   return { 'coherence.scan': scan, 'coherence.setFindingStatus': setStatus };
@@ -337,20 +334,10 @@ export function coherenceAsyncPorts(clock: () => number, source: CoherenceSource
       ...(context.signal === undefined ? {} : { signal: context.signal }),
     });
     if (!result.ok) return failure(refusalOf(result, 'coherence.review'));
-    // The appender side-effect of coherence.md §7 tool 16, as the scan makes it: the run and its findings join the held file.
-    if (result.file !== undefined) {
-      context.state.coherence = result.file;
-      context.recordEffect();
-    }
-    context.logRow(result.summary);
+    holdRun(context, result);
     const fitted = fitGroups(result.data, capOf('coherence.review'));
-    const notes = [
-      ...result.data.notes,
-      ...(fitted.omitted === 0
-        ? []
-        : [`${fitted.omitted} of the ${result.data.groups.length} finding groups are left out of this answer to keep it within its cap. The findings inbox shows them all.`]),
-    ];
-    return ok({ data: { ...fitted.data }, summary: result.summary, affected: [], ...(notes.length === 0 ? {} : { notes }) });
+    const notes = [...result.data.notes, ...omittedGroupsNote(fitted.omitted, result.data.groups.length)];
+    return ok(coherenceAnswer({ ...fitted.data }, result.summary, notes));
   };
   return { 'coherence.review': review };
 }
