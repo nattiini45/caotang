@@ -74,6 +74,13 @@ const encode = (table: TokenTable, keys: readonly string[]): string | null => {
   return text;
 };
 
+/** The diff of two key sequences over their token names, or `null` when the table is full. */
+const diffKeys = (engine: DiffEngine, table: TokenTable, a: readonly string[], b: readonly string[]): DiffOp[] | null => {
+  const textA = encode(table, a);
+  const textB = textA === null ? null : encode(table, b);
+  return textA === null || textB === null ? null : engine.diff_main(textA, textB, false);
+};
+
 /** A run of changes in a diff, as the ranges `[a0, a1)` and `[b0, b1)` of the two sequences. */
 interface Region {
   a0: number;
@@ -146,10 +153,8 @@ const inlineHunks = (
 ): Hunk[] | null => {
   const a = tokensOf(oldBlock, oldStart);
   const b = tokensOf(newBlock, newStart);
-  const textA = encode(table, a.map((token) => token.key));
-  const textB = textA === null ? null : encode(table, b.map((token) => token.key));
-  if (textA === null || textB === null) return null;
-  const diffs = engine.diff_main(textA, textB, false);
+  const diffs = diffKeys(engine, table, a.map((token) => token.key), b.map((token) => token.key));
+  if (diffs === null) return null;
   engine.diff_cleanupSemantic(diffs);
 
   // Two changed regions with only a space or two between them are one, so a reworded phrase is one suggestion, not a scatter.
@@ -230,10 +235,8 @@ const childHunks = (
   const startOld = (k: number): number => (k < oldKids.length ? oldKids[k]!.pos : oldEnd);
   const startNew = (k: number): number => (k < newKids.length ? newKids[k]!.pos : newEnd);
 
-  const textA = encode(table, oldKids.map((kid) => keyOfNode(kid.node)));
-  const textB = textA === null ? null : encode(table, newKids.map((kid) => keyOfNode(kid.node)));
-  if (textA === null || textB === null) return null;
-  const diffs = engine.diff_main(textA, textB, false);
+  const diffs = diffKeys(engine, table, oldKids.map((kid) => keyOfNode(kid.node)), newKids.map((kid) => keyOfNode(kid.node)));
+  if (diffs === null) return null;
 
   const hunks: Hunk[] = [];
   const settle = (o0: number, o1: number, n0: number, n1: number): boolean => {
@@ -262,16 +265,13 @@ const childHunks = (
       if (po < o1) {
         const oldKid = oldKids[po]!;
         const newKid = newKids[pn]!;
-        if (oldKid.node.isTextblock && sameShape(oldKid.node, newKid.node)) {
-          const inner = inlineHunks(engine, table, oldKid.node, oldKid.pos + 1, newDoc, newKid.node, newKid.pos + 1);
-          if (inner === null) return false;
-          hunks.push(...inner);
-        } else if (!oldKid.node.isTextblock && !oldKid.node.isLeaf && sameShape(oldKid.node, newKid.node)) {
-          const inner = childHunks(engine, table, oldKid.node, oldKid.pos + 1, newDoc, newKid.node, newKid.pos + 1);
-          if (inner === null) return false;
-          hunks.push(...inner);
-        } else {
+        const refine = oldKid.node.isLeaf || !sameShape(oldKid.node, newKid.node) ? null : oldKid.node.isTextblock ? inlineHunks : childHunks;
+        if (refine === null) {
           hunks.push({ from: oldKid.pos, to: oldKid.pos + oldKid.node.nodeSize, slice: newDoc.slice(newKid.pos, newKid.pos + newKid.node.nodeSize) });
+        } else {
+          const inner = refine(engine, table, oldKid.node, oldKid.pos + 1, newDoc, newKid.node, newKid.pos + 1);
+          if (inner === null) return false;
+          hunks.push(...inner);
         }
       }
       o = po + 1;
