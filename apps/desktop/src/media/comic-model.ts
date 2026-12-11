@@ -120,12 +120,12 @@ export function comicBookOf(tree: readonly TreeNode[], nodeId: string): TreeNode
 
 /** The page's place among its book's pages, from 1, and how many the book has. */
 export function pagePlaceOf(tree: readonly TreeNode[], page: TreeNode): { readonly number: number; readonly count: number } {
-  const siblings = tree.filter((candidate) => candidate.parentId === page.parentId && candidate.type === 'comic-page').sort((a, b) => a.order - b.order);
+  const siblings = comicPageNodesOf(tree, page.parentId);
   return { number: siblings.findIndex((candidate) => candidate.id === page.id) + 1, count: siblings.length };
 }
 
 /** A book's pages in binder order. */
-export function comicPageNodesOf(tree: readonly TreeNode[], bookId: string): TreeNode[] {
+export function comicPageNodesOf(tree: readonly TreeNode[], bookId: string | null): TreeNode[] {
   return tree.filter((candidate) => candidate.parentId === bookId && candidate.type === 'comic-page').sort((a, b) => a.order - b.order);
 }
 
@@ -148,20 +148,17 @@ export function drawnPageOf(rawPage: unknown, rawBook: unknown): DrawnPage {
     live,
     geometry,
     direction,
-    panels: page.panels.map((panel, index) => {
-      const drawnPanel: DrawnRect = place(panel.rect);
-      return {
+    panels: page.panels.map(
+      (panel, index): DrawnPanel => ({
         id: panel.id,
         number: index + 1,
         assetId: panel.assetId,
         crop: panel.crop,
         border: panel.border,
-        ...drawnPanel,
-        balloons: panel.balloons.map((balloon) => {
-          const balloonGeometryOfPage = balloonGeometry(balloon, { aspect: geometry.aspect, panelRect: panel.rect });
-          const style = balloonGeometryOfPage.style;
-          const outline = balloonGeometryOfPage.outline;
-          const drawn: DrawnBalloon = {
+        ...place(panel.rect),
+        balloons: panel.balloons.map((balloon): DrawnBalloon => {
+          const { style, outline, textBox, tail, circles } = balloonGeometry(balloon, { aspect: geometry.aspect, panelRect: panel.rect });
+          return {
             id: balloon.id,
             kind: balloon.kind,
             text: balloon.text,
@@ -173,23 +170,20 @@ export function drawnPageOf(rawPage: unknown, rawBook: unknown): DrawnPage {
             italic: style.italic,
             fontRole: style.fontRole,
             ...place(balloon.rect),
-            textBox: place(balloonGeometryOfPage.textBox),
-            ...(balloonGeometryOfPage.tail === undefined
-              ? {}
-              : { tail: { base: [mm(balloonGeometryOfPage.tail.base[0]), mm(balloonGeometryOfPage.tail.base[1])], tip: mm(balloonGeometryOfPage.tail.tip) } }),
-            ...(balloonGeometryOfPage.circles === undefined
+            textBox: place(textBox),
+            ...(tail === undefined ? {} : { tail: { base: [mm(tail.base[0]), mm(tail.base[1])], tip: mm(tail.tip) } }),
+            ...(circles === undefined
               ? {}
               : {
-                  circles: balloonGeometryOfPage.circles.map((circle) => {
+                  circles: circles.map((circle) => {
                     const [cx, cy] = mm([circle.cx, circle.cy]);
                     return { cx, cy, rx: circle.rx * live.width, ry: circle.ry * live.height };
                   }),
                 }),
           };
-          return drawn;
         }),
-      };
-    }),
+      }),
+    ),
   };
 }
 
@@ -221,7 +215,6 @@ export function liveOfMm(page: DrawnPage, xMm: number, yMm: number): Point {
 /* ------------------------------------------------------------------ *
  * Panel art: where a picture's crop lands on its panel
  * ------------------------------------------------------------------ */
-
 
 /**
  * Where a panel's picture is drawn, in millimetres: the crop region scaled to cover the panel and centred on it,
@@ -322,7 +315,6 @@ export function scriptFromPagesCommand(book: TreeNode, link: ScriptLink, pageCou
  * Gutter snapping
  * ------------------------------------------------------------------ */
 
-
 const othersOf = (page: ComicPage, panelId: string): readonly Rect[] => page.panels.filter((panel) => panel.id !== panelId).map((panel) => panel.rect);
 
 /** One arrow-key step, in the live area's 0..1 space. */
@@ -354,10 +346,10 @@ export function resizedPanelRect(page: ComicPage, panelId: string, edges: Resize
  * Page edits, each a whole new page value
  * ------------------------------------------------------------------ */
 
-const mapPanels = (page: ComicPage, edit: (panel: Panel, index: number) => Panel): ComicPage => ({ ...page, panels: page.panels.map(edit) });
-
-const mapPanel = (page: ComicPage, panelId: string, edit: (panel: Panel) => Panel): ComicPage =>
-  mapPanels(page, (panel) => (panel.id === panelId ? edit(panel) : panel));
+const mapPanel = (page: ComicPage, panelId: string, edit: (panel: Panel) => Panel): ComicPage => ({
+  ...page,
+  panels: page.panels.map((panel) => (panel.id === panelId ? edit(panel) : panel)),
+});
 
 const takenIdsOf = (page: ComicPage): Set<string> => {
   const taken = new Set<string>();
@@ -488,4 +480,3 @@ export function pageSourceLinksOf(assetLinks: readonly unknown[] | undefined, pa
   }
   return out;
 }
-

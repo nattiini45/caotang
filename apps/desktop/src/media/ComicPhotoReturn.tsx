@@ -159,7 +159,7 @@ export function ComicPhotoReturn({ session, review, onReview, onClose, commitPag
       ...current,
       panels: current.panels.map((panel) => {
         const crop = panelCrops[panel.id];
-        return crop === undefined ? panel : { ...panel, assetId: batchEntry.assetId, crop: clampUnitRect([...crop]) };
+        return crop === undefined ? panel : { ...panel, assetId: batchEntry.assetId, crop: clampUnitRect(crop) };
       }),
     };
     const refusal = commitPage(pageId, next, review.expects[pageId] ?? null);
