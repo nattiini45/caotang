@@ -295,8 +295,7 @@ export {
   viewSetScrollApply,
   viewSetSelectionApply,
 } from './view.js';
-export { VARIOUS_PARAM_NAMES } from './params.js';
-export { HINT_READ_TREE } from './params.js';
+export { HINT_READ_TREE, VARIOUS_PARAM_NAMES } from './params.js';
 // The saved-filter and project-goal params, named by the store and the harness's tool descriptors.
 export type {
   BinderDeleteFilterParams,

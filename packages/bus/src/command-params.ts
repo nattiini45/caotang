@@ -51,7 +51,6 @@ import type { HookDraft } from './hook-rules.js';
 import type { MacroDraft } from './macro-rules.js';
 import type { SourceAnnotateParams, SourceDeleteParams, SourceImportBatchParams, SourceImportParams, SourceReanchorParams, SourceRenameParams, SourceRetextParams, SourceSetMetaParams } from './descriptors-sources.js';
 
-
 /** The param shape each name validates to — §9's "Params (essentials)" column. */
 export interface CommandParams {
   'binder.create': BinderCreateParams;
@@ -229,7 +228,6 @@ export type McpReadResourceParams = {
   readonly pickedBy: 'writer';
   readonly viaTemplate?: string;
 };
-
 
 /**
  * §9's `binder.setMeta` patch. `status` and `label` take `null` (clear), because project-format §2 types them "vocabulary id or null" and

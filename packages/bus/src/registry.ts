@@ -40,7 +40,7 @@ import {
   viewSetScrollApply,
   viewSetSelectionApply,
 } from './view.js';
-import { HINT_READ_TREE } from './params.js';
+import { refusal } from './refusal.js';
 import { DECLARED_ROWS } from './declared-rows.js';
 
 /** Every command's descriptor. A mapped type over the closed set, so a name in `COMMAND_NAMES` with no entry here does not compile. */
@@ -198,17 +198,10 @@ export function registeredNames(): CommandName[] {
 }
 
 /** One lookup, for anything that needs to know a command (the harness pre-validating a plan): an entry whether or not its effect has landed. */
-export function lookupIn<K extends CommandName>(
-  registry: CommandRegistry,
-  name: K,
-): Result<CommandRegistry[K], CommandError> {
+export function lookupIn<K extends CommandName>(registry: CommandRegistry, name: K): Result<CommandRegistry[K], CommandError> {
   if (!isCommandName(name)) {
-    return err({
-      code: 'not-found',
-      message: `"${name}" is not a v0.1 command`,
-      target: name,
-      correctiveHint: `valid v0.1 commands: ${COMMAND_NAMES.join(', ')}`,
-    });
+    const correctiveHint = `valid v0.1 commands: ${COMMAND_NAMES.join(', ')}`;
+    return err(refusal('not-found', `"${name}" is not a v0.1 command`, { target: name, correctiveHint }));
   }
   return ok(registry[name]);
 }
@@ -230,12 +223,9 @@ export function resolveIn<K extends CommandName>(
   const found = lookupIn(registry, name);
   if (!found.ok) return found;
   if (found.value.apply === undefined) {
-    return err({
-      code: 'internal',
-      message: `"${name}" is registered but has no implementation in this build, so the bus refused it. It was not dispatched and nothing was written.`,
-      target: name,
-      correctiveHint: `do not retry ${name} — tell the user this action is not available in this build, and report what you set out to do instead`,
-    });
+    const message = `"${name}" is registered but has no implementation in this build, so the bus refused it. It was not dispatched and nothing was written.`;
+    const correctiveHint = `do not retry ${name} — tell the user this action is not available in this build, and report what you set out to do instead`;
+    return err(refusal('internal', message, { target: name, correctiveHint }));
   }
   return ok(found.value as ResolvedRegistration<K>);
 }
@@ -245,5 +235,3 @@ export function resolveCommand<K extends CommandName>(
 ): Result<ResolvedRegistration<K>, CommandError> {
   return resolveIn(COMMAND_REGISTRY, name);
 }
-
-export { HINT_READ_TREE };
