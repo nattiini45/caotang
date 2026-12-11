@@ -19,7 +19,7 @@ import { t } from '@lingui/core/macro';
 import { DETERMINISTIC_CHECK_IDS, MAX_FINDINGS_CAP, MAX_FINDINGS_DEFAULT, type DeterministicCheckId } from '@caotang/coherence';
 import { STEP_CLASSES, type StepClass, type TaskRole, type ThinkingLevel } from '@caotang/gateway';
 import { isPermissionMode, type ContextConfig, type PermissionMode } from '@caotang/harness';
-import { isRecord } from '@caotang/ids';
+import { clamp, isRecord } from '@caotang/ids';
 import { numberFormat } from '@caotang/i18n';
 import { DEFAULT_RETENTION, parseRules, resolveRetentionConfig, type PermissionRule, type RetentionConfig } from '@caotang/store';
 import { EMPTY_MCP_SETTINGS, loadMcpSettings, type McpSettings } from '@caotang/mcp-client';
@@ -402,14 +402,13 @@ export function normalizeInterfaceLanguage(value: unknown): string {
 /** A whole number within `[min, max]`, or the fallback. */
 export function clampInteger(value: unknown, min: number, max: number, fallback: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
-  const whole = Math.round(value);
-  return Math.min(max, Math.max(min, whole));
+  return clamp(Math.round(value), min, max);
 }
 
 /** The daily target: a whole number of words from 0 to the maximum, with 0 read as no target. */
 export function targetOf(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
-  const whole = Math.min(TARGET_MAX_WORDS, Math.max(0, Math.round(value)));
+  const whole = clamp(Math.round(value), 0, TARGET_MAX_WORDS);
   return whole === 0 ? undefined : whole;
 }
 
