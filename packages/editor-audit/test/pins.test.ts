@@ -52,11 +52,9 @@ const manifest = (() => {
 
 const declared = { ...manifest.dependencies, ...manifest.devDependencies };
 // pnpm 12's lockfile is two documents; test/lockfile.ts picks this project's, and both reads below go through it.
-const lockText = projectLockfile(readFileSync(lockfile, 'utf8'));
+const lockLines = projectLockfile(readFileSync(lockfile, 'utf8')).split(/\r?\n/);
 
-/**
- * Typed accessors for the two lockfile line shapes: `null` where the regex did not match, so the parser needs no `!`.
- */
+/** The two lockfile line shapes. */
 const KEY_LINE = /^ {2}(?! )'?(.+?)'?:\s*$/;
 const DEP_LINE = /^ {6}'?([^\s:]+)'?:\s+([\d][^\s]*)\s*$/;
 
@@ -69,9 +67,7 @@ const depOn = (line: string): [string, string] | null => {
   const name = match?.[1];
   const value = match?.[2];
   if (name === undefined || value === undefined) return null;
-  // A peer-suffixed dep value (`3.31.4(@tiptap/pm@3.31.4)`) is reduced to its
-  // version: the pin under test is the version, and the peer wiring is asserted
-  // separately below.
+  // A peer-suffixed value (`3.31.4(@tiptap/pm@3.31.4)`) is reduced to its version; the peer wiring is asserted below.
   return [name, value.replace(/\(.*\)$/, '')];
 };
 
@@ -81,13 +77,12 @@ const depOn = (line: string): [string, string] | null => {
  * two-space-indented; `(?! )` keeps a four-space nested line from being read as one.
  */
 const resolutions = ((): Array<{ key: string; deps: Array<[string, string]> }> => {
-  const lines = lockText.split(/\r?\n/);
-  const packagesAt = lines.indexOf('packages:');
+  const packagesAt = lockLines.indexOf('packages:');
   if (packagesAt === -1) throw new Error('pnpm-lock.yaml has no packages section');
-  const snapshotsAt = lines.findIndex((line, i) => i > packagesAt && line === 'snapshots:');
+  const snapshotsAt = lockLines.findIndex((line, i) => i > packagesAt && line === 'snapshots:');
   const out: Array<{ key: string; deps: Array<[string, string]> }> = [];
   let current: { key: string; deps: Array<[string, string]> } | null = null;
-  for (const line of lines.slice(packagesAt + 1, snapshotsAt === -1 ? undefined : snapshotsAt)) {
+  for (const line of lockLines.slice(packagesAt + 1, snapshotsAt === -1 ? undefined : snapshotsAt)) {
     const key = keyOn(line);
     if (key !== null) {
       current = { key, deps: [] };
@@ -101,20 +96,15 @@ const resolutions = ((): Array<{ key: string; deps: Array<[string, string]> }> =
   return out;
 })();
 
-/** `name@version` → `name`, dropping any `(peer@…)` suffix from the key. */
-const nameOf = (key: string): string => key.replace(/\(.*\)$/, '').replace(/@[^@]*$/, '');
-
-/** `name@version` → `version`, dropping any `(peer@…)` suffix from the key. */
+/** A `name@version` key without its `(peer@…)` suffix. */
+const bareKey = (key: string): string => key.replace(/\(.*\)$/, '');
+const nameOf = (key: string): string => bareKey(key).replace(/@[^@]*$/, '');
 const versionOf = (key: string): string => {
-  const bare = key.replace(/\(.*\)$/, '');
+  const bare = bareKey(key);
   return bare.slice(bare.lastIndexOf('@') + 1);
 };
 
-/**
- * Every version the lockfile *resolves*, per package. A name → set-of-versions
- * map rather than name → version, so a double resolution is visible as a set
- * with two members instead of being collapsed by a `Map.set` overwrite.
- */
+/** Every version the lockfile resolves, per package: a set, so a double resolution shows as two members. */
 const resolvedVersions = ((): Map<string, Set<string>> => {
   const out = new Map<string, Set<string>>();
   for (const { key } of resolutions) {
@@ -132,10 +122,9 @@ const resolved = (name: string): string[] => [...(resolvedVersions.get(name) ?? 
  * The dependency edges of one exact `name@version`, from `snapshots:` (the resolved peer graph); `null` when absent.
  */
 const edgesFor = (name: string, version: string): Array<[string, string]> | null => {
-  const lines = lockText.split(/\r?\n/);
-  const start = lines.indexOf('snapshots:');
+  const start = lockLines.indexOf('snapshots:');
   if (start === -1) throw new Error('pnpm-lock.yaml has no snapshots section');
-  const body = lines.slice(start + 1);
+  const body = lockLines.slice(start + 1);
 
   // Scoped by the key's index, so a snapshot anywhere in the section is read to the next key.
   const keyIndex = body.findIndex((line) => {
@@ -163,8 +152,7 @@ describe('pin preflight · §2\'s pin table, as declarations and as resolutions'
   });
 
   it('every declared dependency is one §2 names, at the version §2 adopted', () => {
-    // Compared against the literal table above, so a pin that moves in the
-    // manifest fails here even though the lockfile has not been reinstalled yet.
+    // Against the literal table, so a pin moved in the manifest fails before the lockfile is reinstalled.
     const drifted = Object.entries(manifest.dependencies ?? {})
       .filter(([name, version]) => EXPECTED_PINS[name] !== version)
       .map(([name, version]) => `${name} declared ${version}, §2 adopted ${EXPECTED_PINS[name] ?? 'nothing'}`);
@@ -172,8 +160,7 @@ describe('pin preflight · §2\'s pin table, as declarations and as resolutions'
   });
 
   it('every §2 pin is actually installed at that version', () => {
-    // The manifest is the claim; this is the tree. A pin can be declared and
-    // still not be what a fresh `pnpm install` produces.
+    // The manifest is the claim; this is the tree.
     const wrong = Object.entries(EXPECTED_PINS)
       .filter(([name]) => resolved(name).length === 0)
       .map(([name]) => `${name} is declared but absent from the lockfile`);
@@ -181,12 +168,9 @@ describe('pin preflight · §2\'s pin table, as declarations and as resolutions'
   });
 
   it('`prosemirror-changeset` is 2.4.4, not the deferred 2.4.2 — in both surfaces', () => {
-    // Asserted on its own because it is the one pin that has had two candidate
-    // values. Both surfaces are checked because a lockfile-only or manifest-only
-    // disagreement is the failure this guards against.
+    // The one pin that has had two candidate values, so both surfaces are checked and the deferred value is named.
     expect(manifest.dependencies?.['prosemirror-changeset']).toBe('2.4.4');
     expect(resolved('prosemirror-changeset')).toEqual(['2.4.4']);
-    // And the deferred value is named, so the failure message says what it was.
     expect(EXPECTED_PINS['prosemirror-changeset']).not.toBe('2.4.2');
   });
 
@@ -210,12 +194,7 @@ describe('pin preflight · §2\'s pin table, as declarations and as resolutions'
 });
 
 describe('pin preflight · peer resolution, proved from the lockfile', () => {
-  /**
-   * §2's residue: "confirm every `prosemirror-*` peer range resolves against the
-   * pinned `@tiptap/pm`". The reading that matters is *one version per package*:
-   * a ProseMirror tree with two copies of `prosemirror-model` is the failure
-   * that produces `ERESOLVE` and, worse, a silent schema mismatch at runtime.
-   */
+  // §2's residue, read as one version per package: two copies of `prosemirror-model` is ERESOLVE or a silent schema mismatch.
   it('every `prosemirror-*` package resolves to exactly one version', () => {
     const pm = [...resolvedVersions.entries()].filter(([name]) => name.startsWith('prosemirror-'));
     expect(pm.length).toBeGreaterThan(10);
@@ -235,10 +214,7 @@ describe('pin preflight · peer resolution, proved from the lockfile', () => {
   });
 
   it('`prosemirror-model` is the single version remark-prosemirror peers on', () => {
-    // The one peer called out by name. §2.1 says "`prosemirror-model@1.25.12`
-    // satisfies remark-prosemirror's `^1.24.0` peer" — so the *installed* model
-    // version is asserted here, and the caret range is checked by the install
-    // having produced no ERESOLVE at all (the no-peer-warning claim).
+    // §2.1: 1.25.12 satisfies remark-prosemirror's `^1.24.0` peer; the range itself is checked by the install's lack of ERESOLVE.
     expect(resolved('prosemirror-model')).toEqual(['1.25.12']);
   });
 });

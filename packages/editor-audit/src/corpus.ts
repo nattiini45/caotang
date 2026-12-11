@@ -18,143 +18,146 @@ export interface CorpusEntry {
   note?: string;
 }
 
+/** The entries of one group, each stamped with the group's name. */
+const inGroup = (group: string, entries: readonly Omit<CorpusEntry, 'group'>[]): CorpusEntry[] => entries.map((entry) => ({ ...entry, group }));
+
 /* --- structural (§5: ATX/setext, break variants, thematic breaks) --------- */
-const STRUCTURAL: CorpusEntry[] = [
-  { name: 'paragraph', group: 'structural', input: 'A plain paragraph.', expect: 'exact' },
-  { name: 'atx-heading-1', group: 'structural', input: '# Title', expect: 'exact' },
-  { name: 'atx-heading-3', group: 'structural', input: '### Third level', expect: 'exact' },
-  { name: 'setext-heading', group: 'structural', input: 'Setext\n======', expect: 'exact',
+const STRUCTURAL = inGroup('structural', [
+  { name: 'paragraph', input: 'A plain paragraph.', expect: 'exact' },
+  { name: 'atx-heading-1', input: '# Title', expect: 'exact' },
+  { name: 'atx-heading-3', input: '### Third level', expect: 'exact' },
+  { name: 'setext-heading', input: 'Setext\n======', expect: 'exact',
     note: 'setext parses to heading depth 1; serialize is canonical ATX — a re-spelling (§5), not a loss' },
-  { name: 'thematic-break-stars', group: 'structural', input: '***', expect: 'exact',
+  { name: 'thematic-break-stars', input: '***', expect: 'exact',
     note: '§3.1 horizontal_rule — the scene separator' },
-  { name: 'thematic-break-dashes', group: 'structural', input: '---', expect: 'exact',
+  { name: 'thematic-break-dashes', input: '---', expect: 'exact',
     note: 'canonical rule is `***` (§5 stringify `rule` option) — a re-spelling, not a loss' },
-  { name: 'hard-break-two-space', group: 'structural', input: 'line one  \nline two', expect: 'exact' },
-  { name: 'hard-break-backslash', group: 'structural', input: 'line one\\\nline two', expect: 'exact',
+  { name: 'hard-break-two-space', input: 'line one  \nline two', expect: 'exact' },
+  { name: 'hard-break-backslash', input: 'line one\\\nline two', expect: 'exact',
     note: '§3.3 break: line-break style normalized (two-space) — a re-spelling, not a loss' },
-  { name: 'blockquote', group: 'structural', input: '> quoted', expect: 'exact' },
-  { name: 'blockquote-nested', group: 'structural', input: '> outer\n> > inner', expect: 'exact' },
-  { name: 'blockquote-lazy', group: 'structural', input: '> first\ncontinued lazily', expect: 'exact',
+  { name: 'blockquote', input: '> quoted', expect: 'exact' },
+  { name: 'blockquote-nested', input: '> outer\n> > inner', expect: 'exact' },
+  { name: 'blockquote-lazy', input: '> first\ncontinued lazily', expect: 'exact',
     note: 'lazy continuation is not a distinct mdast construct — the text is kept, so a re-spelling, not a loss' },
-];
+]);
 
 /* --- lists (§5: markers ×3, ordered . / ), tight/loose, task, 3-level) --- */
-const LISTS: CorpusEntry[] = [
-  { name: 'bullet-dash', group: 'lists', input: '- one\n- two', expect: 'exact',
+const LISTS = inGroup('lists', [
+  { name: 'bullet-dash', input: '- one\n- two', expect: 'exact',
     note: 'canonical bullet per §5 `bullet: "-"`' },
-  { name: 'bullet-star', group: 'lists', input: '* one\n* two', expect: 'exact',
+  { name: 'bullet-star', input: '* one\n* two', expect: 'exact',
     note: 'marker normalized to `-` — a re-spelling (§5), not a loss' },
-  { name: 'bullet-plus', group: 'lists', input: '+ one\n+ two', expect: 'exact',
+  { name: 'bullet-plus', input: '+ one\n+ two', expect: 'exact',
     note: 'marker normalized to `-` — a re-spelling (§5), not a loss' },
-  { name: 'ordered-dot', group: 'lists', input: '1. one\n2. two', expect: 'exact' },
-  { name: 'ordered-paren', group: 'lists', input: '1) one\n2) two', expect: 'exact',
+  { name: 'ordered-dot', input: '1. one\n2. two', expect: 'exact' },
+  { name: 'ordered-paren', input: '1) one\n2) two', expect: 'exact',
     note: 'delimiter normalized to `.` — a re-spelling (§5), not a loss' },
-  { name: 'ordered-start-3', group: 'lists', input: '3. three\n4. four', expect: 'exact',
+  { name: 'ordered-start-3', input: '3. three\n4. four', expect: 'exact',
     note: '§3.1 ordered_list `start?: number`' },
-  { name: 'list-loose', group: 'lists', input: '- one\n\n- two', expect: 'exact' },
-  { name: 'list-nested-3-level', group: 'lists',
+  { name: 'list-loose', input: '- one\n\n- two', expect: 'exact' },
+  { name: 'list-nested-3-level',
     input: '- level one\n  - level two\n    - level three', expect: 'exact',
     note: '§5 `listItemIndent: "one"`' },
-  { name: 'list-tab-indented', group: 'lists', input: '- one\n\t- nested', expect: 'exact',
+  { name: 'list-tab-indented', input: '- one\n\t- nested', expect: 'exact',
     note: 'tab indentation is not canonical; §5 rejects `listItemIndent: "tab"` — a re-spelling, not a loss' },
-  { name: 'list-task-item', group: 'lists', input: '- [ ] undone\n- [x] done', expect: 'degrade',
+  { name: 'list-task-item', input: '- [ ] undone\n- [x] done', expect: 'degrade',
     note: '§3.3: task lists are NOT in the v0.1 schema' },
-];
+]);
 
 /* --- emphasis / inline (§5: star/underscore, intraword, nesting, strike, backticks) --- */
-const INLINE: CorpusEntry[] = [
-  { name: 'emphasis-underscore', group: 'inline', input: '_emphasized_', expect: 'exact',
+const INLINE = inGroup('inline', [
+  { name: 'emphasis-underscore', input: '_emphasized_', expect: 'exact',
     note: 'canonical per §5 `emphasis: "_"`' },
-  { name: 'emphasis-star', group: 'inline', input: '*emphasized*', expect: 'exact',
+  { name: 'emphasis-star', input: '*emphasized*', expect: 'exact',
     note: 'normalized to `_` — a re-spelling (§5), not a loss' },
-  { name: 'strong-double-star', group: 'inline', input: '**strong**', expect: 'exact',
+  { name: 'strong-double-star', input: '**strong**', expect: 'exact',
     note: '§5 `strong: "*"` is a single asterisk — this is a real spec question; the content is exact (§3.3)' },
-  { name: 'intraword-underscore', group: 'inline', input: 'Kara_thal', expect: 'exact',
+  { name: 'intraword-underscore', input: 'Kara_thal', expect: 'exact',
     note: '§5: intraword `_` safety — a character name must not become em' },
-  { name: 'nested-emphasis', group: 'inline', input: '_outer **inner** outer_', expect: 'exact' },
-  { name: 'strike-in-emphasis', group: 'inline', input: '_gone and _struck_ together_', expect: 'degrade' },
-  { name: 'strike-gfm', group: 'inline', input: '~~struck~~', expect: 'exact',
+  { name: 'nested-emphasis', input: '_outer **inner** outer_', expect: 'exact' },
+  { name: 'strike-in-emphasis', input: '_gone and _struck_ together_', expect: 'degrade' },
+  { name: 'strike-gfm', input: '~~struck~~', expect: 'exact',
     note: '§3.3 `delete` → `strike`, needs remark-gfm' },
-  { name: 'inline-code', group: 'inline', input: '`code`', expect: 'exact',
+  { name: 'inline-code', input: '`code`', expect: 'exact',
     note: '§3.2 `code` is a MARK for inline code' },
-  { name: 'backtick-run-double', group: 'inline', input: '`` a ` b ``', expect: 'exact' },
-  { name: 'escape-bracket', group: 'inline', input: 'not \\[a link\\]', expect: 'exact' },
-  { name: 'entity', group: 'inline', input: '&amp; stays literal', expect: 'exact',
+  { name: 'backtick-run-double', input: '`` a ` b ``', expect: 'exact' },
+  { name: 'escape-bracket', input: 'not \\[a link\\]', expect: 'exact' },
+  { name: 'entity', input: '&amp; stays literal', expect: 'exact',
     note: 'remark applies no smart-punct transforms by default (§5) — the entity is decoded, which is a re-spelling, not a loss' },
-];
+]);
 
 /* --- links / images (§5 incl. the image-in-link composite) --------------- */
-const LINKS: CorpusEntry[] = [
-  { name: 'link-inline', group: 'links', input: '[text](https://example.com)', expect: 'exact' },
-  { name: 'link-title', group: 'links', input: '[text](https://example.com "Title")', expect: 'exact',
+const LINKS = inGroup('links', [
+  { name: 'link-inline', input: '[text](https://example.com)', expect: 'exact' },
+  { name: 'link-title', input: '[text](https://example.com "Title")', expect: 'exact',
     note: '§3.2 link `title?: string`' },
-  { name: 'link-angle-url', group: 'links', input: '[text](<https://example.com/a b>)', expect: 'exact',
+  { name: 'link-angle-url', input: '[text](<https://example.com/a b>)', expect: 'exact',
     note: 'the angle-bracket URL survives the round trip — a re-spelling, not a loss' },
-  { name: 'link-autolink', group: 'links', input: '<https://example.com>', expect: 'exact',
+  { name: 'link-autolink', input: '<https://example.com>', expect: 'exact',
     note: 'GFM autolink — the link survives, so a re-spelling, not a loss' },
-  { name: 'link-bare-url', group: 'links', input: 'https://example.com', expect: 'exact',
+  { name: 'link-bare-url', input: 'https://example.com', expect: 'exact',
     note: 'GFM autolink literal — the link survives, so a re-spelling, not a loss' },
-  { name: 'link-reference', group: 'links',
+  { name: 'link-reference',
     input: '[text][ref]\n\n[ref]: https://example.com', expect: 'degrade',
     note: '§3.3: expanded to a direct link, warning lossy-attribute' },
-  { name: 'image-basic', group: 'links', input: '![alt](img.png)', expect: 'exact',
+  { name: 'image-basic', input: '![alt](img.png)', expect: 'exact',
     note: '§3.1 image, parse+serialize only — no insert UI in v0.1' },
-  { name: 'image-title', group: 'links', input: '![alt](img.png "Title")', expect: 'exact' },
-  { name: 'image-in-link', group: 'links', input: '[![alt](img.png)](https://example.com)', expect: 'exact',
+  { name: 'image-title', input: '![alt](img.png "Title")', expect: 'exact' },
+  { name: 'image-in-link', input: '[![alt](img.png)](https://example.com)', expect: 'exact',
     note: '§5 names this composite explicitly' },
-  { name: 'image-reference', group: 'links',
+  { name: 'image-reference',
     input: '![alt][ref]\n\n[ref]: img.png', expect: 'degrade',
     note: '§3.3: expanded to a direct image' },
-];
+]);
 
 /* --- blocks (§5: fenced/indented code, long fence, tables, raw HTML) ------ */
-const BLOCKS: CorpusEntry[] = [
-  { name: 'code-fenced', group: 'blocks', input: '```js\nconst a = 1;\n```', expect: 'exact',
+const BLOCKS = inGroup('blocks', [
+  { name: 'code-fenced', input: '```js\nconst a = 1;\n```', expect: 'exact',
     note: '§3.1 code_block `language?: string`' },
-  { name: 'code-fence-no-lang', group: 'blocks', input: '```\nplain\n```', expect: 'exact' },
-  { name: 'code-fence-longer-than-content', group: 'blocks', input: '````\n```\n````', expect: 'exact',
+  { name: 'code-fence-no-lang', input: '```\nplain\n```', expect: 'exact' },
+  { name: 'code-fence-longer-than-content', input: '````\n```\n````', expect: 'exact',
     note: 'canonical fence is three backticks (§5) — a re-spelling, not a loss' },
-  { name: 'code-indented', group: 'blocks', input: '    indented code', expect: 'exact',
+  { name: 'code-indented', input: '    indented code', expect: 'exact',
     note: 'indented code is not a fenced construct — the code survives, so a re-spelling, not a loss' },
-  { name: 'table-gfm', group: 'blocks',
+  { name: 'table-gfm',
     input: '| a | b |\n| --- | --- |\n| 1 | 2 |', expect: 'degrade',
     note: '§3.3: tables degrade, each row one paragraph line, warning lossy-structure' },
-  { name: 'html-raw-block', group: 'blocks', input: '<div>raw</div>', expect: 'degrade',
+  { name: 'html-raw-block', input: '<div>raw</div>', expect: 'degrade',
     note: '§3.3: rendered as literal text paragraph, warning unsupported-node' },
-  { name: 'html-raw-inline', group: 'blocks', input: 'text with <span>html</span> inside', expect: 'degrade' },
-  { name: 'footnote-reference', group: 'blocks',
+  { name: 'html-raw-inline', input: 'text with <span>html</span> inside', expect: 'degrade' },
+  { name: 'footnote-reference',
     input: 'Text[^1]\n\n[^1]: The note.', expect: 'degrade',
     note: '§3.3 at the preflight: footnotes degrade. Since #270 the product keeps them as footnotes (§3.4, exact content); this entry stays the preflight’s claim about the library alone, which still throws on `footnoteReference`. The product’s footnote fixtures are in packages/editor/test (pipeline.test.ts, footnotes.test.ts).' },
-];
+]);
 
 /* --- Caotang-specific (§5 dialect contract + §13 D2) ------------------------ */
-const CAOTANG: CorpusEntry[] = [
-  { name: 'scene-separator', group: 'caotang', input: 'Before.\n\n***\n\nAfter.', expect: 'exact',
+const CAOTANG = inGroup('caotang', [
+  { name: 'scene-separator', input: 'Before.\n\n***\n\nAfter.', expect: 'exact',
     note: 'the `***` scene separator must survive a load/save cycle' },
-  { name: 'percent-comment-line', group: 'caotang', input: '%% a synopsis comment', expect: 'exact',
+  { name: 'percent-comment-line', input: '%% a synopsis comment', expect: 'exact',
     note: '§13 D2: `%%` is plain text in v0.1 — byte-identical is the whole point' },
-  { name: 'at-mention', group: 'caotang', input: 'Ask @Kara about it.', expect: 'exact',
+  { name: 'at-mention', input: 'Ask @Kara about it.', expect: 'exact',
     note: '§13 D2: `@` mentions are plain text in v0.1' },
-  { name: 'no-smart-punct', group: 'caotang', input: '"quoted" -- dash ... ellipsis', expect: 'exact',
+  { name: 'no-smart-punct', input: '"quoted" -- dash ... ellipsis', expect: 'exact',
     note: '§5: remark applies no smart-punct transforms by default' },
-  { name: 'front-matter-strip', group: 'caotang',
+  { name: 'front-matter-strip',
     input: 'The body.', expect: 'exact',
-    note: '§5 step 1 strips YAML front matter BEFORE the pipeline, and @caotang/store owns that — so the corpus takes the body projection only. Recorded separately: feeding raw front matter straight into remark-prosemirror does NOT strip it (see `FRONT_MATTER_NOT_STRIPPED`).' },
-];
+    note: '§5 step 1 strips YAML front matter BEFORE the pipeline, and @caotang/store owns that — so the corpus takes the body projection only. Recorded separately: feeding raw front matter straight into remark-prosemirror does NOT strip it (see `FINDINGS.frontMatterStripIsLoadBearing`).' },
+]);
 
 /* --- Obsidian spacing samples ------------------------------------------- */
-const OBSIDIAN_SPACING: CorpusEntry[] = [
-  { name: 'obsidian-4space-nested', group: 'obsidian',
+const OBSIDIAN_SPACING = inGroup('obsidian', [
+  { name: 'obsidian-4space-nested',
     input: '- one\n    - nested four-space', expect: 'exact',
     note: 'Obsidian 4-space imports normalize behind the re-style notice — a re-spelling, not a loss' },
-  { name: 'obsidian-loose-list', group: 'obsidian',
+  { name: 'obsidian-loose-list',
     input: '- one\n\n  paragraph in item', expect: 'exact' },
-  { name: 'obsidian-blank-line-list', group: 'obsidian',
+  { name: 'obsidian-blank-line-list',
     input: '- one\n\n- two', expect: 'exact' },
-  { name: 'obsidian-heading-spacing', group: 'obsidian',
+  { name: 'obsidian-heading-spacing',
     input: '#Title\n\nno space after hash', expect: 'exact',
     note: 'Obsidian spacing sample — the paragraph survives, so a re-spelling, not a loss' },
-];
+]);
 
 export const CORPUS: CorpusEntry[] = [...STRUCTURAL, ...LISTS, ...INLINE, ...LINKS, ...BLOCKS, ...CAOTANG, ...OBSIDIAN_SPACING];
 

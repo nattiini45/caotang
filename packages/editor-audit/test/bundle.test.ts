@@ -17,14 +17,13 @@ const distDir = join(packageRoot, 'dist');
  * prose, `yjs` inside `linkifyjs`) — and a needle list that cries wolf gets deleted, which is how a cloud SDK ships.
  */
 const CLOUD_NEEDLES = [
-  // Tiptap Cloud / Pro by name, as whole identifiers.
   { needle: '@tiptap-cloud', why: 'Tiptap Cloud SDK' },
   { needle: '@hocuspocus', why: 'Tiptap Cloud collaboration server client' },
   { needle: 'tiptap.cloud', why: 'Tiptap Cloud host' },
   { needle: 'api.tiptap.cloud', why: 'Tiptap Cloud API host' },
   { needle: 'cloud.tiptap.dev', why: 'Tiptap Cloud dev host' },
   { needle: '@tiptap-pro', why: 'Tiptap Pro paid namespace' },
-  // Collaboration runtime. `collaboration` alone is NOT a needle — see above.
+  // Collaboration runtime; `collaboration` alone is not a needle.
   { needle: 'y-prosemirror', why: 'Yjs ProseMirror binding' },
   { needle: 'y-websocket', why: 'Yjs websocket provider' },
   { needle: 'y-indexeddb', why: 'Yjs persistence provider' },
@@ -65,7 +64,6 @@ function needleHits(bundle: string, needle: string): boolean {
   return new RegExp(`(?:^|[^\\w$.])(?:from|import|require)\\s*\\(?\\s*['"\`]${escaped}['"\`]`).test(bundle);
 }
 
-
 let bundleFiles: string[] = [];
 let bundleText = '';
 let chunks: Array<{ name: string; bytes: number }> = [];
@@ -90,8 +88,7 @@ describe('preflight · the bundle audit', () => {
   it('the §10 extension set actually builds', () => {
     expect(existsSync(distDir)).toBe(true);
     expect(bundleFiles.length).toBeGreaterThan(0);
-    // 55 modules transformed in the manual run; a bundle this small would mean
-    // the extensions were tree-shaken out and the audit audited nothing.
+    // A smaller bundle would mean the extensions were tree-shaken out and the audit audited nothing.
     expect(bundleText.length).toBeGreaterThan(100_000);
   });
 
@@ -106,15 +103,13 @@ describe('preflight · the bundle audit', () => {
     for (const pattern of YJS_NEEDLES) {
       if (pattern.test(bundleText)) found.push(`${pattern.source} (Yjs runtime)`);
     }
-    // Named individually so a failure says which surface appeared, rather than
-    // "the grep failed".
+    // Named individually so a failure says which surface appeared.
     expect(found).toEqual([]);
   });
 
   it('the needle matcher still has teeth -- fires on a real import, quiet on prose', () => {
-    // Both halves are asserted: a matcher that matches nothing and one that matches prose both report no failures.
-    // 1. **It still fires.** A paid package genuinely referenced as a specifier
-    //    must be caught, in every form a bundler emits it.
+    // Both halves: a matcher that matches nothing and one that matches prose both report no failures.
+    // It fires on a paid package referenced as a specifier, in every form a bundler emits it.
     for (const emitted of [
       `import x from "@tiptap/extension-collaboration";`,
       `import"@tiptap/extension-collaboration";`,
@@ -125,16 +120,13 @@ describe('preflight · the bundle audit', () => {
         .toBe(true);
     }
 
-    // 2. **It is quiet on prose.** This is the JSDoc that actually broke the
-    //    audit on 2026-10-02, copied from the bundle verbatim.
+    // It is quiet on prose: the JSDoc Tiptap ships, copied from the bundle verbatim.
     const jsdoc =
       '* **Important**: If the `@tiptap/extension-collaboration` package is used, make sure to remove\n' +
       '* the `undo-redo` extension, as it is not compatible with the `collaboration` extension.';
     expect(needleHits(jsdoc, '@tiptap/extension-collaboration')).toBe(false);
 
-    // And the classification itself: a hostname is not a package name, so it
-    // keeps the substring match — otherwise `tiptap.cloud` would silently stop
-    // being checked in specifier position.
+    // A hostname is not a package name, so it keeps the substring match.
     expect(isPackageNeedle('@tiptap/extension-collaboration')).toBe(true);
     expect(isPackageNeedle('tiptap.cloud')).toBe(false);
     expect(needleHits('const u = "https://tiptap.cloud/api"', 'tiptap.cloud')).toBe(true);
@@ -143,51 +135,34 @@ describe('preflight · the bundle audit', () => {
   it('the false-positive needles are still absent — the sharp ones just are not `collaboration`', () => {
     // The needles that tripped are still checked, in a form the shipped stack's own strings do not match.
     expect(bundleText).not.toMatch(/y-prosemirror|y-websocket/);
-    // `collaboration` DOES legitimately appear (prosemirror-history's doc
-    // comment, UndoRedo's storage key) — asserted here so a future reader
-    // knows the absence is measured, not assumed.
+    // `collaboration` does legitimately appear (prosemirror-history's doc comment, UndoRedo's storage key).
     expect(bundleText.includes('collaboration')).toBe(true);
   });
 
   it('no bare `fetch(` to a remote origin — the generic cloud escape hatch', () => {
-    // `fetch` appears legitimately in library code paths that never run
-    // offline-first, so the assertion is on a *remote* call, not the word.
+    // `fetch` appears legitimately in library code, so the assertion is on a remote call, not the word.
     const remoteFetches = [...bundleText.matchAll(/fetch\(\s*["'`](https?:)?\/\//g)];
     expect(remoteFetches.map((m) => m[0])).toEqual([]);
   });
 
   it('`diff-match-patch` really is lazy — a separate, non-empty chunk', () => {
-    // §2 requires it lazy-loaded. The first cut of the audit exported only the
-    // string 'diff-match-patch', the dynamic import was elided, and the chunk
-    // came out 0.00 kB — an audit that would have passed while auditing nothing.
+    // §2 requires it lazy-loaded; an elided dynamic import would emit an empty chunk.
     const lazy = chunks.find((chunk) => chunk.name.startsWith('diff-match-patch'));
     expect(lazy, 'no diff-match-patch chunk emitted').toBeDefined();
     expect(lazy!.bytes).toBeGreaterThan(10_000);
 
-    // And it is genuinely *absent* from the main chunk, not merely duplicated.
-    // The first cut of this assertion read the joined text of every chunk and
-    // so matched the lazy chunk's own contents — a check that could only ever
-    // fail, never pass, for the wrong reason.
-    //
-    // The claim needs care: the main chunk legitimately *references* the
-    // dependency, because the dynamic `import()` specifier has to survive
-    // there or there would be no loader at all. Measured, the main chunk holds
-    // 4 such lines and **zero** calls into the implementation. So the assertion
-    // is on the implementation, not on the name.
+    // Absent from the main chunk, read on its own: the main chunk keeps the `import()` loader, so the assertion is on the
+    // implementation, not on the name.
     const mainChunk = bundleFiles.find((name) => name === 'audit.js');
     expect(mainChunk).toBeDefined();
     const mainText = readFileSync(join(distDir, mainChunk!), 'utf8');
-    // The loader stub is present …
     expect(mainText).toMatch(/import\("\.\/diff-match-patch-[^"]+\.js"\)/);
-    // … and the implementation is not.
     expect(mainText).not.toMatch(/diff_match_patch\(/);
     expect(mainText).not.toMatch(/diff_match_patch_halfMatch/);
   });
 
   it('the bundle is dominated by ProseMirror, not by a vendor SDK', () => {
-    // A size floor with a reason: 846 kB unminified is what the PM stack plus
-    // the §10 extensions cost. If a future pin swapped in something with a
-    // transitive tree, this moves and the change is noticed.
+    // The PM stack plus the §10 extensions cost this much unminified; a pin with a transitive tree moves it.
     const main = chunks.find((chunk) => chunk.name === 'audit.js');
     expect(main).toBeDefined();
     expect(main!.bytes).toBeGreaterThan(500_000);
