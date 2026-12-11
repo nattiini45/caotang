@@ -289,6 +289,62 @@ export function leapCycleYears(rules: readonly { every: number }[]): number | un
   return cycle;
 }
 
+/** The epoch: a shown year, a month of the definition and a day that month can hold in a leap year. */
+function readEpoch(raw: unknown, months: readonly CalendarMonth[], yearZero: YearZeroPolicy | undefined, out: Collector): CalendarEpoch | undefined {
+  if (!isRecord(raw)) {
+    out.add('epoch', 'wrong-type', 'must be an object with a year, a month and a day.', { expected: 'an object' });
+    return undefined;
+  }
+  closedKeys(raw, ['year', 'month', 'day'], 'epoch', out);
+  const year = wholeNumber(raw['year'], 'epoch.year', -CALENDAR_LIMITS.yearMagnitude, CALENDAR_LIMITS.yearMagnitude, out);
+  const month = wholeNumber(raw['month'], 'epoch.month', 1, Math.max(months.length, 1), out);
+  const maxDay = month === undefined ? CALENDAR_LIMITS.entryDays : (months[month - 1]?.days ?? 0) + (months[month - 1]?.leapDays ?? 0);
+  const day = wholeNumber(raw['day'], 'epoch.day', 1, Math.max(maxDay, 1), out);
+  if (year === 0 && yearZero === 'skip') out.add('epoch.year', 'year-zero', 'cannot be 0, because this calendar has no year 0.');
+  else if (year !== undefined && month !== undefined && day !== undefined) return { year, month, day };
+  return undefined;
+}
+
+/** The eras in order: the first reaches back without end, each later one starts after the one before it. */
+function readEras(list: readonly unknown[] | undefined, yearZero: YearZeroPolicy | undefined, out: Collector): CalendarEra[] {
+  const eras: CalendarEra[] = [];
+  const eraNames = new Set<string>();
+  let previousStart: number | undefined;
+  eachObject(list, 'eras', 'a name', ['name', 'startYear', 'reversed'], out, (raw, field, index) => {
+    const eraName = readName(raw['name'], `${field}.name`, CALENDAR_LIMITS.nameChars, out);
+    if (eraName !== undefined) {
+      const key = foldName(eraName);
+      if (eraNames.has(key)) out.add(`${field}.name`, 'duplicate', 'repeats the name of another era.', { other: 'another era' });
+      eraNames.add(key);
+    }
+    const reversed = trueOrFalse(raw, 'reversed', field, out);
+    let startYear: number | undefined;
+    if (index === 0) {
+      if (raw['startYear'] !== undefined) out.add(`${field}.startYear`, 'era-first-start', 'must be left out: the first era reaches back without end, and the next era says where it stops.');
+    } else if (raw['startYear'] === undefined) {
+      out.add(`${field}.startYear`, 'era-start-required', 'is needed: every era after the first begins in a year.');
+    } else {
+      startYear = wholeNumber(raw['startYear'], `${field}.startYear`, -CALENDAR_LIMITS.yearMagnitude, CALENDAR_LIMITS.yearMagnitude, out);
+      if (startYear === 0 && yearZero === 'skip') {
+        out.add(`${field}.startYear`, 'year-zero', 'cannot be 0, because this calendar has no year 0.');
+        startYear = undefined;
+      }
+      if (startYear !== undefined && yearZero !== undefined) {
+        const contiguous = contiguousYear(startYear, yearZero);
+        if (previousStart !== undefined && contiguous <= previousStart) {
+          out.add(`${field}.startYear`, 'era-order', 'must come after the year the era before it begins in.');
+        }
+        previousStart = contiguous;
+      }
+    }
+    if (reversed === true && index !== 0) out.add(`${field}.reversed`, 'era-reversed', 'is only for the first era, whose years count down toward the second.');
+    if (reversed === true && index === 0 && (list?.length ?? 0) < 2) out.add(`${field}.reversed`, 'era-reversed', 'needs a second era to count down toward.');
+    if (eraName === undefined) return;
+    eras.push({ name: eraName, ...(startYear === undefined ? {} : { startYear }), ...(reversed === true && index === 0 ? { reversed } : {}) });
+  });
+  return eras;
+}
+
 /**
  * Reads a definition as data and returns it in canonical form: keys in a fixed order, defaults left out, names in NFC.
  * Everything that can be decided from the definition's own fields is decided here; what needs the calendar's arithmetic
@@ -394,55 +450,9 @@ export function normalizeCalendarDefinition(input: unknown): CalendarValidation 
     }
   }
 
-  const epochRaw = input['epoch'];
-  let epoch: CalendarEpoch | undefined;
-  if (!isRecord(epochRaw)) out.add('epoch', 'wrong-type', 'must be an object with a year, a month and a day.', { expected: 'an object' });
-  else {
-    closedKeys(epochRaw, ['year', 'month', 'day'], 'epoch', out);
-    const year = wholeNumber(epochRaw['year'], 'epoch.year', -CALENDAR_LIMITS.yearMagnitude, CALENDAR_LIMITS.yearMagnitude, out);
-    const month = wholeNumber(epochRaw['month'], 'epoch.month', 1, Math.max(months.length, 1), out);
-    const maxDay = month === undefined ? CALENDAR_LIMITS.entryDays : (months[month - 1]?.days ?? 0) + (months[month - 1]?.leapDays ?? 0);
-    const day = wholeNumber(epochRaw['day'], 'epoch.day', 1, Math.max(maxDay, 1), out);
-    if (year === 0 && yearZero === 'skip') out.add('epoch.year', 'year-zero', 'cannot be 0, because this calendar has no year 0.');
-    else if (year !== undefined && month !== undefined && day !== undefined) epoch = { year, month, day };
-  }
-
+  const epoch = readEpoch(input['epoch'], months, yearZero, out);
   const eraList = listOf(input, 'eras', CALENDAR_LIMITS.eras, out);
-  const eras: CalendarEra[] = [];
-  const eraNames = new Set<string>();
-  let previousStart: number | undefined;
-  eachObject(eraList, 'eras', 'a name', ['name', 'startYear', 'reversed'], out, (raw, field, index) => {
-    const eraName = readName(raw['name'], `${field}.name`, CALENDAR_LIMITS.nameChars, out);
-    if (eraName !== undefined) {
-      const key = foldName(eraName);
-      if (eraNames.has(key)) out.add(`${field}.name`, 'duplicate', 'repeats the name of another era.', { other: 'another era' });
-      eraNames.add(key);
-    }
-    const reversed = trueOrFalse(raw, 'reversed', field, out);
-    let startYear: number | undefined;
-    if (index === 0) {
-      if (raw['startYear'] !== undefined) out.add(`${field}.startYear`, 'era-first-start', 'must be left out: the first era reaches back without end, and the next era says where it stops.');
-    } else if (raw['startYear'] === undefined) {
-      out.add(`${field}.startYear`, 'era-start-required', 'is needed: every era after the first begins in a year.');
-    } else {
-      startYear = wholeNumber(raw['startYear'], `${field}.startYear`, -CALENDAR_LIMITS.yearMagnitude, CALENDAR_LIMITS.yearMagnitude, out);
-      if (startYear === 0 && yearZero === 'skip') {
-        out.add(`${field}.startYear`, 'year-zero', 'cannot be 0, because this calendar has no year 0.');
-        startYear = undefined;
-      }
-      if (startYear !== undefined && yearZero !== undefined) {
-        const contiguous = contiguousYear(startYear, yearZero);
-        if (previousStart !== undefined && contiguous <= previousStart) {
-          out.add(`${field}.startYear`, 'era-order', 'must come after the year the era before it begins in.');
-        }
-        previousStart = contiguous;
-      }
-    }
-    if (reversed === true && index !== 0) out.add(`${field}.reversed`, 'era-reversed', 'is only for the first era, whose years count down toward the second.');
-    if (reversed === true && index === 0 && (eraList?.length ?? 0) < 2) out.add(`${field}.reversed`, 'era-reversed', 'needs a second era to count down toward.');
-    if (eraName === undefined) return;
-    eras.push({ name: eraName, ...(startYear === undefined ? {} : { startYear }), ...(reversed === true && index === 0 ? { reversed } : {}) });
-  });
+  const eras = readEras(eraList, yearZero, out);
 
   if (out.problems.length > 0 || id === undefined || name === undefined || yearZero === undefined || epoch === undefined || months.length !== (monthList?.length ?? 0)) {
     return { ok: false, problems: out.problems };
