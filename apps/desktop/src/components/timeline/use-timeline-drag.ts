@@ -37,6 +37,8 @@ interface Drag {
   /** The animation frame that will draw the ghost or pan, once one is asked for. */
   frame: number | null;
   last: Point;
+  /** Removes the window listeners the press added. */
+  readonly listening: AbortController;
 }
 
 /** What a drop at a point would propose, and where its ghost stands. */
@@ -161,20 +163,8 @@ export function useTimelineDrag(context: DragContext) {
   const dragRef = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
 
-  // Built once, so the listeners added to `window` are the ones removed; each reads the view as it last rendered.
+  // Built once; each handler reads the view as it last rendered.
   const gestures = useMemo(() => {
-    const listen = (): void => {
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-      window.addEventListener('pointercancel', onCancel);
-      window.addEventListener('keydown', onKey, true);
-    };
-    const unlisten = (): void => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onCancel);
-      window.removeEventListener('keydown', onKey, true);
-    };
     const end = (apply: boolean, client?: Point): void => {
       const drag = dragRef.current;
       if (drag === null) return;
@@ -185,7 +175,7 @@ export function useTimelineDrag(context: DragContext) {
         // A pan's last moves wait for that frame: the release lands them now, so a quick drag pans the whole way it was dragged.
         if (drag.kind === 'pan' && apply && el !== null) panTo(el, drag, client ?? drag.last);
       }
-      unlisten();
+      drag.listening.abort();
       const ghost = ctx.current.ghostRef.current;
       if (ghost !== null) ghost.hidden = true;
       el?.classList.remove('is-panning');
@@ -231,9 +221,6 @@ export function useTimelineDrag(context: DragContext) {
       const drag = dragRef.current;
       if (drag !== null && event.pointerId === drag.pointerId) end(true, { x: event.clientX, y: event.clientY });
     }
-    function onCancel(): void {
-      end(false);
-    }
     function onKey(event: KeyboardEvent): void {
       const drag = dragRef.current;
       if (event.key !== 'Escape' || drag === null) return;
@@ -246,8 +233,13 @@ export function useTimelineDrag(context: DragContext) {
       const el = ctx.current.scrollRef.current;
       if (dragRef.current !== null || el === null) return;
       const start = { x: event.clientX, y: event.clientY };
-      dragRef.current = { kind, pointerId: event.pointerId, start, startScroll: { x: el.scrollLeft, y: el.scrollTop }, item, pin, phase: 'pressed', frame: null, last: start };
-      listen();
+      const listening = new AbortController();
+      dragRef.current = { kind, pointerId: event.pointerId, start, startScroll: { x: el.scrollLeft, y: el.scrollTop }, item, pin, phase: 'pressed', frame: null, last: start, listening };
+      const { signal } = listening;
+      window.addEventListener('pointermove', onMove, { signal });
+      window.addEventListener('pointerup', onUp, { signal });
+      window.addEventListener('pointercancel', () => end(false), { signal });
+      window.addEventListener('keydown', onKey, { capture: true, signal });
     };
     const pressable = (event: ReactPointerEvent<HTMLElement>): boolean => event.button === 0 && event.isPrimary && !ctx.current.agenda;
     const narrative = (): boolean => ctx.current.ghost.model.axis.kind === 'narrative';
