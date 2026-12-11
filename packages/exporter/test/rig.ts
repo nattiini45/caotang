@@ -52,6 +52,15 @@ export function exporterRig(options: ExporterRigOptions = {}) {
   };
 }
 
+/** A promise the test resolves by hand, so a job can be held open while the next one is queued. */
+export function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
 /** The `exports/` path a compile's digest names first. */
 export function outputOf(outcome: { readonly result?: unknown }): string {
   return (outcome.result as ExportCommandDigest).output;
