@@ -1,12 +1,7 @@
 /*
- * Modern's dialogs, menus, notices and projects screen (docs/architecture/modern-interface.md §6, §7.6, §8.2, §8.3, §8.6, §9.5; M10,
- * #311). The components are Classic's own (same markup, handlers and focus code); only their look changes here. A fallback changes a
- * token, never a rule.
- *
- * Sheet glass: muted text on the spec's thick glass falls to about 2.3:1, so dialogs, menus and toasts take a denser glass, settled by
- * e2e/unit/modern-surfaces.spec.ts (§9.3). A dialog's sheet sits over its own veil; a menu or a toast has none and is denser still, so
- * the page's words never read through even where a browser drops the blur (#358). Popovers, Scene info, the palette, the agent window
- * and the unpinned binder sidebar share the float material; glass stays on the chrome over the wallpaper.
+ * Modern's dialogs, menus, notices and projects screen (docs/architecture/modern-interface.md §6, §7.6, §8.2, §8.3, §8.6, §9.5; #311):
+ * Classic's own components, restyled. Muted text on thick glass falls to about 2.3:1, so they take a denser sheet glass (§9.3,
+ * e2e/unit/modern-surfaces.spec.ts); a menu or a toast has no veil and is denser still, so the page never reads through (#358).
  */
 
 /* ---- Tokens. The scheme blocks set the primitives (--m-*); the --mat-* names are what the rules read and what a fallback changes. ---- */
