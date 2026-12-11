@@ -130,11 +130,12 @@ export const TIME_OF_DAY: Readonly<Intl.DateTimeFormatOptions> = { hour: 'numeri
 
 /**
  * The collator for the writer's own names (D9, i18n.md §4.3): codex names, characters, keywords. They are content, so they
- * sort by the project language whatever the interface language is; a project with no language sorts by the interface's.
+ * sort by the project language whatever the interface language is; a project with no language sorts by `fallback`, the
+ * interface's locale unless a model test pins another.
  */
-export function namesCollator(projectLanguage: string | undefined): Intl.Collator {
+export function namesCollator(projectLanguage: string | undefined, fallback?: string): Intl.Collator {
   const tag = projectLanguage?.trim() ?? '';
-  return collatorFor(tag === '' ? interfaceLocale() : tag);
+  return collatorFor(tag === '' ? (fallback ?? interfaceLocale()) : tag);
 }
 
 /** The collator for lists the interface itself orders, such as the projects on Home: the formatter locale. */

@@ -45,11 +45,8 @@ import { messages as enMessages } from './locales/en/messages.po';
 /** The source locale. Always shipped; the per-message fallback (§3.3). */
 export const SOURCE_LOCALE_TAG = 'en';
 
-/** A catalogue the loader can resolve: its file/id name and the language tag it is activated under. */
-export type Catalogue = InterfaceCatalogue;
-
 /** The pseudo catalogues and the valid root tags they stand for, for tests and the dev picker. */
-export const PSEUDO_CATALOGUES: readonly Catalogue[] = pseudoCatalogues();
+export const PSEUDO_CATALOGUES: readonly InterfaceCatalogue[] = pseudoCatalogues();
 
 /** A tag with no catalogue in this build. */
 export class UnknownCatalogueError extends Error {
@@ -88,7 +85,7 @@ export class MissingChunkCatalogueError extends Error {
 }
 
 /** The table row for a tag, or a refusal. `dev` is injectable so a test can pin the production branch. */
-export function catalogueForTag(tag: string, dev: boolean = import.meta.env.DEV): Catalogue {
+export function catalogueForTag(tag: string, dev: boolean = import.meta.env.DEV): InterfaceCatalogue {
   const identity = interfaceCatalogueForTag(tag);
   if (identity === undefined) throw new UnknownCatalogueError(tag);
   if (identity.pseudo && !dev) throw new PseudoCatalogueUnavailableError(tag);
@@ -221,7 +218,7 @@ export async function loadMessages(tag: string, dev?: boolean): Promise<Messages
  * Load a tag's catalogue, then activate it under its **tag** (§3.3: activation follows a successful
  * load). A failed load leaves the active locale untouched.
  */
-export async function activateCatalogue(tag: string, dev?: boolean): Promise<Catalogue> {
+export async function activateCatalogue(tag: string, dev?: boolean): Promise<InterfaceCatalogue> {
   const entry = catalogueForTag(tag, dev);
   const messages = await messagesFor(entry.id);
   i18n.loadAndActivate({ locale: entry.tag, messages });
