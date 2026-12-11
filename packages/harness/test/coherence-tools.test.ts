@@ -18,7 +18,7 @@ import { capOf, fitsCap } from '../src/index.js';
 import { CHAPTER_ONE, OPENED, STORM, TICK, makeHarness, makeState, refusalOf, run, valueOf } from './fixtures.js';
 import type { CommandRegistry } from '@caotang/bus';
 import { createTestBus } from '@caotang/bus/testing';
-import { loadCoherence, saveCoherence, type CoherenceFile, type Finding } from '@caotang/coherence';
+import { emptyCoherenceFile, loadCoherence, saveCoherence, type CoherenceFile, type Finding } from '@caotang/coherence';
 import { MemoryArtifactFs, addDocument, type ProjectState } from '@caotang/store';
 
 const FINDING = 'f_AAAAAAAAAA';
@@ -46,12 +46,13 @@ function seedFinding(state: ProjectState): void {
   };
   // The state holds the store's structural copy of the file; the coherence module's file is that copy's
   // subtype, so this is the one cast a test needs to seed a finding the engine will read as it is.
-  const file = (state.coherence ?? (state.coherence = emptyFile())) as unknown as CoherenceFile;
+  const file = (state.coherence ??= emptyCoherenceFile()) as unknown as CoherenceFile;
   file.findings.push(finding);
 }
 
-function emptyFile(): NonNullable<ProjectState['coherence']> {
-  return { formatVersion: 1, findings: [], runs: [], sceneMeta: {}, worldRules: [], knowledge: [], reviewState: {} };
+/** Twenty-one more scenes in chapter one: a full scope over the 20-document guard. Their ids, in order. */
+function overTheGuard(state: ProjectState): string[] {
+  return Array.from({ length: 21 }, (_, index) => addDocument(state, { parentId: CHAPTER_ONE, title: `Scene ${index}`, body: `Scene ${index} is here.`, now: OPENED }).id);
 }
 
 describe('coherence.scan (coherence.md §7 tool 15)', () => {
@@ -82,7 +83,7 @@ describe('coherence.scan (coherence.md §7 tool 15)', () => {
 
   it('refuses a scope over the document guard in words a read caller can act on, and the one-document scan it names runs', () => {
     const state = makeState();
-    const ids = Array.from({ length: 21 }, (_, index) => addDocument(state, { parentId: CHAPTER_ONE, title: `Scene ${index}`, body: `Scene ${index} is here.`, now: OPENED }).id);
+    const ids = overTheGuard(state);
     const harness = makeHarness({}, state);
     const error = refusalOf(run(harness, 'coherence.scan', { scope: { mode: 'full' } }));
     expect(error.code).toBe('invalid-params');
@@ -127,7 +128,7 @@ describe('coherence.scan (coherence.md §7 tool 15)', () => {
 
   it('refuses a scope over the guard without the writer’s agreement, and runs it once the turn carries a one-step confirmation (coherence.md §7 tool 15)', () => {
     const state = makeState();
-    Array.from({ length: 21 }, (_, index) => addDocument(state, { parentId: CHAPTER_ONE, title: `Scene ${index}`, body: `Scene ${index} is here.`, now: OPENED }));
+    overTheGuard(state);
     const harness = makeHarness({}, state);
     expect(refusalOf(run(harness, 'coherence.scan', { scope: { mode: 'full' } })).code).toBe('invalid-params');
     expect(state.coherence?.runs ?? []).toHaveLength(0);
