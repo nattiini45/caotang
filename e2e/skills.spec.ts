@@ -2,10 +2,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import { expect, test as base, type Locator, type Page } from '@playwright/test';
 
 import { agent } from './agent-page.js';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint, type FakeRequest } from './endpoint.js';
+import { answerWith, holdPosts, newFolderChapter, newTypedScene } from './agent-run-support.js';
+import { planThenAnswer, type FakeRequest } from './endpoint.js';
 import { createProject, waitForSaved, loose } from './support.js';
 import { storedZip } from './zip-entries.js';
 
@@ -18,17 +19,23 @@ import { storedZip } from './zip-entries.js';
 const STYLE = 'Keep every sentence in close third person and past tense.';
 const SKILL_MD = ['---', 'name: close-third', 'description: Draft scenes in close third person, past tense.', '---', '', STYLE, ''].join('\n');
 
-/** A skill folder on disk, as a writer would have one: its instructions, a reference and a script. */
-function skillFolder(): string {
-  const root = mkdtempSync(join(tmpdir(), 'caotang-skills-'));
-  const folder = join(root, 'close-third');
-  mkdirSync(join(folder, 'references'), { recursive: true });
-  mkdirSync(join(folder, 'scripts'), { recursive: true });
-  writeFileSync(join(folder, 'SKILL.md'), SKILL_MD);
-  writeFileSync(join(folder, 'references', 'voice.md'), 'Stay with the narrator. Never leave the room.\n');
-  writeFileSync(join(folder, 'scripts', 'check.sh'), 'echo "not run by Caotang"\n');
-  return folder;
-}
+/** SKILL_MD limited to reading its own files and documents. */
+const BOUNDED_MD = SKILL_MD.replace('---\n\n', 'allowed-tools: skill.read doc.read\n---\n\n');
+
+/** Each test's skill folder on disk, as a writer would have one: its instructions, a reference and a script; removed afterwards. */
+const test = base.extend<{ folder: string }>({
+  folder: async ({ browserName: _browserName }, provide) => {
+    const root = mkdtempSync(join(tmpdir(), 'caotang-skills-'));
+    const folder = join(root, 'close-third');
+    mkdirSync(join(folder, 'references'), { recursive: true });
+    mkdirSync(join(folder, 'scripts'), { recursive: true });
+    writeFileSync(join(folder, 'SKILL.md'), SKILL_MD);
+    writeFileSync(join(folder, 'references', 'voice.md'), 'Stay with the narrator. Never leave the room.\n');
+    writeFileSync(join(folder, 'scripts', 'check.sh'), 'echo "not run by Caotang"\n');
+    await provide(folder);
+    rmSync(root, { recursive: true, force: true });
+  },
+});
 
 async function openSkills(page: Page) {
   await page.getByRole('button', { name: 'Skills', exact: true }).click();
@@ -57,205 +64,159 @@ function exchanged(seen: readonly FakeRequest[]): string {
   return seen.map((request) => `${request.user}\n${request.tool}`).join('\n');
 }
 
-/** Every request the fake endpoint has been sent, in order. */
-function recordingEndpoint(plan: unknown): { seen: FakeRequest[]; reply: (request: FakeRequest) => ReturnType<ReturnType<typeof planThenAnswer>> } {
+/** Makes the fake endpoint, answering `plan` and then Done., the active provider; returns every request it is sent, in order. */
+async function recordEndpoint(page: Page, plan: unknown): Promise<FakeRequest[]> {
   const seen: FakeRequest[] = [];
   const answer = planThenAnswer(plan, 'Done.');
-  return {
-    seen,
-    reply: (request) => {
-      seen.push(request);
-      return answer(request);
-    },
-  };
+  await answerWith(page, (request) => {
+    seen.push(request);
+    return answer(request);
+  });
+  return seen;
 }
 
 const LOAD_STYLE = { steps: [{ tool: 'skill.load', params: { name: 'close-third' }, expect: 'The style is loaded' }] };
+/** The skill loaded, then its reference read. */
+const LOAD_AND_READ = [
+  { tool: 'skill.load', params: { name: 'close-third' }, expect: 'The style is loaded.' },
+  { tool: 'skill.read', params: { name: 'close-third', path: 'references/voice.md' }, expect: 'The reference is read.' },
+];
 
-test('a skill is imported, read, approved and listed, and the agent is told of it only then; a change asks for approval again', async ({ page }) => {
-  const folder = skillFolder();
-  try {
-    const endpoint = recordingEndpoint(LOAD_STYLE);
-    await fakeEndpoint(page, endpoint.reply);
-    await useFakeEndpoint(page);
-    await createProject(page, 'Skill Book');
+test('a skill is imported, read, approved and listed, and the agent is told of it only then; a change asks for approval again', async ({ page, folder }) => {
+  const seen = await recordEndpoint(page, LOAD_STYLE);
+  await createProject(page, 'Skill Book');
 
-    // Import the folder.
-    let panel = await openSkills(page);
-    await expect(panel.getByText('Reusable writing instructions for the agent')).toBeVisible();
-    await expect(panel.getByText('This project has no skills yet.')).toBeVisible();
-    await panel.locator('input[aria-label="Skill folder"]').setInputFiles(folder);
-    const row = panel.locator('[data-skill="close-third"]');
-    await expect(row).toBeVisible();
-    await expect(row).toContainText('Draft scenes in close third person, past tense.');
-    await expect(row).toContainText('Includes scripts');
-    await expect(row).toContainText('Not approved yet');
-    await expect(panel.getByText('1 skill is waiting for you to read and approve it.')).toBeVisible();
-    await panel.getByRole('button', { name: 'Done' }).click();
-    await waitForSaved(page);
+  // Import the folder.
+  let panel = await openSkills(page);
+  await expect(panel.getByText('Reusable writing instructions for the agent')).toBeVisible();
+  await expect(panel.getByText('This project has no skills yet.')).toBeVisible();
+  await panel.locator('input[aria-label="Skill folder"]').setInputFiles(folder);
+  const row = panel.locator('[data-skill="close-third"]');
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('Draft scenes in close third person, past tense.');
+  await expect(row).toContainText('Includes scripts');
+  await expect(row).toContainText('Not approved yet');
+  await expect(panel.getByText('1 skill is waiting for you to read and approve it.')).toBeVisible();
+  await panel.getByRole('button', { name: 'Done' }).click();
+  await waitForSaved(page);
 
-    // Not approved: the agent panel says so, and a model that asks for the skill is refused and sent none of it.
-    await agent(page).open();
-    await expect(page.getByTestId('agent-skills-note')).toContainText('1 skill is waiting');
-    await sendIntent(page, 'Use my house style.');
-    await expect(page.getByTestId('agent-step')).toHaveCount(0, { timeout: 15_000 });
-    const before = endpoint.seen.map((request) => `${request.system}\n${request.user}`).join('\n');
-    expect(before).not.toContain('- close-third:');
-    expect(before).not.toContain(STYLE);
-    expect(endpoint.seen.some((request) => request.tools?.includes('skill__load'))).toBe(false);
+  // Not approved: the agent panel says so, and a model that asks for the skill is refused and sent none of it.
+  await agent(page).open();
+  await expect(page.getByTestId('agent-skills-note')).toContainText('1 skill is waiting');
+  await sendIntent(page, 'Use my house style.');
+  await expect(page.getByTestId('agent-step')).toHaveCount(0, { timeout: 15_000 });
+  const before = seen.map((request) => `${request.system}\n${request.user}`).join('\n');
+  expect(before).not.toContain('- close-third:');
+  expect(before).not.toContain(STYLE);
+  expect(seen.some((request) => request.tools?.includes('skill__load'))).toBe(false);
 
-    // Read it: every file, as it is, in plain text, with the scripts named and not run.
-    panel = await openSkills(page);
-    await panel.getByRole('button', { name: /Read and approve/ }).click();
-    await expect(panel.getByRole('heading', { name: loose('Read “close-third”') })).toBeVisible();
-    await expect(panel.getByRole('note').filter({ hasText: 'Caotang reads the instructions and does not run them' })).toBeVisible();
-    await expect(panel.getByRole('note').filter({ hasText: 'can read text files under references/ and assets/' })).toBeVisible();
-    await expect(panel.getByLabel('Text of Instructions')).toContainText(STYLE);
-    await expect(panel.getByLabel('Text of references/voice.md')).toContainText('Never leave the room.');
-    await expect(panel.getByLabel('Text of scripts/check.sh')).toContainText('not run by Caotang');
-    await panel.getByRole('button', { name: 'Approve this skill' }).click();
-    await expect(page.getByText(loose('Approved “close-third”. The agent can use it now.'))).toBeVisible();
-    await expect(panel.locator('[data-skill="close-third"]')).toContainText('Approved. The agent is told about it.');
-    await panel.getByRole('button', { name: 'Done' }).click();
-    await expect(page.getByTestId('agent-skills-note')).toHaveCount(0);
+  // Read it: every file, as it is, in plain text, with the scripts named and not run.
+  panel = await openSkills(page);
+  await panel.getByRole('button', { name: /Read and approve/ }).click();
+  await expect(panel.getByRole('heading', { name: loose('Read “close-third”') })).toBeVisible();
+  await expect(panel.getByRole('note').filter({ hasText: 'Caotang reads the instructions and does not run them' })).toBeVisible();
+  await expect(panel.getByRole('note').filter({ hasText: 'can read text files under references/ and assets/' })).toBeVisible();
+  await expect(panel.getByLabel('Text of Instructions')).toContainText(STYLE);
+  await expect(panel.getByLabel('Text of references/voice.md')).toContainText('Never leave the room.');
+  await expect(panel.getByLabel('Text of scripts/check.sh')).toContainText('not run by Caotang');
+  await panel.getByRole('button', { name: 'Approve this skill' }).click();
+  await expect(page.getByText(loose('Approved “close-third”. The agent can use it now.'))).toBeVisible();
+  await expect(panel.locator('[data-skill="close-third"]')).toContainText('Approved. The agent is told about it.');
+  await panel.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByTestId('agent-skills-note')).toHaveCount(0);
 
-    // Approved: the agent is told of the skill, loads it, and gets its instructions.
-    const from = endpoint.seen.length;
-    await sendIntent(page, 'Use my house style, please.');
-    await expect.poll(() => endpoint.seen.length - from).toBeGreaterThanOrEqual(2);
-    const after = endpoint.seen.slice(from);
-    expect(after[0]?.user).toContain('- close-third: Draft scenes in close third person, past tense.');
-    expect(after[0]?.system).not.toContain('close-third');
-    // The endpoint sees wire-safe tool names (#486): skill.load goes out as skill__load.
-    expect(after[0]?.tools).toContain('skill__load');
-    expect(exchanged(after.slice(1))).toContain(STYLE);
-    await expect(page.getByTestId('agent-step')).toHaveCount(0, { timeout: 15_000 });
+  // Approved: the agent is told of the skill, loads it, and gets its instructions.
+  const from = seen.length;
+  await sendIntent(page, 'Use my house style, please.');
+  await expect.poll(() => seen.length - from).toBeGreaterThanOrEqual(2);
+  const after = seen.slice(from);
+  expect(after[0]?.user).toContain('- close-third: Draft scenes in close third person, past tense.');
+  expect(after[0]?.system).not.toContain('close-third');
+  // The endpoint sees wire-safe tool names (#486): skill.load goes out as skill__load.
+  expect(after[0]?.tools).toContain('skill__load');
+  expect(exchanged(after.slice(1))).toContain(STYLE);
+  await expect(page.getByTestId('agent-step')).toHaveCount(0, { timeout: 15_000 });
 
-    // A change to any file of the skill is read and approved again, and the agent is told of none until then.
-    panel = await openSkills(page);
-    await panel.getByRole('button', { name: 'Edit close-third' }).click();
-    const editor = panel.getByRole('textbox', { name: 'Instructions' });
-    await editor.fill(`${SKILL_MD}Never name the narrator.\n`);
-    await panel.getByRole('button', { name: 'Save' }).click();
-    await expect(panel.locator('[data-skill="close-third"]')).toContainText('Changed since you approved it');
-    await panel.getByRole('button', { name: 'Done' }).click();
-    await expect(page.getByTestId('agent-skills-note')).toContainText('1 skill is waiting');
+  // A change to any file of the skill is read and approved again, and the agent is told of none until then.
+  panel = await openSkills(page);
+  await panel.getByRole('button', { name: 'Edit close-third' }).click();
+  const editor = panel.getByRole('textbox', { name: 'Instructions' });
+  await editor.fill(`${SKILL_MD}Never name the narrator.\n`);
+  await panel.getByRole('button', { name: 'Save' }).click();
+  await expect(panel.locator('[data-skill="close-third"]')).toContainText('Changed since you approved it');
+  await panel.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByTestId('agent-skills-note')).toContainText('1 skill is waiting');
 
-    const edited = endpoint.seen.length;
-    await sendIntent(page, 'Use my house style, once more.');
-    await expect.poll(() => endpoint.seen.length - edited).toBeGreaterThanOrEqual(1);
-    await expect(page.getByTestId('agent-step')).toHaveCount(0, { timeout: 15_000 });
-    const afterEdit = endpoint.seen.slice(edited).map((request) => `${request.system}\n${request.user}`).join('\n');
-    expect(afterEdit).not.toContain('- close-third:');
-    expect(afterEdit).not.toContain('Never name the narrator.');
-  } finally {
-    rmSync(join(folder, '..'), { recursive: true, force: true });
-  }
+  const edited = seen.length;
+  await sendIntent(page, 'Use my house style, once more.');
+  await expect.poll(() => seen.length - edited).toBeGreaterThanOrEqual(1);
+  await expect(page.getByTestId('agent-step')).toHaveCount(0, { timeout: 15_000 });
+  const afterEdit = seen.slice(edited).map((request) => `${request.system}\n${request.user}`).join('\n');
+  expect(afterEdit).not.toContain('- close-third:');
+  expect(afterEdit).not.toContain('Never name the narrator.');
 });
 
-test('a loaded skill reads its reference files and refuses a tool outside its allowed list', async ({ page }) => {
-  const folder = skillFolder();
-  try {
-    writeFileSync(join(folder, 'SKILL.md'), SKILL_MD.replace('---\n\n', 'allowed-tools: skill.read doc.read\n---\n\n'));
-    const endpoint = recordingEndpoint({ steps: [
-      { tool: 'skill.load', params: { name: 'close-third' }, expect: 'The style is loaded.' },
-      { tool: 'skill.read', params: { name: 'close-third', path: 'references/voice.md' }, expect: 'The reference is read.' },
-      { tool: 'project.overview', params: {}, expect: 'The overview is refused.' },
-    ] });
-    await fakeEndpoint(page, endpoint.reply);
-    await useFakeEndpoint(page);
-    await createProject(page, 'Bounded Skill');
-    const panel = await openSkills(page);
-    await importAndApprove(panel, folder, () => expect(panel.getByRole('note').filter({ hasText: 'limits the turn to these tools' })).toBeVisible());
-    await sendIntent(page, 'Load my style and read its reference, then try the overview.');
-    await expect.poll(() => endpoint.seen.length).toBeGreaterThanOrEqual(2);
-    await expect.poll(() => exchanged(endpoint.seen)).toContain('Never leave the room.');
-    const results = exchanged(endpoint.seen);
-    expect(results).toContain('"allowedTools"');
-    expect(results).toContain('limits this turn to: skill.read, doc.read');
-    expect(endpoint.seen[0]?.tools).not.toContain('skill__read');
-    expect(endpoint.seen.slice(1).some((request) => request.tools?.includes('skill__read'))).toBe(true);
-  } finally {
-    rmSync(join(folder, '..'), { recursive: true, force: true });
-  }
+test('a loaded skill reads its reference files and refuses a tool outside its allowed list', async ({ page, folder }) => {
+  writeFileSync(join(folder, 'SKILL.md'), BOUNDED_MD);
+  const seen = await recordEndpoint(page, { steps: [...LOAD_AND_READ, { tool: 'project.overview', params: {}, expect: 'The overview is refused.' }] });
+  await createProject(page, 'Bounded Skill');
+  const panel = await openSkills(page);
+  await importAndApprove(panel, folder, () => expect(panel.getByRole('note').filter({ hasText: 'limits the turn to these tools' })).toBeVisible());
+  await sendIntent(page, 'Load my style and read its reference, then try the overview.');
+  await expect.poll(() => seen.length).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => exchanged(seen)).toContain('Never leave the room.');
+  const results = exchanged(seen);
+  expect(results).toContain('"allowedTools"');
+  expect(results).toContain('limits this turn to: skill.read, doc.read');
+  expect(seen[0]?.tools).not.toContain('skill__read');
+  expect(seen.slice(1).some((request) => request.tools?.includes('skill__read'))).toBe(true);
 });
 
-test('reloading after skill reads retains their instructions and reference in the resumed planner request', async ({ page }) => {
-  const folder = skillFolder();
-  let release = (): void => {};
+test('reloading after skill reads retains their instructions and reference in the resumed planner request', async ({ page, folder }) => {
+  writeFileSync(join(folder, 'SKILL.md'), BOUNDED_MD);
+  const seen = await recordEndpoint(page, { steps: LOAD_AND_READ });
+  await createProject(page, 'Skill exchange resume');
+  await importAndApprove(await openSkills(page), folder);
+  await waitForSaved(page);
+  let hold = true;
+  const post = await holdPosts(page, (request) => hold && (request.postData() ?? '').includes('Never leave the room.'));
   try {
-    writeFileSync(join(folder, 'SKILL.md'), SKILL_MD.replace('---\n\n', 'allowed-tools: skill.read doc.read\n---\n\n'));
-    const endpoint = recordingEndpoint({ steps: [
-      { tool: 'skill.load', params: { name: 'close-third' }, expect: 'The style is loaded.' },
-      { tool: 'skill.read', params: { name: 'close-third', path: 'references/voice.md' }, expect: 'The reference is read.' },
-    ] });
-    await fakeEndpoint(page, endpoint.reply);
-    await useFakeEndpoint(page);
-    await createProject(page, 'Skill exchange resume');
-    await importAndApprove(await openSkills(page), folder);
-    await waitForSaved(page);
-    let hold = true;
-    let heldRequest = false;
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    await page.route('https://127.0.0.1:5999/**', async (route) => {
-      if (hold && route.request().method() === 'POST' && (route.request().postData() ?? '').includes('Never leave the room.')) {
-        heldRequest = true;
-        await held;
-      }
-      try { await route.fallback(); } catch { return; }
-    });
     await sendIntent(page, 'Load my style and read its reference.');
-    await expect.poll(() => heldRequest).toBe(true);
+    await expect.poll(post.requested).toBe(true);
     hold = false;
     await page.reload();
-    release();
+    post.release();
     const project = page.getByRole('listitem').filter({ hasText: 'Skill exchange resume' });
     await project.getByRole('button', { name: 'Open' }).click();
     const interrupted = page.getByTestId('interrupted-run');
     await expect(interrupted.getByRole('button', { name: 'Resume' })).toBeEnabled();
     await interrupted.getByRole('button', { name: 'Resume' }).click();
-    await expect.poll(() => endpoint.seen.length).toBeGreaterThanOrEqual(2);
-    const resumed = endpoint.seen.at(-1);
+    await expect.poll(() => seen.length).toBeGreaterThanOrEqual(2);
+    const resumed = seen.at(-1);
     expect(`${resumed?.user}\n${resumed?.tool}`).toContain(STYLE);
     expect(`${resumed?.user}\n${resumed?.tool}`).toContain('Never leave the room.');
     await expect(interrupted).toHaveCount(0);
   } finally {
-    release();
-    rmSync(join(folder, '..'), { recursive: true, force: true });
+    post.release();
   }
 });
 
-test('a large plan with a pending skill load stays out of the background and drafts nothing', async ({ page }) => {
-  const folder = skillFolder();
-  try {
-    const docs = ['First', 'Second', 'Third', 'Fourth', 'Fifth'];
-    const endpoint = recordingEndpoint({ steps: [...LOAD_STYLE.steps,
-      { tool: 'synopsis.fill', params: { docs, source: 'text', max_words: 20 }, expect: 'The scenes have synopses.' },
-    ] });
-    await fakeEndpoint(page, endpoint.reply);
-    await useFakeEndpoint(page);
-    await createProject(page, 'Foreground Skills');
-    await page.getByRole('button', { name: 'New folder' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Act one');
-    await page.keyboard.press('Enter');
-    for (const title of docs) {
-      await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-      await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(title);
-      await page.keyboard.press('Enter');
-      await page.getByRole('textbox', { name: 'Document text' }).fill(`${title} has some text.`);
-      await waitForSaved(page);
-    }
-    await importAndApprove(await openSkills(page), folder);
-    await sendIntent(page, 'Load my house style and fill all five synopses.');
-    await expect.poll(() => endpoint.seen.length).toBeGreaterThanOrEqual(2);
-    await expect(page.getByRole('combobox', { name: 'Intent' })).toBeEnabled();
-    await expect(page.getByTestId('plan-offer')).toHaveCount(0);
-    await expect(page.getByTestId('plan-card')).toHaveCount(0);
-    expect(endpoint.seen).toHaveLength(2);
-    expect(exchanged(endpoint.seen)).toContain('skill.load and skill.read must finish');
-  } finally {
-    rmSync(join(folder, '..'), { recursive: true, force: true });
-  }
+test('a large plan with a pending skill load stays out of the background and drafts nothing', async ({ page, folder }) => {
+  const docs = ['First', 'Second', 'Third', 'Fourth', 'Fifth'];
+  const seen = await recordEndpoint(page, { steps: [...LOAD_STYLE.steps,
+    { tool: 'synopsis.fill', params: { docs, source: 'text', max_words: 20 }, expect: 'The scenes have synopses.' },
+  ] });
+  await createProject(page, 'Foreground Skills');
+  await newFolderChapter(page, 'Act one');
+  for (const title of docs) await newTypedScene(page, title, `${title} has some text.`);
+  await importAndApprove(await openSkills(page), folder);
+  await sendIntent(page, 'Load my house style and fill all five synopses.');
+  await expect.poll(() => seen.length).toBeGreaterThanOrEqual(2);
+  await expect(page.getByRole('combobox', { name: 'Intent' })).toBeEnabled();
+  await expect(page.getByTestId('plan-offer')).toHaveCount(0);
+  await expect(page.getByTestId('plan-card')).toHaveCount(0);
+  expect(seen).toHaveLength(2);
+  expect(exchanged(seen)).toContain('skill.load and skill.read must finish');
 });
 
 test('a skill can be turned off and on, written from nothing, and deleted, and Undo brings a deleted one back', async ({ page }) => {
