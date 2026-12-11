@@ -5,12 +5,11 @@ import {
   dismissFinding,
   emptyCoherenceFile,
   runChecks,
-  runDeterministic,
   type CheckInput,
   type CoherenceFile,
 } from '../src/index.js';
 
-import { LATER, NOW, buildState, checkDrafts, detect, withMeta } from './fixtures.js';
+import { LATER, NOW, buildState, checkDrafts, detect, runScan, withMeta } from './fixtures.js';
 
 const CHECK = ['plot.unresolved-thread'] as const;
 
@@ -80,17 +79,12 @@ describe('plot.unresolved-thread (coherence.md §5.5)', () => {
 
   it('keeps its fact group when the text around the setup changes, so a dismissal survives the edit', () => {
     const file = withMeta({ ch2: { threads: [{ id: 'the lamp', payoff: 'gone9' }] } });
-    const first = runDeterministic(book(), file, { scope: { mode: 'full' }, checks: [...CHECK], now: NOW, detector: detect });
+    const first = runScan(book(), file, { checks: [...CHECK] });
     const found = first.file.findings.find((finding) => finding.checkId === 'plot.unresolved-thread');
     if (found === undefined) throw new Error('fixture: the scan made no thread finding');
     const dismissed = dismissFinding(first.file, found.id, { reason: 'intentional' }, NOW);
 
-    const again = runDeterministic(book('Rain first. Then a lamp stood on the sill.'), dismissed, {
-      scope: { mode: 'full' },
-      checks: [...CHECK],
-      now: LATER,
-      detector: detect,
-    });
+    const again = runScan(book('Rain first. Then a lamp stood on the sill.'), dismissed, { checks: [...CHECK], now: LATER });
     const threadFindings = again.file.findings.filter((finding) => finding.checkId === 'plot.unresolved-thread');
     expect(threadFindings).toHaveLength(1);
     expect(threadFindings[0]).toMatchObject({ id: found.id, status: 'dismissed' });
@@ -107,14 +101,14 @@ describe('plot.unresolved-thread (coherence.md §5.5)', () => {
   it('reads a payoff the same way whatever the scope: a changed-files run that skips the payoff scene does not warn', () => {
     const base = withMeta({ ch2: { threads: [{ id: 'the lamp', payoff: 'ch14' }] } });
     const reviewed: CoherenceFile = { ...base, reviewState: { ch14: { lastReviewedRevision: 0, lastReviewedAt: NOW.toISOString() } } };
-    const run = runDeterministic(book(), reviewed, { scope: { mode: 'changed' }, checks: [...CHECK], now: NOW, detector: detect });
+    const run = runScan(book(), reviewed, { scope: { mode: 'changed' }, checks: [...CHECK] });
     expect(run.run.scope.docIds).toEqual(['ch2']);
     expect(run.file.findings).toEqual([]);
   });
 
   it('leaves a thread out of a run that does not read its setup scene', () => {
     const file = withMeta({ ch2: { threads: [{ id: 'the lamp', payoff: 'gone9' }] } });
-    const run = runDeterministic(book(), file, { scope: { mode: 'doc', docIds: ['ch14'] }, checks: [...CHECK], now: NOW, detector: detect });
+    const run = runScan(book(), file, { scope: { mode: 'doc', docIds: ['ch14'] }, checks: [...CHECK] });
     expect(run.file.findings).toEqual([]);
   });
 

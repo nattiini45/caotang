@@ -7,9 +7,9 @@
 import { addDocument, addNode, type ProjectState } from '@caotang/store';
 import { describe, expect, it } from 'vitest';
 
-import { emptyCoherenceFile, runDeterministic, type CoherenceFile } from '../src/index.js';
+import { emptyCoherenceFile, type CoherenceFile } from '../src/index.js';
 
-import { LATER, NOW, buildState, checkDrafts, detect, entry } from './fixtures.js';
+import { LATER, NOW, buildState, checkDrafts, entry, runScan } from './fixtures.js';
 
 const CHECKS = ['av.untimed-segment', 'av.speaker-unknown', 'av.runtime-overrun'] as const;
 const SHOW = 'n_SHOW000001';
@@ -147,24 +147,24 @@ describe('av.runtime-overrun (av-script.md §7)', () => {
 describe('the AV checks in a deterministic run', () => {
   it('reads an episode a document scope names and leaves it out of another document\'s scope', () => {
     const state = avState({ body: '## Music\nMUSIC: Theme\n' });
-    const inScope = runDeterministic(state, emptyCoherenceFile(), { scope: { mode: 'doc', docIds: [EPISODE] }, checks: [...CHECKS], now: NOW, detector: detect });
+    const inScope = runScan(state, emptyCoherenceFile(), { scope: { mode: 'doc', docIds: [EPISODE] }, checks: [...CHECKS] });
     expect(inScope.file.findings.filter((finding) => finding.checkId === 'av.untimed-segment')).toHaveLength(1);
 
-    const outOfScope = runDeterministic(state, inScope.file, { scope: { mode: 'doc', docIds: ['scene'] }, checks: [...CHECKS], now: LATER, detector: detect });
+    const outOfScope = runScan(state, inScope.file, { scope: { mode: 'doc', docIds: ['scene'] }, checks: [...CHECKS], now: LATER });
     expect(outOfScope.file.findings.filter((finding) => finding.checkId === 'av.untimed-segment' && finding.status === 'open')).toHaveLength(1);
   });
 
   it('upserts a finding for an episode in a show and clears it when the cause is fixed', () => {
     const state = avState({ body: '## Music\nMUSIC: Theme\n' });
     const file: CoherenceFile = emptyCoherenceFile();
-    const first = runDeterministic(state, file, { scope: { mode: 'full' }, checks: [...CHECKS], now: NOW, detector: detect });
+    const first = runScan(state, file, { checks: [...CHECKS] });
     expect(first.file.findings.filter((finding) => finding.checkId === 'av.untimed-segment')).toHaveLength(1);
 
     const record = state.documents.get(EPISODE);
     if (record === undefined) throw new Error('fixture episode missing');
     record.body = '## Music\nMUSIC: Theme [0:05]\n';
     record.revision += 1;
-    const second = runDeterministic(state, first.file, { scope: { mode: 'full' }, checks: [...CHECKS], now: LATER, detector: detect });
+    const second = runScan(state, first.file, { checks: [...CHECKS], now: LATER });
     expect(second.file.findings.filter((finding) => finding.checkId === 'av.untimed-segment' && finding.status === 'open')).toEqual([]);
   });
 });

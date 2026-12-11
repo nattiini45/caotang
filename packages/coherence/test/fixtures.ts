@@ -19,10 +19,13 @@ import {
   emptyCoherenceFile,
   parseCoherenceFile,
   runChecks,
+  runDeterministic,
   serializeCoherenceFile,
   type AssembleOptions,
   type CoherenceFile,
   type DeterministicCheckId,
+  type DeterministicOptions,
+  type DeterministicResult,
   type KnowledgeFact,
   type MentionDetector,
   type ParseOutcome,
@@ -166,6 +169,11 @@ export function checkDrafts(
   options: AssembleOptions = { detector: detect },
 ): ReturnType<typeof runChecks> {
   return runChecks(assembleInput(state, file, options).input, ids);
+}
+
+/** A deterministic run with the stand-in detector: a full scan at {@link NOW} unless `options` say otherwise. */
+export function runScan(state: ProjectState, file: CoherenceFile, options: Partial<DeterministicOptions> = {}): DeterministicResult {
+  return runDeterministic(state, file, { scope: { mode: 'full' }, now: NOW, detector: detect, ...options });
 }
 
 /** coherence.json text holding only the given lists and maps beside empty required ones. */

@@ -20,14 +20,12 @@ import {
   emptyCoherenceFile,
   markFindingFixed,
   reopenFinding,
-  runDeterministic,
-  type CoherenceFile,
   type DeterministicCheckId,
   type DraftFinding,
 } from '../src/index.js';
 import { addDocument, addNode, type ProjectState } from '@caotang/store';
 
-import { LATER, NOW, buildState, checkDrafts as run, detect } from './fixtures.js';
+import { LATER, NOW, buildState, checkDrafts as run, detect, runScan } from './fixtures.js';
 
 const COMIC_IDS = ['comic.balloon-density', 'comic.em-dash', 'comic.caps-policy'] as const;
 
@@ -66,10 +64,6 @@ function comicState(book: Parameters<typeof addBook>[1]): ProjectState {
   const state = buildState({ scenes: [{ id: 'scene', title: 'Scene', body: 'The harbour was quiet.' }] });
   addBook(state, book);
   return state;
-}
-
-function full(state: ProjectState, file: CoherenceFile, now: Date = NOW) {
-  return runDeterministic(state, file, { scope: { mode: 'full' }, now, detector: detect });
 }
 
 const onePage = (panels: readonly unknown[]) => ({ id: 'n_book', pages: [{ id: 'n_p1', panels }] });
@@ -230,7 +224,7 @@ describe('the comic findings through the normal lifecycle (§6.1)', () => {
 
   it('upserts stable findings keyed by the draft key, and the same ids across scans', () => {
     const state = loud();
-    const first = full(state, emptyCoherenceFile());
+    const first = runScan(state, emptyCoherenceFile());
     const comic = first.file.findings.filter((finding) => finding.checkId.startsWith('comic.'));
     expect(comic).toHaveLength(1);
     expect(comic[0]).toMatchObject({
@@ -242,7 +236,7 @@ describe('the comic findings through the normal lifecycle (§6.1)', () => {
       evidence: [],
       messageRef: { id: 'coherence.comic.densityBalloon' },
     });
-    const second = full(state, first.file, LATER);
+    const second = runScan(state, first.file, { now: LATER });
     expect(second.file.findings.map((finding) => finding.id)).toEqual(first.file.findings.map((finding) => finding.id));
     expect(second.file.findings[0]?.updatedAt).toBe(LATER.toISOString());
     expect(second.run.checkIds).toContain('comic.balloon-density');
@@ -250,33 +244,33 @@ describe('the comic findings through the normal lifecycle (§6.1)', () => {
 
   it('keeps a dismissal across a re-scan, and re-open restores it to open', () => {
     const state = loud();
-    const first = full(state, emptyCoherenceFile());
+    const first = runScan(state, emptyCoherenceFile());
     const target = first.file.findings[0]?.id ?? '';
     const dismissed = dismissFinding(first.file, target, { reason: 'intentional', note: 'a shout' }, LATER);
-    const second = full(state, dismissed, LATER);
+    const second = runScan(state, dismissed, { now: LATER });
     const finding = second.file.findings.find((candidate) => candidate.id === target);
     expect(finding?.status).toBe('dismissed');
     expect(finding?.redetections).toHaveLength(1);
     expect(second.run.notes?.join(' ')).toContain('1 previously dismissed finding(s) still present');
     const reopened = reopenFinding(second.file, target, LATER);
     expect(reopened.findings.find((candidate) => candidate.id === target)?.status).toBe('open');
-    const third = full(state, reopened, LATER);
+    const third = runScan(state, reopened, { now: LATER });
     expect(third.file.findings.find((candidate) => candidate.id === target)).toMatchObject({ status: 'open', runId: third.run.id });
   });
 
   it('keeps a fixed verdict and reports the recurrence without re-opening', () => {
     const state = loud();
-    const first = full(state, emptyCoherenceFile());
+    const first = runScan(state, emptyCoherenceFile());
     const target = first.file.findings[0]?.id ?? '';
     const fixed = markFindingFixed(first.file, target, 'split the balloon', LATER);
-    const second = full(state, fixed, LATER);
+    const second = runScan(state, fixed, { now: LATER });
     expect(second.file.findings.find((candidate) => candidate.id === target)?.status).toBe('fixed');
     expect(second.run.notes?.join(' ')).toContain('recurred after marked fixed');
   });
 
   it('clears an open comic finding when the balloon is shortened, and brings it back when it grows', () => {
     const state = loud();
-    const first = full(state, emptyCoherenceFile());
+    const first = runScan(state, emptyCoherenceFile());
     expect(first.file.findings).toHaveLength(1);
     const setBalloonText = (text: string): void => {
       const pageNode = state.manifest.tree.find((node) => node.id === 'n_p1');
@@ -286,11 +280,11 @@ describe('the comic findings through the normal lifecycle (§6.1)', () => {
       firstBalloon.text = text;
     };
     setBalloonText(words(25));
-    const second = full(state, first.file, LATER);
+    const second = runScan(state, first.file, { now: LATER });
     expect(second.file.findings).toEqual([]);
     expect(second.run.notes?.join(' ')).toContain('1 open finding(s) no longer detected were cleared');
     setBalloonText(words(40));
-    const third = full(state, second.file, LATER);
+    const third = runScan(state, second.file, { now: LATER });
     // The cleared finding was removed, so the re-detection is a new open finding with the same identity key.
     expect(third.file.findings).toHaveLength(1);
     expect(third.file.findings[0]).toMatchObject({
@@ -402,20 +396,20 @@ describe('comic.balloon-coverage in the registry (comics.md §3.2)', () => {
 
   it('runs on any scope and follows the normal lifecycle: upsert, dismissal, and clearing once the script is lettered', () => {
     const state = scriptedState([covered('pn_a', [balloon('bl_a', 'Who is there?')], [cover('1. MARA: Who is there?', 'bl_a')]), panel('pn_b', [])]);
-    const first = full(state, emptyCoherenceFile());
+    const first = runScan(state, emptyCoherenceFile());
     const open = first.file.findings.filter((finding) => finding.checkId === 'comic.balloon-coverage');
     expect(open).toHaveLength(1);
     expect(open[0]).toMatchObject({ type: 'unletteredLine', status: 'open', evidence: [], messageRef: { id: 'coherence.comic.coverageUnlettered' } });
     expect(first.run.checkIds).toContain('comic.balloon-coverage');
 
     const dismissed = dismissFinding(first.file, open[0]?.id ?? '', { reason: 'intentional', note: 'a silent beat' }, LATER);
-    const again = full(state, dismissed, LATER);
+    const again = runScan(state, dismissed, { now: LATER });
     expect(again.file.findings.find((finding) => finding.id === open[0]?.id)?.status).toBe('dismissed');
 
     const page = state.manifest.tree.find((node) => node.id === 'n_p1');
     const stored = page?.comicPage as { panels: { balloons: unknown[] }[] } | undefined;
     stored?.panels[1]?.balloons.push(balloon('bl_b', 'Hold the line!'));
-    const cleared = full(state, first.file, LATER);
+    const cleared = runScan(state, first.file, { now: LATER });
     expect(cleared.file.findings.filter((finding) => finding.checkId === 'comic.balloon-coverage')).toEqual([]);
   });
 });

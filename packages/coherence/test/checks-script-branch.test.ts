@@ -10,7 +10,6 @@ import {
   dismissFinding,
   emptyCoherenceFile,
   runChecks,
-  runDeterministic,
   type CoherenceFile,
   type DialogueFacts,
   type DraftFinding,
@@ -18,7 +17,7 @@ import {
 import { compileCodex, countMentions, type DocumentTerm } from '@caotang/codex';
 import type { CodexEntry, ProjectState } from '@caotang/store';
 
-import { LATER, NOW, addShot, buildState, checkDrafts as run, detect, entry, type Anchor } from './fixtures.js';
+import { LATER, NOW, addShot, buildState, checkDrafts as run, entry, runScan, type Anchor } from './fixtures.js';
 
 const SCRIPT = 'sScript';
 const ALICE = 'c_ALICE00001';
@@ -200,7 +199,7 @@ describe('script.shot-coverage findings keep their identity across edits (cohere
   it('a dismissed uncovered cue stays dismissed when text is typed earlier in the scene, and no open card replaces it', () => {
     const first = screenplayState([{ id: SCRIPT, body: CUE_BODY }], [entry(ALICE, 'Alice')]);
     addShot(first, 'shotA', { durationSec: 4 });
-    const found = runDeterministic(first, emptyCoherenceFile(), { scope: { mode: 'full' }, now: NOW, detector: detect });
+    const found = runScan(first, emptyCoherenceFile());
     const cueCard = found.file.findings.find(
       (finding) => finding.checkId === 'script.shot-coverage' && finding.message.startsWith('The cue at this point'),
     );
@@ -209,7 +208,7 @@ describe('script.shot-coverage findings keep their identity across edits (cohere
 
     const edited = screenplayState([{ id: SCRIPT, body: 'INT. HALL - DAY\n\nRain on the glass.\n\nBOB\nWhere were you?\n' }], [entry(ALICE, 'Alice')]);
     addShot(edited, 'shotA', { durationSec: 4 });
-    const again = runDeterministic(edited, dismissed, { scope: { mode: 'full' }, now: LATER, detector: detect });
+    const again = runScan(edited, dismissed, { now: LATER });
 
     expect(again.file.findings.find((finding) => finding.id === cueCard.id)).toMatchObject({ status: 'dismissed' });
     expect(again.file.findings.filter((finding) => finding.status === 'open' && finding.message.startsWith('The cue at this point'))).toEqual([]);
@@ -221,14 +220,14 @@ describe('script.shot-coverage findings keep their identity across edits (cohere
     const kept = { from: 0, to: 5, exact: 'WRONG', prefix: '', suffix: '', capturedRevision: 1 };
     const first = screenplayState([{ id: SCRIPT, body: CUE_BODY }], [entry(ALICE, 'Alice')]);
     addShot(first, 'shotX', { durationSec: 2, dialogue: [{ docId: SCRIPT, anchor: gone }, { docId: SCRIPT, anchor: kept }] });
-    const found = runDeterministic(first, emptyCoherenceFile(), { scope: { mode: 'full' }, now: NOW, detector: detect });
+    const found = runScan(first, emptyCoherenceFile());
     const keptCard = found.file.findings.find((finding) => finding.factGroup === 'shotx|anchor-drift|wrong');
     if (keptCard === undefined) throw new Error('fixture: the scan made no drift card for the second anchor');
     const dismissed = dismissFinding(found.file, keptCard.id, { reason: 'intentional' }, NOW);
 
     const reordered = screenplayState([{ id: SCRIPT, body: CUE_BODY }], [entry(ALICE, 'Alice')]);
     addShot(reordered, 'shotX', { durationSec: 2, dialogue: [{ docId: SCRIPT, anchor: kept }] });
-    const again = runDeterministic(reordered, dismissed, { scope: { mode: 'full' }, now: LATER, detector: detect });
+    const again = runScan(reordered, dismissed, { now: LATER });
 
     expect(again.file.findings.find((finding) => finding.id === keptCard.id)).toMatchObject({ status: 'dismissed' });
     expect(again.file.findings.filter((finding) => finding.status === 'open' && finding.checkId === 'script.shot-coverage' && finding.type === 'anchor-drift')).toEqual([]);
@@ -261,7 +260,7 @@ describe('dialogue branch checks (dialogue-narrative.md §5)', () => {
 
   it('takes the branch findings the dialogue module computed into a full scan, in the inbox, with their group keys', () => {
     const state = screenplayState([{ id: SCRIPT, body: CUE_BODY }], [entry(ALICE, 'Alice')]);
-    const result = runDeterministic(state, emptyCoherenceFile(), { scope: { mode: 'full' }, now: NOW, detector: detect, dialogue: facts });
+    const result = runScan(state, emptyCoherenceFile(), { dialogue: facts });
     const branch = result.file.findings.filter((finding) => finding.checkId.startsWith('branch.') || finding.checkId.startsWith('dialogue.'));
     expect(branch.map((finding) => [finding.checkId, finding.factGroup]).sort()).toEqual([
       ['branch.loose-end', 'court_hall|loose-end'],
@@ -272,7 +271,7 @@ describe('dialogue branch checks (dialogue-narrative.md §5)', () => {
 
   it('does not run on a document scope, and says so in the run report, so the open branch findings are left alone', () => {
     const state = screenplayState([{ id: SCRIPT, body: CUE_BODY }], [entry(ALICE, 'Alice')]);
-    const result = runDeterministic(state, emptyCoherenceFile(), { scope: { mode: 'doc', docIds: [SCRIPT] }, now: NOW, detector: detect, dialogue: facts });
+    const result = runScan(state, emptyCoherenceFile(), { scope: { mode: 'doc', docIds: [SCRIPT] }, dialogue: facts });
     expect(result.file.findings.some((finding) => finding.checkId.startsWith('branch.'))).toBe(false);
     expect(result.run.notes).toContain('dialogue checks not run: they run on a full scan');
     expect(result.run.checkIds.some((id) => id.startsWith('branch.'))).toBe(false);
@@ -280,8 +279,8 @@ describe('dialogue branch checks (dialogue-narrative.md §5)', () => {
 
   it('keeps the open branch findings of an earlier scan when a later full scan has no dialogue facts to read', () => {
     const state = screenplayState([{ id: SCRIPT, body: CUE_BODY }], [entry(ALICE, 'Alice')]);
-    const first = runDeterministic(state, emptyCoherenceFile(), { scope: { mode: 'full' }, now: NOW, detector: detect, dialogue: facts });
-    const second = runDeterministic(state, first.file, { scope: { mode: 'full' }, now: NOW, detector: detect });
+    const first = runScan(state, emptyCoherenceFile(), { dialogue: facts });
+    const second = runScan(state, first.file);
     expect(second.file.findings.filter((finding) => finding.checkId.startsWith('branch.'))).toHaveLength(1);
     expect(second.run.notes).toContain('dialogue checks not run: the dialogue containers were not read for this run');
   });
