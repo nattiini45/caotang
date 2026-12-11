@@ -14,7 +14,7 @@ import {
   type CoherenceFile,
 } from '@caotang/coherence';
 import { directionOf } from '@caotang/i18n';
-import type { CodexEntry, ProjectState, TreeNode } from '@caotang/store';
+import type { ProjectState, TreeNode } from '@caotang/store';
 
 import { buildStoryAxis, pxPerDayOf, segmentIndexOf, semanticLevelOf } from './axis.js';
 import { bandsOf, blocksOf, partRunsOf, zonesOf } from './build-bands.js';
@@ -57,11 +57,9 @@ export function buildTimeline(state: ProjectState, file: CoherenceFile, opts: Ti
   const compress = opts.compressGaps ?? true;
   const level = semanticLevelOf(zoom);
   const tree = state.manifest.tree;
-  const nodes = new Map<string, TreeNode>();
-  for (const node of tree) nodes.set(node.id, node);
+  const nodes = new Map(tree.map((node) => [node.id, node]));
   const entries = entriesOf(state);
-  const entryById = new Map<string, CodexEntry>();
-  entries.forEach((entry) => entryById.set(entry.id, entry));
+  const entryById = new Map(entries.map((entry) => [entry.id, entry]));
   const nameOf = (id: string): string => entryById.get(id)?.name ?? id;
 
   const parts = effectiveStoryParts(tree, file.sceneMeta);
@@ -117,8 +115,7 @@ export function buildTimeline(state: ProjectState, file: CoherenceFile, opts: Ti
   };
   for (const top of tree) if (top.parentId === null) visit(top, [], false);
 
-  const byId = new Map<string, Scene>();
-  for (const scene of scenes) byId.set(scene.id, scene);
+  const byId = new Map(scenes.map((scene) => [scene.id, scene]));
   const scheduled = scenes.filter((scene) => scene.day !== undefined);
 
   /** Every scene's `after` targets that are scenes here; the edges keep only the scenes that have some. */
@@ -160,8 +157,7 @@ export function buildTimeline(state: ProjectState, file: CoherenceFile, opts: Ti
   const simultaneous = axisKind === 'narrative' ? [] : packSameDay(items, lanes);
 
   // The canonical order: part, dated before undated, day, reading index, lane.
-  const laneIndex = new Map<string, number>();
-  lanes.forEach((lane, at) => laneIndex.set(lane.id, at));
+  const laneIndex = new Map(lanes.map((lane, at) => [lane.id, at]));
   items.sort(
     (a, b) =>
       PART_RANK[a.part] - PART_RANK[b.part] ||

@@ -37,8 +37,7 @@ export interface LaneInput {
 /** The lanes one scene sits in under `groupBy`; a scene with nothing to group by goes to that key's "none" lane. */
 function laneMembers(input: LaneInput): (scene: Scene) => Member[] {
   const { labels, nodes, entries, nameOf, hits } = input;
-  const codexIndex = new Map<string, number>();
-  entries.forEach((entry, at) => codexIndex.set(entry.id, at));
+  const codexIndex = new Map(entries.map((entry, at) => [entry.id, at]));
   const orderOf = (id: string, fallback: number): number => codexIndex.get(id) ?? entries.length + fallback;
   const characters = entries.filter((entry) => entry.type === 'character');
   const locations = entries.filter((entry) => entry.type === 'location');
@@ -218,8 +217,7 @@ export function placeItems(input: ItemInput): PlacedItems {
  * row and its lane's row count, and stacks the stacked modes' same-day items into one column.
  */
 export function packSameDay(items: readonly TimelineItem[], lanes: readonly Lane[]): TimelineModel['simultaneous'] {
-  const laneById = new Map<string, Lane>();
-  for (const lane of lanes) laneById.set(lane.id, lane);
+  const laneById = new Map(lanes.map((lane) => [lane.id, lane]));
   const groups = new Map<string, TimelineItem[]>();
   const stacks = new Map<string, TimelineItem[]>();
   for (const item of items) {

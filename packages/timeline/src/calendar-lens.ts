@@ -312,12 +312,9 @@ function roundTripProblem(definition: CalendarDefinition, cycle: CalendarCycle, 
     }
     return undefined;
   };
-  for (const year of full) {
-    const problem = visit(year, true);
-    if (problem !== undefined) return problem;
-  }
-  for (const year of edges) {
-    const problem = visit(year, false);
+  const years: [number, boolean][] = [...full.map((year): [number, boolean] => [year, true]), ...edges.map((year): [number, boolean] => [year, false])];
+  for (const [year, everySlot] of years) {
+    const problem = visit(year, everySlot);
     if (problem !== undefined) return problem;
   }
   return undefined;

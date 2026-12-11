@@ -92,6 +92,11 @@ function wordsOf(node: TreeNode, state: ProjectState): number {
   return body === '' ? 0 : body.split(/\s+/u).length;
 }
 
+/** How many children of `type` sit directly under `parent`. */
+function childCount(parent: TreeNode, type: TreeNode['type'], state: ProjectState): number {
+  return state.manifest.tree.filter((child) => child.parentId === parent.id && child.type === type).length;
+}
+
 const PARSE_CACHE_LIMIT = 256;
 
 /**
@@ -230,7 +235,7 @@ export const STORYBOARD_ADAPTER: MediumAdapter = {
   medium: 'storyboard',
   matches: (node) => isStoryboardFolder(node) || node.type === 'shot',
   label: titleOf,
-  measure: (node, state) => (isStoryboardFolder(node) ? state.manifest.tree.filter((child) => child.parentId === node.id && child.type === 'shot').length : 1),
+  measure: (node, state) => (isStoryboardFolder(node) ? childCount(node, 'shot', state) : 1),
   unit: () => 'shots',
   glyph: STORYBOARD_GLYPH,
   attach(scene, _state, context) {
@@ -267,14 +272,10 @@ function panelsOf(page: TreeNode): unknown[] {
   return Array.isArray(panels) ? panels : [];
 }
 
-function pageCount(book: TreeNode, state: ProjectState): number {
-  return state.manifest.tree.filter((child) => child.parentId === book.id && child.type === 'comic-page').length;
-}
-
 /** Pages of the book that declares this script, or 0 when no book does. */
 function scriptPages(script: TreeNode, state: ProjectState): number {
   const book = state.manifest.tree.find((candidate) => isComicBook(candidate) && scriptRefOf(candidate) === script.id);
-  return book === undefined ? 0 : pageCount(book, state);
+  return book === undefined ? 0 : childCount(book, 'comic-page', state);
 }
 
 function pageStrip(book: TreeNode, context: MediaContext, links?: MediaLink[]): StripDraft | undefined {
@@ -328,7 +329,7 @@ export const COMIC_ADAPTER: MediumAdapter = {
   label: titleOf,
   measure(node, state) {
     if (node.type === 'comic-page') return panelsOf(node).length;
-    const pages = isComicBook(node) ? pageCount(node, state) : scriptPages(node, state);
+    const pages = isComicBook(node) ? childCount(node, 'comic-page', state) : scriptPages(node, state);
     return pages > 0 || isComicBook(node) ? pages : wordsOf(node, state);
   },
   unit(node, state) {

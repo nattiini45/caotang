@@ -291,18 +291,20 @@ describe('zones and geometry', () => {
     }
   });
 
-  it('offers zones at the edges and corners, mirrored in right-to-left', () => {
-    expect(zoneAt(0, 400, DESKTOP, 'ltr')).toBe('start-half');
-    expect(zoneAt(1600, 400, DESKTOP, 'ltr')).toBe('end-half');
-    expect(zoneAt(0, 400, DESKTOP, 'rtl')).toBe('end-half');
-    expect(zoneAt(1600, 400, DESKTOP, 'rtl')).toBe('start-half');
-    expect(zoneAt(800, 0, DESKTOP, 'ltr')).toBe('maximise');
-    expect(zoneAt(800, 900, DESKTOP, 'ltr')).toBeNull();
-    expect(zoneAt(800, 400, DESKTOP, 'ltr')).toBeNull();
-    expect(zoneAt(0, 0, DESKTOP, 'ltr')).toBe('top-start');
-    expect(zoneAt(20, 0, DESKTOP, 'rtl')).toBe('top-end');
-    expect(zoneAt(1600, 900, DESKTOP, 'ltr')).toBe('bottom-end');
-    expect(zoneAt(1580, 900, DESKTOP, 'rtl')).toBe('bottom-start');
+  it.each([
+    [0, 400, 'ltr', 'start-half'],
+    [1600, 400, 'ltr', 'end-half'],
+    [0, 400, 'rtl', 'end-half'],
+    [1600, 400, 'rtl', 'start-half'],
+    [800, 0, 'ltr', 'maximise'],
+    [800, 900, 'ltr', null],
+    [800, 400, 'ltr', null],
+    [0, 0, 'ltr', 'top-start'],
+    [20, 0, 'rtl', 'top-end'],
+    [1600, 900, 'ltr', 'bottom-end'],
+    [1580, 900, 'rtl', 'bottom-start'],
+  ] as const)('offers a zone at the edges and corners, mirrored in right-to-left: (%i, %i) %s is %s', (x, y, dir, zone) => {
+    expect(zoneAt(x, y, DESKTOP, dir)).toBe(zone);
   });
 
   it('mirrors logical rects to physical ones in right-to-left only', () => {
