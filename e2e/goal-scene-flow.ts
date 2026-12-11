@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 import { chooseInterfaceLanguage, createProject, waitForSaved } from './support.js';
 
@@ -70,4 +70,32 @@ export async function switchToGerman(page: Page, shell: Shell): Promise<void> {
 export async function reopenByRow(page: Page, title: string, open = 'Open'): Promise<void> {
   await page.reload();
   await page.getByRole('listitem').filter({ hasText: title }).getByRole('button', { name: open, exact: true }).click();
+}
+
+/** The element's computed colour `properties`, each resolved by a canvas to [r, g, b, a] with 0–255 channels. */
+export async function rgbaOf(element: Locator, properties: readonly string[]): Promise<number[][]> {
+  return element.evaluate((node, names) => {
+    const style = getComputedStyle(node);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext('2d');
+    if (context === null) throw new Error('The contrast check needs a canvas.');
+    return names.map((name) => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = style.getPropertyValue(name);
+      context.fillRect(0, 0, 1, 1);
+      return [...context.getImageData(0, 0, 1, 1).data];
+    });
+  }, properties);
+}
+
+/** The WCAG contrast of `foreground` ([r, g, b] 0–255, with an optional alpha 0–1) composited over the opaque `background`. */
+export function contrastOver(foreground: readonly number[], background: readonly number[]): number {
+  const alpha = foreground[3] ?? 1;
+  const luminance = (channels: readonly number[]) => channels.map((channel) => channel / 255)
+    .map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index]!, 0);
+  const shown = luminance(foreground.slice(0, 3).map((channel, index) => channel * alpha + background[index]! * (1 - alpha)));
+  const behind = luminance(background.slice(0, 3));
+  return (Math.max(shown, behind) + 0.05) / (Math.min(shown, behind) + 0.05);
 }

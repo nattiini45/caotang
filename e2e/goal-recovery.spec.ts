@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
 
+import { attachShot } from './agent-run-support.js';
 import { createProject, newScene, waitForSaved } from './support.js';
 
 const INTENT = 'Keep the changed scenes as they are.';
@@ -101,9 +102,7 @@ test('a goal a reload left interrupted is offered, never resumes by itself, and 
   await expect(page.getByTestId('plan-card')).toHaveCount(0);
   await expect(page.locator('.agent-turn')).toHaveCount(0);
   expect(requests).toEqual([]);
-  const screenshot = testInfo.outputPath('goal-recovery.png');
-  await page.screenshot({ path: screenshot });
-  await testInfo.attach('Interrupted goal', { path: screenshot, contentType: 'image/png' });
+  await attachShot(page, testInfo, 'goal-recovery.png', 'Interrupted goal');
 
   await resumeCard.getByRole('button', { name: 'Resume the goal' }).focus();
   await page.keyboard.press('Enter');
@@ -165,9 +164,7 @@ test('recovery explains unrecorded usage and treats its limits as spent without 
   await expect(card).toContainText('limits are treated as spent');
   await expect(page.locator('[data-testid="interrupted-runs"]:visible')).toHaveCount(0);
   await expect(card.getByRole('button', { name: 'Resume the goal' })).toBeEnabled();
-  const screenshot = testInfo.outputPath('unrecorded-usage.png');
-  await page.getByTestId('goal-recovery').screenshot({ path: screenshot });
-  await testInfo.attach('Unrecorded model usage', { path: screenshot, contentType: 'image/png' });
+  await attachShot(page.getByTestId('goal-recovery'), testInfo, 'unrecorded-usage.png', 'Unrecorded model usage');
   await card.getByRole('button', { name: 'Resume the goal' }).focus();
   await page.keyboard.press('Enter');
   await expect(card).toHaveAttribute('data-status', 'settled');
@@ -177,12 +174,10 @@ test('recovery explains unrecorded usage and treats its limits as spent without 
 });
 
 for (const shell of ['classic', 'modern'] as const) {
-  for (const theme of ['light', 'dark'] as const) {
+  for (const theme of ['light', 'dark'] as const) test.describe(() => {
+    test.use({ shell, theme });
+
     test(`without Web Locks recovery stays disabled but the project and Discard remain usable (${shell}, ${theme})`, { tag: shell === 'modern' ? '@modern' : [] }, async ({ page }, testInfo) => {
-      await page.addInitScript(({ shell, theme }) => {
-        localStorage.setItem('caotang.interface', shell);
-        localStorage.setItem('caotang.theme', theme);
-      }, { shell, theme });
       await createProject(page, 'Goal Recovery Book');
       await page.addInitScript(() => Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined }));
       await page.evaluate(() => Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined }));
@@ -227,13 +222,11 @@ for (const shell of ['classic', 'modern'] as const) {
       await page.setViewportSize({ width: 1440, height: 1100 });
       await expect(recovery.getByText('Goal runs need Web Locks', { exact: false })).toBeInViewport({ ratio: 1 });
       await expect(card.getByRole('heading')).toBeInViewport({ ratio: 1 });
-      const screenshot = testInfo.outputPath(`web-locks-unavailable-${shell}-${theme}.png`);
-      await recovery.screenshot({ path: screenshot });
-      await testInfo.attach('Web Locks unavailable', { path: screenshot, contentType: 'image/png' });
+      await attachShot(recovery, testInfo, `web-locks-unavailable-${shell}-${theme}.png`, 'Web Locks unavailable');
       await card.getByRole('button', { name: 'Discard the goal record' }).click();
       await expect(card).toHaveCount(0);
       await reloadAndReopen(page);
       await expect(page.getByTestId('goal-recovery-card')).toHaveCount(0);
     });
-  }
+  });
 }

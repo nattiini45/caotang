@@ -1,18 +1,23 @@
 import { writeFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint as configureEndpoint, type FakeReply } from './endpoint.js';
+import { answerWith, attachShot, countedEndpoint, holdPosts } from './agent-run-support.js';
+import { planThenAnswer, type FakeReply } from './endpoint.js';
 import { createProject, projectTrace, waitForSaved } from './support.js';
-import { createGoalScene, GOAL_WORDS, openAgentIn, reopenByRow, switchToGerman } from './goal-scene-flow.js';
+import { contrastOver, createGoalScene, GOAL_WORDS, openAgentIn, reopenByRow, rgbaOf, switchToGerman } from './goal-scene-flow.js';
+import { expect, test } from './test.js';
 
-type Shell = 'classic' | 'modern';
+/** The element's box, which must be laid out. */
+async function boxOf(element: Locator) {
+  const box = await element.boundingBox();
+  expect(box).not.toBeNull();
+  return box!;
+}
 
-/** Routes the fake endpoint through `reply` and returns how many requests it has answered so far. */
-async function countedEndpoint(page: Page, reply: FakeReply): Promise<() => number> {
-  let requests = 0;
-  await fakeEndpoint(page, (request) => { requests += 1; return reply(request); });
-  await configureEndpoint(page);
-  return () => requests;
+/** The bottom edge of the element's box. */
+async function bottomOf(element: Locator): Promise<number> {
+  const box = await boxOf(element);
+  return box.y + box.height;
 }
 
 /** A plan that fills Opening's synopsis, answered as the plan until the turn has called a tool. */
@@ -29,14 +34,16 @@ async function fillSynopsisGoal(page: Page, limit: string): Promise<void> {
   await page.getByRole('spinbutton', { name: 'Model-call limit', exact: true }).fill(limit);
 }
 
-async function useShell(page: Page, shell: Shell): Promise<void> {
-  await page.addInitScript((shell) => localStorage.setItem('caotang.interface', shell), shell);
+/** Waits for the reopened project's binder: Classic's tree, or Modern's bar. */
+async function binderShown(page: Page): Promise<void> {
+  await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible();
 }
 
-for (const shell of ['classic', 'modern'] as const) {
+for (const shell of ['classic', 'modern'] as const) test.describe(() => {
+  test.use({ shell });
+
   test(`a goal started in the panel waits after reload and resumes only with its own approvals (${shell})`, async ({ page }, testInfo) => {
     test.setTimeout(60_000);
-    await useShell(page, shell);
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     const requests = await countedEndpoint(page, synopsisPlan());
@@ -64,14 +71,8 @@ for (const shell of ['classic', 'modern'] as const) {
     await expect(page.getByTestId('agent-step')).toHaveAttribute('title', /Fill the synopsis/);
     const progress = page.getByRole('region', { name: /^Goal progress:/ });
     if (shell === 'modern') {
-      const frame = await page.getByTestId('agent-panel').boundingBox();
-      const footer = await page.locator('.agent-foot').boundingBox();
-      const body = await page.locator('.agent-body').boundingBox();
-      expect(frame).not.toBeNull();
-      expect(footer).not.toBeNull();
-      expect(body).not.toBeNull();
-      expect(footer!.y + footer!.height).toBeLessThanOrEqual(frame!.y + frame!.height + 1);
-      expect(body!.height).toBeGreaterThanOrEqual(80);
+      expect(await bottomOf(page.locator('.agent-foot'))).toBeLessThanOrEqual(await bottomOf(page.getByTestId('agent-panel')) + 1);
+      expect((await boxOf(page.locator('.agent-body'))).height).toBeGreaterThanOrEqual(80);
     }
     await expect(page.getByTestId('goal-recovery-card')).toHaveAttribute('data-owned', 'true');
     await progress.getByRole('button', { name: 'Saved checks and spend', exact: true }).click();
@@ -86,7 +87,7 @@ for (const shell of ['classic', 'modern'] as const) {
     const beforeReload = requests();
 
     await reopenByRow(page, 'Goal Loop Book');
-    await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible();
+    await binderShown(page);
     if (shell === 'modern') await page.keyboard.press('Control+j');
     const recovery = page.getByTestId('goal-recovery-card');
     await expect(recovery).toHaveCount(1);
@@ -112,7 +113,6 @@ for (const shell of ['classic', 'modern'] as const) {
 
   test(`goal setup leaves an ordinary turn's pending approval accessible (${shell})`, async ({ page }) => {
     test.setTimeout(60_000);
-    await useShell(page, shell);
     const requests = await countedEndpoint(page, synopsisPlan());
     await createGoalScene(page, 'Pending Approval Book', shell);
     await openAgentIn(page, shell);
@@ -155,38 +155,25 @@ for (const shell of ['classic', 'modern'] as const) {
 
   test(`a completed goal returns focus from Stop to Goal (${shell})`, async ({ page }) => {
     test.setTimeout(60_000);
-    await useShell(page, shell);
-    await fakeEndpoint(page, () => 'No edit was made.');
-    await configureEndpoint(page);
+    await answerWith(page, () => 'No edit was made.');
     await createGoalScene(page, 'Goal Focus Book', shell);
     await openAgentIn(page, shell);
     await fillSynopsisGoal(page, '1');
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    let requested = false;
-    await page.route('https://127.0.0.1:5999/**', async (route) => {
-      if (route.request().method() === 'POST') { requested = true; await held; }
-      await route.fallback();
-    });
+    const post = await holdPosts(page);
     try {
       await page.getByRole('button', { name: 'Start the goal', exact: true }).focus();
       await page.keyboard.press('Enter');
       await expect(page.getByTestId('agent-stop')).toBeFocused();
-      await expect.poll(() => requested).toBe(true);
-    } finally { release(); }
+      await expect.poll(post.requested).toBe(true);
+    } finally { post.release(); }
     await expect(page.getByTestId('goal-recovery-card')).toHaveAttribute('data-status', 'settled');
     await expect(page.getByRole('button', { name: 'Goal', exact: true })).toBeFocused();
     expect(await projectTrace(page)).not.toContain('binder.setSynopsis');
   });
-}
 
-for (const shell of ['classic', 'modern'] as const) {
   test(`Goal Start describes missing Web Locks and preserves the one-turn draft (${shell})`, async ({ page }, testInfo) => {
     test.setTimeout(60_000);
-    await page.addInitScript((shell) => {
-      localStorage.setItem('caotang.interface', shell);
-      Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined });
-    }, shell);
+    await page.addInitScript(() => Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined }));
     const requests = await countedEndpoint(page, () => 'No request should be sent.');
     await createProject(page, 'Goal Capability Book');
     await openAgentIn(page, shell);
@@ -203,16 +190,14 @@ for (const shell of ['classic', 'modern'] as const) {
     await page.keyboard.press('Space');
     expect(requests()).toBe(0);
     await expect(page.getByTestId('goal-recovery-card')).toHaveCount(0);
-    const image = testInfo.outputPath(`goal-start-unavailable-${shell}.png`);
-    await page.screenshot({ path: image });
-    await testInfo.attach('Unavailable Goal Start', { path: image, contentType: 'image/png' });
+    await attachShot(page, testInfo, `goal-start-unavailable-${shell}.png`, 'Unavailable Goal Start');
     await page.getByRole('button', { name: 'Back to one turn', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Goal', exact: true })).toBeFocused();
     await expect(intent).toHaveValue('Keep this ordinary one-turn draft.');
     await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
     expect(requests()).toBe(0);
   });
-}
+});
 
 test('Findings offers its selected scope as a goal without running it', async ({ page }) => {
   test.setTimeout(60_000);
@@ -237,14 +222,12 @@ for (const shell of ['classic', 'modern'] as const) {
   for (const { locale, theme } of (shell === 'modern' ? [
     { locale: 'en', theme: 'light' }, { locale: 'en', theme: 'dark' },
     { locale: 'de', theme: 'light' }, { locale: 'de', theme: 'dark' },
-  ] as const : [{ locale: 'en', theme: 'light' }, { locale: 'de', theme: 'dark' }] as const)) {
+  ] as const : [{ locale: 'en', theme: 'light' }, { locale: 'de', theme: 'dark' }] as const)) test.describe(() => {
+    test.use({ shell, theme });
+
     test(`the goal form fits and retains a no-turn result after reload (${shell}, ${locale}, ${theme})`, async ({ page }, testInfo) => {
       test.setTimeout(60_000);
       const words = { ...GOAL_WORDS[locale], ...FORM_WORDS[locale] };
-      await page.addInitScript(({ shell, theme }) => {
-        localStorage.setItem('caotang.interface', shell);
-        localStorage.setItem('caotang.theme', theme);
-      }, { shell, theme });
       const requests = await countedEndpoint(page, () => 'No request should be sent.');
       const title = `Saved Goal ${shell} ${locale}`;
       await createGoalScene(page, title, shell, true);
@@ -267,15 +250,10 @@ for (const shell of ['classic', 'modern'] as const) {
       await page.getByRole('spinbutton', { name: words.limit, exact: true }).fill('0');
       await intent.focus();
       const form = page.getByRole('form', { name: words.form, exact: true });
-      const bounds = await form.boundingBox();
-      const panel = await page.getByTestId('agent-panel').boundingBox();
-      expect(bounds).not.toBeNull();
-      expect(panel).not.toBeNull();
-      expect(bounds!.y).toBeGreaterThanOrEqual(panel!.y);
-      expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(panel!.y + panel!.height + 1);
-      const formImage = testInfo.outputPath(`goal-form-${shell}-${locale}.png`);
-      await page.screenshot({ path: formImage });
-      await testInfo.attach('Goal form', { path: formImage, contentType: 'image/png' });
+      const panel = page.getByTestId('agent-panel');
+      expect((await boxOf(form)).y).toBeGreaterThanOrEqual((await boxOf(panel)).y);
+      expect(await bottomOf(form)).toBeLessThanOrEqual(await bottomOf(panel) + 1);
+      await attachShot(page, testInfo, `goal-form-${shell}-${locale}.png`, 'Goal form');
       let releaseBinder: () => void = () => undefined;
       let binderHeld = false;
       if (shell === 'modern' && locale === 'de') {
@@ -316,11 +294,7 @@ for (const shell of ['classic', 'modern'] as const) {
           expect(geometry.targetHeight).toBeGreaterThanOrEqual(44);
           const [edge, background] = [geometry.border, geometry.background].map((color) => color.match(/[\d.]+/g)!.map(Number));
           expect(background![3] ?? 1).toBe(1);
-          const alpha = edge![3] ?? 1;
-          const luminance = (channels: number[]) => channels.map((channel) => channel / 255).map((channel) => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4).reduce((sum, channel, index) => sum + channel * [0.2126, 0.7152, 0.0722][index]!, 0);
-          const foreground = luminance(edge!.slice(0, 3).map((channel, index) => channel * alpha + background![index]! * (1 - alpha)));
-          const behind = luminance(background!.slice(0, 3));
-          expect((Math.max(foreground, behind) + 0.05) / (Math.min(foreground, behind) + 0.05)).toBeGreaterThanOrEqual(3);
+          expect(contrastOver(edge!, background!)).toBeGreaterThanOrEqual(3);
         }
         await radios.first().focus();
         await page.keyboard.press('ArrowDown');
@@ -339,33 +313,19 @@ for (const shell of ['classic', 'modern'] as const) {
       const start = page.getByRole('button', { name: words.start, exact: true });
       await expect(start).toBeEnabled();
       if (locale === 'de') {
-        const appearance = await start.evaluate((button) => {
+        const [ink, fill] = await rgbaOf(start, ['color', 'background-color']);
+        expect([ink![3], fill![3]], 'an opaque button color').toEqual([255, 255]);
+        const appearance = { ...await start.evaluate((button) => {
           const style = getComputedStyle(button);
-          const canvas = document.createElement('canvas');
-          canvas.width = canvas.height = 1;
-          const context = canvas.getContext('2d')!;
-          const luminance = (color: string) => {
-            context.clearRect(0, 0, 1, 1);
-            context.fillStyle = color;
-            context.fillRect(0, 0, 1, 1);
-            const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
-            if (alpha !== 255) throw new Error(`Expected an opaque button color, got ${color}`);
-            const channels = [red!, green!, blue!].map((part) => part / 255).map((part) => part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4);
-            return channels[0]! * 0.2126 + channels[1]! * 0.7152 + channels[2]! * 0.0722;
-          };
-          const foreground = luminance(style.color);
-          const background = luminance(style.backgroundColor);
-          return { color: style.color, background: style.backgroundColor, opacity: Number(style.opacity), weight: Number(style.fontWeight), contrast: (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05) };
-        });
+          return { color: style.color, background: style.backgroundColor, opacity: Number(style.opacity), weight: Number(style.fontWeight) };
+        }), contrast: contrastOver(ink!.slice(0, 3), fill!) };
         expect(appearance.opacity).toBe(1);
         expect(appearance.weight).toBeGreaterThanOrEqual(600);
         expect(appearance.contrast).toBeGreaterThanOrEqual(4.5);
         await writeFile(testInfo.outputPath('start-appearance.json'), JSON.stringify(appearance));
         await testInfo.attach('Enabled dark Start contrast', { body: JSON.stringify(appearance), contentType: 'application/json' });
       }
-      const narrowFormImage = testInfo.outputPath(`goal-form-narrow-${shell}-${locale}.png`);
-      await page.screenshot({ path: narrowFormImage });
-      await testInfo.attach('Narrow goal form', { path: narrowFormImage, contentType: 'image/png' });
+      await attachShot(page, testInfo, `goal-form-narrow-${shell}-${locale}.png`, 'Narrow goal form');
       const geometry = testInfo.outputPath('narrow-goal-bounds.json');
       await writeFile(geometry, JSON.stringify(await page.locator('html, body, .workspace, .center, .goal-composer, .goal-composer-slot, .agent-body, .agent-head, .agent').evaluateAll((nodes) => nodes.map((node) => ({ className: node.className, box: node.getBoundingClientRect().toJSON(), scrollHeight: node.scrollHeight, scrollWidth: node.scrollWidth, scrollLeft: node.scrollLeft, minWidth: getComputedStyle(node).minWidth, overflow: getComputedStyle(node).overflow })))));
       await testInfo.attach('Narrow goal bounds', { path: geometry, contentType: 'application/json' });
@@ -378,7 +338,7 @@ for (const shell of ['classic', 'modern'] as const) {
       await expect(progress).toContainText(words.iterations);
       expect(requests()).toBe(0);
       await reopenByRow(page, title, words.open);
-      await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible();
+      await binderShown(page);
       await openAgentIn(page, shell);
       await expect(progress).toHaveAttribute('data-status', 'passed');
       const passed = progress.getByRole('cell', { name: words.passed });
@@ -386,18 +346,11 @@ for (const shell of ['classic', 'modern'] as const) {
       await expect(passed).toBeInViewport({ ratio: 1 });
       await expect(progress.getByRole('rowheader', { name: words.synopses, exact: true })).toBeInViewport({ ratio: 1 });
       if (shell === 'modern') {
-        const host = await page.getByTestId('agent-panel').boundingBox();
-        const body = await page.locator('.agent-body').boundingBox();
-        const composer = await page.getByRole('combobox', { name: words.composer, exact: true }).boundingBox();
-        expect(host).not.toBeNull();
-        expect(body).not.toBeNull();
-        expect(composer).not.toBeNull();
-        expect(body!.y + body!.height).toBeLessThanOrEqual(host!.y + host!.height + 1);
-        expect(composer!.y + composer!.height).toBeLessThanOrEqual(host!.y + host!.height + 1);
+        const bottom = await bottomOf(panel) + 1;
+        expect(await bottomOf(page.locator('.agent-body'))).toBeLessThanOrEqual(bottom);
+        expect(await bottomOf(page.getByRole('combobox', { name: words.composer, exact: true }))).toBeLessThanOrEqual(bottom);
       }
-      const watchImage = testInfo.outputPath(`goal-watch-${shell}-${locale}.png`);
-      await page.screenshot({ path: watchImage });
-      await testInfo.attach('Saved no-turn result', { path: watchImage, contentType: 'image/png' });
+      await attachShot(page, testInfo, `goal-watch-${shell}-${locale}.png`, 'Saved no-turn result');
       await page.setViewportSize({ width: 390, height: 844 });
       await passed.scrollIntoViewIfNeeded();
       await expect(passed).toBeInViewport({ ratio: 1 });
@@ -420,10 +373,8 @@ for (const shell of ['classic', 'modern'] as const) {
       await progress.getByRole('table').scrollIntoViewIfNeeded();
       await expect(progress.getByRole('columnheader', { name: words.distances, exact: true })).toBeInViewport({ ratio: 1 });
       await expect(passed).toBeInViewport({ ratio: 1 });
-      const narrowWatchImage = testInfo.outputPath(`goal-watch-narrow-${shell}-${locale}.png`);
-      await page.screenshot({ path: narrowWatchImage });
-      await testInfo.attach('Narrow saved result', { path: narrowWatchImage, contentType: 'image/png' });
+      await attachShot(page, testInfo, `goal-watch-narrow-${shell}-${locale}.png`, 'Narrow saved result');
       expect(requests()).toBe(0);
     });
-  }
+  });
 }

@@ -1,7 +1,8 @@
 import { expect, type Locator } from '@playwright/test';
 import { test } from './test.js';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { createGoalScene, GOAL_WORDS, openAgentIn, reopenByRow, switchToGerman } from './goal-scene-flow.js';
+import { answerWith, attachShot } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
+import { contrastOver, createGoalScene, GOAL_WORDS, openAgentIn, reopenByRow, rgbaOf, switchToGerman } from './goal-scene-flow.js';
 import { waitForSaved } from './support.js';
 
 const REVIEW_WORDS = {
@@ -9,43 +10,21 @@ const REVIEW_WORDS = {
   de: { optional: 'Eine unabhängige Prüfung hinzufügen', required: 'Diese Prüfung muss bestanden werden', criterion: 'Prüfkriterium', passed: 'Prüfung bestanden', needsWork: 'Überarbeitung nötig' },
 } as const;
 
+/** Whether the control's fill is opaque, and the contrast of its text and of its edge against that fill. */
 async function controlContrast(control: Locator) {
-  return control.evaluate(node => {
-    const style = getComputedStyle(node);
-    const canvas = document.createElement('canvas');
-    canvas.width = 1;
-    canvas.height = 1;
-    const context = canvas.getContext('2d');
-    if (context === null) throw new Error('The contrast check needs a canvas.');
-    const rgba = (color: string) => {
-      context.clearRect(0, 0, 1, 1);
-      context.fillStyle = color;
-      context.fillRect(0, 0, 1, 1);
-      return [...context.getImageData(0, 0, 1, 1).data];
-    };
-    const background = rgba(style.backgroundColor);
-    const luminance = (channels: readonly number[]) => channels.slice(0, 3).map(value => value / 255).map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index]!, 0);
-    const ratio = (color: string) => {
-      const foreground = rgba(color);
-      const alpha = foreground[3]! / 255;
-      const visible = foreground.slice(0, 3).map((value, index) => value * alpha + background[index]! * (1 - alpha));
-      const light = [luminance(visible), luminance(background)].sort((a, b) => b - a);
-      return (light[0]! + 0.05) / (light[1]! + 0.05);
-    };
-    return { opaque: background[3] === 255, text: ratio(style.color), edge: ratio(style.borderColor) };
-  });
+  const [background, text, edge] = await rgbaOf(control, ['background-color', 'color', 'border-color']);
+  const over = (color: readonly number[]) => contrastOver([...color.slice(0, 3), color[3]! / 255], background!);
+  return { opaque: background![3] === 255, text: over(text!), edge: over(edge!) };
 }
 
 for (const shell of ['classic', 'modern'] as const) {
   for (const locale of ['en', 'de'] as const) {
-    for (const theme of ['light', 'dark'] as const) {
+    for (const theme of ['light', 'dark'] as const) test.describe(() => {
+      test.use({ shell, theme });
+
       test(`independent review remains explicit, isolated and durable (${shell}, ${locale}, ${theme})`, { tag: shell === 'modern' ? '@modern' : [] }, async ({ page }, testInfo) => {
         test.setTimeout(60_000);
         const words = { ...GOAL_WORDS[locale], ...REVIEW_WORDS[locale] };
-        await page.addInitScript(({ shell, theme }) => {
-          localStorage.setItem('caotang.interface', shell);
-          localStorage.setItem('caotang.theme', theme);
-        }, { shell, theme });
         const errors: string[] = [];
         page.on('pageerror', error => errors.push(error.message));
         const wire: { stream?: boolean; messages: { role: string; content: string }[]; tools?: unknown }[] = [];
@@ -59,7 +38,7 @@ for (const shell of ['classic', 'modern'] as const) {
         const rubric = locale === 'de' ? 'Die Synopsis nennt die Abfahrtszeit.' : 'The synopsis names the departure time.';
         const synopsis = 'The ferry leaves at dawn.';
         const actor = planThenAnswer({ steps: [{ tool: 'synopsis.fill', params: { docs: ['Opening'], source: 'text', max_words: 30 }, expect: 'The departure is named.' }] }, 'Done.', synopsis);
-        await fakeEndpoint(page, request => {
+        await answerWith(page, request => {
           requests += 1;
           if (request.system.includes('You are an independent verifier.')) {
             reviews += 1;
@@ -73,7 +52,6 @@ for (const shell of ['classic', 'modern'] as const) {
           const reply = actor(request);
           return typeof reply === 'string' ? { text: reply, reasoning: 'ACTOR_ONLY_REASONING' } : { ...reply, reasoning: 'ACTOR_ONLY_REASONING' };
         });
-        await useFakeEndpoint(page);
         const title = `Review Book ${shell} ${locale} ${theme}`;
         await createGoalScene(page, title, shell);
         if (locale === 'de') await switchToGerman(page, shell);
@@ -119,9 +97,7 @@ for (const shell of ['classic', 'modern'] as const) {
           const overflow = await form.locator('.goal-composer-fields').evaluate(node => node.scrollWidth > node.clientWidth + 1);
           expect(overflow).toBe(false);
           await expect(start).toBeInViewport({ ratio: 1 });
-          const image = testInfo.outputPath(`review-setup-${shell}-${locale}-${theme}-${width}.png`);
-          await page.screenshot({ path: image });
-          await testInfo.attach('Independent review setup', { path: image, contentType: 'image/png' });
+          await attachShot(page, testInfo, `review-setup-${shell}-${locale}-${theme}-${width}.png`, 'Independent review setup');
         }
         await start.focus();
         await page.keyboard.press('Enter');
@@ -145,9 +121,7 @@ for (const shell of ['classic', 'modern'] as const) {
           await page.setViewportSize({ width, height: width === 390 ? 844 : 720 });
           await review.scrollIntoViewIfNeeded();
           expect(await review.evaluate(node => node.scrollWidth > node.clientWidth + 1)).toBe(false);
-          const image = testInfo.outputPath(`review-result-${shell}-${locale}-${theme}-${width}.png`);
-          await page.screenshot({ path: image });
-          await testInfo.attach('Independent review result', { path: image, contentType: 'image/png' });
+          await attachShot(page, testInfo, `review-result-${shell}-${locale}-${theme}-${width}.png`, 'Independent review result');
         }
         await waitForSaved(page);
         const beforeReload = requests;
@@ -158,6 +132,6 @@ for (const shell of ['classic', 'modern'] as const) {
         expect(reviews).toBe(1);
         expect(errors).toEqual([]);
       });
-    }
+    });
   }
 }
