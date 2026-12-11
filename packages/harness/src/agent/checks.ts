@@ -475,6 +475,15 @@ const bodyOf = (state: ProjectState, ref: string): string | undefined => {
   return node === undefined ? undefined : (state.documents.get(node.id)?.body ?? '');
 };
 
+/** How many items two sequences share at the start, and then at the end of what is left. */
+export function sharedEnds(was: ArrayLike<string>, now: ArrayLike<string>): { readonly head: number; readonly tail: number } {
+  let head = 0;
+  while (head < was.length && head < now.length && was[head] === now[head]) head += 1;
+  let tail = 0;
+  while (tail < was.length - head && tail < now.length - head && was[was.length - 1 - tail] === now[now.length - 1 - tail]) tail += 1;
+  return { head, tail };
+}
+
 /**
  * The text a turn wrote into each document it changed. A `scene.draft` step names the range it replaced, so the text is read back
  * from the document at that range (a continuation without its paragraph break). Any other write is read as what lies between the
@@ -496,10 +505,7 @@ export function producedOutputs(before: ProjectState, after: ProjectState, repor
       out.push({ docTitle: node.title, text: now.slice(range.from, range.from + now.length - was.length + (range.to - range.from)).trim() });
       continue;
     }
-    let head = 0;
-    while (head < was.length && head < now.length && was[head] === now[head]) head += 1;
-    let tail = 0;
-    while (tail < was.length - head && tail < now.length - head && was[was.length - 1 - tail] === now[now.length - 1 - tail]) tail += 1;
+    const { head, tail } = sharedEnds(was, now);
     out.push({ docTitle: node.title, text: now.slice(head, now.length - tail).trim() });
   }
   return out;

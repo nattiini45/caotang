@@ -1,3 +1,4 @@
+import { sha256HexOfText } from '@caotang/ids';
 import { assertNever, canMove, type MachineTable } from '@caotang/machine';
 import { checkpointReadable, getBody, type GOAL_VERIFIER_UNAVAILABLE_CODES, type ProjectState } from '@caotang/store';
 
@@ -183,10 +184,7 @@ export async function goalVerifierSources(
     if (node === undefined || !state.documents.has(docId)) throw new Error('The verifier passages are no longer readable in their scope.');
     return { docId, title: node.title, synopsis: node.synopsis, status: node.status, body: getBody(state, docId) };
   });
-  const sources = await Promise.all(captured.map(async value => {
-    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson(value))));
-    return { docId: value.docId, hash: [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('') };
-  }));
+  const sources = captured.map(value => ({ docId: value.docId, hash: sha256HexOfText(canonicalJson(value)) }));
   const fence = (): void => {
     const current = documentsInScope(state, scope, withheld()).nodes;
     for (const value of captured) {

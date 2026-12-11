@@ -1,5 +1,5 @@
 import { tokensForChars } from '@caotang/context';
-import { usageFor, type ChatRequest, type Gateway, type ThinkingLevel, type Usage } from '@caotang/gateway';
+import { usageFor, type ChatRequest, type Gateway, type ProfileView, type ThinkingLevel, type Usage } from '@caotang/gateway';
 
 import { canonicalJson } from '../util.js';
 import { anySignal, type BudgetMeter, type BudgetSpend, type BudgetStop, type Reservation } from './budget.js';
@@ -29,13 +29,15 @@ export interface GoalVerifierCallOptions {
   readonly save: (admission: GoalVerifierAdmission) => Promise<void>;
 }
 
+const PERSISTENCE_FAILURES = {
+  iteration: 'The goal’s saved iteration could not be verified, so no verifier request was sent.',
+  reservation: 'The verifier reservation could not be saved, so its request was not sent.',
+  settlement: 'The verifier settlement could not be saved, so the goal cannot continue.',
+} as const;
+
 export class GoalVerifierPersistenceError extends Error {
-  constructor(phase: 'reservation' | 'settlement' | 'iteration') {
-    super(phase === 'iteration'
-      ? 'The goal’s saved iteration could not be verified, so no verifier request was sent.'
-      : phase === 'reservation'
-      ? 'The verifier reservation could not be saved, so its request was not sent.'
-      : 'The verifier settlement could not be saved, so the goal cannot continue.');
+  constructor(phase: keyof typeof PERSISTENCE_FAILURES) {
+    super(PERSISTENCE_FAILURES[phase]);
     this.name = 'GoalVerifierPersistenceError';
   }
 }
@@ -57,12 +59,15 @@ export function createGoalVerifierPort(options: GoalVerifierModelOptions): GoalV
     const route = options.route();
     return route === undefined ? undefined : { profileId: route.profileId, model: route.model, ...(route.thinking === undefined ? {} : { thinking: route.thinking }) };
   };
+  /** The route with the profile it names: a change between admission and sending refuses the call. */
+  const keyOf = (route: ReturnType<typeof resolveRoute>, profile: ProfileView): string =>
+    canonicalJson({ route, kind: profile.kind, preset: profile.preset, baseUrl: profile.baseUrl, fields: profile.fields });
   return async (input, save, liveFence) => {
     const route = resolveRoute();
     if (route === undefined) return { kind: 'failed', reason: 'Choose a Background provider before using independent verification.' };
     const profile = options.gateway.profiles.get(route.profileId);
     if (profile === undefined) return { kind: 'failed', reason: 'The Background provider is no longer available.' };
-    const routeKey = canonicalJson({ route, kind: profile.kind, preset: profile.preset, baseUrl: profile.baseUrl, fields: profile.fields });
+    const routeKey = keyOf(route, profile);
     const call = assembleGoalVerifierCall(input, options.context, options.languages?.());
     const limits = options.gateway.modelLimits(route.profileId, route.model, route.thinking, { role: 'background' });
     return runGoalVerifierCall({
@@ -75,7 +80,7 @@ export function createGoalVerifierPort(options: GoalVerifierModelOptions): GoalV
       fence: () => {
         const currentRoute = resolveRoute();
         const currentProfile = currentRoute === undefined ? undefined : options.gateway.profiles.get(currentRoute.profileId);
-        if (currentProfile === undefined || canonicalJson({ route: currentRoute, kind: currentProfile.kind, preset: currentProfile.preset, baseUrl: currentProfile.baseUrl, fields: currentProfile.fields }) !== routeKey) {
+        if (currentProfile === undefined || keyOf(currentRoute, currentProfile) !== routeKey) {
           throw new Error('The Background route changed before verification could be sent.');
         }
         options.fence();
