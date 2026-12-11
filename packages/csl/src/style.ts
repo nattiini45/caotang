@@ -205,12 +205,7 @@ class Reader {
   node(el: XmlElement, at: string): StyleNode | undefined {
     switch (el.local) {
       case 'text': return this.text(el, at);
-      case 'number': {
-        this.noChildren(el, at);
-        const variable = this.required(el, 'variable', at);
-        if (variable !== undefined) this.variable(variable, at, NUMBER_VARIABLES, 'number');
-        return { kind: 'number', variable: variable ?? '', form: this.oneOf(el, 'form', NUMBER_FORMS, 'numeric', at), attrs: this.attrsOf(el, at, ['variable', 'form']) };
-      }
+      case 'number': return this.number(el, at);
       case 'label': return this.label(el, at);
       case 'date': return this.date(el, at);
       case 'names': return this.names(el, at);
@@ -249,6 +244,13 @@ class Reader {
     if (macro !== undefined) return { kind: 'text', source: { macro }, attrs };
     if (term !== undefined) return { kind: 'text', source: { term, form: this.oneOf(el, 'form', TERM_FORMS, 'long', at), plural: this.oneOf(el, 'plural', ['true', 'false'], 'false', at) === 'true' }, attrs };
     return { kind: 'text', source: { value: value ?? '' }, attrs };
+  }
+
+  number(el: XmlElement, at: string): NumberNode {
+    this.noChildren(el, at);
+    const variable = this.required(el, 'variable', at);
+    if (variable !== undefined) this.variable(variable, at, NUMBER_VARIABLES, 'number');
+    return { kind: 'number', variable: variable ?? '', form: this.oneOf(el, 'form', NUMBER_FORMS, 'numeric', at), attrs: this.attrsOf(el, at, ['variable', 'form']) };
   }
 
   label(el: XmlElement, at: string): LabelNode {

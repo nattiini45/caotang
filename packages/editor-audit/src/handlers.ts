@@ -35,14 +35,7 @@ export const SPEC_STRINGIFY_OPTIONS = {
 } as const;
 
 /** The options the pipeline runs: §5's values, with the rule and fence reduced to the one character remark expands. */
-export const CANONICAL_STRINGIFY_OPTIONS = {
-  bullet: '-',
-  emphasis: '_',
-  strong: '*',
-  rule: '*',
-  fence: '`',
-  listItemIndent: 'one',
-} as const;
+export const CANONICAL_STRINGIFY_OPTIONS = { ...SPEC_STRINGIFY_OPTIONS, rule: '*', fence: '`' } as const;
 
 /** The exact-class mdast types §3.3 maps; the corpus asserts every one is registered. */
 export const EXACT_CLASS_MDAST_TYPES = [
