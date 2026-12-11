@@ -172,14 +172,9 @@ const contextSidePasses = (expected: string, available: string): boolean => {
 };
 
 /** §3's context check over a candidate range (methods 2–4); each side is skipped when empty. */
-export const contextMatches = (anchor: TextAnchor, body: string, range: AnchorRange): boolean => {
-  const prefixFrom = Math.max(0, range.from - anchor.prefix.length);
-  const prefix = contextSidePasses(anchor.prefix, body.slice(prefixFrom, range.from));
-  if (!prefix) return false;
-  const suffixTo = Math.min(body.length, range.to + anchor.suffix.length);
-  const suffix = contextSidePasses(anchor.suffix, body.slice(range.to, suffixTo));
-  return suffix;
-};
+export const contextMatches = (anchor: TextAnchor, body: string, range: AnchorRange): boolean =>
+  contextSidePasses(anchor.prefix, body.slice(Math.max(0, range.from - anchor.prefix.length), range.from)) &&
+  contextSidePasses(anchor.suffix, body.slice(range.to, range.to + anchor.suffix.length));
 
 /**
  * A string's fold, one code point at a time, with the map back to the source: an index into the
@@ -272,6 +267,8 @@ interface FuzzyOutcome {
   readonly similarity: number;
 }
 
+const MISSED: FuzzyOutcome = { range: undefined, similarity: 0 };
+
 /**
  * §3 step 3, the only rung that consults the library. Both context sides must be present (with
  * one empty, the target's edge has no evidence, and steps 2 and 4 serve the anchor instead); the
@@ -282,8 +279,7 @@ const fuzzyLocate = (
   body: string,
   locator: BitapLocator,
 ): FuzzyOutcome => {
-  const missed: FuzzyOutcome = { range: undefined, similarity: 0 };
-  if (anchor.prefix.length === 0 || anchor.suffix.length === 0) return missed;
+  if (anchor.prefix.length === 0 || anchor.suffix.length === 0) return MISSED;
 
   const locate = (pattern: string, near: number): number | undefined => {
     if (pattern.length > MATCH_MAX_BITS) return undefined;
@@ -299,11 +295,11 @@ const fuzzyLocate = (
   };
 
   const prefixAt = locate(anchor.prefix, anchor.from);
-  if (prefixAt === undefined) return missed;
+  if (prefixAt === undefined) return MISSED;
   // §2's `from` addresses the target, which starts after the prefix.
   const bodyStart = prefixAt + anchor.prefix.length;
   const suffixAt = locate(anchor.suffix, bodyStart);
-  if (suffixAt === undefined || suffixAt < bodyStart) return missed;
+  if (suffixAt === undefined || suffixAt < bodyStart) return MISSED;
 
   const between = body.slice(bodyStart, suffixAt);
   const score = similarity(between, anchor.exact);
@@ -321,12 +317,7 @@ export const resolveAnchor = (
   applyRevision: number,
 ): AnchorResolution => {
   const revisionDrift = applyRevision - anchor.capturedRevision;
-  const ok = (range: AnchorRange, method: AnchorMethod): AnchorResolution => ({
-    status: 'ok',
-    range,
-    method,
-    revisionDrift,
-  });
+  const ok = (range: AnchorRange, method: AnchorMethod): AnchorResolution => ({ status: 'ok', range, method, revisionDrift });
   const refuse = (reason: string, candidates: readonly AnchorCandidate[] = []): AnchorResolution => ({
     status: 'unresolvable',
     reason,
@@ -363,19 +354,11 @@ export const resolveAnchor = (
     if (contextMatches(anchor, body, only)) return ok(only, 'near-offset');
   }
 
-  // Step 3 — context-fuzzy.
+  // Step 3 — context-fuzzy. `"unique pass"`: one candidate range that clears the similarity floor.
   const locator = boundLocator;
-  const fuzzy: FuzzyOutcome =
-    locator === undefined
-      ? { range: undefined, similarity: 0 }
-      : fuzzyLocate(anchor, body, locator);
-  if (fuzzy.range !== undefined) {
-    const passing: AnchorRange[] = [fuzzy.range, ...inWindow];
-    const distinct = passing.filter(
-      (range, at) => passing.findIndex((other) => sameRange(other, range)) === at,
-    );
-    // `"unique pass"`: one candidate range that clears the similarity floor.
-    if (distinct.length === 1) return ok(distinct[0]!, 'context-fuzzy');
+  const fuzzy: FuzzyOutcome = locator === undefined ? MISSED : fuzzyLocate(anchor, body, locator);
+  if (fuzzy.range !== undefined && inWindow.every((range) => sameRange(range, fuzzy.range!))) {
+    return ok(fuzzy.range, 'context-fuzzy');
   }
 
   // Step 5's pool, built before step 4 because its refusal hands the pool to the ask-back.
@@ -383,9 +366,7 @@ export const resolveAnchor = (
     ...global.map((range) => candidateFor(body, range, anchor)),
     ...inWindow.map((range) => candidateFor(body, range, anchor)),
   ];
-  if (fuzzy.range !== undefined) {
-    pool.push({ from: fuzzy.range.from, to: fuzzy.range.to, similarity: fuzzy.similarity });
-  }
+  if (fuzzy.range !== undefined) pool.push({ ...fuzzy.range, similarity: fuzzy.similarity });
 
   // Step 4 — unique-global, only with the library bound: otherwise an `ok` here would hide the
   // skipped fuzzy rung from the caller.
