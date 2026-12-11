@@ -3,7 +3,6 @@
  * and the total-budget pass that never drops it. The prompt bytes for a project with no instructions are pinned by the other goldens.
  */
 import { describe, expect, it } from 'vitest';
-import { textOf } from '@caotang/gateway';
 
 import { parseAgentFiles, serializeMemoryFile } from '@caotang/store';
 
@@ -12,10 +11,9 @@ import {
   assemble,
   buildPreview,
   type AgentTask,
-  type AssembledPrompt,
   type AssemblyTool,
 } from '../src/index.js';
-import { FOCUS_ID, IDS, INSTRUCTIONS_TEXT, MEMORY_INDEX_TEXT, buildApp, withInstructions, layer } from './fixtures.js';
+import { FOCUS_ID, IDS, INSTRUCTIONS_TEXT, MEMORY_INDEX_TEXT, buildApp, withInstructions, layer, userText } from './fixtures.js';
 
 const CONTINUE: AgentTask = {
   tool: 'scene.draft',
@@ -27,7 +25,6 @@ const CONTINUE: AgentTask = {
 
 const META: AgentTask = { tool: 'meta', instruction: 'Summarise the project.' };
 
-const userOf = (assembled: AssembledPrompt): string => textOf(assembled.messages[1]?.content ?? '');
 
 /** A file of `lines` numbered lines of about fifty characters, so its token size is easy to work out. */
 const numbered = (lines: number): string =>
@@ -36,7 +33,7 @@ const numbered = (lines: number): string =>
 describe('LI renders between L0 and L1', () => {
   it('puts the file and the index under their own headings, ahead of the project summary, in the user message', () => {
     const assembled = assemble(CONTINUE, withInstructions(buildApp()));
-    const user = userOf(assembled);
+    const user = userText(assembled);
     expect(user.startsWith('# Instructions\n')).toBe(true);
     expect(user.indexOf('## CAOTANG.md')).toBeLessThan(user.indexOf('## Memory index'));
     expect(user.indexOf('## Memory index')).toBeLessThan(user.indexOf('# Project'));
@@ -60,15 +57,15 @@ describe('LI renders between L0 and L1', () => {
     for (const [tool, task] of Object.entries(tasks)) {
       const assembled = assemble(task, withInstructions(buildApp()));
       expect(layer(assembled, 'LI').included, tool).toBe(tool !== 'goal.verify');
-      expect(userOf(assembled).startsWith('# Instructions\n'), tool).toBe(tool !== 'goal.verify');
+      expect(userText(assembled).startsWith('# Instructions\n'), tool).toBe(tool !== 'goal.verify');
     }
   });
 
   it('is absent from a project with no instructions and no memory index, whose prompt is what it was before the layer', () => {
     const assembled = assemble(META, buildApp());
     expect(layer(assembled, 'LI')).toMatchObject({ included: false, tokens: 0 });
-    expect(userOf(assembled)).not.toContain('Instructions');
-    expect(userOf(assembled).startsWith('# Project\n')).toBe(true);
+    expect(userText(assembled)).not.toContain('Instructions');
+    expect(userText(assembled).startsWith('# Project\n')).toBe(true);
     // A file with nothing but blank lines is no file.
     const blank = withInstructions(buildApp(), { instructions: '\n  \n', index: '\n' });
     expect(layer(assemble(META, blank), 'LI').included).toBe(false);
@@ -77,11 +74,11 @@ describe('LI renders between L0 and L1', () => {
   it('sends the index alone when there is no CAOTANG.md, and the file alone when there is no index', () => {
     const app = buildApp();
     app.state.agentFiles = { index: MEMORY_INDEX_TEXT, memory: [], declined: new Map(), unreadable: [] };
-    const indexOnly = userOf(assemble(META, app));
+    const indexOnly = userText(assemble(META, app));
     expect(indexOnly).toContain('## Memory index');
     expect(indexOnly).not.toContain('## CAOTANG.md');
 
-    const fileOnly = userOf(assemble(META, withInstructions(buildApp(), { index: '' })));
+    const fileOnly = userText(assemble(META, withInstructions(buildApp(), { index: '' })));
     expect(fileOnly).toContain('## CAOTANG.md');
     expect(fileOnly).not.toContain('## Memory index');
   });
@@ -110,18 +107,18 @@ describe('LI renders between L0 and L1', () => {
     expect(parsed.files.declined.has('memory/secret-plan.md')).toBe(true);
     const app = buildApp();
     app.state.agentFiles = parsed.files;
-    const user = userOf(assemble(META, app));
+    const user = userText(assemble(META, app));
     expect(user).toContain('Dialogue tags');
     for (const hidden of ['Secret plan', 'The killer is the butler', 'Odd bytes', 'The killer is the cook']) expect(user).not.toContain(hidden);
 
     // With only declined lines left, the layer has no index to send, and no heading for it.
     const only = buildApp();
     only.state.agentFiles = { ...parsed.files, index: '- [Secret plan](secret-plan.md) (reference): The killer is the butler\n' };
-    expect(userOf(assemble(META, only))).not.toContain('## Memory index');
+    expect(userText(assemble(META, only))).not.toContain('## Memory index');
     expect(layer(assemble(META, only), 'LI').included).toBe(false);
     // The snapshot's own index is held to the same rule.
     const override = { ...app, memoryIndex: index };
-    expect(userOf(assemble(META, override))).not.toContain('Secret plan');
+    expect(userText(assemble(META, override))).not.toContain('Secret plan');
   });
 
   it('reads a very long index line in one pass, and finds the first link target on a line that has odd brackets before it', () => {
@@ -134,7 +131,7 @@ describe('LI renders between L0 and L1', () => {
       index: `- [Kept](ok.md): shown\n- [Secret plan]( ](secret-plan.md) (reference): hidden\n${hostile}`,
     };
     const started = Date.now();
-    const user = userOf(assemble(META, app));
+    const user = userText(assemble(META, app));
     expect(Date.now() - started).toBeLessThan(2000);
     // A target with white space is not a target, so the first real link on the second line names the declined note.
     expect(user).not.toContain('hidden');
@@ -142,14 +139,14 @@ describe('LI renders between L0 and L1', () => {
   });
 
   it('names AGENTS.md when that is the file read', () => {
-    const user = userOf(assemble(META, withInstructions(buildApp(), { path: 'AGENTS.md' })));
+    const user = userText(assemble(META, withInstructions(buildApp(), { path: 'AGENTS.md' })));
     expect(user).toContain('## AGENTS.md');
     expect(user).not.toContain('## CAOTANG.md');
   });
 
   it('takes the snapshot’s own fields over the project’s', () => {
     const app = withInstructions(buildApp());
-    const user = userOf(assemble(META, { ...app, instructions: { source: 'AGENTS.md', text: 'Only this.' }, memoryIndex: '- [A](a.md) (style)' }));
+    const user = userText(assemble(META, { ...app, instructions: { source: 'AGENTS.md', text: 'Only this.' }, memoryIndex: '- [A](a.md) (style)' }));
     expect(user).toContain('## AGENTS.md\n<<untrusted source="project:AGENTS.md" id="000000000000">>\nOnly this.\n<</untrusted id="000000000000">>');
     expect(user).toContain('- [A](a.md) (style)');
     expect(user).not.toContain('British spelling');
@@ -157,14 +154,14 @@ describe('LI renders between L0 and L1', () => {
 
   it('is still sent when a rule withholds part of the project', () => {
     const app = withInstructions({ ...buildApp(), withheld: new Set([IDS.ch1]) });
-    expect(userOf(assemble(META, app))).toContain(INSTRUCTIONS_TEXT);
+    expect(userText(assemble(META, app))).toContain(INSTRUCTIONS_TEXT);
   });
 });
 
 describe('LI is a pure function of the files', () => {
   it('gives the same bytes for CRLF and LF text, and ignores the blank lines at the end', () => {
-    const lf = userOf(assemble(META, withInstructions(buildApp(), { instructions: 'One.\nTwo.\n\n' })));
-    const crlf = userOf(assemble(META, withInstructions(buildApp(), { instructions: 'One.\r\nTwo.\r\n' })));
+    const lf = userText(assemble(META, withInstructions(buildApp(), { instructions: 'One.\nTwo.\n\n' })));
+    const crlf = userText(assemble(META, withInstructions(buildApp(), { instructions: 'One.\r\nTwo.\r\n' })));
     expect(crlf).toBe(lf);
   });
 
@@ -172,14 +169,14 @@ describe('LI is a pure function of the files', () => {
     const topic = { slug: 'style-dialogue', type: 'style', title: 'Dialogue tags', body: 'Use "said".', origin: 'agent', sourceTurn: 'turn_9' } as const;
     const first = withInstructions(buildApp());
     first.state.agentFiles = { ...first.state.agentFiles, memory: [{ ...topic, modified: '2026-10-01T10:00:00.000Z' }] };
-    const user = userOf(assemble(CONTINUE, first));
+    const user = userText(assemble(CONTINUE, first));
     expect(user).not.toContain('2026-10-01');
     expect(user).not.toContain('turn_9');
     expect(user).not.toContain('modified');
 
     const later = withInstructions(buildApp());
     later.state.agentFiles = { ...later.state.agentFiles, memory: [{ ...topic, modified: '2027-01-01T00:00:00.000Z' }] };
-    expect(userOf(assemble(CONTINUE, later))).toBe(user);
+    expect(userText(assemble(CONTINUE, later))).toBe(user);
   });
 });
 
@@ -189,7 +186,7 @@ describe('LI over its cap', () => {
     const assembled = assemble(META, app, { layerBudgets: { LI: 300 } });
     const li = layer(assembled, 'LI');
     expect(li.tokens).toBeLessThanOrEqual(300);
-    const sent = userOf(assembled)
+    const sent = userText(assembled)
       .split('\n')
       .filter((line) => line.startsWith('Rule '));
     expect(sent.length).toBeGreaterThan(10);
@@ -220,7 +217,7 @@ describe('LI over its cap', () => {
   it('shares the cap: a long CAOTANG.md leaves the index nothing, and the index drop says it sent none', () => {
     const app = withInstructions(buildApp(), { instructions: numbered(200) });
     const assembled = assemble(META, app, { layerBudgets: { LI: 200 } });
-    expect(userOf(assembled)).not.toContain('## Memory index');
+    expect(userText(assembled)).not.toContain('## Memory index');
     expect(layer(assembled, 'LI').drops.map((drop) => drop.label)).toEqual(['CAOTANG.md', 'memory/MEMORY.md']);
     expect(layer(assembled, 'LI').notes[1]).toMatch(/^memory\/MEMORY\.md is \d+ tokens; the first 0 were sent\.$/u);
   });
@@ -238,7 +235,7 @@ describe('the total-budget pass never drops LI', () => {
     const app = withInstructions(buildApp());
     const assembled = assemble(CONTINUE, app, { contextBudget: 700 });
     expect(assembled.overBudget).toBe(true);
-    expect(userOf(assembled)).toContain(INSTRUCTIONS_TEXT);
+    expect(userText(assembled)).toContain(INSTRUCTIONS_TEXT);
     expect(layer(assembled, 'LI').drops).toEqual([]);
     expect(layer(assembled, 'LI').tokens).toBe(layer(assemble(CONTINUE, app), 'LI').tokens);
   });
@@ -249,7 +246,7 @@ describe('the total-budget pass never drops LI', () => {
     const tight = assemble(CONTINUE, app, { contextBudget: free.estimate.promptTokens - 150 });
     expect(tight.overBudget).toBe(false);
     expect(tight.estimate.promptTokens).toBeLessThanOrEqual(free.estimate.promptTokens - 150);
-    expect(userOf(tight)).toContain(INSTRUCTIONS_TEXT);
+    expect(userText(tight)).toContain(INSTRUCTIONS_TEXT);
     expect(layer(tight, 'LI').drops).toEqual([]);
   });
 

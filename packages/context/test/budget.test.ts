@@ -21,7 +21,7 @@ import {
   type ContextConfig,
   type LayerId,
 } from '../src/index.js';
-import { LONG_FOCUS, buildApp, FOCUS_ID, IDS, heavyAlwaysApp, longApp, scopeApp, withInstructions, layer } from './fixtures.js';
+import { LONG_FOCUS, buildApp, FOCUS_ID, IDS, heavyAlwaysApp, longApp, scopeApp, withInstructions, layer, userText } from './fixtures.js';
 import { textOf } from '@caotang/gateway';
 
 const CONTINUE: AgentTask = {
@@ -268,7 +268,7 @@ describe('the scope limit (agent-harness row 10)', () => {
     expect(story.kept.map((item) => item.label)).toEqual(['Part 21', 'Part 22', 'Part 23', 'Part 24', 'Part 25']);
     expect(story.kept.every((item) => item.reason === 'scope document past the tail window; synopsis only')).toBe(true);
     expect(story.tokens).toBeLessThanOrEqual(story.budget ?? 0);
-    const text = textOf(assembled.messages[1]?.content ?? '');
+    const text = userText(assembled);
     expect(text).toContain('## Part 21 (document)\nSynopsis 21.');
     expect(text).not.toContain('Text of part 21.');
   });

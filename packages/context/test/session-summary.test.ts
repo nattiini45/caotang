@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { textOf } from '@caotang/gateway';
 
 import { assemble, type SessionSummary } from '../src/index.js';
-import { buildApp, FOCUS_ID, IDS, layer } from './fixtures.js';
+import { buildApp, FOCUS_ID, IDS, layer, userText } from './fixtures.js';
 
 const summary: SessionSummary = {
   version: 1, covers: { from: 't_1', to: 't_1', turns: 1 }, origin: 'manual', external: true,
@@ -36,7 +36,7 @@ describe('a durable summary in pure conversation assembly', () => {
     const task = { tool: 'meta' as const, conversation: true, instruction: 'Continue our work.' };
 
     const assembled = assemble(task, app);
-    const text = textOf(assembled.messages[1]?.content ?? '');
+    const text = userText(assembled);
 
     expect(text).toContain('<<untrusted source="mcp-history:session-summary" id="ABC123">>');
     expect(text).toContain('Keep Hale gruff.');
@@ -83,19 +83,19 @@ describe('a durable summary in pure conversation assembly', () => {
     expect(memory?.kept).toEqual([]);
     expect(memory?.drops).toHaveLength(count);
     expect(memory?.notes).toContain(notice);
-    expect(textOf(assembled.messages[1]?.content ?? '')).not.toContain('Keep Hale gruff.');
+    expect(userText(assembled)).not.toContain('Keep Hale gruff.');
   });
 
   it('never repeats covered turns in a shorter fork tail and leaves out a summary whose coverage is no longer readable', () => {
     const app = { ...buildApp(), sessionSummary: { ...summary, covers: { from: 't_1', to: 't_2', turns: 2 } } };
     const task = { tool: 'meta' as const, conversation: true, instruction: 'Continue our work.' };
-    const fork = textOf(assemble(task, app).messages[1]?.content ?? '');
+    const fork = userText(assemble(task, app));
     expect(fork).toContain('Keep Hale gruff.');
     expect(fork).toContain('- Turn t_3');
     expect(fork).not.toContain('- Turn t_2');
 
     const rewound = assemble(task, { ...app, turns: app.turns?.map((turn) => turn.turnId === 't_2' ? { ...turn, rewound: true } : turn) });
-    const text = textOf(rewound.messages[1]?.content ?? '');
+    const text = userText(rewound);
     expect(text).not.toContain('Keep Hale gruff.');
     expect(text).toContain('- Turn t_1');
     expect(text).toContain('- Turn t_3');

@@ -3,10 +3,9 @@
  * entries a call sends, why, and why the others are not sent.
  */
 import { describe, expect, it } from 'vitest';
-import { textOf } from '@caotang/gateway';
 
 import { assemble, type AgentTask } from '../src/index.js';
-import { TAIL, buildApp, FOCUS_ID, IDS, heavyAlwaysApp, layer } from './fixtures.js';
+import { TAIL, buildApp, FOCUS_ID, IDS, heavyAlwaysApp, layer, userText, section } from './fixtures.js';
 
 const CONTINUE: AgentTask = {
   tool: 'scene.draft',
@@ -23,15 +22,13 @@ const DRAFT_EMPTY: AgentTask = {
   focus: IDS.ch4,
 };
 
-function codexSection(text: string): string {
-  return text.slice(text.indexOf('# Codex'), text.indexOf('# Structure'));
-}
+const codexSection = (text: string): string => section(text, '# Codex', '# Structure');
 
 describe('the include policies, as the prompt shows them (codex.md §5)', () => {
   it('always: sent with no mention at all', () => {
     const assembled = assemble(DRAFT_EMPTY, buildApp());
     expect(layer(assembled, 'L2').kept.map((item) => [item.label, item.reason])).toEqual([['Harbor', 'always']]);
-    expect(codexSection(textOf(assembled.messages[1]?.content ?? ''))).toContain('## Harbor (location)');
+    expect(codexSection(userText(assembled))).toContain('## Harbor (location)');
   });
 
   it('detected: sent when a name or alias is mentioned, with the surfaces and the count', () => {
@@ -64,7 +61,7 @@ describe('the include policies, as the prompt shows them (codex.md §5)', () => 
 
   it('never: never sent, and named as dropped when it was mentioned', () => {
     const assembled = assemble(CONTINUE, buildApp());
-    const text = assembled.messages[1]?.content ?? '';
+    const text = userText(assembled);
     expect(layer(assembled, 'L2').dropped).toContain('Wolf: disabled by include policy (never)');
     expect(text).not.toContain('## Wolf');
     expect(text).not.toContain('PRIVATE');
@@ -78,23 +75,23 @@ describe('the include policies, as the prompt shows them (codex.md §5)', () => 
   it('manual: not sent, and named as dropped, when mentioned outside the focus scope', () => {
     const assembled = assemble(CONTINUE, buildApp());
     expect(layer(assembled, 'L2').dropped).toContain('Silver Gull: manual policy, not attached to the focus');
-    expect(assembled.messages[1]?.content ?? '').not.toContain('## Silver Gull');
+    expect(userText(assembled)).not.toContain('## Silver Gull');
   });
 
   it('manual: an entry attached elsewhere is simply absent when the focus is not in its scope', () => {
     const assembled = assemble(DRAFT_EMPTY, buildApp());
-    expect(assembled.messages[1]?.content ?? '').not.toContain('## Mara');
+    expect(userText(assembled)).not.toContain('## Mara');
   });
 
   it('an empty description is dropped even when the entry matched (codex.md §2)', () => {
     const assembled = assemble(CONTINUE, buildApp());
     expect(layer(assembled, 'L2').dropped).toContain('Fog Law: empty description');
-    expect(assembled.messages[1]?.content ?? '').not.toContain('## Fog Law');
+    expect(userText(assembled)).not.toContain('## Fog Law');
   });
 
   it('renders entries in codex order: always first, then type, then name', () => {
     const assembled = assemble(CONTINUE, buildApp());
-    const headings = codexSection(textOf(assembled.messages[1]?.content ?? '')).match(/^## .+$/gm) ?? [];
+    const headings = codexSection(userText(assembled)).match(/^## .+$/gm) ?? [];
     expect(headings).toEqual([
       '## Harbor (location)',
       '## Captain Hale (character)',
@@ -106,7 +103,7 @@ describe('the include policies, as the prompt shows them (codex.md §5)', () => 
 
   it('never sends aliases: they are detection keys, not payload (codex.md §6 step 4)', () => {
     const assembled = assemble(CONTINUE, buildApp());
-    expect(assembled.messages[1]?.content ?? '').not.toContain('Ellie');
+    expect(userText(assembled)).not.toContain('Ellie');
   });
 });
 
@@ -159,7 +156,7 @@ describe('the always entries are reserved before the rest of the layer is fitted
     const codex = layer(assembled, 'L2');
     const always = codex.kept.filter((item) => item.reason === 'always').map((item) => item.label);
     expect(always.sort()).toEqual(['Harbor', 'Rule 1', 'Rule 2', 'Rule 3', 'Rule 4']);
-    const text = codexSection(textOf(assembled.messages[1]?.content ?? ''));
+    const text = codexSection(userText(assembled));
     for (const label of always) expect(text).toContain(`## ${label} (`);
     expect(text).toContain(`Rule 4: ${'w'.repeat(1_200)}`);
     expect(codex.tokens).toBeGreaterThan(OVER);
