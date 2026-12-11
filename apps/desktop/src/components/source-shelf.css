@@ -40,7 +40,9 @@
 .source-row-meta,
 .source-row-facts,
 .source-reader-counts,
-.source-limitation {
+.source-limitation,
+.source-inspector header p,
+.source-inspector-facts {
   color: var(--muted);
   font-size: 0.9em;
 }
@@ -232,12 +234,6 @@
   border: 1px solid var(--line);
   border-radius: var(--radius, 8px);
   background: var(--panel);
-}
-
-.source-inspector header p,
-.source-inspector-facts {
-  color: var(--muted);
-  font-size: 0.9em;
 }
 
 .source-inspector form {

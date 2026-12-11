@@ -223,7 +223,8 @@
   font-size: 13.5px;
 }
 
-.plan-state {
+.plan-state,
+.plan-step-status {
   font-size: var(--text-sm);
   color: var(--muted);
 }
@@ -273,11 +274,6 @@
   margin-inline-start: auto;
   display: flex;
   gap: var(--space-1);
-}
-
-.plan-step-status {
-  font-size: var(--text-sm);
-  color: var(--muted);
 }
 
 .plan-step-status.is-refused {
