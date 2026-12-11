@@ -12,13 +12,13 @@ import type { TreeNode } from '@caotang/store';
 import { isReservedRoot } from './binder-index.js';
 import { MILLISECONDS_PER_DAY } from './day.js';
 
-export type SearchSurface = 'title' | 'synopsis' | 'body';
+export const SEARCH_SURFACES = ['title', 'synopsis', 'body'] as const;
 
-export const SEARCH_SURFACES: readonly SearchSurface[] = ['title', 'synopsis', 'body'];
+export type SearchSurface = (typeof SEARCH_SURFACES)[number];
 
-export type FilterRoot = 'manuscript' | 'research';
+export const FILTER_ROOTS = ['manuscript', 'research'] as const;
 
-export const FILTER_ROOTS: readonly FilterRoot[] = ['manuscript', 'research'];
+export type FilterRoot = (typeof FILTER_ROOTS)[number];
 
 /**
  * The criteria a saved filter may carry. Every field is optional and a present field
@@ -69,6 +69,12 @@ export interface VocabularyIds {
   readonly statusIds: ReadonlySet<string>;
   readonly labelIds: ReadonlySet<string>;
 }
+
+/** The two criteria that name a vocabulary id: the set the id must be in, the node field it matches, and the term's noun. */
+export const VOCABULARY_CRITERIA = [
+  { key: 'statusId', ids: 'statusIds', field: 'status', noun: 'status' },
+  { key: 'labelId', ids: 'labelIds', field: 'label', noun: 'label' },
+] as const;
 
 /** The manifest's vocabulary, reduced to its ids. */
 export function vocabularyIds(vocabulary: {
@@ -144,30 +150,15 @@ export function matchPrepared(node: TreeNode, prepared: PreparedCriteria, probe:
   if (isReservedRoot(node)) return false;
 
   const { criteria } = prepared;
-  if (criteria.statusId !== undefined) {
-    if (!probe.vocabulary.statusIds.has(criteria.statusId) || node.status !== criteria.statusId) return false;
-  }
-  if (criteria.labelId !== undefined) {
-    if (!probe.vocabulary.labelIds.has(criteria.labelId) || node.label !== criteria.labelId) return false;
+  for (const { key, ids, field } of VOCABULARY_CRITERIA) {
+    const id = criteria[key];
+    if (id !== undefined && (!probe.vocabulary[ids].has(id) || node[field] !== id)) return false;
   }
   if (prepared.keywordsAll.size > 0 || prepared.keywordsAny.size > 0) {
-    // The checks walk the node's own tags (at most 32, project-format §2) against the folded
-    // criteria, so no criteria tag is folded again for each node.
-    const carried = new Set(node.keywords.map(foldText));
-    if (prepared.keywordsAll.size > carried.size) return false;
-    for (const tag of prepared.keywordsAll) {
-      if (!carried.has(tag)) return false;
-    }
-    if (prepared.keywordsAny.size > 0) {
-      let anyCarried = false;
-      for (const tag of carried) {
-        if (prepared.keywordsAny.has(tag)) {
-          anyCarried = true;
-          break;
-        }
-      }
-      if (!anyCarried) return false;
-    }
+    // The node's own tags (at most 32, project-format §2) are folded once; no criteria tag is folded again for each node.
+    const carried = [...new Set(node.keywords.map(foldText))];
+    if (![...prepared.keywordsAll].every((tag) => carried.includes(tag))) return false;
+    if (prepared.keywordsAny.size > 0 && !carried.some((tag) => prepared.keywordsAny.has(tag))) return false;
   }
   if (criteria.minWords !== undefined || criteria.maxWords !== undefined) {
     const words = probe.wordsOf(node.id);
@@ -205,30 +196,26 @@ function textMatches(node: TreeNode, needle: string, textIn: readonly SearchSurf
   // SEARCH_SURFACES is already in title, synopsis, body order, so the body comes last.
   for (const surface of SEARCH_SURFACES) {
     if (!requested.includes(surface)) continue;
-    const haystack = surfaceText(surface, node, probe);
+    const haystack = SURFACE_TEXT[surface](node, probe);
     if (haystack !== undefined && foldText(haystack).includes(needle)) return true;
   }
   return false;
 }
 
-function surfaceText(surface: SearchSurface, node: TreeNode, probe: FilterProbe): string | undefined {
-  if (surface === 'title') return node.title;
-  if (surface === 'synopsis') return node.synopsis;
+const SURFACE_TEXT: Readonly<Record<SearchSurface, (node: TreeNode, probe: FilterProbe) => string | undefined>> = {
+  title: (node) => node.title,
+  synopsis: (node) => node.synopsis,
   // Folders and other non-document nodes have no body, so the body is never read for them.
-  return node.type === 'document' ? probe.bodyOf(node.id) : undefined;
-}
+  body: (node, probe) => (node.type === 'document' ? probe.bodyOf(node.id) : undefined),
+};
 
 /**
  * The vocabulary ids a saved filter names that the project no longer has. The row shows
  * an "unknown status" chip for these (binder-filters §2); matching already ignores them.
  */
 export function danglingVocabulary(criteria: FilterCriteria, vocabulary: VocabularyIds): string[] {
-  const dangling: string[] = [];
-  if (criteria.statusId !== undefined && !vocabulary.statusIds.has(criteria.statusId)) {
-    dangling.push(criteria.statusId);
-  }
-  if (criteria.labelId !== undefined && !vocabulary.labelIds.has(criteria.labelId)) {
-    dangling.push(criteria.labelId);
-  }
-  return dangling;
+  return VOCABULARY_CRITERIA.flatMap(({ key, ids }) => {
+    const id = criteria[key];
+    return id !== undefined && !vocabulary[ids].has(id) ? [id] : [];
+  });
 }

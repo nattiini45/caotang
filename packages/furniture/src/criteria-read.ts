@@ -12,7 +12,7 @@ import { isRecord } from '@caotang/ids';
 
 import { SEARCH_SURFACES, type CriteriaKey, type FilterCriteria, type SearchSurface } from './criteria.js';
 import { MAX_CRITERIA_ENTRIES, MAX_TEXT_CHARS } from './limits.js';
-import { clampCodePoints, isWholeNumber } from './guards.js';
+import { clampCodePoints, isGiven, isWholeNumber } from './guards.js';
 
 export interface CriteriaReading {
   readonly criteria: FilterCriteria;
@@ -98,7 +98,7 @@ export function readCriteria(raw: unknown): CriteriaReading {
       continue;
     }
     const value = raw[key];
-    if (value === undefined || value === null) continue;
+    if (!isGiven(value)) continue;
     (READERS[key as CriteriaKey] as CriterionReader<CriteriaKey>)(key as CriteriaKey, value, reading);
   }
   return { criteria: reading.out, unknown, malformed: reading.malformed, clamped: reading.clamped };

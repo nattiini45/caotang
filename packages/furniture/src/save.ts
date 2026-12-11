@@ -14,10 +14,10 @@ import { ID_BODY_PATTERN } from '@caotang/ids';
 import type { TreeNode } from '@caotang/store';
 
 import { createBinderIndex } from './binder-index.js';
-import { FILTER_ROOTS, vocabularyIds, type FilterRoot } from './criteria.js';
+import { FILTER_ROOTS, VOCABULARY_CRITERIA, vocabularyIds, type FilterRoot } from './criteria.js';
 import { readCriteria } from './criteria-read.js';
 import { isLocalDay, type LocalDay } from './day.js';
-import { clampCodePoints, isWholeNumber } from './guards.js';
+import { clampCodePoints, isGiven, isWholeNumber } from './guards.js';
 import {
   GOAL_COMPARATORS,
   GOAL_KINDS,
@@ -103,7 +103,7 @@ export function prepareSavedFilter(draft: SavedFilterDraft, context: SavedFilter
   const name = readName(draft.name, errors, clamped);
 
   let root: FilterRoot | undefined;
-  if (draft.root !== undefined && draft.root !== null) {
+  if (isGiven(draft.root)) {
     if ((FILTER_ROOTS as readonly string[]).includes(draft.root)) root = draft.root as FilterRoot;
     else errors.push('root must be "manuscript" or "research", or absent for both');
   }
@@ -114,11 +114,9 @@ export function prepareSavedFilter(draft: SavedFilterDraft, context: SavedFilter
   clamped.push(...reading.clamped);
 
   const vocabulary = vocabularyIds(context.vocabulary);
-  if (reading.criteria.statusId !== undefined && !vocabulary.statusIds.has(reading.criteria.statusId)) {
-    errors.push(`statusId "${reading.criteria.statusId}" is not a status in this project`);
-  }
-  if (reading.criteria.labelId !== undefined && !vocabulary.labelIds.has(reading.criteria.labelId)) {
-    errors.push(`labelId "${reading.criteria.labelId}" is not a label in this project`);
+  for (const { key, ids, noun } of VOCABULARY_CRITERIA) {
+    const id = reading.criteria[key];
+    if (id !== undefined && !vocabulary[ids].has(id)) errors.push(`${key} "${id}" is not a ${noun} in this project`);
   }
 
   if (errors.length > 0 || id === undefined || name === undefined) return { ok: false, errors };
@@ -189,7 +187,7 @@ export function prepareProjectGoal(draft: ProjectGoalDraft, context: ProjectGoal
     draft.metric === undefined || draft.metric === 'words' ? 'words' : draft.metric === 'chars' ? 'chars' : undefined;
   if (metric === undefined) errors.push(`unknown metric "${draft.metric}"; goals measure words or characters`);
   let kind: GoalKind = 'project';
-  if (draft.kind !== undefined && draft.kind !== null) {
+  if (isGiven(draft.kind)) {
     if ((GOAL_KINDS as readonly string[]).includes(draft.kind)) kind = draft.kind as GoalKind;
     else errors.push(`unknown kind "${draft.kind}"; a goal is project, weekly or monthly`);
   }
@@ -201,11 +199,11 @@ export function prepareProjectGoal(draft: ProjectGoalDraft, context: ProjectGoal
     errors.push('target must be a positive whole number of words');
   }
   let deadline: LocalDay | undefined;
-  if (draft.deadline !== undefined && draft.deadline !== null) {
+  if (isGiven(draft.deadline)) {
     if (isLocalDay(draft.deadline)) deadline = draft.deadline;
     else errors.push('deadline must be a real date in YYYY-MM-DD form');
   }
-  if (draft.archived !== undefined && draft.archived !== null && typeof draft.archived !== 'boolean') {
+  if (isGiven(draft.archived) && typeof draft.archived !== 'boolean') {
     errors.push('archived must be true or false');
   }
   errors.push(
@@ -214,12 +212,12 @@ export function prepareProjectGoal(draft: ProjectGoalDraft, context: ProjectGoal
       nodeId: draft.nodeId,
       metric: draft.metric ?? 'words',
       comparator: draft.comparator,
-      hasDeadline: draft.deadline !== undefined && draft.deadline !== null,
+      hasDeadline: isGiven(draft.deadline),
       resetDay: draft.resetDay,
     }),
   );
   const resetDay =
-    (kind === 'weekly' || kind === 'monthly') && draft.resetDay !== undefined && draft.resetDay !== null && isResetDayOf(kind, draft.resetDay)
+    (kind === 'weekly' || kind === 'monthly') && isGiven(draft.resetDay) && isResetDayOf(kind, draft.resetDay)
       ? draft.resetDay
       : undefined;
 

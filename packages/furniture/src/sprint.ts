@@ -13,6 +13,7 @@
  * caller as a view, and the session log already records the writing.
  */
 
+import { clamp } from '@caotang/ids';
 import { defineMachine } from '@caotang/machine';
 import type { MachineTable } from '@caotang/machine';
 
@@ -199,5 +200,5 @@ function sample(words: number, fallback: number): number {
 /** Minutes to milliseconds, clamped to the duration bounds and rounded to whole minutes. */
 function minutesToMs(minutes: number): number {
   const whole = Number.isFinite(minutes) ? Math.round(minutes) : SPRINT_DEFAULT_MINUTES;
-  return Math.min(SPRINT_MAX_MINUTES, Math.max(SPRINT_MIN_MINUTES, whole)) * MS_PER_MINUTE;
+  return clamp(whole, SPRINT_MIN_MINUTES, SPRINT_MAX_MINUTES) * MS_PER_MINUTE;
 }

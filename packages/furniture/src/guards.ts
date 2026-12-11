@@ -2,6 +2,11 @@
 import { isRecord } from '@caotang/ids';
 import type { LoadNotice } from '@caotang/store';
 
+/** A value a draft or manifest actually gives: neither absent nor null. */
+export function isGiven<T>(value: T): value is NonNullable<T> {
+  return value !== undefined && value !== null;
+}
+
 export function isWholeNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value);
 }

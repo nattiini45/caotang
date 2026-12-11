@@ -15,14 +15,17 @@ export const MILLISECONDS_PER_DAY = 86_400_000;
 
 const LOCAL_DAY_SHAPE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
+/** The year, month (from 1) and day of a `YYYY-MM-DD` text, or undefined when it has another shape. */
+function partsOf(text: string): [year: number, month: number, day: number] | undefined {
+  const match = LOCAL_DAY_SHAPE.exec(text);
+  return match === null ? undefined : [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
 /** True for a real calendar date in `YYYY-MM-DD` form — `2026-02-30` is not one. */
 export function isLocalDay(value: unknown): value is LocalDay {
-  if (typeof value !== 'string') return false;
-  const match = LOCAL_DAY_SHAPE.exec(value);
-  if (match === null) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
+  const parts = typeof value === 'string' ? partsOf(value) : undefined;
+  if (parts === undefined) return false;
+  const [year, month, day] = parts;
   const back = new Date(Date.UTC(year, month - 1, day));
   return back.getUTCFullYear() === year && back.getUTCMonth() === month - 1 && back.getUTCDate() === day;
 }
@@ -34,9 +37,9 @@ export function isLocalDay(value: unknown): value is LocalDay {
  * The day must already satisfy {@link isLocalDay}; anything else yields NaN.
  */
 export function dayNumber(day: LocalDay): number {
-  const match = LOCAL_DAY_SHAPE.exec(day);
-  if (match === null) return Number.NaN;
-  return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) / MILLISECONDS_PER_DAY;
+  const parts = partsOf(day);
+  if (parts === undefined) return Number.NaN;
+  return Date.UTC(parts[0], parts[1] - 1, parts[2]) / MILLISECONDS_PER_DAY;
 }
 
 /** The device-local calendar day of an instant. */

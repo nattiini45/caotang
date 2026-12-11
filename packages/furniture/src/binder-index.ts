@@ -73,20 +73,18 @@ export function createBinderIndex(
 
   // Children come after their parent in `order`, so a reverse walk sums each subtree
   // from already-finished children. Folders carry no count of their own.
-  const totals = new Map<string, number>();
-  const charTotals = new Map<string, number>();
-  for (let i = order.length - 1; i >= 0; i--) {
-    const id = order[i]!;
-    const node = byId.get(id)!.node;
-    let total = ownCount(node, wordCounts);
-    let chars = ownCount(node, charCounts);
-    for (const child of childrenOf.get(id) ?? []) {
-      total += totals.get(child.id) ?? 0;
-      chars += charTotals.get(child.id) ?? 0;
+  const subtreeSums = (counts: Readonly<Record<string, unknown>>): Map<string, number> => {
+    const sums = new Map<string, number>();
+    for (let i = order.length - 1; i >= 0; i--) {
+      const id = order[i]!;
+      let total = ownCount(byId.get(id)!.node, counts);
+      for (const child of childrenOf.get(id) ?? []) total += sums.get(child.id) ?? 0;
+      sums.set(id, total);
     }
-    totals.set(id, total);
-    charTotals.set(id, chars);
-  }
+    return sums;
+  };
+  const totals = subtreeSums(wordCounts);
+  const charTotals = subtreeSums(charCounts);
 
   return {
     order,

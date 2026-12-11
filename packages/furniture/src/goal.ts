@@ -10,6 +10,7 @@
  */
 import { ABOUT_TOLERANCE_PERCENT } from './limits.js';
 import { MILLISECONDS_PER_DAY, dayNumber, type LocalDay } from './day.js';
+import { isGiven } from './guards.js';
 
 /**
  * goals-progress §9.2: `chars` counts the non-whitespace code points of a body
@@ -39,14 +40,14 @@ export function goalCharsOf(body: string): number {
  * root, is a minimum (`at-least`), and recurs, so it takes no deadline. A daily target is the app's session target (session-target.ts),
  * not a goal kind. An absent kind is `project`.
  */
-export type GoalKind = 'project' | 'weekly' | 'monthly';
+export const GOAL_KINDS = ['project', 'weekly', 'monthly'] as const;
 
-export const GOAL_KINDS: readonly GoalKind[] = ['project', 'weekly', 'monthly'];
+export type GoalKind = (typeof GOAL_KINDS)[number];
 
 /** goals-progress §2.2: Ulysses' comparator triple, adopted verbatim. */
-export type GoalComparator = 'at-least' | 'at-most' | 'about';
+export const GOAL_COMPARATORS = ['at-least', 'at-most', 'about'] as const;
 
-export const GOAL_COMPARATORS: readonly GoalComparator[] = ['at-least', 'at-most', 'about'];
+export type GoalComparator = (typeof GOAL_COMPARATORS)[number];
 
 /**
  * The rules a weekly or monthly goal keeps (goals-progress §9.3), as the reasons it breaks them. Empty for a project goal, and for a session
@@ -62,22 +63,21 @@ export function sessionGoalProblems(goal: {
   readonly resetDay?: unknown;
 }): string[] {
   if (goal.kind !== 'weekly' && goal.kind !== 'monthly') {
-    return goal.resetDay === undefined || goal.resetDay === null ? [] : ['a project goal does not reset, so it takes no reset day'];
+    return isGiven(goal.resetDay) ? ['a project goal does not reset, so it takes no reset day'] : [];
   }
   const problems: string[] = [];
   if (goal.nodeId !== 'manuscript') problems.push(`a ${goal.kind} goal counts the whole project, so it attaches to the manuscript root`);
   if (goal.metric !== 'words') problems.push(`a ${goal.kind} goal counts words, because a session records words`);
   if (goal.comparator !== 'at-least') problems.push(`a ${goal.kind} goal is a minimum, so its comparator is at-least`);
   if (goal.hasDeadline) problems.push(`a ${goal.kind} goal recurs, so it takes no deadline`);
-  if (goal.resetDay !== undefined && goal.resetDay !== null && !isResetDayOf(goal.kind, goal.resetDay)) {
-    problems.push(
-      goal.kind === 'weekly'
-        ? 'a weekly goal resets on a weekday, 0 (Sunday) to 6 (Saturday)'
-        : 'a monthly goal resets on a day from 1 to 28, or on "last" for the last day of the month',
-    );
-  }
+  if (isGiven(goal.resetDay) && !isResetDayOf(goal.kind, goal.resetDay)) problems.push(RESET_DAY_RULE[goal.kind]);
   return problems;
 }
+
+const RESET_DAY_RULE: Readonly<Record<'weekly' | 'monthly', string>> = {
+  weekly: 'a weekly goal resets on a weekday, 0 (Sunday) to 6 (Saturday)',
+  monthly: 'a monthly goal resets on a day from 1 to 28, or on "last" for the last day of the month',
+};
 
 /**
  * The day a weekly or monthly goal starts its window on (goals-progress §9.3). For a weekly goal, a weekday: 0 is Sunday and 6 is

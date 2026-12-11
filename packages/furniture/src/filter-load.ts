@@ -19,7 +19,7 @@ import type { LoadNotice } from '@caotang/store';
 
 import { FILTER_ROOTS, type FilterCriteria, type FilterRoot } from './criteria.js';
 import { readCriteria } from './criteria-read.js';
-import { isStamp, keptValues, noticeText, readManifestList, unknownFieldNotice } from './guards.js';
+import { isGiven, isStamp, keptValues, noticeText, readManifestList, unknownFieldNotice } from './guards.js';
 
 /**
  * A saved filter as this package reads and writes it (binder-filters §2).
@@ -86,7 +86,7 @@ function readFilter(entry: Record<string, unknown>): FilterRead {
   if (!isStamp(entry.updatedAt)) return { ok: false, reason: 'updatedAt must be an ISO-8601 instant' };
 
   let root: FilterRoot | undefined;
-  if (entry.root !== undefined && entry.root !== null) {
+  if (isGiven(entry.root)) {
     if (!(FILTER_ROOTS as readonly unknown[]).includes(entry.root)) {
       return { ok: false, reason: 'root must be "manuscript" or "research"' };
     }

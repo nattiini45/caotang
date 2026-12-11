@@ -15,7 +15,7 @@ import type { LoadNotice, TreeNode } from '@caotang/store';
 
 import { createBinderIndex } from './binder-index.js';
 import { isLocalDay } from './day.js';
-import { isStamp, isWholeNumber, keptValues, noticeText, readManifestList, unknownFieldNotice } from './guards.js';
+import { isGiven, isStamp, isWholeNumber, keptValues, noticeText, readManifestList, unknownFieldNotice } from './guards.js';
 import { GOAL_COMPARATORS, GOAL_KINDS, sessionGoalProblems, type GoalComparator, type GoalKind, type GoalResetDay, type ProjectGoal } from './goal.js';
 
 export interface ProjectGoalLoad {
@@ -76,7 +76,7 @@ function readGoal(entry: Record<string, unknown>): GoalRead {
   if (entry.metric !== 'words' && entry.metric !== 'chars') {
     return { ok: false, reason: `unknown metric "${noticeText(entry.metric)}"` };
   }
-  if (entry.kind !== undefined && entry.kind !== null && !(GOAL_KINDS as readonly unknown[]).includes(entry.kind)) {
+  if (isGiven(entry.kind) && !(GOAL_KINDS as readonly unknown[]).includes(entry.kind)) {
     return { ok: false, reason: `unknown kind "${noticeText(entry.kind)}"` };
   }
   if (!(GOAL_COMPARATORS as readonly unknown[]).includes(entry.comparator)) {
@@ -85,10 +85,10 @@ function readGoal(entry: Record<string, unknown>): GoalRead {
   if (!isWholeNumber(entry.target) || entry.target <= 0) {
     return { ok: false, reason: 'target must be a positive whole number of words' };
   }
-  if (entry.deadline !== undefined && entry.deadline !== null && !isLocalDay(entry.deadline)) {
+  if (isGiven(entry.deadline) && !isLocalDay(entry.deadline)) {
     return { ok: false, reason: 'deadline must be a date in YYYY-MM-DD form' };
   }
-  if (entry.archived !== undefined && entry.archived !== null && typeof entry.archived !== 'boolean') {
+  if (isGiven(entry.archived) && typeof entry.archived !== 'boolean') {
     return { ok: false, reason: 'archived must be true or false' };
   }
   if (!isStamp(entry.createdAt)) return { ok: false, reason: 'createdAt must be an ISO-8601 instant' };
@@ -99,14 +99,14 @@ function readGoal(entry: Record<string, unknown>): GoalRead {
     nodeId: entry.nodeId,
     metric: entry.metric,
     comparator: String(entry.comparator),
-    hasDeadline: entry.deadline !== undefined && entry.deadline !== null,
+    hasDeadline: isGiven(entry.deadline),
     resetDay: entry.resetDay,
   });
   if (problems.length > 0) return { ok: false, reason: problems[0] ?? 'a session goal breaks its rules' };
 
   const kind = typeof entry.kind === 'string' && entry.kind !== 'project' ? (entry.kind as GoalKind) : undefined;
   // goals-progress §9.3: a goal saved before reset days existed has none, and keeps the default window.
-  const resetDay = entry.resetDay === undefined || entry.resetDay === null ? undefined : (entry.resetDay as GoalResetDay);
+  const resetDay = isGiven(entry.resetDay) ? (entry.resetDay as GoalResetDay) : undefined;
   const goal: ProjectGoal = {
     id: entry.id,
     nodeId: entry.nodeId,
