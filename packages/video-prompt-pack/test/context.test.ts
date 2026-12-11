@@ -11,14 +11,16 @@ import {
   shotNumbers,
   storyboardRank,
   type ContextInput,
+  type LayerPreview,
   type ShotContext,
+  type ShotLayer,
   type ShotNode,
   type StoryboardSnapshot,
   type VideoReference,
   type VideoShotRef,
 } from '../src/index.js';
 
-import { FERRY, HARBOUR, SHOTS, codexEntry, refFor, storyboard } from './fixtures.js';
+import { FERRY, HARBOUR, SHOTS, boardWith, codexEntry, refFor, storyboard } from './fixtures.js';
 
 const NO_PROMPTS = (): VideoShotRef | undefined => undefined;
 
@@ -41,6 +43,10 @@ function contextFor(
   return assembleShotContext(input);
 }
 
+function layerOf(context: ShotContext, layer: ShotLayer): LayerPreview | undefined {
+  return context.layers.find((candidate) => candidate.layer === layer);
+}
+
 describe('L2, the codex layer: the entries the shot’s references come from (§7, §3)', () => {
   it('holds the entries the shot names that have a visual reference, in codex order, with their descriptions', () => {
     const context = contextFor('s1');
@@ -60,9 +66,7 @@ describe('L2, the codex layer: the entries the shot’s references come from (§
   });
 
   it('leaves out a mentioned entry that has no visual reference, since it has nothing to send', () => {
-    const bare = codexEntry('Harbour', { ...HARBOUR, visualRefs: undefined });
-    const codex = storyboard().codex.map((entry) => (entry.id === HARBOUR.id ? bare : entry));
-    const context = contextFor('s2', { storyboard: storyboard({ codex }) });
+    const context = contextFor('s2', { storyboard: boardWith(HARBOUR, { visualRefs: undefined }) });
     expect(context.codexEntryIds).toEqual([]);
   });
 
@@ -78,9 +82,7 @@ describe('L2, the codex layer: the entries the shot’s references come from (§
   });
 
   it('drops a mentioned entry whose description is empty, even when it has a visual reference', () => {
-    const blank = { ...FERRY, description: '   ' };
-    const codex = storyboard().codex.map((entry) => (entry.id === FERRY.id ? blank : entry));
-    const context = contextFor('s1', { storyboard: storyboard({ codex }) });
+    const context = contextFor('s1', { storyboard: boardWith(FERRY, { description: '   ' }) });
     expect(context.codexEntryIds).toEqual(['c_elena']);
     expect(context.codex).not.toContain('Ferry');
   });
@@ -106,7 +108,7 @@ describe('L2, the codex layer: the entries the shot’s references come from (§
       codex: [alpha, beta, gamma],
     });
     const context = contextFor('s1', { storyboard: board });
-    const layer = context.layers.find((candidate) => candidate.layer === 'L2');
+    const layer = layerOf(context, 'L2');
     expect(layer?.included).toEqual(['Alpha', 'Beta']);
     expect(layer?.pruned).toEqual(['Gamma']);
     expect(context.codex).not.toContain('g'.repeat(20));
@@ -120,7 +122,7 @@ describe('L3, the folder chain', () => {
   });
 
   it('names the folders in the preview, root first', () => {
-    const layer = contextFor('s1').layers.find((candidate) => candidate.layer === 'L3');
+    const layer = layerOf(contextFor('s1'), 'L3');
     expect(layer?.included).toEqual(['Act 1', 'Scene 1 — Shots']);
     expect(layer?.pruned).toEqual([]);
   });
@@ -173,7 +175,7 @@ describe('L5, the focus: covered script, action and caption', () => {
   it('cuts covered script that does not fit, marks the cut, and keeps the action whole', () => {
     const huge = { id: 's1', action: 'Elena stops.', covered: [{ label: 'Long cue', text: 'z'.repeat(30000) }], durationSec: 5 } as ShotNode;
     const context = contextFor('s1', { shot: huge });
-    const layer = context.layers.find((candidate) => candidate.layer === 'L5');
+    const layer = layerOf(context, 'L5');
     expect(layer?.truncated).toBe(true);
     expect(context.focus).toContain('cut to fit the budget');
     expect(context.focus).toContain('Shot action: Elena stops.');
@@ -181,7 +183,7 @@ describe('L5, the focus: covered script, action and caption', () => {
   });
 
   it('reports a clean layer as not truncated', () => {
-    expect(contextFor('s1').layers.find((candidate) => candidate.layer === 'L5')?.truncated).toBe(false);
+    expect(layerOf(contextFor('s1'), 'L5')?.truncated).toBe(false);
   });
 });
 

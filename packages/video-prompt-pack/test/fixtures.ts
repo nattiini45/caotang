@@ -113,6 +113,12 @@ export function storyboard(overrides: Partial<StoryboardSnapshot> = {}): Storybo
   return { tree: TREE, shots: SHOTS, codex: CODEX, assets: ASSETS, ...overrides };
 }
 
+/** The shared storyboard with one codex entry changed by `fields`. */
+export function boardWith(entry: CodexEntryWithRefs, fields: Partial<CodexEntryWithRefs>): StoryboardSnapshot {
+  const changed = codexEntry(entry.name, { ...entry, ...fields });
+  return storyboard({ codex: CODEX.map((candidate) => (candidate.id === entry.id ? changed : candidate)) });
+}
+
 /** A shot's record for one vendor, for tests that start from a drafted or hand-set prompt. */
 export function refFor(vendor: string, overrides: Partial<VideoShotRef> = {}): VideoShotRef {
   return {

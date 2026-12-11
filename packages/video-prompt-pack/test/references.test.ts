@@ -7,14 +7,13 @@ import { describe, expect, it } from 'vitest';
 
 import {
   resolveReferences,
-  type CodexEntryWithRefs,
   type ReferenceResolution,
   type ShotNode,
   type StoryboardSnapshot,
   type VideoReference,
 } from '../src/index.js';
 
-import { CODEX, FERRY, HARBOUR, SHOTS, WOLF, codexEntry, storyboard } from './fixtures.js';
+import { CODEX, FERRY, HARBOUR, SHOTS, WOLF, boardWith, storyboard } from './fixtures.js';
 
 function shot(id: string): ShotNode {
   const found = SHOTS.find((candidate) => candidate.id === id);
@@ -25,12 +24,6 @@ function shot(id: string): ShotNode {
 /** A shot's references resolved through an override, on the fixture storyboard unless a board is given. */
 function overridden(id: string, override: readonly VideoReference[], board: StoryboardSnapshot = storyboard()): ReferenceResolution {
   return resolveReferences({ shot: shot(id), override, storyboard: board });
-}
-
-/** The fixture storyboard with one codex entry changed by `fields`. */
-function boardWith(entry: CodexEntryWithRefs, fields: Partial<CodexEntryWithRefs>): StoryboardSnapshot {
-  const changed = codexEntry(entry.name, { ...entry, ...fields });
-  return storyboard({ codex: CODEX.map((candidate) => (candidate.id === entry.id ? changed : candidate)) });
 }
 
 describe('the codex mention order (§3, step 2)', () => {
