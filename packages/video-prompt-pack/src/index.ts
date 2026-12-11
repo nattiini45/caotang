@@ -19,7 +19,7 @@ export * from './model.js';
 export * from './port.js';
 export * from './errors.js';
 
-export { childrenOf, shotById, shotNumbers, storyboardRank, vendorRefOf, withVendorRef } from './shot.js';
+export { shotById, shotNumbers, storyboardRank, vendorRefOf } from './shot.js';
 
 export {
   type AcceptContext,

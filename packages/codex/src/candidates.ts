@@ -10,6 +10,7 @@
 import type { CodexEntry, TreeNode } from '@caotang/store';
 import type { DetectionResult } from './detect.js';
 import { compareCodex, sortCodex } from './order.js';
+import { childrenOf } from './tree.js';
 
 /** Why an entry is a candidate. Carried through so the prompt preview can say it. */
 export type CandidateReason =
@@ -95,14 +96,7 @@ export function expandAttachments(
   entries: readonly CodexEntry[],
   tree: readonly TreeNode[],
 ): Map<string, CodexEntry[]> {
-  const children = new Map<string, string[]>();
-  for (const node of tree) {
-    if (node.parentId === null) continue;
-    const siblings = children.get(node.parentId) ?? [];
-    siblings.push(node.id);
-    children.set(node.parentId, siblings);
-  }
-
+  const children = childrenOf(tree);
   const reached = new Map<string, CodexEntry[]>();
   for (const entry of sortCodex(entries)) {
     const seen = new Set<string>();
@@ -114,7 +108,7 @@ export function expandAttachments(
       const list = reached.get(node) ?? [];
       list.push(entry);
       reached.set(node, list);
-      pending.push(...(children.get(node) ?? []));
+      pending.push(...(children.get(node) ?? []).map((child) => child.id));
     }
   }
   return reached;

@@ -1,5 +1,5 @@
 import type { CodexEntry, ProjectState, TreeNode } from '@caotang/store';
-import { bm25Matches, bm25Params, compare, corpusStats, counted, parseQuery, passages, wordTokens, type Counted, type Token } from './internals.js';
+import { binderOrder, bm25Matches, bm25Params, compare, corpusStats, counted, parseQuery, passages, wordTokens, type Counted, type Token } from './internals.js';
 
 export type UnitField = 'body' | 'synopsis' | 'notes' | 'codex';
 type SearchNode = Pick<TreeNode, 'id' | 'parentId' | 'type' | 'title' | 'order' | 'synopsis' | 'notes'>;
@@ -53,28 +53,6 @@ export interface LexicalIndex {
 interface IndexedUnit extends Counted { readonly unit: SearchUnit }
 interface CachedNode { readonly body: string; readonly synopsis: string; readonly notes: string; readonly revision: number; readonly units: readonly IndexedUnit[] }
 const FIELDS: readonly UnitField[] = ['body', 'synopsis', 'notes', 'codex'];
-
-
-function binderOrder(tree: readonly SearchNode[]): readonly SearchNode[] {
-  const children = new Map<string | null, SearchNode[]>();
-  for (const node of tree) {
-    const group = children.get(node.parentId) ?? [];
-    group.push(node);
-    children.set(node.parentId, group);
-  }
-  for (const group of children.values()) group.sort((a, b) => a.order - b.order || compare(a.id, b.id));
-  const result: SearchNode[] = [];
-  const seen = new Set<string>();
-  const stack = [...(children.get(null) ?? [])].reverse();
-  while (stack.length > 0) {
-    const node = stack.pop()!;
-    if (seen.has(node.id)) continue;
-    seen.add(node.id);
-    result.push(node);
-    stack.push(...[...(children.get(node.id) ?? [])].reverse());
-  }
-  return result;
-}
 
 export function searchCandidates(state: SearchState, options: SearchOptions = {}): { readonly ordered: readonly SearchNode[]; readonly eligible: readonly SearchNode[]; readonly research: ReadonlySet<string> } {
   const ordered = binderOrder(state.manifest.tree);

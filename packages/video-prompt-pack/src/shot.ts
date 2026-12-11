@@ -7,28 +7,11 @@
  * derived, so a reorder renumbers for free).
  */
 
+import { binderOrder, childrenOf, focusScope } from '@caotang/codex';
 import type { TreeNode } from '@caotang/store';
 
 import { PromptPackError } from './errors.js';
 import type { FolderLink, ShotNode, StoryboardSnapshot, VideoShotRef } from './model.js';
-
-function compareText(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/** The children of every parent, in binder order. A tie on `order` is broken by id. */
-export function childrenOf(tree: readonly TreeNode[]): Map<string | null, TreeNode[]> {
-  const children = new Map<string | null, TreeNode[]>();
-  for (const node of tree) {
-    const siblings = children.get(node.parentId) ?? [];
-    siblings.push(node);
-    children.set(node.parentId, siblings);
-  }
-  for (const siblings of children.values()) {
-    siblings.sort((a, b) => a.order - b.order || compareText(a.id, b.id));
-  }
-  return children;
-}
 
 /**
  * Each shot's 1-based number among the shots that share its parent folder. A shot
@@ -52,19 +35,7 @@ export function shotNumbers(storyboard: StoryboardSnapshot): Map<string, number>
  */
 export function storyboardRank(storyboard: StoryboardSnapshot): Map<string, number> {
   const shotIds = new Set(storyboard.shots.map((shot) => shot.id));
-  const children = childrenOf(storyboard.tree);
-  const rank = new Map<string, number>();
-  const seen = new Set<string>();
-  const visit = (parentId: string | null): void => {
-    for (const node of children.get(parentId) ?? []) {
-      if (seen.has(node.id)) continue;
-      seen.add(node.id);
-      if (shotIds.has(node.id)) rank.set(node.id, rank.size);
-      visit(node.id);
-    }
-  };
-  visit(null);
-  return rank;
+  return new Map(binderOrder(storyboard.tree).filter((node) => shotIds.has(node.id)).map((node, rank) => [node.id, rank]));
 }
 
 /**
@@ -73,17 +44,12 @@ export function storyboardRank(storyboard: StoryboardSnapshot): Map<string, numb
  */
 export function folderChain(shotId: string, tree: readonly TreeNode[]): FolderLink[] {
   const nodes = new Map(tree.map((node) => [node.id, node]));
-  const chain: FolderLink[] = [];
-  const seen = new Set<string>([shotId]);
-  let cursor = nodes.get(shotId)?.parentId ?? null;
-  while (cursor !== null && !seen.has(cursor)) {
-    seen.add(cursor);
-    const node = nodes.get(cursor);
-    if (node === undefined) break;
-    if (node.type !== 'root') chain.push({ id: node.id, title: node.title, synopsis: node.synopsis });
-    cursor = node.parentId;
-  }
-  return chain;
+  return focusScope(tree, shotId)
+    .slice(1)
+    .flatMap((id) => {
+      const node = nodes.get(id);
+      return node === undefined || node.type === 'root' ? [] : [{ id: node.id, title: node.title, synopsis: node.synopsis }];
+    });
 }
 
 export function shotById(storyboard: StoryboardSnapshot, shotId: string): ShotNode | undefined {

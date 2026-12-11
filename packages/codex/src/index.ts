@@ -9,12 +9,15 @@ export {
   atWordBoundary,
   canonical,
   caseFold,
+  compareText,
   estimateTokens,
   isLatinTerm,
   tokensForChars,
 } from './text.js';
 
 export { CODEX_TYPE_ORDER, compareCodex, sortCodex } from './order.js';
+
+export { binderOrder, childrenOf } from './tree.js';
 
 export {
   compileCodex,

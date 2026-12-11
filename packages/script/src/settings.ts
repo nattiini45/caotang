@@ -15,6 +15,7 @@ import {
   SPEECH_RATE_PRESET_NAMES,
   SPEECH_RATE_WPM_MAX,
 } from '@caotang/bus';
+import { focusScope } from '@caotang/codex';
 import { isRecord } from '@caotang/ids';
 import type { ProjectState, TreeNode } from '@caotang/store';
 
@@ -172,18 +173,13 @@ export function isEpisodeDocument(node: TreeNode): boolean {
 
 /**
  * The show an episode belongs to: the nearest folder above it marked `show`, or `undefined` when there is none (an
- * episode outside a show reads with the defaults). Walks at most the tree's size, so a cycle cannot hang it.
+ * episode outside a show reads with the defaults). The walk stops at a cycle, so it cannot hang.
  */
 export function showFolderOf(state: ProjectState, nodeId: string): TreeNode | undefined {
   const byId = new Map(state.manifest.tree.map((node) => [node.id, node]));
-  let current = byId.get(nodeId);
-  for (let steps = 0; current !== undefined && steps <= byId.size; steps += 1) {
-    const parentId: string | null = current.parentId;
-    if (parentId === null) return undefined;
-    const parent = byId.get(parentId);
-    if (parent === undefined) return undefined;
-    if (isShowFolder(parent)) return parent;
-    current = parent;
+  for (const id of focusScope(state.manifest.tree, nodeId).slice(1)) {
+    const node = byId.get(id);
+    if (node !== undefined && isShowFolder(node)) return node;
   }
   return undefined;
 }

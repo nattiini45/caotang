@@ -9,7 +9,7 @@ export interface Bm25Params { readonly k1: number; readonly b: number }
 /** One unit that matched: the query terms it holds, its BM25 score, and the span of its snippet in its own text. */
 export interface Bm25Match<U> { readonly unit: U; readonly matched: readonly string[]; readonly score: number; readonly start: number; readonly end: number }
 const { canonical, caseFold } = codexText;
-export const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;
+export const { binderOrder, compareText: compare } = codexText;
 export const fold = (text: string): string => caseFold(canonical(text));
 export const boundary = (text: string, at: number): number => at > 0 && /[\uDC00-\uDFFF]/.test(text[at] ?? '') ? at - 1 : at;
 
