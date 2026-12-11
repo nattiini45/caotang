@@ -49,25 +49,28 @@ export function createTextSearchWorker(): SourceSearchWorker {
     for (const finish of [...pendingSources.values()]) finish(null);
     pendingFeeds.clear();
   };
-  const port: AsyncToolPort = (params, context) => {
-    if (closed || context.signal?.aborted) return Promise.resolve(unavailable());
+  /** Starts the worker unless it runs already; false when this browser cannot start one. */
+  const started = (): boolean => {
+    if (worker !== undefined) return true;
     try {
-      if (worker === undefined) {
-        worker = new Worker(new URL(textSearchWorkerUrl, import.meta.url), { type: 'module' });
-        worker.onmessage = ({ data }: MessageEvent<TextSearchReply | SourceSearchReply>) => {
-          if ('hits' in data) {
-            pendingSources.get(data.id)?.(data.hits);
-            return;
-          }
-          if (data.result === null) { fail(); return; }
-          pending.get(data.id)?.(data.result);
-        };
-        worker.onerror = fail;
-        worker.onmessageerror = fail;
-      }
+      worker = new Worker(new URL(textSearchWorkerUrl, import.meta.url), { type: 'module' });
     } catch {
-      return Promise.resolve(unavailable());
+      return false;
     }
+    worker.onmessage = ({ data }: MessageEvent<TextSearchReply | SourceSearchReply>) => {
+      if ('hits' in data) {
+        pendingSources.get(data.id)?.(data.hits);
+        return;
+      }
+      if (data.result === null) { fail(); return; }
+      pending.get(data.id)?.(data.result);
+    };
+    worker.onerror = fail;
+    worker.onmessageerror = fail;
+    return true;
+  };
+  const port: AsyncToolPort = (params, context) => {
+    if (closed || context.signal?.aborted || !started()) return Promise.resolve(unavailable());
     return new Promise((resolve) => {
       const id = ++nextId;
       const finish = (result: NonNullable<TextSearchReply['result']>) => {
@@ -115,24 +118,7 @@ export function createTextSearchWorker(): SourceSearchWorker {
       if (pages === undefined) return null;
       index.push({ sourceId, revision, pages });
     }
-    if (closed || signal?.aborted) return null;
-    try {
-      if (worker === undefined) {
-        worker = new Worker(new URL(textSearchWorkerUrl, import.meta.url), { type: 'module' });
-        worker.onmessage = ({ data }: MessageEvent<TextSearchReply | SourceSearchReply>) => {
-          if ('hits' in data) {
-            pendingSources.get(data.id)?.(data.hits);
-            return;
-          }
-          if (data.result === null) { fail(); return; }
-          pending.get(data.id)?.(data.result);
-        };
-        worker.onerror = fail;
-        worker.onmessageerror = fail;
-      }
-    } catch {
-      return null;
-    }
+    if (closed || signal?.aborted || !started()) return null;
     return new Promise((resolvePromise) => {
       const id = ++nextId;
       const finish = (hits: readonly SourceSearchHitWire[] | null) => {
