@@ -136,29 +136,25 @@ export function RuleChips({
           </select>
         </label>
       ))}
-      {(
-        <>
-          <label>
-            <span><Trans>Into</Trans></span>
-            <select value={fixed === 'research' && destination === 'manuscript' ? 'research' : destination} onChange={(event) => onDestination(event.currentTarget.value === 'research' ? 'manuscript' : event.currentTarget.value)}>
-              {customCommit ? <option value="manuscript"><Trans>This project</Trans></option> : fixed === 'research' ? <option value="research"><Trans>This project, Research</Trans></option> : <option value="manuscript"><Trans>This project, Manuscript (new folders at the end)</Trans></option>}
-              {customCommit || fixed === 'research' ? null : folders.map((folder) => (
-                <option key={folder.id} value={folder.id}>
-                  <Trans>This project, under “{{ title: folder.title }}”</Trans>
-                </option>
-              ))}
-              <option value="new-browser"><Trans>A new project in this browser</Trans></option>
-              {nativeFoldersAvailable() || folderAccessSupported() ? <option value="new-folder"><Trans>A new project in a folder…</Trans></option> : null}
-            </select>
-          </label>
-          {createsProject(destination) ? (
-            <label>
-              <span><Trans>Project name</Trans></span>
-              <input value={projectName} maxLength={PROJECT_NAME_MAX} placeholder={importProjectName(source)} onChange={(event) => onProjectName(event.currentTarget.value)} />
-            </label>
-          ) : null}
-        </>
-      )}
+      <label>
+        <span><Trans>Into</Trans></span>
+        <select value={fixed === 'research' && destination === 'manuscript' ? 'research' : destination} onChange={(event) => onDestination(event.currentTarget.value === 'research' ? 'manuscript' : event.currentTarget.value)}>
+          {customCommit ? <option value="manuscript"><Trans>This project</Trans></option> : fixed === 'research' ? <option value="research"><Trans>This project, Research</Trans></option> : <option value="manuscript"><Trans>This project, Manuscript (new folders at the end)</Trans></option>}
+          {customCommit || fixed === 'research' ? null : folders.map((folder) => (
+            <option key={folder.id} value={folder.id}>
+              <Trans>This project, under “{{ title: folder.title }}”</Trans>
+            </option>
+          ))}
+          <option value="new-browser"><Trans>A new project in this browser</Trans></option>
+          {nativeFoldersAvailable() || folderAccessSupported() ? <option value="new-folder"><Trans>A new project in a folder…</Trans></option> : null}
+        </select>
+      </label>
+      {createsProject(destination) ? (
+        <label>
+          <span><Trans>Project name</Trans></span>
+          <input value={projectName} maxLength={PROJECT_NAME_MAX} placeholder={importProjectName(source)} onChange={(event) => onProjectName(event.currentTarget.value)} />
+        </label>
+      ) : null}
     </div>
   );
 }
