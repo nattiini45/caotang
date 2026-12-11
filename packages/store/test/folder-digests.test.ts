@@ -48,6 +48,13 @@ function twoDocuments(): ProjectState {
   });
 }
 
+/** {@link twoDocuments} saved once into `fs`, with the digests the writer holds after that save. */
+async function savedOnce<F extends MemoryArtifactFs>(fs: F): Promise<{ fs: F; state: ProjectState; held: Map<string, string> }> {
+  const state = twoDocuments();
+  await writeProject(fs, state, { now: STAMP });
+  return { fs, state, held: await projectFileDigests(fs) };
+}
+
 function elena(): CodexEntry {
   return codexEntry({
     id: ELENA,
@@ -160,10 +167,7 @@ describe('a folder is compared with the digests a writer holds', () => {
 
 describe('a write refuses to overwrite or remove a project file another program changed', () => {
   it('a body another program changed is not written over, and the manifest is not written either', async () => {
-    const fs = new MemoryArtifactFs();
-    const state = twoDocuments();
-    await writeProject(fs, state, { now: STAMP });
-    const held = await projectFileDigests(fs);
+    const { fs, state, held } = await savedOnce(new MemoryArtifactFs());
     const manifestBefore = fs.snapshot()[MANIFEST_FILE];
     const edited = 'Changed by another program.\n';
     await fs.writeAtomic(`docs/${KEPT}.md`, edited);
@@ -178,10 +182,7 @@ describe('a write refuses to overwrite or remove a project file another program 
   });
 
   it('a save whose digests are current writes the body it changed, as before', async () => {
-    const fs = new MemoryArtifactFs();
-    const state = twoDocuments();
-    await writeProject(fs, state, { now: STAMP });
-    const held = await projectFileDigests(fs);
+    const { fs, state, held } = await savedOnce(new MemoryArtifactFs());
     setBody(state, KEPT, 'The words this writer holds, revised.');
 
     const report = await writeProject(fs, state, { now: STAMP, expectedDigests: held });
@@ -191,10 +192,7 @@ describe('a write refuses to overwrite or remove a project file another program 
   });
 
   it('a codex file another program added is kept, and the save that would prune it is refused', async () => {
-    const fs = new MemoryArtifactFs();
-    const state = twoDocuments();
-    await writeProject(fs, state, { now: STAMP });
-    const held = await projectFileDigests(fs);
+    const { fs, state, held } = await savedOnce(new MemoryArtifactFs());
     const added = `codex/c_5H8QK2M9RT.md`;
     await fs.writeAtomic(added, '---\nid: c_5H8QK2M9RT\nname: Written elsewhere\n---\n\nA codex entry nobody here made.\n');
 
@@ -206,10 +204,7 @@ describe('a write refuses to overwrite or remove a project file another program 
   });
 
   it('a deleted document another program changed is kept, and the manifest that stops naming it is already written', async () => {
-    const fs = new MemoryArtifactFs();
-    const state = twoDocuments();
-    await writeProject(fs, state, { now: STAMP });
-    const held = await projectFileDigests(fs);
+    const { fs, state, held } = await savedOnce(new MemoryArtifactFs());
     await fs.writeAtomic(`docs/${GONE}.md`, 'Edited by another program before the delete.\n');
     removeNode(state, GONE);
 
@@ -225,8 +220,7 @@ describe('a write refuses to overwrite or remove a project file another program 
   });
 
   it('without expectedDigests the writer overwrites a body another program changed, so the caller’s check must refuse first', async () => {
-    // The store's writer is unguarded by design: it writes what the state holds, and a caller that holds no copy of the folder has nothing
-    // to check against. The desktop's save and the MCP server both pass the digests they hold (lifecycle.ts, session.ts).
+    // Unguarded by design: the desktop's save and the MCP server pass the digests they hold (lifecycle.ts, session.ts).
     const fs = new MemoryArtifactFs();
     const state = twoDocuments();
     await writeProject(fs, state, { now: STAMP });
@@ -240,11 +234,10 @@ describe('a write refuses to overwrite or remove a project file another program 
 
 /** A folder whose first read of `path` fails as a file another program briefly holds fails on Windows (EBUSY). */
 class BusyOnceFs extends MemoryArtifactFs {
-  private busy: boolean;
+  private busy = false;
 
   constructor(private readonly busyPath: string) {
     super();
-    this.busy = false;
   }
 
   holdNextRead(): void {
@@ -262,13 +255,10 @@ class BusyOnceFs extends MemoryArtifactFs {
 
 describe('the write’s check reads each digest through the caller’s reader', () => {
   it('a file another program briefly holds does not fail the check: the default reader retries it, so the save is not refused', async () => {
-    const fs = new BusyOnceFs(`docs/${KEPT}.md`);
-    const state = twoDocuments();
-    await writeProject(fs, state, { now: STAMP });
-    const held = await projectFileDigests(fs);
+    const { fs, state, held } = await savedOnce(new BusyOnceFs(`docs/${KEPT}.md`));
     setBody(state, KEPT, 'Written once the hold is let go.');
 
-    // The one read of the document that the check makes is held, once, by another program. The default reader rides it out (digestOfFile).
+    // The check's one read of the document is held once; the default reader (digestOfFile) rides it out.
     fs.holdNextRead();
     const report = await writeProject(fs, state, { now: STAMP, expectedDigests: held });
 
@@ -328,10 +318,7 @@ describe('a changed project file is named in the writer’s words, never by id o
 
 describe('the digests a writer keeps after a write name only the files the write named', () => {
   it('re-digests the file the write wrote, and keeps the digest of a file another program changed after it', async () => {
-    const fs = new MemoryArtifactFs();
-    const state = twoDocuments();
-    await writeProject(fs, state, { now: STAMP });
-    const held = await projectFileDigests(fs);
+    const { fs, state, held } = await savedOnce(new MemoryArtifactFs());
     setBody(state, KEPT, 'Changed words.');
     const report = await writeProject(fs, state, { now: STAMP, expectedDigests: held });
     await fs.writeAtomic(`docs/${GONE}.md`, 'Edited by another program after the save.\n');
@@ -342,10 +329,7 @@ describe('the digests a writer keeps after a write name only the files the write
   });
 
   it('drops the digest of a document file the write removed, so the removal is not later taken for a change', async () => {
-    const fs = new MemoryArtifactFs();
-    const state = twoDocuments();
-    await writeProject(fs, state, { now: STAMP });
-    const held = await projectFileDigests(fs);
+    const { fs, state, held } = await savedOnce(new MemoryArtifactFs());
     removeNode(state, GONE);
     const report = await writeProject(fs, state, { now: STAMP, pruneDocumentIds: [GONE], expectedDigests: held });
 
