@@ -225,20 +225,15 @@ export function registerOsIpc(options: OsOptions): OsIntegration {
   return {
     async deliver(argument: string): Promise<void> {
       const delivery = describeDelivery(argument, options.own);
-      if (delivery === null) return;
-      if (delivery.kind === 'link') {
-        if (delivery.decision.kind === 'refused') {
-          send({ kind: 'refused', reason: 'link-route' });
-          return;
-        }
-        const folder = options.folders.find(delivery.decision.id);
+      if (delivery?.kind === 'refused') send({ kind: 'refused', reason: 'link-route' });
+      if (delivery?.kind === 'project') {
+        const folder = options.folders.find(delivery.id);
         send(folder === null ? { kind: 'refused', reason: 'link-unknown' } : { kind: 'open-project', folder });
-        return;
       }
-      const granted = await options.folders.grantPath(delivery.path);
-      send(granted.ok
-        ? { kind: 'open-project', folder: granted.value }
-        : { kind: 'refused', reason: granted.error === 'not-a-project' ? 'folder-not-a-project' : 'folder-unreadable' });
+      if (delivery?.kind === 'folder') {
+        const granted = await options.folders.grantPath(delivery.path);
+        send(granted.ok ? { kind: 'open-project', folder: granted.value } : { kind: 'refused', reason: `folder-${granted.error}` });
+      }
     },
     publish,
     setWindowState(state: NativeWindowState): void {
