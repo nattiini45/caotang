@@ -48,6 +48,13 @@ const endpoint = (name: string, host: string, maxOutputTokens: number): NewProfi
 /** The gateway with the planner on the JSON envelope rather than native calls. */
 const jsonPlanner = (base: Gateway): Gateway => ({ ...base, modelCaps: (...args: Parameters<typeof base.modelCaps>) => ({ ...base.modelCaps(...args), tools: false }) });
 
+interface RouteOptions {
+  /** The draft step follows the role: no step names a destination of its own. */
+  readonly follow?: boolean;
+  /** The plan step routes to the drafts profile, and the session is pinned there. */
+  readonly pinPlan?: boolean;
+}
+
 interface Route {
   readonly gateway: Gateway;
   readonly chat: ProfileView;
@@ -63,10 +70,9 @@ interface Route {
 /**
  * A gateway whose chat role is `chat`, with a `drafts` destination named for the draft step only, over two endpoint profiles. The
  * resolver follows the app's rule: a step the role names a destination for resolves it, every other step resolves the role's own.
+ * The chat profile's window is 200,000 tokens and the drafts profile's 16,000.
  */
-async function routed(replies: (() => Response)[], windows: { readonly chat: number; readonly drafts: number }, options: { readonly follow?: boolean; readonly pinPlan?: boolean } = {}): Promise<Route> {
-  // `pinPlan` routes the plan step to the drafts profile — what the app then pins a session to — and leaves every other step on
-  // the role's own destination; the default routes the draft step and leaves planning on the role's.
+async function routed(replies: (() => Response)[], options: RouteOptions = {}): Promise<Route> {
   const toDrafts = (step: string | undefined): boolean => (options.pinPlan === true ? step === 'plan' : options.follow !== true && step === 'draft');
   const { gateway: base, views, calls } = await endpointGateway({
     profiles: [endpoint('Chat', 'a.example', 4_096), endpoint('Drafts', 'b.example', 2_048), endpoint('Spare', 'c.example', 4_096)],
@@ -94,7 +100,7 @@ async function routed(replies: (() => Response)[], windows: { readonly chat: num
     modelLimits: (...args: Parameters<typeof base.modelLimits>) => {
       // The window follows the destination the request is for: a pin may name one, and otherwise the step's route decides it.
       const destination = args[0] ?? (toDrafts(args[3]?.step) ? draftsView.id : chatView.id);
-      return { ...base.modelLimits(...args), contextWindow: destination === draftsView.id ? windows.drafts : windows.chat };
+      return { ...base.modelLimits(...args), contextWindow: destination === draftsView.id ? 16_000 : 200_000 };
     },
   };
   const built: { tool: string; limits: ContextRequest['limits'] | undefined }[] = [];
@@ -121,6 +127,13 @@ async function routed(replies: (() => Response)[], windows: { readonly chat: num
   return { gateway, chat: chatView, drafts: draftsView, spare: spareView, calls, built, session };
 }
 
+/** One turn that plans a draft of The Friend and drafts it; it must apply. */
+async function draftTurn(options: RouteOptions = {}): Promise<Route> {
+  const route = await routed([planning('scene.draft', { doc: 'The Friend', instruction: 'Open it.', mode: 'draft' }), drafted(DRAFT_TEXT)], options);
+  expect((await route.session.submit(INTENT)).status).toBe('applied');
+  return route;
+}
+
 const hostsOf = (route: Route): string[] => route.calls.map((call) => call.host);
 
 const MODELS = (route: Route): unknown[] => route.calls.map((call) => call.body['model']);
@@ -130,13 +143,7 @@ describe('a step routes on its own (provider-gateway §2)', () => {
     // The writer named a drafts destination and left planning on the role. One turn, two calls: the plan is the plan step, and the
     // draft it plans is the draft step, so the second call must leave for the profiles the writer authorised for it — with the model
     // it named, not the role's.
-    const route = await routed(
-      [planning('scene.draft', { doc: 'The Friend', instruction: 'Open it.', mode: 'draft' }), drafted(DRAFT_TEXT)],
-      { chat: 200_000, drafts: 16_000 },
-    );
-
-    const report = await route.session.submit('Open The Friend.');
-    expect(report.status).toBe('applied');
+    const route = await draftTurn();
     expect(hostsOf(route)).toEqual(['a.example', 'b.example']);
     expect(MODELS(route)).toEqual(['chat-model', 'drafts-model']);
   });
@@ -145,13 +152,7 @@ describe('a step routes on its own (provider-gateway §2)', () => {
     // The draft is a request the drafts profile will be sent, so its context is assembled and fitted to that profile's window rather
     // than the chat role's much larger one. The assembly names the destination's limits, and the panel's meter describes the same
     // window, so the writer sees what the draft call was actually held to.
-    const route = await routed(
-      [planning('scene.draft', { doc: 'The Friend', instruction: 'Open it.', mode: 'draft' }), drafted(DRAFT_TEXT)],
-      { chat: 200_000, drafts: 16_000 },
-    );
-
-    const report = await route.session.submit('Open The Friend.');
-    expect(report.status).toBe('applied');
+    const route = await draftTurn();
     // Only the draft assembles with a destination of its own; the plan's assembly stays the port's config.
     expect(route.built.filter((row) => row.tool === 'scene.draft').map((row) => row.limits?.contextWindow)).toEqual([16_000]);
   });
@@ -160,14 +161,7 @@ describe('a step routes on its own (provider-gateway §2)', () => {
     // The app pins a session to the plan step's destination, so with Planning routed and Drafts left on Follow the pin names the
     // planning profile while the draft resolves the role's own. The draft is assembled and sent for the same destination — the role's —
     // or it would be fitted to a window it never reaches.
-    const route = await routed(
-      [planning('scene.draft', { doc: 'The Friend', instruction: 'Open it.', mode: 'draft' }), drafted(DRAFT_TEXT)],
-      { chat: 200_000, drafts: 16_000 },
-      { pinPlan: true },
-    );
-
-    const report = await route.session.submit('Open The Friend.');
-    expect(report.status).toBe('applied');
+    const route = await draftTurn({ pinPlan: true });
     expect(hostsOf(route)).toEqual(['b.example', 'a.example']);
     // The draft's own assembly names the chat role's window, which is the destination it reached.
     expect(route.built.filter((row) => row.tool === 'scene.draft').map((row) => row.limits?.contextWindow)).toEqual([200_000]);
@@ -177,18 +171,15 @@ describe('a step routes on its own (provider-gateway §2)', () => {
     // A plan with two drafts: the first is rate-limited on the drafts profile and answered by its fallback, so the second draft
     // must start there — that step's route has already moved once in this turn, and the failed destination is not tried again.
     // The memory is the step's, so it never becomes a destination another step's route did not name.
-    const route = await routed(
-      [
-        planningAll([
-          { tool: 'scene.draft', params: { doc: 'The Friend', instruction: 'Open it.', mode: 'draft' }, expect: 'opened' },
-          { tool: 'scene.draft', params: { doc: 'The Storm', instruction: 'Carry on.', mode: 'continue' }, expect: 'carried on' },
-        ]),
-        limited,
-        drafted(DRAFT_TEXT),
-        drafted('The lamp failed again.'),
-      ],
-      { chat: 200_000, drafts: 16_000 },
-    );
+    const route = await routed([
+      planningAll([
+        { tool: 'scene.draft', params: { doc: 'The Friend', instruction: 'Open it.', mode: 'draft' }, expect: 'opened' },
+        { tool: 'scene.draft', params: { doc: 'The Storm', instruction: 'Carry on.', mode: 'continue' }, expect: 'carried on' },
+      ]),
+      limited,
+      drafted(DRAFT_TEXT),
+      drafted('The lamp failed again.'),
+    ]);
 
     const report = await route.session.submit('Open two scenes.');
     expect(report.status).toBe('applied');
@@ -264,14 +255,7 @@ describe('a step routes on its own (provider-gateway §2)', () => {
   it('follows the role for a step the role names nothing for, so a writer who named no steps sees one destination', async () => {
     // The same plan, with the step override withdrawn: the draft step resolves the chat role's own destination, so both calls leave
     // for it, at its model. A step row is a choice, never a second route the writer did not ask for.
-    const route = await routed(
-      [planning('scene.draft', { doc: 'The Friend', instruction: 'Open it.', mode: 'draft' }), drafted(DRAFT_TEXT)],
-      { chat: 200_000, drafts: 16_000 },
-      { follow: true },
-    );
-
-    const report = await route.session.submit('Open The Friend.');
-    expect(report.status).toBe('applied');
+    const route = await draftTurn({ follow: true });
     expect(hostsOf(route)).toEqual(['a.example', 'a.example']);
     expect(MODELS(route)).toEqual(['chat-model', 'chat-model']);
   });

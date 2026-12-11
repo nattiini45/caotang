@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { CoherenceModel, ModelRequest } from '@caotang/coherence';
 import { createManualClock, usageFor, type ChatChunk, type Gateway } from '@caotang/gateway';
 import { isPlannerCall, userTextOf, type MockScript } from '@caotang/gateway/mock';
-import { createMcpClient, createMockWire, qualifiedNameOf, WireError, type McpServerConfig, type McpWire, type WireTool } from '@caotang/mcp-client';
+import { createMcpClient, createMockWire, qualifiedNameOf, WireError, type McpWire } from '@caotang/mcp-client';
 import type { ProjectState } from '@caotang/store';
 
 import {
@@ -24,6 +24,7 @@ import {
   type TurnReport,
 } from '../../src/index.js';
 import { FRIEND, STORM, clock, makeState, snapshotOf, type makeHarness } from '../fixtures.js';
+import { ADDED, SEARCH_LORE, storyBible } from '../mcp-fixture.js';
 import { mockGateway } from './gateway.js';
 import { answer, steps, transcript } from './scripts.js';
 import { sessionFixture } from './session.js';
@@ -33,11 +34,6 @@ const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0
 interface ProfileFields {
   readonly maxOutputTokens?: number;
   readonly pricePer1k?: { readonly prompt: number; readonly completion: number };
-}
-
-/** A real gateway with one active mock profile. The profile's output cap is what each call reserves on top of its prompt. */
-function gatewayFor(scripts: readonly MockScript[], profile: ProfileFields = {}): Promise<Gateway> {
-  return mockGateway(scripts, undefined, { profile });
 }
 
 interface Fixture {
@@ -60,7 +56,8 @@ interface FixtureOptions {
 
 async function fixture(scripts: readonly MockScript[], options: FixtureOptions = {}): Promise<Fixture> {
   const state = makeState();
-  const gateway = await gatewayFor(scripts, options.profile);
+  // The profile's output cap is what each call reserves on top of its prompt.
+  const gateway = await mockGateway(scripts, undefined, { profile: options.profile ?? {} });
   const time = createManualClock(1_000_000);
   const meter = createBudgetMeter(options.limits ?? {}, { clock: time });
   const harness = createHarness({
@@ -255,29 +252,10 @@ describe('a time limit aborts a call in flight', () => {
   it('cancels an external tool call in flight, and the server sees the cancellation', async () => {
     const key = 's_STORYB0002';
     const tool = qualifiedNameOf(key, 'search_lore');
-    const server: McpServerConfig = {
-      key,
-      name: 'Story Bible',
-      transport: 'http',
-      url: 'https://s-storyb0002.fixture.test/mcp',
-      auth: { kind: 'none' },
-      enabled: true,
-      trustReads: true,
-      pinnedTools: {},
-      addedAt: '2026-10-08T09:00:00.000Z',
-    };
-    const listed: WireTool[] = [
-      {
-        name: 'search_lore',
-        description: 'Search the story bible for an entry.',
-        inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false },
-        annotations: { readOnlyHint: true },
-      },
-    ];
     const seen: { cancelled: boolean; called: number } = { cancelled: false, called: 0 };
     const holder: { time?: ReturnType<typeof createManualClock> } = {};
     const wire: McpWire = {
-      ...createMockWire({ listTools: listed, respond: () => ({ content: [], isError: false }) }),
+      ...createMockWire({ listTools: [SEARCH_LORE], respond: () => ({ content: [], isError: false }) }),
       callTool: (_name, _args, options) =>
         new Promise((_resolve, reject) => {
           seen.called += 1;
@@ -292,10 +270,10 @@ describe('a time limit aborts a call in flight', () => {
         }),
     };
     const client = createMcpClient({
-      settings: { enabled: true, servers: [server] },
+      settings: { enabled: true, servers: [{ ...storyBible(key), trustReads: true }] },
       wire: () => wire,
       probe: async () => false,
-      now: () => '2026-10-08T09:00:00.000Z',
+      now: () => ADDED,
       listTimeoutMs: 2_000,
       callTimeoutMs: 60_000,
     });
@@ -366,13 +344,9 @@ describe('a time limit aborts a call in flight', () => {
 describe('a step limit', () => {
   it('refuses the step that would pass it before it is drafted, with a failed card and the same words to the planner', async () => {
     const intent = 'Tag and label two things.';
-    const two = steps(
-      { tool: 'meta.set', params: { targets: [STORM], keywords_add: ['storm'] }, expect: 'The Storm is tagged' },
-      { tool: 'meta.set', params: { targets: [FRIEND], label: 'act-2' }, expect: 'The Friend is labelled' },
-    );
     const one = steps({ tool: 'meta.set', params: { targets: [STORM], keywords_add: ['storm'] }, expect: 'The Storm is tagged' });
     const seen: Parameters<typeof transcript>[2] = [];
-    const f = await fixture([transcript(intent, [two, one], seen)], { limits: { maxSteps: 1 } });
+    const f = await fixture([transcript(intent, [TWO_STEPS, one], seen)], { limits: { maxSteps: 1 } });
     const report = await f.session.submit(intent);
 
     const words = 'the run’s limit is 1 applied steps and 0 are used, so a plan may have 1 more write step: send a plan within that, or tell the writer the run needs a larger step limit';

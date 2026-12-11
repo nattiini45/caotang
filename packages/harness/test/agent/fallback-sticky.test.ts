@@ -61,11 +61,15 @@ const endpoint = (name: string, host: string, price: { prompt: number; completio
 
 const hostsOf = (route: Route): string[] => route.hosts();
 
+/** A primary and a cheaper-capped fallback, both at one cent per thousand tokens. */
+const PRIMARY = endpoint('Primary', 'a.example', { prompt: 0.01, completion: 0.01 }, 4_096);
+const SECOND = endpoint('Second', 'b.example', { prompt: 0.01, completion: 0.01 }, 2_048);
+
 describe('a fallback sticks within one turn (provider-gateway §6)', () => {
   it('starts the turn’s later requests at the fallback that answered, without trying the primary again', async () => {
     // One turn, three requests: the primary is rate-limited, the fallback's reply is cut off at its cap, so the turn asks again. That
     // third request must start at the fallback — the provider that just answered it — rather than going back to the failing primary.
-    const route = await routed(endpoint('Primary', 'a.example', { prompt: 0.01, completion: 0.01 }, 4_096), endpoint('Second', 'b.example', { prompt: 0.01, completion: 0.01 }, 2_048), [limited, reading(STORM), answering('Answered by the fallback.')]);
+    const route = await routed(PRIMARY, SECOND, [limited, reading(STORM), answering('Answered by the fallback.')]);
     const { session } = await sessionFor(route.gateway);
 
     const report = await session.submit('Say hello.');
@@ -75,7 +79,7 @@ describe('a fallback sticks within one turn (provider-gateway §6)', () => {
 
   it('starts the next turn at the role’s primary again', async () => {
     // The memory is the turn's, so the turn after it resolves the route from the top: a primary that answers again is used again.
-    const route = await routed(endpoint('Primary', 'a.example', { prompt: 0.01, completion: 0.01 }, 4_096), endpoint('Second', 'b.example', { prompt: 0.01, completion: 0.01 }, 2_048), [limited, answering('Answered by the fallback.'), answering('Answered by the primary.')]);
+    const route = await routed(PRIMARY, SECOND, [limited, answering('Answered by the fallback.'), answering('Answered by the primary.')]);
     const { session } = await sessionFor(route.gateway);
 
     expect((await session.submit('Say hello.')).status).toBe('replied');
@@ -87,8 +91,8 @@ describe('a fallback sticks within one turn (provider-gateway §6)', () => {
     // The writer empties the role's fallback list while the turn runs: the remembered destination is no longer part of the route, so
     // the turn's next request starts at the role's primary, and nothing is sent to the profile it dropped.
     const route = await routed(
-      endpoint('Primary', 'a.example', { prompt: 0.01, completion: 0.01 }, 4_096),
-      endpoint('Second', 'b.example', { prompt: 0.01, completion: 0.01 }, 2_048),
+      PRIMARY,
+      SECOND,
       [limited, reading(STORM), answering('Answered by the primary.')],
       (index, state) => { if (index === 1) state.setRoute({ profileId: state.primary.id, model: state.primary.defaultModel }); },
     );
@@ -102,7 +106,7 @@ describe('a fallback sticks within one turn (provider-gateway §6)', () => {
   it('fits and meters a request that starts at the remembered fallback to that fallback’s window', async () => {
     // The fallback is a small local model. The turn's second question is a request the fallback will be sent, so it is fitted to the
     // fallback's window and the panel's meter describes that window — not the primary's, which the request never reaches again.
-    const route = await routed(endpoint('Primary', 'a.example', { prompt: 0.01, completion: 0.01 }, 4_096), endpoint('Second', 'b.example', { prompt: 0.01, completion: 0.01 }, 2_048), [limited, reading(STORM), answering('Answered by the fallback.')]);
+    const route = await routed(PRIMARY, SECOND, [limited, reading(STORM), answering('Answered by the fallback.')]);
     const { session, meters } = await sessionFor(route.gateway, {}, (profileId) => (profileId === route.fallback.id ? 16_000 : 200_000));
 
     const report = await session.submit('Say hello.');
@@ -113,7 +117,7 @@ describe('a fallback sticks within one turn (provider-gateway §6)', () => {
   it('refuses a request that cannot fit the remembered fallback’s window, naming that window', async () => {
     // The fallback's window is too small for the turn's next question. It is never sent there: the turn stops on the window the
     // request would actually have arrived with, which is the fallback's — read from the primary's, the fit would have passed it.
-    const route = await routed(endpoint('Primary', 'a.example', { prompt: 0.01, completion: 0.01 }, 4_096), endpoint('Second', 'b.example', { prompt: 0.01, completion: 0.01 }, 2_048), [limited, reading(STORM), answering('never sent')]);
+    const route = await routed(PRIMARY, SECOND, [limited, reading(STORM), answering('never sent')]);
     const { session } = await sessionFor(route.gateway, {}, (profileId) => (profileId === route.fallback.id ? 8_000 : 200_000));
 
     const report = await session.submit('Say hello.');
