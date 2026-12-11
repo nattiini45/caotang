@@ -200,35 +200,27 @@ describe('the listing fingerprint binds an approval to what was seen', () => {
 });
 
 describe('effectiveRiskOf (§7 inward, §3.4 demotion, §4 rule 2)', () => {
-  const pinVerified = [true, false];
-  const pendingReview = [false, true];
-  const trustReads = [true, false];
-  const readOnlyHint: Array<boolean | undefined> = [true, false, undefined];
-
-  it('is read-auto only when the pin is verified, nothing is pending, trust is granted, and the server says read-only', () => {
-    const allCombinations: Array<[boolean, boolean, boolean, boolean | undefined, EffectiveRisk]> = [];
-    for (const pin of pinVerified) {
-      for (const pending of pendingReview) {
-        for (const trust of trustReads) {
-          for (const hint of readOnlyHint) {
-            const expected: EffectiveRisk = pin && !pending && trust && hint === true ? 'read-auto' : 'write-confirm';
-            allCombinations.push([pin, pending, trust, hint, expected]);
-          }
+  // Every combination of the four inputs, with the risk each must give.
+  const allCombinations: Array<[boolean, boolean, boolean, boolean | undefined, EffectiveRisk]> = [];
+  for (const pin of [true, false]) {
+    for (const pending of [false, true]) {
+      for (const trust of [true, false]) {
+        for (const hint of [true, false, undefined]) {
+          allCombinations.push([pin, pending, trust, hint, pin && !pending && trust && hint === true ? 'read-auto' : 'write-confirm']);
         }
       }
     }
+  }
+  const riskOf = ([pin, pending, trust, hint]: (typeof allCombinations)[number]): EffectiveRisk =>
+    effectiveRiskOf({ pinVerified: pin, pendingReview: pending, trustReads: trust, readOnlyHint: hint });
+
+  it('is read-auto only when the pin is verified, nothing is pending, trust is granted, and the server says read-only', () => {
     expect(allCombinations).toHaveLength(2 * 2 * 2 * 3);
-    for (const [pin, pending, trust, hint, expected] of allCombinations) {
-      expect(effectiveRiskOf({ pinVerified: pin, pendingReview: pending, trustReads: trust, readOnlyHint: hint })).toBe(expected);
-    }
+    for (const combination of allCombinations) expect(riskOf(combination)).toBe(combination[4]);
   });
 
   it('is never write-auto, whatever the inputs', () => {
-    const risks = new Set<EffectiveRisk>();
-    for (const pin of pinVerified) for (const pending of pendingReview) for (const trust of trustReads) for (const hint of readOnlyHint) {
-      risks.add(effectiveRiskOf({ pinVerified: pin, pendingReview: pending, trustReads: trust, readOnlyHint: hint }));
-    }
-    expect([...risks].sort()).toEqual(['read-auto', 'write-confirm']);
+    expect([...new Set(allCombinations.map(riskOf))].sort()).toEqual(['read-auto', 'write-confirm']);
   });
 
   it('maps the bus agent risk from the effective risk', () => {
