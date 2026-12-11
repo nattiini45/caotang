@@ -5,7 +5,14 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { resolveReferences, type CodexEntryWithRefs, type ShotNode, type StoryboardSnapshot } from '../src/index.js';
+import {
+  resolveReferences,
+  type CodexEntryWithRefs,
+  type ReferenceResolution,
+  type ShotNode,
+  type StoryboardSnapshot,
+  type VideoReference,
+} from '../src/index.js';
 
 import { CODEX, FERRY, HARBOUR, SHOTS, WOLF, codexEntry, storyboard } from './fixtures.js';
 
@@ -13,6 +20,11 @@ function shot(id: string): ShotNode {
   const found = SHOTS.find((candidate) => candidate.id === id);
   if (found === undefined) throw new Error(`no shot ${id}`);
   return found;
+}
+
+/** A shot's references resolved through an override, on the fixture storyboard unless a board is given. */
+function overridden(id: string, override: readonly VideoReference[], board: StoryboardSnapshot = storyboard()): ReferenceResolution {
+  return resolveReferences({ shot: shot(id), override, storyboard: board });
 }
 
 /** The fixture storyboard with one codex entry changed by `fields`. */
@@ -86,21 +98,13 @@ describe('the include policy filters the mention set (codex.md §5)', () => {
 
 describe('the shot’s own override comes first (§3, step 1)', () => {
   it('uses an asset the override names, and ignores what the codex would have supplied', () => {
-    const resolution = resolveReferences({
-      shot: shot('s1'),
-      override: [{ type: 'firstFrame', assetId: 'a_first' }],
-      storyboard: storyboard(),
-    });
+    const resolution = overridden('s1', [{ type: 'firstFrame', assetId: 'a_first' }]);
     expect(resolution.provenance.source).toBe('shot');
     expect(resolution.references).toEqual([{ type: 'firstFrame', source: 'shot', assetId: 'a_first', fileName: 'a_first.png', label: undefined }]);
   });
 
   it('expands an entry the override names to every visual reference of that entry', () => {
-    const resolution = resolveReferences({
-      shot: shot('s3'),
-      override: [{ type: 'character', entryId: 'c_elena' }],
-      storyboard: storyboard(),
-    });
+    const resolution = overridden('s3', [{ type: 'character', entryId: 'c_elena' }]);
     expect(resolution.references).toEqual([
       { type: 'character', source: 'shot', entryId: 'c_elena', assetId: 'a_elena', fileName: 'a_elena.png', label: 'Elena' },
     ]);
@@ -111,21 +115,13 @@ describe('the shot’s own override comes first (§3, step 1)', () => {
 
   it('keeps a reference to an entry with no visual reference, with no file name, so the validator can report it', () => {
     const board = boardWith(HARBOUR, { visualRefs: undefined });
-    const resolution = resolveReferences({
-      shot: shot('s3'),
-      override: [{ type: 'character', entryId: 'c_harbour' }],
-      storyboard: board,
-    });
+    const resolution = overridden('s3', [{ type: 'character', entryId: 'c_harbour' }], board);
     expect(resolution.references).toEqual([{ type: 'character', source: 'shot', entryId: 'c_harbour', label: 'Harbour' }]);
     expect(resolution.provenance.withheld).toEqual([{ entryId: 'c_harbour', name: 'Harbour', reason: 'no-visual-reference' }]);
   });
 
   it('keeps a reference to an id that names no entry, with no file name, so the validator can report it', () => {
-    const resolution = resolveReferences({
-      shot: shot('s3'),
-      override: [{ type: 'character', entryId: 'c_gone' }],
-      storyboard: storyboard(),
-    });
+    const resolution = overridden('s3', [{ type: 'character', entryId: 'c_gone' }]);
     expect(resolution.references).toEqual([{ type: 'character', source: 'shot', entryId: 'c_gone' }]);
     expect(resolution.provenance.withheld).toEqual([]);
   });
@@ -133,21 +129,13 @@ describe('the shot’s own override comes first (§3, step 1)', () => {
 
 describe('an override keeps the rules that forbid a send, and replaces the rules that bring an entry in (codex.md §2, §5)', () => {
   it('supplies a `manual` entry the override names, though the shot is not attached to it: the override is the writer’s choice', () => {
-    const { provenance, references } = resolveReferences({
-      shot: shot('s4'),
-      override: [{ type: 'image', entryId: FERRY.id }],
-      storyboard: storyboard(),
-    });
+    const { provenance, references } = overridden('s4', [{ type: 'image', entryId: FERRY.id }]);
     expect(references.map((reference) => reference.entryId)).toEqual(['c_ferry']);
     expect(provenance.supplied.map((entry) => entry.entryId)).toEqual(['c_ferry']);
   });
 
   it('withholds a `never` entry the override names: no reference is sent, and the provenance says why', () => {
-    const { provenance, references } = resolveReferences({
-      shot: shot('s3'),
-      override: [{ type: 'character', entryId: WOLF.id }],
-      storyboard: storyboard(),
-    });
+    const { provenance, references } = overridden('s3', [{ type: 'character', entryId: WOLF.id }]);
     expect(references).toEqual([]);
     expect(provenance.supplied).toEqual([]);
     expect(provenance.withheld).toEqual([{ entryId: 'c_wolf', name: 'Wolf', reason: 'never' }]);
@@ -155,11 +143,7 @@ describe('an override keeps the rules that forbid a send, and replaces the rules
 
   it('withholds an entry with an empty description that the override names, even when it has a visual reference', () => {
     const board = boardWith(HARBOUR, { description: '   ', visualRefs: ['a_wolf'] });
-    const { provenance, references } = resolveReferences({
-      shot: shot('s3'),
-      override: [{ type: 'image', entryId: 'c_harbour' }],
-      storyboard: board,
-    });
+    const { provenance, references } = overridden('s3', [{ type: 'image', entryId: 'c_harbour' }], board);
     expect(references).toEqual([]);
     expect(provenance.supplied).toEqual([]);
     expect(provenance.withheld).toEqual([{ entryId: 'c_harbour', name: 'Harbour', reason: 'empty-description' }]);
