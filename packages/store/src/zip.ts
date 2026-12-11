@@ -92,7 +92,7 @@ export interface ExportZipOptions {
   newline?: '\n' | '\r\n';
   /** The project's image files by path (`assets/a_XXXXXXXXXX.png`), byte-for-byte; a key outside `assets/` is refused. */
   assets?: Readonly<Record<string, Uint8Array>>;
-  /** Who this bundle is for, which decides what it does with a body the load declined as not UTF-8: `write.ts` `WriteOptions.copyFor`. */
+  /** Who this bundle is for, which decides what it does with a file the load declined as not UTF-8: `write.ts` `WriteOptions.copyFor`. */
   copyFor?: 'user' | 'internal';
 }
 

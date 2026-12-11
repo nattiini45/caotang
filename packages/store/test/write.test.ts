@@ -1,4 +1,7 @@
-/** Write-path contract tests — [project-format.md §1/§4](docs/architecture/project-format.md): atomic replacement, the backup ladder, an append-only sessions.jsonl. */
+/**
+ * Write-path contract tests — [project-format.md §1/§4](docs/architecture/project-format.md): atomic replacement, the
+ * backup ladder, and an append-only sessions.jsonl.
+ */
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -26,7 +29,11 @@ const T3 = new Date('2026-09-28T01:30:00.000Z');
 const T4 = new Date('2026-09-28T01:40:00.000Z');
 
 function project(): ProjectState {
-  return projectWith({ title: 'Keeper', now: T0, nodes: [{ title: 'The Landing', body: 'The ferry was late, as always.', id: 'n_3W8RN2TQ6C' }] });
+  return projectWith({
+    title: 'Keeper',
+    now: T0,
+    nodes: [{ title: 'The Landing', body: 'The ferry was late, as always.', id: 'n_3W8RN2TQ6C' }],
+  });
 }
 
 /** The project with one codex entry, Elena. */

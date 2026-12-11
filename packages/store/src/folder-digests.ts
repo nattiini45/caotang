@@ -10,7 +10,7 @@
  * Digests are taken over the file's bytes, so a file another program re-encoded is a change even when its text reads the same.
  */
 
-import { isRecord, toHex } from '@caotang/ids';
+import { toHex } from '@caotang/ids';
 
 import { ArtifactNotFoundError, type ArtifactFs } from './artifact-fs.js';
 import { CODEX_DIR, DOCS_DIR, SKILLS_DIR, isBodyType, isCodexFileName, isDocumentFileName } from './paths.js';
@@ -70,7 +70,7 @@ const DIGEST_ATTEMPTS = 6;
 
 /** Whether an error is a transient sharing error, the kind a read of a file another program holds can fail with. */
 export function isTransientFileError(error: unknown): boolean {
-  return isRecord(error) && 'code' in error && TRANSIENT_CODES.has(String(error.code));
+  return typeof error === 'object' && error !== null && 'code' in error && TRANSIENT_CODES.has(String(error.code));
 }
 
 /**
