@@ -29,6 +29,7 @@ import {
 } from '../src/index.js';
 import { closeOpenedStores, openTestStore, projectWith } from '../src/testing.js';
 import { commitProject, readProjectState, writeProjectAgentFiles, writeProjectState } from '../src/runtime/store.js';
+import { savedFolder } from './project-folder-fixture.js';
 
 const NOW = new Date('2026-10-01T00:00:00.000Z');
 const dec = (bytes: Uint8Array | undefined): string => new TextDecoder().decode(bytes);
@@ -55,12 +56,7 @@ function project(): ProjectState {
   return projectWith({ now: NOW, nodes: [{ title: 'Overture', body: 'Cold open.' }] });
 }
 
-/** A folder `state` was saved into. */
-async function saved(state: ProjectState = project()): Promise<MemoryArtifactFs> {
-  const fs = new MemoryArtifactFs();
-  await writeProject(fs, state, { now: NOW });
-  return fs;
-}
+const saved = (state: ProjectState = project()): Promise<MemoryArtifactFs> => savedFolder(state, NOW);
 
 function withAgentFiles(): ProjectState {
   const state = project();

@@ -4,9 +4,15 @@ import { MemoryArtifactFs } from '../src/artifact-fs.js';
 import type { ProjectState } from '../src/state.js';
 import { writeProject } from '../src/write.js';
 
-export async function writeProjectFixture(root: string, state: ProjectState, now: Date): Promise<void> {
+/** A memory folder `state` was saved into. */
+export async function savedFolder(state: ProjectState, now: Date): Promise<MemoryArtifactFs> {
   const fs = new MemoryArtifactFs();
   await writeProject(fs, state, { now });
+  return fs;
+}
+
+export async function writeProjectFixture(root: string, state: ProjectState, now: Date): Promise<void> {
+  const fs = await savedFolder(state, now);
   const directories = [''];
   for (const dir of directories) {
     mkdirSync(join(root, dir), { recursive: true });

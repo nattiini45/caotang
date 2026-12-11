@@ -1,10 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { SKILL_LIMITS } from '@caotang/skills';
 
 import {
   FolderDriftError,
-  MemoryArtifactFs,
   SKILLS_DIR,
   UnsafeZipEntryError,
   changesInWords,
@@ -17,11 +16,12 @@ import {
   readProject,
   writeProject,
   ZIP_ENGINE,
+  type MemoryArtifactFs,
   type ProjectState,
 } from '../src/index.js';
-import { projectWith } from '../src/testing.js';
-import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
-import { commitProject, openRuntimeStore, readProjectState, writeProjectSkills, writeProjectState } from '../src/runtime/store.js';
+import { closeOpenedStores, openTestStore, projectWith } from '../src/testing.js';
+import { commitProject, readProjectState, writeProjectSkills, writeProjectState } from '../src/runtime/store.js';
+import { savedFolder } from './project-folder-fixture.js';
 
 const NOW = new Date('2026-10-01T00:00:00.000Z');
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
@@ -45,14 +45,15 @@ function withSkills(): ProjectState {
   return state;
 }
 
+const saved = (state: ProjectState = project()): Promise<MemoryArtifactFs> => savedFolder(state, NOW);
+
 const bytesOf = (state: ProjectState): Record<string, number[]> =>
   Object.fromEntries([...state.skills].flatMap(([folder, files]) => files.map((file) => [`${folder}/${file.path}`, [...file.bytes]] as const)));
 
 describe('skills in a project folder', () => {
   it('loads what a save wrote, byte for byte, CRLF and binary files included', async () => {
-    const fs = new MemoryArtifactFs();
     const state = withSkills();
-    await writeProject(fs, state, { now: NOW });
+    const fs = await saved(state);
     expect(await fs.exists(`${SKILLS_DIR}/close-third/SKILL.md`)).toBe(true);
     expect(dec(await fs.readBytes(`${SKILLS_DIR}/close-third/SKILL.md`))).toBe(skillMd('close-third'));
 
@@ -63,15 +64,13 @@ describe('skills in a project folder', () => {
   });
 
   it('writes a project with no skills exactly as before: no .agents folder', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, project(), { now: NOW });
+    const fs = await saved();
     expect(await fs.exists('.agents')).toBe(false);
     expect((await readProject(fs)).state.skills.size).toBe(0);
   });
 
   it('tolerates an absent skills folder, an empty one, and a folder that is not a skill', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, project(), { now: NOW });
+    const fs = await saved();
     await fs.ensureDir(`${SKILLS_DIR}/empty`);
     fs.putFile(`${SKILLS_DIR}/notes/readme.txt`, 'not a skill');
     fs.putFile(`${SKILLS_DIR}/Not A Name/SKILL.md`, skillMd('x'));
@@ -81,9 +80,8 @@ describe('skills in a project folder', () => {
   });
 
   it('writes only the files whose bytes changed, and removes nothing it does not own', async () => {
-    const fs = new MemoryArtifactFs();
     const state = withSkills();
-    await writeProject(fs, state, { now: NOW });
+    const fs = await saved(state);
     fs.putFile(`${SKILLS_DIR}/close-third/references/mine.md`, 'the writer’s own file, added by another program');
 
     const again = await writeProject(fs, state, { now: NOW });
@@ -97,9 +95,8 @@ describe('skills in a project folder', () => {
   });
 
   it('removes a skill file the writer removed, and only that one', async () => {
-    const fs = new MemoryArtifactFs();
     const state = withSkills();
-    await writeProject(fs, state, { now: NOW });
+    const fs = await saved(state);
     fs.putFile(`${SKILLS_DIR}/slug-lines/extra.md`, 'another program’s file');
 
     state.skills.delete('slug-lines');
@@ -112,9 +109,8 @@ describe('skills in a project folder', () => {
   });
 
   it('does not remove a file the skill holds again after an undone delete', async () => {
-    const fs = new MemoryArtifactFs();
     const state = withSkills();
-    await writeProject(fs, state, { now: NOW });
+    const fs = await saved(state);
     state.removedSkillFiles.add(`${SKILLS_DIR}/slug-lines/SKILL.md`);
     const report = await writeProject(fs, state, { now: NOW });
     expect(report.pruned).toEqual([]);
@@ -124,9 +120,8 @@ describe('skills in a project folder', () => {
 
 describe('a skill changed by another program during a folder save', () => {
   it('is part of the folder digests, and a change names the skill', async () => {
-    const fs = new MemoryArtifactFs();
     const state = withSkills();
-    await writeProject(fs, state, { now: NOW });
+    const fs = await saved(state);
     const held = await projectFileDigests(fs);
     expect([...held.keys()].filter((path) => path.startsWith(SKILLS_DIR))).toHaveLength(5);
 
@@ -140,9 +135,8 @@ describe('a skill changed by another program during a folder save', () => {
   });
 
   it('stops the write before it overwrites the file', async () => {
-    const fs = new MemoryArtifactFs();
     const state = withSkills();
-    await writeProject(fs, state, { now: NOW });
+    const fs = await saved(state);
     const held = await projectFileDigests(fs);
     fs.putFile(`${SKILLS_DIR}/slug-lines/SKILL.md`, 'edited elsewhere');
     state.skills.get('slug-lines')![0] = { path: 'SKILL.md', bytes: enc(skillMd('slug-lines', 'Mine.')) };
@@ -195,10 +189,8 @@ describe('skills in a bundle', () => {
   });
 
   it('refuses an entry that escapes the skill folder or the project, with the same zip-slip guard as the rest', async () => {
-    const { zipSync } = await ZIP_ENGINE.load();
-    const base = await exportProjectZip(project(), { now: NOW });
-    const { unzipSync } = await ZIP_ENGINE.load();
-    const files = unzipSync(base.bytes);
+    const { zipSync, unzipSync } = await ZIP_ENGINE.load();
+    const files = unzipSync((await exportProjectZip(project(), { now: NOW })).bytes);
     for (const bad of [`${SKILLS_DIR}/x/../../../caotang.json`, `${SKILLS_DIR}/x/..\\..\\evil`, `${SKILLS_DIR}/x//y.md`, `${SKILLS_DIR}/x/a\u0000b`, `/${SKILLS_DIR}/x/SKILL.md`]) {
       const archive = zipSync({ ...files, [bad]: enc('x') }, { mtime: NOW });
       await expect(importProjectZip(archive), JSON.stringify(bad)).rejects.toBeInstanceOf(UnsafeZipEntryError);
@@ -208,8 +200,7 @@ describe('skills in a bundle', () => {
 
 describe('the caps, named', () => {
   async function loadWith(files: Record<string, Uint8Array | string>): Promise<Awaited<ReturnType<typeof readProject>>> {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, project(), { now: NOW });
+    const fs = await saved();
     for (const [path, content] of Object.entries(files)) {
       if (typeof content === 'string') fs.putFile(`${SKILLS_DIR}/${path}`, content);
       else await fs.writeBytesAtomic(`${SKILLS_DIR}/${path}`, content);
@@ -254,8 +245,7 @@ describe('the caps, named', () => {
   });
 
   it('leaves a skill it did not take on disk through a save', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, project(), { now: NOW });
+    const fs = await saved();
     fs.putFile(`${SKILLS_DIR}/big/SKILL.md`, skillMd('big'));
     await fs.writeBytesAtomic(`${SKILLS_DIR}/big/huge.md`, new Uint8Array(SKILL_LIMITS.maxFileBytes + 1));
     const loaded = await readProject(fs);
@@ -272,40 +262,34 @@ describe('the caps, named', () => {
 });
 
 describe('skills in the browser store', () => {
+  afterEach(closeOpenedStores);
+
   it('are kept on the project row and come back with the state', async () => {
-    const store = await openRuntimeStore(new MemoryIndexedDb(), 'skills-test');
-    try {
-      const state = withSkills();
-      await writeProjectState(store, state, { now: NOW });
-      const back = await readProjectState(store, state.manifest.project.id);
-      expect(bytesOf(back)).toEqual(bytesOf(state));
+    const store = await openTestStore();
+    const state = withSkills();
+    await writeProjectState(store, state, { now: NOW });
+    const back = await readProjectState(store, state.manifest.project.id);
+    expect(bytesOf(back)).toEqual(bytesOf(state));
 
-      // A structural commit carries the skills across, as it does everything that is not the manifest.
-      await commitProject(store, { projectId: state.manifest.project.id, manifest: state.manifest, now: NOW });
-      expect(bytesOf(await readProjectState(store, state.manifest.project.id))).toEqual(bytesOf(state));
+    // A structural commit carries the skills across, as it does everything that is not the manifest.
+    await commitProject(store, { projectId: state.manifest.project.id, manifest: state.manifest, now: NOW });
+    expect(bytesOf(await readProjectState(store, state.manifest.project.id))).toEqual(bytesOf(state));
 
-      state.skills.delete('slug-lines');
-      await writeProjectState(store, state, { now: NOW });
-      expect([...(await readProjectState(store, state.manifest.project.id)).skills.keys()]).toEqual(['close-third']);
-    } finally {
-      store.close();
-    }
+    state.skills.delete('slug-lines');
+    await writeProjectState(store, state, { now: NOW });
+    expect([...(await readProjectState(store, state.manifest.project.id)).skills.keys()]).toEqual(['close-third']);
   });
 
   it('are replaced alone by writeProjectSkills, which leaves the manuscript as it is', async () => {
-    const store = await openRuntimeStore(new MemoryIndexedDb(), 'skills-test-alone');
-    try {
-      const state = withSkills();
-      await writeProjectState(store, state, { now: NOW });
-      const id = state.manifest.project.id;
-      await writeProjectSkills(store, id, new Map([['only-one', [{ path: 'SKILL.md', bytes: enc(skillMd('only-one')) }]]]));
-      const back = await readProjectState(store, id);
-      expect([...back.skills.keys()]).toEqual(['only-one']);
-      expect([...back.documents.values()].map((record) => record.body)).toEqual(['Cold open.']);
-      await writeProjectSkills(store, id, new Map());
-      expect((await readProjectState(store, id)).skills.size).toBe(0);
-    } finally {
-      store.close();
-    }
+    const store = await openTestStore();
+    const state = withSkills();
+    await writeProjectState(store, state, { now: NOW });
+    const id = state.manifest.project.id;
+    await writeProjectSkills(store, id, new Map([['only-one', [{ path: 'SKILL.md', bytes: enc(skillMd('only-one')) }]]]));
+    const back = await readProjectState(store, id);
+    expect([...back.skills.keys()]).toEqual(['only-one']);
+    expect([...back.documents.values()].map((record) => record.body)).toEqual(['Cold open.']);
+    await writeProjectSkills(store, id, new Map());
+    expect((await readProjectState(store, id)).skills.size).toBe(0);
   });
 });
