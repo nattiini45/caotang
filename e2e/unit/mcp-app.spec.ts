@@ -7,6 +7,19 @@ import { DEFAULT_SETTINGS, applyPatch, mcpLoadWarnings, normalizeSettings } from
 
 const NOW = '2026-10-08T09:00:00.000Z';
 
+/** A stored server record with no credential, enabled and not trusted for reads. */
+const GOOD: McpServerConfig = {
+  key: 's_ABCDEFGHJK',
+  name: 'Good',
+  transport: 'http',
+  url: 'https://good.example.com/mcp',
+  auth: { kind: 'none' },
+  enabled: true,
+  trustReads: false,
+  pinnedTools: {},
+  addedAt: NOW,
+};
+
 /** A review of a server that lists no prompts and no resource templates. */
 const NO_CATALOG = { prompts: [], resourceTemplates: [], removedPrompts: [], removedTemplates: [] };
 
@@ -41,13 +54,8 @@ function memoryKeys(): McpKeyPort & { map: Map<string, string> } {
 
 /** An in-memory key port whose removal fails, as a vault that cannot be written does. */
 function failingKeys(): McpKeyPort {
-  const map = new Map<string, string>();
   return {
-    put: async (ref, token) => {
-      map.set(ref, token);
-    },
-    reveal: async (ref) => map.get(ref),
-    has: async (ref) => map.has(ref),
+    ...memoryKeys(),
     remove: async () => {
       throw new Error('the vault cannot be written');
     },
@@ -194,24 +202,13 @@ test.describe('the MCP app: tokens, imports and the enabled tools (extensibility
 });
 
 test.describe('the settings slice for MCP & tools (extensibility §3.1, §8)', () => {
-  const good: McpServerConfig = {
-    key: 's_ABCDEFGHJK',
-    name: 'Good',
-    transport: 'http',
-    url: 'https://good.example.com/mcp',
-    auth: { kind: 'none' },
-    enabled: true,
-    trustReads: false,
-    pinnedTools: {},
-    addedAt: NOW,
-  };
-  const bad = { ...good, key: 's_BCDEFGHJKM', name: 'Bad', url: 'http://remote.example.com/mcp' };
+  const bad = { ...GOOD, key: 's_BCDEFGHJKM', name: 'Bad', url: 'http://remote.example.com/mcp' };
 
   test('a broken server is dropped by name with a warning, and the good one loads', () => {
-    const loaded = normalizeSettings({ mcp: { enabled: true, servers: [good, bad] } });
+    const loaded = normalizeSettings({ mcp: { enabled: true, servers: [GOOD, bad] } });
     expect(loaded.mcp.enabled).toBe(true);
     expect(loaded.mcp.servers.map((server) => server.name)).toEqual(['Good']);
-    const warnings = mcpLoadWarnings({ mcp: { enabled: true, servers: [good, bad] } }, NOW);
+    const warnings = mcpLoadWarnings({ mcp: { enabled: true, servers: [GOOD, bad] } }, NOW);
     expect(warnings.some((warning) => warning.startsWith('dropped MCP server "Bad"'))).toBe(true);
   });
 
@@ -221,48 +218,36 @@ test.describe('the settings slice for MCP & tools (extensibility §3.1, §8)', (
   });
 
   test('a patch replaces the slice, and nothing else in the settings moves', () => {
-    const next = applyPatch(DEFAULT_SETTINGS, { mcp: { enabled: true, servers: [good] } });
+    const next = applyPatch(DEFAULT_SETTINGS, { mcp: { enabled: true, servers: [GOOD] } });
     expect(next.mcp.servers).toHaveLength(1);
     expect(next.editor).toEqual(DEFAULT_SETTINGS.editor);
   });
 });
 
 test.describe('the MCP panel model (extensibility §3.2, §3.4)', () => {
-  const server = {
-    key: 's_ABCDEFGHJK',
-    name: 'Good',
-    transport: 'http' as const,
-    url: 'https://good.example.com/mcp',
-    auth: { kind: 'none' as const },
-    enabled: true,
-    trustReads: false,
-    pinnedTools: {},
-    addedAt: NOW,
-  };
-
   test('a configured server says it is not connected, and offers no trust grant', () => {
-    const view = mcpServerView(server, { key: server.key, state: 'configured' }, undefined);
+    const view = mcpServerView(GOOD, { key: GOOD.key, state: 'configured' }, undefined);
     expect(view.detail).toContain('Not connected this session');
     expect(view.trustAvailable).toBe(false);
     expect(view.review).toBeUndefined();
   });
 
   test('the trust grant opens only for a healthy server with reviewed pins', () => {
-    const reviewed = { ...server, pinnedTools: { 'mcp__s_ABCDEFGHJK__search': { hash: 'a'.repeat(64), firstSeen: NOW, lastReviewedAt: NOW } } };
-    expect(mcpServerView(reviewed, { key: server.key, state: 'healthy', toolsDiscovered: 1 }, undefined).trustAvailable).toBe(true);
-    expect(mcpServerView(reviewed, { key: server.key, state: 'connected', pendingReview: true }, undefined).trustAvailable).toBe(false);
+    const reviewed = { ...GOOD, pinnedTools: { 'mcp__s_ABCDEFGHJK__search': { hash: 'a'.repeat(64), firstSeen: NOW, lastReviewedAt: NOW } } };
+    expect(mcpServerView(reviewed, { key: GOOD.key, state: 'healthy', toolsDiscovered: 1 }, undefined).trustAvailable).toBe(true);
+    expect(mcpServerView(reviewed, { key: GOOD.key, state: 'connected', pendingReview: true }, undefined).trustAvailable).toBe(false);
   });
 
   test('a current listing has nothing to review, and a changed one shows its review', () => {
-    const current = { serverKey: server.key, serverName: 'Good', kind: 'current' as const, fingerprint: 'f', tools: [], removed: [], ...NO_CATALOG };
-    expect(mcpServerView(server, { key: server.key, state: 'healthy' }, current).review).toBeUndefined();
+    const current = { serverKey: GOOD.key, serverName: 'Good', kind: 'current' as const, fingerprint: 'f', tools: [], removed: [], ...NO_CATALOG };
+    expect(mcpServerView(GOOD, { key: GOOD.key, state: 'healthy' }, current).review).toBeUndefined();
     const changed = { ...current, kind: 'changed' as const };
-    expect(mcpServerView(server, { key: server.key, state: 'connected', pendingReview: true }, changed).review).toBe(changed);
+    expect(mcpServerView(GOOD, { key: GOOD.key, state: 'connected', pendingReview: true }, changed).review).toBe(changed);
   });
 
   test('the review opens with a count, and every tool stays confirm-only until it is approved', () => {
     const summary = reviewSummary({
-      serverKey: server.key,
+      serverKey: GOOD.key,
       serverName: 'Good',
       kind: 'changed',
       fingerprint: 'f',
@@ -280,7 +265,7 @@ test.describe('the MCP panel model (extensibility §3.2, §3.4)', () => {
 
   test('a review that has only prompts or templates to approve says the tools are unchanged, and names its own button', () => {
     const review = {
-      serverKey: server.key,
+      serverKey: GOOD.key,
       serverName: 'Good',
       kind: 'changed' as const,
       fingerprint: 'f',
