@@ -83,9 +83,15 @@ export interface DeriveProblem {
   message: MessageRef;
 }
 
-const problem = (code: DeriveProblem['code'], id: string, message: string, values?: Record<string, string | number>): DeriveProblem => ({
+const problem = (code: DeriveProblem['code'], message: string, values?: Record<string, string | number>): DeriveProblem => ({
   code,
-  message: msg(`comic.derive.${id}`, message, values),
+  message: msg(`comic.derive.${code}`, message, values),
+});
+
+/** A plan refused for one reason. */
+const refuse = (code: DeriveProblem['code'], message: string, values?: Record<string, string | number>): { ok: false; problems: DeriveProblem[] } => ({
+  ok: false,
+  problems: [problem(code, message, values)],
 });
 
 export interface ScriptSource {
@@ -281,21 +287,13 @@ export function planComicDerive(input: DeriveInput): DerivePlan {
   const script = parseComicScript(input.body);
   const problems: DeriveProblem[] = [];
   if (script.pages.length === 0) {
-    return { ok: false, problems: [problem('noPages', 'noPages', 'The script has no page headers, so there is nothing to derive. Start a page with a line such as PAGE 1.')] };
+    return refuse('noPages', 'The script has no page headers, so there is nothing to derive. Start a page with a line such as PAGE 1.');
   }
   const numbers = script.pages.map((p) => p.number);
   if (!numbers.every((n, i) => n === i + 1)) {
-    return {
-      ok: false,
-      problems: [
-        problem(
-          'pageNumbers',
-          'pageNumbers',
-          'The script numbers its pages {numbers}. Derive needs them to run from 1 in order, with none repeated or skipped.',
-          { numbers: numbers.join(', ') },
-        ),
-      ],
-    };
+    return refuse('pageNumbers', 'The script numbers its pages {numbers}. Derive needs them to run from 1 in order, with none repeated or skipped.', {
+      numbers: numbers.join(', '),
+    });
   }
 
   const context = letterContext(input, input.book.readingDirection);
@@ -306,12 +304,12 @@ export function planComicDerive(input: DeriveInput): DerivePlan {
     const existing = input.pages[scriptPage.number - 1];
     const count = Math.max(1, scriptPage.panels.length);
     if (count > MAX_PANELS_PER_PAGE) {
-      problems.push(problem('tooManyPanels', 'tooManyPanels', 'Page {page} of the script has {count} panels, and a page holds at most {max}.', { page: scriptPage.number, count, max: MAX_PANELS_PER_PAGE }));
+      problems.push(problem('tooManyPanels', 'Page {page} of the script has {count} panels, and a page holds at most {max}.', { page: scriptPage.number, count, max: MAX_PANELS_PER_PAGE }));
       continue;
     }
     const tooLong = scriptPage.panels.findIndex((p) => p.lines.length > MAX_BALLOONS_PER_PANEL);
     if (tooLong !== -1) {
-      problems.push(problem('tooManyBalloons', 'tooManyBalloons', 'Panel {panel} on page {page} of the script has more lettering lines than a panel holds ({max}).', { page: scriptPage.number, panel: tooLong + 1, max: MAX_BALLOONS_PER_PANEL }));
+      problems.push(problem('tooManyBalloons', 'Panel {panel} on page {page} of the script has more lettering lines than a panel holds ({max}).', { page: scriptPage.number, panel: tooLong + 1, max: MAX_BALLOONS_PER_PANEL }));
       continue;
     }
 
@@ -359,7 +357,6 @@ function buildPage(
       return {
         problem: problem(
           'picturesInTheWay',
-          'picturesInTheWay',
           'Page {page} holds a picture and has {have} panels, but the script gives it {want}. Moving the panels would misplace the picture, so change the script to match the page, or the page to match the script.',
           { page: number, have: existing.panels.length, want: count },
         ),
@@ -372,7 +369,6 @@ function buildPage(
     if (dropped.some((panel) => panel.balloons.some((b) => !ownBalloons.has(b.id)))) {
       return {
         problem: problem(
-          'dropsLettering',
           'dropsLettering',
           'Page {page} has {have} panels and the script gives it {want}, and the panels that would go hold lettering that is not from the script. Move that lettering, or add the panels to the script.',
           { page: number, have: existing.panels.length, want: count },
@@ -450,32 +446,26 @@ export function planComicLetter(input: LetterInput): LetterPlan {
   const script = parseComicScript(input.body);
   const scriptPage = script.pages.find((p) => p.number === input.pageNumber);
   if (scriptPage === undefined) {
-    return { ok: false, problems: [problem('noScriptPage', 'noScriptPage', 'The script has no page {page}, so there is nothing to letter it from.', { page: input.pageNumber })] };
+    return refuse('noScriptPage', 'The script has no page {page}, so there is nothing to letter it from.', { page: input.pageNumber });
   }
   const wanted = scriptPage.panels.length;
   if (input.page.panels.length < wanted) {
-    return {
-      ok: false,
-      problems: [
-        problem(
-          'panelsMissing',
-          'panelsMissing',
-          'Page {page} has {have} panels and the script gives it {want}. Derive the page from the script, or add the missing panels, and letter it again.',
-          { page: input.pageNumber, have: input.page.panels.length, want: wanted },
-        ),
-      ],
-    };
+    return refuse(
+      'panelsMissing',
+      'Page {page} has {have} panels and the script gives it {want}. Derive the page from the script, or add the missing panels, and letter it again.',
+      { page: input.pageNumber, have: input.page.panels.length, want: wanted },
+    );
   }
-  let only: { panel: number; line?: number } | undefined;
+  // A line is only lettered on its own inside a chosen panel.
+  const onlyLine = input.panel === undefined ? undefined : input.line;
   if (input.panel !== undefined) {
     const target = scriptPage.panels[input.panel - 1];
     if (target === undefined) {
-      return { ok: false, problems: [problem('noScriptPanel', 'noScriptPanel', 'Page {page} of the script has no panel {panel}.', { page: input.pageNumber, panel: input.panel })] };
+      return refuse('noScriptPanel', 'Page {page} of the script has no panel {panel}.', { page: input.pageNumber, panel: input.panel });
     }
-    if (input.line !== undefined && target.lines[input.line - 1] === undefined) {
-      return { ok: false, problems: [problem('noScriptLine', 'noScriptLine', 'Panel {panel} on page {page} of the script has no lettering line {line}.', { page: input.pageNumber, panel: input.panel, line: input.line })] };
+    if (onlyLine !== undefined && target.lines[onlyLine - 1] === undefined) {
+      return refuse('noScriptLine', 'Panel {panel} on page {page} of the script has no lettering line {line}.', { page: input.pageNumber, panel: input.panel, line: onlyLine });
     }
-    only = { panel: input.panel, ...(input.line === undefined ? {} : { line: input.line }) };
   }
 
   const context = letterContext(input, input.readingDirection);
@@ -485,12 +475,12 @@ export function planComicLetter(input: LetterInput): LetterPlan {
   let lines = 0;
   const panels = input.page.panels.map((panel, i) => {
     const scriptLines = scriptPage.panels[i]?.lines ?? [];
-    if (only !== undefined && only.panel !== i + 1) return panel;
-    lines += only?.line === undefined ? scriptLines.length : 1;
+    if (input.panel !== undefined && input.panel !== i + 1) return panel;
+    lines += onlyLine === undefined ? scriptLines.length : 1;
     const result = letterPanel(panel, scriptLines, context, taken, {
       freshRects: false,
       removeStale: false,
-      ...(only?.line === undefined ? {} : { only: only.line - 1 }),
+      ...(onlyLine === undefined ? {} : { only: onlyLine - 1 }),
     });
     placed += result.placed;
     updated += result.updated;
