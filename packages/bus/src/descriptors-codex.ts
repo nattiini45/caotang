@@ -58,13 +58,13 @@ export const CODEX_VISUAL_REFS_MAX = 10;
 /** An asset id's shape, repeated from descriptors-project.ts, which imports this module. */
 const VISUAL_REF_PATTERN = /^a_[0-9A-HJKMNP-TV-Z]{10}$/;
 
+/** csl.md §14: a key a `[@key]` can name, which is the character set the bracket syntax reads. */
+const CITATION_KEY_PATTERN = /^[A-Za-z0-9_:.#$%&+?<>~/-]+$/;
+
 /**
  * `CodexUpsertOp`'s own fields. A key outside them is refused per op (codex.md §2 makes `origin` harness-owned); `narrowCodexOp` still
  * builds the payload from these fields as a defence in depth.
  */
-/** csl.md §14: a key a `[@key]` can name, which is the character set the bracket syntax reads. */
-const CITATION_KEY_PATTERN = /^[A-Za-z0-9_:.#$%&+?<>~/-]+$/;
-
 const CODEX_OP_KEYS = [
   'action',
   'id',
@@ -122,24 +122,77 @@ function checkNodeIdList(
   }
 }
 
+/** The live ids and the count of an entry's references or relations, as the batch's earlier ops leave them. */
+type HeldEdits = { ids: string[]; count: number };
+
+/**
+ * What a batch has seen so far, seeded from the project, so each op is checked against the ones before it: "no case-insensitive name
+ * collisions within batch **or project**", the type an update gives an entry, and the references and relations it holds.
+ */
+interface CodexBatch {
+  readonly names: Map<string, { name: string; id: string }>;
+  readonly entryTypes: Map<string, string | undefined>;
+  readonly detailFields: readonly CodexDetailField[];
+  readonly references: Map<string, HeldEdits>;
+  readonly relations: Map<string, HeldEdits>;
+}
+
+type Push = (refusal: Result<unknown, CommandError>) => void;
+
+/**
+ * One op's `referenceEdits` or `relationEdits`, checked edit by edit against what the entry holds, and what it holds after them. The cap
+ * is the batch's net effect, so a create may precede the remove that makes room for it.
+ */
+function checkEdits(
+  key: 'referenceEdits' | 'relationEdits',
+  edits: unknown,
+  max: number,
+  current: HeldEdits | undefined,
+  problemOf: (edit: unknown, held: HeldEdits, remaining: number) => string | undefined,
+  push: Push,
+): HeldEdits | undefined {
+  if (!Array.isArray(edits) || edits.length === 0 || edits.length > max) {
+    push(invalid(`${key} must have between 1 and ${max} operations`, undefined, key));
+    return undefined;
+  }
+  const held = { ids: [...(current?.ids ?? [])], count: current?.count ?? 0 };
+  const removes = edits.filter((edit) => isCodexDetailObject(edit) && edit['action'] === 'remove').length;
+  let remaining = max - held.count + removes;
+  for (const [i, edit] of edits.entries()) {
+    const problem = problemOf(edit, held, remaining);
+    if (problem !== undefined) {
+      push(invalid(`${key}[${i}] ${problem}`, undefined, `${key}[${i}]`));
+      continue;
+    }
+    if (edit.action === 'create') {
+      held.count += 1;
+      remaining -= 1;
+    }
+    if (edit.action === 'remove') {
+      held.count -= 1;
+      held.ids = held.ids.filter((candidate) => candidate !== edit.id);
+    }
+  }
+  return held;
+}
+
+/** A refusal for a list entry whose length is outside `min`–`max` characters. */
+function charsBetween(min: number, max: number) {
+  return (item: string, at: string): Result<never, CommandError> | undefined => {
+    const length = [...item].length;
+    return length < min || length > max ? invalid(`${at} is ${length} characters, must be ${min}–${max}`, undefined, at) : undefined;
+  };
+}
+
 // §9 — codex
 
 /**
  * One op of a `codex.write` batch, validated before anything runs (codex.md §7): ids resolve, names do not collide case-insensitively,
  * enums hold, and every refusal names the next corrective tool. Over-long values are refused, never trimmed (§2).
  */
-function validateCodexOp(
-  snapshot: ValidationSnapshot,
-  op: unknown,
-  target: string,
-  failures: PerOpFailure[],
-  projectNames: Map<string, { name: string; id: string }>,
-  entryTypes: Map<string, string | undefined>,
-  detailFields: readonly CodexDetailField[],
-  references: Map<string, { ids: string[]; count: number }>,
-  relations: Map<string, { ids: string[]; count: number }>,
-): void {
-  const push = <T>(refusal: Result<T, CommandError>): void => {
+function validateCodexOp(snapshot: ValidationSnapshot, op: unknown, target: string, failures: PerOpFailure[], batch: CodexBatch): void {
+  const { names: projectNames, entryTypes, detailFields, references, relations } = batch;
+  const push: Push = (refusal) => {
     if (!refusal.ok) failures.push(toPerOpFailure(target, refusal.error));
   };
 
@@ -162,6 +215,16 @@ function validateCodexOp(
     if (!r.ok) failures.push(toPerOpFailure(`${target}.${undeclared[0]}`, r.error));
     return;
   }
+  /** A string list within `maxItems`, each entry checked by `problem` against its own `key[i]` target. */
+  const eachListed = (key: string, maxItems: number, problem: (item: string, at: string) => Result<never, CommandError> | undefined): void => {
+    if (op[key] === undefined) return;
+    const list = requireStringArray(op, key, { maxItems });
+    if (!list.ok) return push(list);
+    list.value.forEach((item, i) => {
+      const refused = problem(item, `${key}[${i}]`);
+      if (refused !== undefined) push(refused);
+    });
+  };
   const action = op['action'];
   if (action !== 'create' && action !== 'update') {
     push(invalid(`action must be "create" or "update", got ${showValue(action)}`, 'pass action: "create" for a new entry, "update" with its id for an existing one', 'action'));
@@ -231,20 +294,7 @@ function validateCodexOp(
     }
   }
 
-  const aliases = op['aliases'];
-  if (aliases !== undefined) {
-    const list = requireStringArray(op, 'aliases', { maxItems: CODEX_ALIASES_MAX });
-    if (!list.ok) {
-      push(list);
-    } else {
-      for (const [i, alias] of list.value.entries()) {
-        const length = [...alias].length;
-        if (length < 1 || length > CODEX_ALIAS_CHARS_MAX) {
-          push(invalid(`aliases[${i}] is ${length} characters, must be 1–${CODEX_ALIAS_CHARS_MAX}`, undefined, `aliases[${i}]`));
-        }
-      }
-    }
-  }
+  eachListed('aliases', CODEX_ALIASES_MAX, charsBetween(1, CODEX_ALIAS_CHARS_MAX));
 
   const type = op['type'];
   if (type !== undefined && !CODEX_TYPES.includes(type as string) && !detailFields.some((field) => field.type === type)) {
@@ -269,68 +319,19 @@ function validateCodexOp(
     }
   }
 
-  const edits = op['referenceEdits'];
-  if (edits !== undefined) {
-    if (!Array.isArray(edits) || edits.length === 0 || edits.length > CODEX_REFERENCE_MAX) {
-      push(invalid(`referenceEdits must have between 1 and ${CODEX_REFERENCE_MAX} operations`, undefined, 'referenceEdits'));
-    } else {
-      const current = typeof id === 'string' ? references.get(id) : undefined;
-      const refs = { ids: [...(current?.ids ?? [])], count: current?.count ?? 0 };
-      // The cap is the batch's net effect, so a create may precede the remove that makes room for it.
-      const removes = edits.filter((edit) => isCodexDetailObject(edit) && edit['action'] === 'remove').length;
-      let remaining = CODEX_REFERENCE_MAX - refs.count + removes;
-      for (const [i, edit] of edits.entries()) {
-        const problem = referenceEditProblem(edit, refs.ids, remaining);
-        if (problem !== undefined) {
-          push(invalid(`referenceEdits[${i}] ${problem}`, undefined, `referenceEdits[${i}]`));
-          continue;
-        }
-        if (edit.action === 'create') {
-          refs.count += 1;
-          remaining -= 1;
-        }
-        if (edit.action === 'remove') {
-          refs.count -= 1;
-          refs.ids = refs.ids.filter((candidate) => candidate !== edit.id);
-        }
-      }
-      if (typeof id === 'string') references.set(id, refs);
-    }
+  const ownId = typeof id === 'string' ? id : undefined;
+  if (op['referenceEdits'] !== undefined) {
+    const current = ownId === undefined ? undefined : references.get(ownId);
+    const held = checkEdits('referenceEdits', op['referenceEdits'], CODEX_REFERENCE_MAX, current, (edit, refs, remaining) =>
+      referenceEditProblem(edit, refs.ids, remaining), push);
+    if (held !== undefined && ownId !== undefined) references.set(ownId, held);
   }
-
-  const relationEdits = op['relationEdits'];
-  if (relationEdits !== undefined) {
-    if (!Array.isArray(relationEdits) || relationEdits.length === 0 || relationEdits.length > CODEX_RELATION_MAX) {
-      push(invalid(`relationEdits must have between 1 and ${CODEX_RELATION_MAX} operations`, undefined, 'relationEdits'));
-    } else {
-      const current = typeof id === 'string' ? relations.get(id) : undefined;
-      const held = { ids: [...(current?.ids ?? [])], count: current?.count ?? 0 };
-      const targets = (snapshot.manifest.codex ?? []).map((entry) => entry.id);
-      // The cap is the batch's net effect, so a create may precede the remove that makes room for it.
-      const removes = relationEdits.filter((edit) => isCodexDetailObject(edit) && edit['action'] === 'remove').length;
-      let remaining = CODEX_RELATION_MAX - held.count + removes;
-      for (const [i, edit] of relationEdits.entries()) {
-        const problem = relationEditProblem(edit, {
-          liveIds: held.ids,
-          targets,
-          ownId: typeof id === 'string' ? id : '',
-          remaining,
-        });
-        if (problem !== undefined) {
-          push(invalid(`relationEdits[${i}] ${problem}`, undefined, `relationEdits[${i}]`));
-          continue;
-        }
-        if (edit.action === 'create') {
-          held.count += 1;
-          remaining -= 1;
-        }
-        if (edit.action === 'remove') {
-          held.count -= 1;
-          held.ids = held.ids.filter((candidate) => candidate !== edit.id);
-        }
-      }
-      if (typeof id === 'string') relations.set(id, held);
-    }
+  if (op['relationEdits'] !== undefined) {
+    const current = ownId === undefined ? undefined : relations.get(ownId);
+    const targets = (snapshot.manifest.codex ?? []).map((entry) => entry.id);
+    const held = checkEdits('relationEdits', op['relationEdits'], CODEX_RELATION_MAX, current, (edit, live, remaining) =>
+      relationEditProblem(edit, { liveIds: live.ids, targets, ownId: ownId ?? '', remaining }), push);
+    if (held !== undefined && ownId !== undefined) relations.set(ownId, held);
   }
 
   const policy = op['includePolicy'];
@@ -347,19 +348,8 @@ function validateCodexOp(
     }
   }
 
-  const keywords = op['keywords'];
-  if (keywords !== undefined) {
-    const list = requireStringArray(op, 'keywords', { maxItems: KEYWORDS_MAX });
-    if (!list.ok) {
-      push(list);
-    } else {
-      for (const [i, keyword] of list.value.entries()) {
-        if ([...keyword].length > KEYWORD_CHARS_MAX) {
-          push(invalid(`keywords[${i}] is ${[...keyword].length} characters, limit ${KEYWORD_CHARS_MAX}`, undefined, `keywords[${i}]`));
-        }
-      }
-    }
-  }
+  eachListed('keywords', KEYWORDS_MAX, (keyword, at) =>
+    [...keyword].length > KEYWORD_CHARS_MAX ? invalid(`${at} is ${[...keyword].length} characters, limit ${KEYWORD_CHARS_MAX}`, undefined, at) : undefined);
 
   // codex.md §2: at most CODEX_SOURCES_MAX citations, counted with the entry's own, since an update appends.
   const sources = op['sources'];
@@ -385,23 +375,14 @@ function validateCodexOp(
   }
 
   // video-prompt-pack.md §3, A5: only the shape and count are checked; a missing file is the pack's to name, and the store dedupes.
-  const visualRefs = op['visualRefs'];
-  if (visualRefs !== undefined) {
-    const list = requireStringArray(op, 'visualRefs', { maxItems: CODEX_VISUAL_REFS_MAX });
-    if (!list.ok) {
-      push(list);
-    } else {
-      for (const [i, ref] of list.value.entries()) {
-        if (!VISUAL_REF_PATTERN.test(ref)) {
-          push(invalid(
-            `visualRefs[${i}] "${ref}" is not an asset id`,
-            'a visual reference is an image in this project, named by its id (a_ and ten characters); pick the image in the codex panel',
-            `visualRefs[${i}]`,
-          ));
-        }
-      }
-    }
-  }
+  eachListed('visualRefs', CODEX_VISUAL_REFS_MAX, (ref, at) =>
+    VISUAL_REF_PATTERN.test(ref)
+      ? undefined
+      : invalid(
+        `${at} "${ref}" is not an asset id`,
+        'a visual reference is an image in this project, named by its id (a_ and ten characters); pick the image in the codex panel',
+        at,
+      ));
 
   const caseSensitive = op['caseSensitive'];
   if (caseSensitive !== undefined && typeof caseSensitive !== 'boolean') {
@@ -453,20 +434,7 @@ function validateCodexOp(
   }
 
   // codex.md §2: exclude ≤ 20 phrases of 1–64 chars, the manifest validator's command-side twin.
-  const exclude = op['exclude'];
-  if (exclude !== undefined) {
-    const list = requireStringArray(op, 'exclude', { maxItems: CODEX_EXCLUDE_MAX });
-    if (!list.ok) {
-      push(list);
-    } else {
-      for (const [i, phrase] of list.value.entries()) {
-        const length = [...phrase].length;
-        if (length < 1 || length > CODEX_EXCLUDE_CHARS_MAX) {
-          push(invalid(`exclude[${i}] is ${length} characters, must be 1–${CODEX_EXCLUDE_CHARS_MAX}`, undefined, `exclude[${i}]`));
-        }
-      }
-    }
-  }
+  eachListed('exclude', CODEX_EXCLUDE_MAX, charsBetween(1, CODEX_EXCLUDE_CHARS_MAX));
 
   for (const key of ['attachTo', 'detachFrom'] as const) {
     const list = op[key];
@@ -550,27 +518,25 @@ export const codexUpsert = defineCommand<CodexUpsertParams>('codex.upsert', {
         'entries',
       );
     }
-    // "no case-insensitive name collisions within batch **or project**" — the
-    // project's existing names seed the map, so one map catches both.
-    const projectNames = new Map<string, { name: string; id: string }>();
-    const entryTypes = new Map<string, string | undefined>();
-    const references = new Map<string, { ids: string[]; count: number }>();
-    const relations = new Map<string, { ids: string[]; count: number }>();
+    const batch: CodexBatch = {
+      names: new Map(),
+      entryTypes: new Map(),
+      detailFields: detailField === undefined ? detailFields : [...detailFields, detailField],
+      references: new Map(),
+      relations: new Map(),
+    };
     for (const entry of snapshot.manifest.codex ?? []) {
-      projectNames.set(entry.name.toLowerCase(), { name: entry.name, id: entry.id });
-      entryTypes.set(entry.id, entry.type);
+      batch.names.set(entry.name.toLowerCase(), { name: entry.name, id: entry.id });
+      batch.entryTypes.set(entry.id, entry.type);
       if (entry.references !== undefined) {
-        references.set(entry.id, { ids: entry.references.flatMap((reference) => codexReferenceId(reference) ?? []), count: entry.references.length });
+        batch.references.set(entry.id, { ids: entry.references.flatMap((reference) => codexReferenceId(reference) ?? []), count: entry.references.length });
       }
       if (entry.relations !== undefined) {
-        relations.set(entry.id, { ids: entry.relations.flatMap((relation) => codexRelationId(relation) ?? []), count: entry.relations.length });
+        batch.relations.set(entry.id, { ids: entry.relations.flatMap((relation) => codexRelationId(relation) ?? []), count: entry.relations.length });
       }
     }
     const failures: PerOpFailure[] = [];
-    const fields = detailField === undefined ? detailFields : [...detailFields, detailField];
-    for (const [i, op] of entries.entries()) {
-      validateCodexOp(snapshot, op, `entries[${i}]`, failures, projectNames, entryTypes, fields, references, relations);
-    }
+    for (const [i, op] of entries.entries()) validateCodexOp(snapshot, op, `entries[${i}]`, failures, batch);
     if (failures.length > 0) {
       return batchRefusal(failures, 'fix every listed op and resend the whole batch — nothing was written');
     }

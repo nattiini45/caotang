@@ -1,4 +1,4 @@
-/** The coherence commands beyond the scene declarations and the finding status. */
+/** The coherence commands (coherence.md §7.1): the run discard, the knowledge facts, the scene declarations and the finding status. */
 
 import type {
   CoherenceAddKnowledgeFactParams,
@@ -38,6 +38,19 @@ import {
   type ScenePatch,
 } from './coherence.js';
 
+type Coherence = NonNullable<ValidationSnapshot['coherence']>;
+
+const OPEN_HINT = 'open the project with its coherence file loaded: a project with no file loads as an empty one';
+
+/**
+ * The coherence file's parts a validate reads, or a refusal saying what is `lacking` without one. A project with no coherence file has
+ * nothing to change, so a command says so rather than creating the file as a side effect.
+ */
+function openCoherence(snapshot: ValidationSnapshot, lacking: string, hint = OPEN_HINT, target?: string): Result<Coherence, CommandError> {
+  if (snapshot.coherence === undefined) return notFound(`no coherence file is open for this project, so ${lacking}`, hint, target);
+  return ok(snapshot.coherence);
+}
+
 export const coherenceDiscardRun = defineCommand<CoherenceDiscardRunParams>('coherence.discardRun', {
   mutates: 'project',
   agentRisk: 'write-confirm',
@@ -45,14 +58,7 @@ export const coherenceDiscardRun = defineCommand<CoherenceDiscardRunParams>('coh
   params: ['runId'],
   validate: (p, snapshot) => {
     const runId = need(requireNonBlankString(p, 'runId'));
-    const coherence = snapshot.coherence;
-    if (coherence === undefined) {
-      return notFound(
-        'no coherence file is open for this project, so there is no run to discard',
-        'open the project with its coherence file loaded: a project with no file loads as an empty one',
-        'runId',
-      );
-    }
+    const coherence = need(openCoherence(snapshot, 'there is no run to discard', OPEN_HINT, 'runId'));
     if (!(coherence.runs ?? []).some((run) => run.id === runId)) {
       return notFound(`no run has id "${runId}"`, 'use a run from the run history in the findings tab', 'runId');
     }
@@ -60,30 +66,16 @@ export const coherenceDiscardRun = defineCommand<CoherenceDiscardRunParams>('coh
   },
 });
 
-/* ------------------------------------------------------------------ *
- * The knowledge facts (coherence.md §4.4, §7.1). The writer states a fact once and declares, scene by scene, who learns and
- * who knows it (`coherence.setSceneMeta`'s `learns_*` and `knows_*`). The three commands are write-confirm for the agent,
- * which holds no tool for the removal; each is undone by a restore taken at apply time.
- * ------------------------------------------------------------------ */
-
-function openFile(snapshot: ValidationSnapshot, doing: string): Result<NonNullable<ValidationSnapshot['coherence']>, CommandError> {
-  if (snapshot.coherence === undefined) {
-    return notFound(
-      `no coherence file is open for this project, so there is no knowledge to ${doing}`,
-      'open the project with its coherence file loaded: a project with no file loads as an empty one',
-    );
-  }
-  return ok(snapshot.coherence);
-}
+// The knowledge facts (coherence.md §4.4, §7.1): stated once, and declared scene by scene through `coherence.setSceneMeta`'s
+// `learns_*` and `knows_*`. Each is undone by a restore taken at apply time; the agent holds no tool for the removal.
 
 function textOf(params: Record<string, unknown>): Result<string, CommandError> {
-  const text = requireNonBlankString(params, 'text');
-  if (!text.ok) return text;
-  const problem = knowledgeTextProblem(text.value);
-  return problem === undefined ? ok(text.value.trim()) : invalid(problem, 'state the fact in one sentence', 'text');
+  const text = need(requireNonBlankString(params, 'text'));
+  const problem = knowledgeTextProblem(text);
+  return problem === undefined ? ok(text.trim()) : invalid(problem, 'state the fact in one sentence', 'text');
 }
 
-function ruleLink(id: string, coherence: NonNullable<ValidationSnapshot['coherence']>): Result<string, CommandError> {
+function ruleLink(id: string, coherence: Coherence): Result<string, CommandError> {
   const rules = coherence.worldRules ?? [];
   if (rules.some((rule) => rule.id === id)) return ok(id);
   const listed = rules.length === 0 ? 'the project has no world rule' : `valid world rules are ${rules.map((rule) => rule.id).join(', ')}`;
@@ -103,16 +95,12 @@ export const coherenceAddKnowledgeFact = defineCommand<CoherenceAddKnowledgeFact
   undo: 'compensable',
   params: ['text', 'ruleId', 'entryId'],
   validate: (p, snapshot) => {
-    const coherence = need(openFile(snapshot, 'add to'));
+    const coherence = need(openCoherence(snapshot, 'there is no knowledge to add to'));
     const text = need(textOf(p));
     const ruleId = need(optionalNonBlankString(p, 'ruleId'));
     const entryId = need(optionalNonBlankString(p, 'entryId'));
-    if (ruleId !== undefined) {
-      need(ruleLink(ruleId, coherence));
-    }
-    if (entryId !== undefined) {
-      need(entryLink(entryId, snapshot));
-    }
+    if (ruleId !== undefined) need(ruleLink(ruleId, coherence));
+    if (entryId !== undefined) need(entryLink(entryId, snapshot));
     return ok({
       text,
       ...(ruleId !== undefined ? { ruleId } : {}),
@@ -121,13 +109,12 @@ export const coherenceAddKnowledgeFact = defineCommand<CoherenceAddKnowledgeFact
   },
 });
 
-function factOf(params: Record<string, unknown>, coherence: NonNullable<ValidationSnapshot['coherence']>): Result<string, CommandError> {
-  const factId = requireNonBlankString(params, 'factId');
-  if (!factId.ok) return factId;
+function factOf(params: Record<string, unknown>, coherence: Coherence): Result<string, CommandError> {
+  const factId = need(requireNonBlankString(params, 'factId'));
   const facts = coherence.knowledge ?? [];
-  if (facts.some((fact) => fact.id === factId.value)) return ok(factId.value);
+  if (facts.some((fact) => fact.id === factId)) return ok(factId);
   const listed = facts.length === 0 ? 'there is no knowledge fact' : `valid facts are ${facts.map((fact) => `"${fact.text}" (${fact.id})`).join(', ')}`;
-  return notFound(`no knowledge fact has id "${factId.value}"; ${listed}`, 'use a fact from the Knowledge list', 'factId');
+  return notFound(`no knowledge fact has id "${factId}"; ${listed}`, 'use a fact from the Knowledge list', 'factId');
 }
 
 export const coherenceEditKnowledgeFact = defineCommand<CoherenceEditKnowledgeFactParams>('coherence.editKnowledgeFact', {
@@ -136,16 +123,13 @@ export const coherenceEditKnowledgeFact = defineCommand<CoherenceEditKnowledgeFa
   undo: 'compensable',
   params: ['factId', 'text', 'ruleId', 'entryId'],
   validate: (p, snapshot) => {
-    const coherence = need(openFile(snapshot, 'edit'));
+    const coherence = need(openCoherence(snapshot, 'there is no knowledge to edit'));
     const factId = need(factOf(p, coherence));
     if (p['text'] === undefined && p['ruleId'] === undefined && p['entryId'] === undefined) {
       return invalid('coherence.editKnowledgeFact names nothing to change', 'pass text, ruleId or entryId (null clears a link)');
     }
     const out: CoherenceEditKnowledgeFactParams = { factId };
-    if (p['text'] !== undefined) {
-      const text = need(textOf(p));
-      out.text = text;
-    }
+    if (p['text'] !== undefined) out.text = need(textOf(p));
     for (const key of ['ruleId', 'entryId'] as const) {
       const value = need(optionalNullableString(p, key));
       if (value === undefined) continue;
@@ -167,17 +151,14 @@ export const coherenceRemoveKnowledgeFact = defineCommand<CoherenceRemoveKnowled
   undo: 'compensable',
   params: ['factId'],
   validate: (p, snapshot) => {
-    const coherence = need(openFile(snapshot, 'remove'));
+    const coherence = need(openCoherence(snapshot, 'there is no knowledge to remove'));
     const factId = need(factOf(p, coherence));
     return ok({ factId });
   },
 });
 
-/* ------------------------------------------------------------------ *
- * The coherence module's two mutations (coherence.md §7.1). Their
- * rules live in `coherence.ts`, which the store applies with, so a
- * validated command cannot fail in its apply for a validation reason.
- * ------------------------------------------------------------------ */
+// The coherence module's two mutations (coherence.md §7.1). Their rules live in `coherence.ts`, which the store applies with, so a
+// validated command cannot fail in its apply for a validation reason.
 
 /** The patch keys that are lists of {entryId, factId} pairs (§4.4). The shared rule reads each pair. */
 const SCENE_LINK_KEYS = ['learns_add', 'learns_remove', 'knows_add', 'knows_remove'] as const;
@@ -185,26 +166,16 @@ const SCENE_LINK_KEYS = ['learns_add', 'learns_remove', 'knows_add', 'knows_remo
 /** The list-valued patch keys, each a list of non-blank ids (§7.1). */
 const SCENE_LIST_KEYS = ['after_add', 'after_remove', 'expectedPresent_add', 'expectedPresent_remove', 'threads_remove'] as const;
 
-/**
- * The coherence file's parts a validate reads, or a refusal when none is open. A project with
- * no coherence file has no findings and no declarations to change, so the command says so rather
- * than creating one as a side effect of a scene edit.
- */
-function openCoherence(snapshot: ValidationSnapshot): Result<NonNullable<ValidationSnapshot['coherence']>, CommandError> {
-  if (snapshot.coherence === undefined) {
-    return notFound(
-      'no coherence file is open for this project, so there are no findings or scene declarations to change',
-      'open the project with its coherence file loaded: a project with no file loads as an empty one, and the first save creates the file',
-    );
-  }
-  return ok(snapshot.coherence);
+/** The refusal both mutations below give a project with no coherence file. */
+function openFindings(snapshot: ValidationSnapshot): Result<Coherence, CommandError> {
+  return openCoherence(
+    snapshot,
+    'there are no findings or scene declarations to change',
+    `${OPEN_HINT}, and the first save creates the file`,
+  );
 }
 
-/**
- * `coherence.setSceneMeta` — writer-declared scene metadata (coherence.md §5.2, §7.1). Write-auto
- * for the agent, because the agent path to it is the Inspector and not a tool: no tool maps to it, so
- * an agent reaches it only through a plan or a composed tool. Undo is the exact inverse of the patch.
- */
+/** `coherence.setSceneMeta` (coherence.md §5.2, §7.1): write-auto, because no tool maps to it; an agent reaches it only through a plan. */
 export const coherenceSetSceneMeta = defineCommand<CoherenceSetSceneMetaParams>('coherence.setSceneMeta', {
   mutates: 'project',
   agentRisk: 'write-auto',
@@ -218,7 +189,7 @@ export const coherenceSetSceneMeta = defineCommand<CoherenceSetSceneMetaParams>(
     if (node === undefined || (node.type !== 'document' && node.type !== 'folder')) {
       return notFound(`no document or folder with id "${docId}"`, HINT_READ_TREE, 'docId');
     }
-    const coherence = need(openCoherence(snapshot));
+    const coherence = need(openFindings(snapshot));
     const raw = p['patch'];
     if (!isRecord(raw)) {
       return invalid(`patch must be an object of scene fields, got ${describe(raw)}`, 'pass patch as an object with the fields to change', 'patch');
@@ -280,7 +251,7 @@ export const coherenceSetFindingStatus = defineCommand<CoherenceSetFindingStatus
     if (typeof status !== 'string' || !(COHERENCE_STATUSES as readonly string[]).includes(status)) {
       return invalid(`status must be one of ${COHERENCE_STATUSES.join(', ')}, got ${showValue(status)}`, undefined, 'status');
     }
-    const coherence = need(openCoherence(snapshot));
+    const coherence = need(openFindings(snapshot));
     const finding = coherence.findings.find((candidate) => candidate.id === findingId);
     if (finding === undefined) {
       return notFound(`no finding has id "${findingId}"`, 'use an id from a recent run report or the findings inbox', 'findingId');

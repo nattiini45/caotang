@@ -82,16 +82,15 @@ function requireDocumentNode(
   p: Record<string, unknown>,
   key: string,
 ): Result<ValidationNode, CommandError> {
-  const node = requireNode(snapshot, p, key);
-  if (!node.ok) return node;
-  if (node.value.type !== 'document' && node.value.type !== 'dialogue') {
+  const node = need(requireNode(snapshot, p, key));
+  if (node.type !== 'document' && node.type !== 'dialogue') {
     return invalid(
-      `"${node.value.id}" is a ${node.value.type}, not a document — only document and dialogue nodes have a body`,
+      `"${node.id}" is a ${node.type}, not a document — only document and dialogue nodes have a body`,
       'use binder.create with type "document" or "dialogue" first',
       key,
     );
   }
-  return node;
+  return ok(node);
 }
 
 /**

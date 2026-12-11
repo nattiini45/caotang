@@ -4,6 +4,7 @@
  */
 
 import { err, ok, type CommandError, type PerOpFailure, type Result } from './result.js';
+import { refusal } from './refusal.js';
 import { isFixedRootId, type CommandDescriptor, type CommandName, type ValidationNode, type ValidationSnapshot } from './command.js';
 import { DECLARED_ROWS, type DeclaredRowName } from './declared-rows.js';
 
@@ -21,22 +22,17 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** A `CommandError` with the optional target and hint left out when absent. */
-function errorOf(code: CommandError['code'], message: string, correctiveHint?: string, target?: string): CommandError {
-  return { code, message, ...(target === undefined ? {} : { target }), ...(correctiveHint === undefined ? {} : { correctiveHint }) };
-}
-
 /** Shape refusals: `invalid-params`. */
 export function invalidError(message: string, correctiveHint?: string, target?: string): CommandError {
-  return errorOf('invalid-params', message, correctiveHint, target);
+  return refusal('invalid-params', message, { correctiveHint, target });
 }
 
 export function notFoundError(message: string, correctiveHint?: string, target?: string): CommandError {
-  return errorOf('not-found', message, correctiveHint, target);
+  return refusal('not-found', message, { correctiveHint, target });
 }
 
 export function limitExceededError(message: string, correctiveHint?: string, target?: string): CommandError {
-  return errorOf('limit-exceeded', message, correctiveHint, target);
+  return refusal('limit-exceeded', message, { correctiveHint, target });
 }
 
 /** The same four, as refusals a validator can return directly. */
@@ -70,7 +66,7 @@ export function changesNothing(message: string, correctiveHint: string, target: 
 }
 
 export function cycleError(message: string, correctiveHint?: string, target?: string): Result<never, CommandError> {
-  return err(errorOf('cycle', message, correctiveHint, target));
+  return err(refusal('cycle', message, { correctiveHint, target }));
 }
 
 /** A refusal on its way from `need` to the `refusing` that returns it. */
@@ -99,7 +95,7 @@ export function refusing<P>(
 }
 
 /** The params root, or a refusal naming what a caller actually passed. */
-export function requireParams(params: unknown): Result<Record<string, unknown>, CommandError> {
+function requireParams(params: unknown): Result<Record<string, unknown>, CommandError> {
   if (isRecord(params)) return ok(params);
   return invalid(
     `params must be an object, got ${describe(params)}`,

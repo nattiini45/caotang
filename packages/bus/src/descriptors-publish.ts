@@ -77,24 +77,19 @@ export function isPublishCanonical(value: string): boolean {
   }
 }
 
+/** The text fields with a shape of their own beyond the length limit. */
+const PUBLISH_TEXT_SHAPES: Partial<Record<(typeof PUBLISH_FIELD_NAMES)[number], (value: string) => boolean>> = {
+  slug: isPublishSlug,
+  publishedAt: isPublishInstant,
+  canonical: isPublishCanonical,
+};
+
 /** Whether a `binder.setPublish` patch can write `value` to `field`; the store's load drops a stored field that fails it. */
 export function publishFieldValueOk(field: (typeof PUBLISH_FIELD_NAMES)[number], value: unknown): boolean {
-  switch (field) {
-    case 'tags':
-      return (
-        Array.isArray(value) &&
-        value.length <= PUBLISH_TAGS_MAX &&
-        value.every((tag) => typeof tag === 'string' && tag.trim().length > 0)
-      );
-    case 'slug':
-      return typeof value === 'string' && [...value].length <= PUBLISH_TEXT_MAX && isPublishSlug(value);
-    case 'publishedAt':
-      return typeof value === 'string' && [...value].length <= PUBLISH_TEXT_MAX && isPublishInstant(value);
-    case 'canonical':
-      return typeof value === 'string' && [...value].length <= PUBLISH_TEXT_MAX && isPublishCanonical(value);
-    default:
-      // `requireString` counts code points, not UTF-16 units — a value the command accepts (1001 emoji)
-      // must survive the load too, so the check counts the same way.
-      return typeof value === 'string' && [...value].length <= PUBLISH_TEXT_MAX;
+  if (field === 'tags') {
+    return Array.isArray(value) && value.length <= PUBLISH_TAGS_MAX && value.every((tag) => typeof tag === 'string' && tag.trim().length > 0);
   }
+  // Code points, as `requireString` counts them, so a value the command accepts (1001 emoji) survives the load too.
+  if (typeof value !== 'string' || [...value].length > PUBLISH_TEXT_MAX) return false;
+  return PUBLISH_TEXT_SHAPES[field]?.(value) ?? true;
 }

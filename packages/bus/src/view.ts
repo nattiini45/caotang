@@ -45,64 +45,47 @@ export function isViewState(value: unknown): value is ViewState {
 }
 
 /**
- * The applies. Each returns the value it set and reports `affected: []`: a view apply has no title to give (§8 wants titles, not ids,
- * and the bus holds no project state), so the digest carries the fact.
+ * A view apply: `step` sets the state and returns the value it set with the digest's summary. It reports `affected: []`: a view apply
+ * has no title to give (§8 wants titles, not ids, and the bus holds no project state), so the digest carries the fact.
  */
-export const viewSetSelectionApply: CommandApply<ViewSetSelectionParams, ViewState> = (
-  state,
-  params,
-  context,
-) => {
+function viewApply<P>(step: (state: ViewState, params: P) => { readonly result: unknown; readonly summary: string }): CommandApply<P, ViewState> {
+  return (state, params, context) => {
+    const { result, summary } = step(state, params);
+    context.report({ affected: [], summary });
+    return result;
+  };
+}
+
+export const viewSetSelectionApply = viewApply<ViewSetSelectionParams>((state, params) => {
   state.selection = [...params.nodeIds];
-  context.report({ affected: [], summary: `selected ${countOf(state.selection.length, 'node')}` });
-  return { selection: state.selection };
-};
+  return { result: { selection: state.selection }, summary: `selected ${countOf(state.selection.length, 'node')}` };
+});
 
-export const viewSetActiveDocApply: CommandApply<ViewSetActiveDocParams, ViewState> = (
-  state,
-  params,
-  context,
-) => {
+export const viewSetActiveDocApply = viewApply<ViewSetActiveDocParams>((state, params) => {
   state.activeDocId = params.docId;
-  context.report({ affected: [], summary: 'switched the active document' });
-  return { activeDocId: state.activeDocId };
-};
+  return { result: { activeDocId: state.activeDocId }, summary: 'switched the active document' };
+});
 
-export const viewSetScrollApply: CommandApply<ViewSetScrollParams, ViewState> = (
-  state,
-  params,
-  context,
-) => {
+export const viewSetScrollApply = viewApply<ViewSetScrollParams>((state, params) => {
   state.scroll = { ...state.scroll, [params.nodeId]: params.offset };
-  context.report({ affected: [], summary: `scrolled to offset ${params.offset}` });
-  return { nodeId: params.nodeId, offset: params.offset };
-};
+  return { result: { nodeId: params.nodeId, offset: params.offset }, summary: `scrolled to offset ${params.offset}` };
+});
 
-export const viewSetExpandedApply: CommandApply<ViewSetExpandedParams, ViewState> = (
-  state,
-  params,
-  context,
-) => {
+export const viewSetExpandedApply = viewApply<ViewSetExpandedParams>((state, params) => {
   state.expanded = { ...state.expanded, [params.nodeId]: params.expanded };
-  context.report({
-    affected: [],
+  return {
+    result: { nodeId: params.nodeId, expanded: params.expanded },
     summary: `${params.expanded ? 'expanded' : 'collapsed'} a folder in the binder`,
-  });
-  return { nodeId: params.nodeId, expanded: params.expanded };
-};
+  };
+});
 
-export const viewSetCorkboardScopeApply: CommandApply<ViewSetCorkboardScopeParams, ViewState> = (
-  state,
-  params,
-  context,
-) => {
+export const viewSetCorkboardScopeApply = viewApply<ViewSetCorkboardScopeParams>((state, params) => {
   state.corkboardScope = params.nodeId;
-  context.report({
-    affected: [],
+  return {
+    result: { nodeId: params.nodeId },
     summary: params.nodeId === null ? 'showed the manuscript on the corkboard' : 'showed a container on the corkboard',
-  });
-  return { nodeId: params.nodeId };
-};
+  };
+});
 
 /** "1 node" / "3 nodes" — for the digest, which is all a view event leaves behind. */
 function countOf(n: number, noun: string): string {

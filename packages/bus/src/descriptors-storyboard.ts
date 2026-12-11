@@ -34,35 +34,21 @@ function requireNewNodeId(
   snapshot: ValidationSnapshot,
   params: Record<string, unknown>,
 ): Result<string, CommandError> {
-  const id = requireNonBlankString(params, 'id');
-  if (!id.ok) return id;
-  if (!NODE_ID_PATTERN.test(id.value)) {
-    return invalid(
-      `"${id.value}" is not a node id`,
-      'a node id is "n_" and ten Crockford base32 characters',
-      'id',
-    );
+  const id = need(requireNonBlankString(params, 'id'));
+  if (!NODE_ID_PATTERN.test(id)) {
+    return invalid(`"${id}" is not a node id`, 'a node id is "n_" and ten Crockford base32 characters', 'id');
   }
-  if (snapshot.manifest.tree.some((node) => node.id === id.value)) {
-    return invalid(
-      `the tree already holds a node with id "${id.value}"`,
-      'mint a fresh id for the node being created',
-      'id',
-    );
+  if (snapshot.manifest.tree.some((node) => node.id === id)) {
+    return invalid(`the tree already holds a node with id "${id}"`, 'mint a fresh id for the node being created', 'id');
   }
-  return ok(id.value);
+  return ok(id);
 }
 
-/**
- * The node the id names, or a refusal naming the id that is not there.
- */
-function requireNodeInTree(
-  snapshot: ValidationSnapshot,
-  id: string,
-): Result<ValidationNode, CommandError> {
+/** The node a non-blank `key` names, or a refusal naming the id that is not there. */
+function requireNodeInTree(snapshot: ValidationSnapshot, params: Record<string, unknown>, key: string): Result<ValidationNode, CommandError> {
+  const id = need(requireNonBlankString(params, key));
   const node = findNode(snapshot, id);
-  if (node === undefined) return notFound(`no node with id "${id}"`, HINT_READ_TREE, id);
-  return ok(node);
+  return node === undefined ? notFound(`no node with id "${id}"`, HINT_READ_TREE, id) : ok(node);
 }
 
 /**
@@ -76,8 +62,7 @@ export const storyboardCreate = defineCommand<StoryboardCreateCommandParams>('st
   params: ['id', 'parentId', 'title', 'scene'],
   validate: (p, snapshot) => {
     const id = need(requireNewNodeId(snapshot, p));
-    const parentId = need(requireNonBlankString(p, 'parentId'));
-    const parent = need(requireNodeInTree(snapshot, parentId));
+    const parent = need(requireNodeInTree(snapshot, p, 'parentId'));
     // binder.create's placement rules: never under the root, only in a container, never in a storyboard.
     if (parent.id === 'root') {
       return invalid(
@@ -110,7 +95,7 @@ export const storyboardCreate = defineCommand<StoryboardCreateCommandParams>('st
     const revision = need(requireInteger(scene, 'revision', { min: 0 }));
     return ok({
       id,
-      parentId,
+      parentId: parent.id,
       title,
       scene: { id: sceneId, parentId: sceneParent, revision },
     });
@@ -124,8 +109,7 @@ export const shotCreate = defineCommand<ShotCreateCommandParams>('shot.create', 
   params: ['id', 'parentId', 'title', 'stored'],
   validate: (p, snapshot) => {
     const id = need(requireNewNodeId(snapshot, p));
-    const parentId = need(requireNonBlankString(p, 'parentId'));
-    const parent = need(requireNodeInTree(snapshot, parentId));
+    const parent = need(requireNodeInTree(snapshot, p, 'parentId'));
     // The placement rule of storyboard.md §2.1, as `binder.move` states it: a shot
     // sits in a storyboard folder.
     if (!isStoryboardFolder(parent)) {
@@ -137,7 +121,7 @@ export const shotCreate = defineCommand<ShotCreateCommandParams>('shot.create', 
     }
     const title = need(requireNonBlankString(p, 'title'));
     if (!isRecord(p['stored'])) return invalid('stored must be the shot’s metadata object', undefined, 'stored');
-    return ok({ id, parentId, title, stored: p['stored'] });
+    return ok({ id, parentId: parent.id, title, stored: p['stored'] });
   },
 });
 
@@ -147,8 +131,7 @@ export const shotSetMeta = defineCommand<ShotSetMetaCommandParams>('shot.setMeta
   undo: 'inverse',
   params: ['nodeId', 'stored', 'expect'],
   validate: (p, snapshot) => {
-    const nodeId = need(requireNonBlankString(p, 'nodeId'));
-    const node = need(requireNodeInTree(snapshot, nodeId));
+    const node = need(requireNodeInTree(snapshot, p, 'nodeId'));
     if (node.type !== 'shot') {
       return invalid(
         `"${node.id}" is a ${node.type}, and only a shot holds these settings`,
@@ -161,6 +144,6 @@ export const shotSetMeta = defineCommand<ShotSetMetaCommandParams>('shot.setMeta
     if (!Object.prototype.hasOwnProperty.call(p, 'expect')) {
       return invalid('expect must be the stored value the plan read, or null when the shot had none', undefined, 'expect');
     }
-    return ok({ nodeId, stored: stored as Record<string, unknown> | null, expect: p['expect'] });
+    return ok({ nodeId: node.id, stored: stored as Record<string, unknown> | null, expect: p['expect'] });
   },
 });

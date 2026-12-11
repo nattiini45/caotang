@@ -103,12 +103,9 @@ function resultingKeywords(node: ValidationNode, patch: MetaPatch): string[] {
 }
 
 function checkKeywordPatch(node: ValidationNode, patch: MetaPatch): Result<MetaPatch, CommandError> {
-  const add = requireStringArray({ keywords_add: patch.keywords_add ?? [] }, 'keywords_add');
-  if (!add.ok) return add;
-  const remove = requireStringArray({ keywords_remove: patch.keywords_remove ?? [] }, 'keywords_remove');
-  if (!remove.ok) return remove;
-
-  for (const [i, keyword] of add.value.entries()) {
+  const add = need(requireStringArray({ keywords_add: patch.keywords_add ?? [] }, 'keywords_add'));
+  need(requireStringArray({ keywords_remove: patch.keywords_remove ?? [] }, 'keywords_remove'));
+  for (const [i, keyword] of add.entries()) {
     if ([...keyword].length > KEYWORD_CHARS_MAX) {
       return limitExceeded(
         `params.patch.keywords_add[${i}] is ${[...keyword].length} characters, limit ${KEYWORD_CHARS_MAX}`,
@@ -124,6 +121,23 @@ function checkKeywordPatch(node: ValidationNode, patch: MetaPatch): Result<MetaP
       `remove ${resulting.length - KEYWORDS_MAX} keyword(s) first, or send them as a second call`,
       'patch.keywords_add',
     );
+  }
+  return ok(patch);
+}
+
+/** A patch object whose keys are all among `fields`; `noun` names a field in the refusal. */
+function requirePatch(p: Record<string, unknown>, fields: readonly string[], noun: string): Result<Record<string, unknown>, CommandError> {
+  const patch = p['patch'];
+  if (!isRecord(patch)) {
+    return invalid(
+      `params.patch must be an object, got ${patch === undefined ? 'nothing' : typeof patch}`,
+      `pass a patch with any of: ${fields.join(', ')}`,
+      'patch',
+    );
+  }
+  const stray = Object.keys(patch).find((key) => !fields.includes(key));
+  if (stray !== undefined) {
+    return invalid(`params.patch.${stray} is not a ${noun}`, `a patch carries only: ${fields.join(', ')}`, `patch.${stray}`);
   }
   return ok(patch);
 }
@@ -389,51 +403,22 @@ export const binderSetMeta = defineCommand<BinderSetMetaParams>('binder.setMeta'
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  // §9: "Vocabulary-validated."
   footprint: 'content',
   params: ['nodeId', 'patch'],
+  // §9: "Vocabulary-validated."
   validate: (p, snapshot) => {
     const node = need(requireNode(snapshot, p, 'nodeId'));
-    const patch = p['patch'];
-    if (!isRecord(patch)) {
-      return invalid(
-        `params.patch must be an object, got ${patch === undefined ? 'nothing' : typeof patch}`,
-        `pass a patch with any of: ${PATCH_KEYS.join(', ')}`,
-        'patch',
-      );
-    }
-    for (const key of Object.keys(patch)) {
-      if (!(PATCH_KEYS as string[]).includes(key)) {
-        return invalid(
-          `params.patch.${key} is not a patch field`,
-          `a patch carries only: ${PATCH_KEYS.join(', ')}`,
-          `patch.${key}`,
-        );
+    const patch = need(requirePatch(p, PATCH_KEYS, 'patch field'));
+    const typed: MetaPatch = {};
+    for (const kind of ['status', 'label'] as const) {
+      const term = need(optionalNullableString(patch, kind));
+      if (typeof term === 'string') {
+        const valid = snapshot.manifest.vocabulary[kind === 'status' ? 'statuses' : 'labels'].map((t) => t.id);
+        if (!valid.includes(term)) {
+          return unknownTerm(kind, `"${term}" is not a ${kind} in this project's vocabulary`, vocabularyHint(kind, valid), `patch.${kind}`);
+        }
       }
-    }
-    const status = need(optionalNullableString(patch, 'status'));
-    if (status !== undefined && status !== null) {
-      const valid = snapshot.manifest.vocabulary.statuses.map((s) => s.id);
-      if (!valid.includes(status)) {
-        return unknownTerm(
-          'status',
-          `"${status}" is not a status in this project's vocabulary`,
-          vocabularyHint('status', valid),
-          'patch.status',
-        );
-      }
-    }
-    const label = need(optionalNullableString(patch, 'label'));
-    if (label !== undefined && label !== null) {
-      const valid = snapshot.manifest.vocabulary.labels.map((l) => l.id);
-      if (!valid.includes(label)) {
-        return unknownTerm(
-          'label',
-          `"${label}" is not a label in this project's vocabulary`,
-          vocabularyHint('label', valid),
-          'patch.label',
-        );
-      }
+      if (term !== undefined) typed[kind] = term;
     }
     const style = need(optionalNullableString(patch, 'style'));
     if (style !== undefined && style !== null && !(SCENE_STYLES as readonly string[]).includes(style)) {
@@ -450,9 +435,6 @@ export const binderSetMeta = defineCommand<BinderSetMetaParams>('binder.setMeta'
         'patch.style',
       );
     }
-    const typed: MetaPatch = {};
-    if (status !== undefined) typed.status = status;
-    if (label !== undefined) typed.label = label;
     if (style !== undefined) typed.style = style;
     if (patch['keywords_add'] !== undefined) typed.keywords_add = patch['keywords_add'] as string[];
     if (patch['keywords_remove'] !== undefined) {
@@ -496,23 +478,7 @@ export const binderSetPublish = defineCommand<BinderSetPublishParams>('binder.se
         'nodeId',
       );
     }
-    const patch = p['patch'];
-    if (!isRecord(patch)) {
-      return invalid(
-        `params.patch must be an object, got ${patch === undefined ? 'nothing' : typeof patch}`,
-        `pass a patch with any of: ${PUBLISH_FIELD_NAMES.join(', ')}`,
-        'patch',
-      );
-    }
-    for (const key of Object.keys(patch)) {
-      if (!(PUBLISH_FIELD_NAMES as readonly string[]).includes(key)) {
-        return invalid(
-          `params.patch.${key} is not a publish field`,
-          `a patch carries only: ${PUBLISH_FIELD_NAMES.join(', ')}`,
-          `patch.${key}`,
-        );
-      }
-    }
+    const patch = need(requirePatch(p, PUBLISH_FIELD_NAMES, 'publish field'));
     const typed: PublishPatch = {};
     for (const key of ['slug', 'publishedAt', 'canonical', 'description', 'layout'] as const) {
       const field = need(optionalNullableString(patch, key, PUBLISH_TEXT_MAX));
@@ -539,14 +505,8 @@ export const binderSetPublish = defineCommand<BinderSetPublishParams>('binder.se
         'patch.canonical',
       );
     }
-    if (patch['tags'] !== undefined) {
-      if (patch['tags'] === null) {
-        typed.tags = null;
-      } else {
-        const tags = need(requireStringArray(patch, 'tags', { maxItems: PUBLISH_TAGS_MAX }));
-        typed.tags = tags;
-      }
-    }
+    if (patch['tags'] === null) typed.tags = null;
+    else if (patch['tags'] !== undefined) typed.tags = need(requireStringArray(patch, 'tags', { maxItems: PUBLISH_TAGS_MAX }));
     // The same shape refusal as `binder.setMeta`: a patch naming no field asks for nothing at all.
     if (Object.keys(typed).length === 0) {
       return changesNothing(
