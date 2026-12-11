@@ -18,6 +18,7 @@ import type { DecodableEncoding } from '@caotang/store/encoding';
 
 import type { ReaderOpen, ReaderRead, ReaderResult, SerializableRtfResult } from './reader-protocol.js';
 import { SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded } from './scrivener-members.js';
+import { definedFields } from './shape.js';
 
 type OpenReader = ReaderOpen['reader'];
 type ReadReader = ReaderRead['reader'];
@@ -78,10 +79,7 @@ async function screenplayText(bytes: Uint8Array, format: 'fountain' | 'fdx'): Pr
 
 async function readRtfOrRtfd(opened: Opened, req: ReadOf<'rtf' | 'rtfd'>): Promise<ReaderResult> {
   const { readRtf, readRtfd } = await import('@caotang/import-rtf');
-  const options = {
-    ...(req.underlineAs === undefined ? {} : { underlineAs: req.underlineAs }),
-    ...(req.assetPrefix === undefined ? {} : { assetPrefix: req.assetPrefix }),
-  };
+  const options = definedFields(req, ['underlineAs', 'assetPrefix']);
   return { kind: 'rtf', result: serialiseRtf(opened.archive === null ? readRtf(bytesOf(opened), options) : await readRtfd(opened.archive, options)) };
 }
 
@@ -100,10 +98,7 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
       const { plainTextBlocks } = await import('@caotang/import-read/text');
       const text = await decoded(opened, req.encoding);
       if (text.status !== 'decoded') return { kind: 'text', result: text };
-      const blocks = plainTextBlocks(text.text, {
-        ...(req.paragraphs === undefined ? {} : { paragraphs: req.paragraphs }),
-        ...(req.fileName === undefined ? {} : { fileName: req.fileName }),
-      });
+      const blocks = plainTextBlocks(text.text, definedFields(req, ['paragraphs', 'fileName']));
       return { kind: 'text', result: { status: 'read', ...blocks, encoding: text.encoding, guessed: text.guessed, candidates: text.candidates } };
     },
   },
@@ -125,7 +120,7 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
       const { parseTableText } = await import('@caotang/import-table');
       const text = await decoded(opened, req.encoding);
       if (text.status !== 'decoded') return { kind: 'table', result: { status: 'undecoded', decode: text } };
-      const parse = parseTableText(normalisePlainText(text.text).text, req.delimiter === undefined ? {} : { delimiter: req.delimiter });
+      const parse = parseTableText(normalisePlainText(text.text).text, definedFields(req, ['delimiter']));
       return { kind: 'table', result: { status: 'read', encoding: text.encoding, guessed: text.guessed, candidates: text.candidates, parse } };
     },
   },
@@ -134,7 +129,7 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
     wrong: () => new Error('The import reader is not an Excel workbook reader.'),
     read: async (opened, req) => {
       const { readXlsx } = await import('@caotang/import-xlsx');
-      return { kind: 'xlsx', result: await readXlsx(bytesOf(opened), req.sheet === undefined ? {} : { sheet: req.sheet }) };
+      return { kind: 'xlsx', result: await readXlsx(bytesOf(opened), definedFields(req, ['sheet'])) };
     },
   },
   yw7: { from: ['yw7'], wrong: () => new Error('The import reader is not a yWriter reader.'), read: async (opened) => ({ kind: 'yw7', result: (await import('@caotang/import-yw7')).readYw7(bytesOf(opened)) }) },
@@ -233,7 +228,7 @@ const READERS: { readonly [R in ReadReader]: ReadEntry<R> } = {
   kanka: {
     from: ['kanka'],
     wrong: () => new Error('The import reader is not a Kanka reader.'),
-    read: async (opened, req) => ({ kind: 'kanka', result: await (await import('@caotang/import-kanka')).readKankaArchive(archiveOf(opened), req.labels === undefined ? {} : { labels: req.labels }) }),
+    read: async (opened, req) => ({ kind: 'kanka', result: await (await import('@caotang/import-kanka')).readKankaArchive(archiveOf(opened), definedFields(req, ['labels'])) }),
   },
   odt: { from: ['odt'], wrong: () => new Error('The import reader is not an OpenDocument reader.'), read: async (opened, req) => ({ kind: 'odt', result: await (await import('@caotang/import-odt')).readOdt(bytesOf(opened), req.options ?? {}) }) },
   docx: {
