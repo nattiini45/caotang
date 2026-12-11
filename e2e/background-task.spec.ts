@@ -2,7 +2,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { agent } from './agent-page.js';
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint as configureEndpoint } from './endpoint.js';
-import { binderTitle, createProject, idOf, projectTrace, waitForSaved } from './support.js';
+import { newFolderChapter as newChapter, newTypedScene as newScene } from './agent-run-support.js';
+import { binderTitle, createProject, idOf, projectTrace } from './support.js';
 
 /**
  * A big plan sent to the background (agent-harness §2, "Background runs"), as a writer meets it: the offer before anything is
@@ -12,28 +13,6 @@ import { binderTitle, createProject, idOf, projectTrace, waitForSaved } from './
 
 const SCENES = ['Scene one', 'Scene two', 'Scene three', 'Scene four', 'Scene five'];
 const INTENT = 'Write the synopses of all five scenes.';
-
-async function nameIt(page: Page, title: string): Promise<void> {
-  const field = page.getByRole('textbox', { name: 'Rename Untitled' });
-  await expect(field).toBeFocused();
-  await field.fill(title);
-  await page.keyboard.press('Enter');
-}
-
-/** A chapter, from the binder's own New folder button. */
-async function newChapter(page: Page, title: string): Promise<void> {
-  await page.getByRole('button', { name: 'New folder' }).click();
-  await nameIt(page, title);
-  await expect(binderTitle(page, title)).toBeVisible();
-}
-
-/** A scene in the selected chapter, from the binder's New document button; its text is typed in the editor. */
-async function newScene(page: Page, title: string, text: string): Promise<void> {
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await nameIt(page, title);
-  await page.getByRole('textbox', { name: 'Document text' }).fill(text);
-  await waitForSaved(page);
-}
 
 /** A project with one chapter of five scenes and its agent open, on a fake endpoint that plans their synopses and drafts `synopsis`. */
 async function fiveScenes(page: Page, project: string, synopsis: string): Promise<void> {
