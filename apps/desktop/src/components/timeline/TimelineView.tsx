@@ -101,12 +101,10 @@ const FIRST_VIEWPORT: Viewport = { x: 0, y: 0, w: 1200, h: 600 };
 /** The room kept around a box scrolled into view. */
 const REVEAL_MARGIN = { x: GUTTER_PX + 24, y: 24 };
 
-const PREFERS_AGENDA = mediaQuery(['forced-colors', 'active'], ['prefers-reduced-motion', 'reduce']);
-
 /** Modern opens on the Agenda below 960 px too (the narrow layout, #361): a phone's width has no room for the canvas. */
 function usePrefersAgenda(): boolean {
   // NARROW_QUERY (app/narrow-model.ts), written out so this chunk does not pull that module in.
-  const query = isModern() ? mediaQuery(['forced-colors', 'active'], ['prefers-reduced-motion', 'reduce'], ['max-width', '959px']) : PREFERS_AGENDA;
+  const query = mediaQuery(['forced-colors', 'active'], ['prefers-reduced-motion', 'reduce'], ...(isModern() ? [['max-width', '959px'] as const] : []));
   const [prefers, setPrefers] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(query).matches);
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
@@ -202,6 +200,7 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
   const canvasH = oy + Math.max(contentH, ROW_PX) + 24;
 
   const itemByKey = useMemo(() => new Map(model.items.map((item) => [item.key, item])), [model]);
+  const blockById = useMemo(() => new Map((blocks?.blocks ?? []).map((entry) => [entry.block.id, entry.block])), [blocks]);
   const placed = useMemo<Placed[]>(() => {
     if (blocks !== undefined) return blocks.blocks.map((entry) => ({ key: entry.block.id, box: shifted(entry.box, ox, oy) }));
     return geometry.items.map((entry) => ({ key: entry.key, box: shifted(entry.box, ox, oy) }));
@@ -261,11 +260,10 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
     const anchor = anchorRef.current;
     anchorRef.current = null;
     if (anchor !== null) {
-      const target =
+      const key =
         blocks === undefined
-          ? model.items.find((item) => item.readingIndex === anchor.readingIndex)
-          : blocks.blocks.find((entry) => anchor.readingIndex >= entry.block.firstReading && anchor.readingIndex <= entry.block.lastReading)?.block;
-      const key = target === undefined ? undefined : 'key' in target ? target.key : target.id;
+          ? model.items.find((item) => item.readingIndex === anchor.readingIndex)?.key
+          : blocks.blocks.find((entry) => anchor.readingIndex >= entry.block.firstReading && anchor.readingIndex <= entry.block.lastReading)?.block.id;
       const box = key === undefined ? undefined : boxByKey.get(key);
       if (box !== undefined) {
         el.scrollTo({ left: Math.max(0, box.x - anchor.offsetX), top: Math.max(0, box.y - anchor.offsetY) });
@@ -278,15 +276,9 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
   }, [structure]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rememberAnchor = (): void => {
-    const key = focused;
-    const box = key === undefined ? undefined : boxByKey.get(key);
-    const item = key === undefined ? undefined : itemByKey.get(key);
-    const reading = item?.readingIndex ?? blocks?.blocks.find((entry) => entry.block.id === key)?.block.firstReading;
-    if (box === undefined || reading === undefined) {
-      anchorRef.current = null;
-      return;
-    }
-    anchorRef.current = { readingIndex: reading, offsetX: box.x - viewportRef.current.x, offsetY: box.y - viewportRef.current.y };
+    const box = focused === undefined ? undefined : boxByKey.get(focused);
+    const reading = focused === undefined ? undefined : (itemByKey.get(focused)?.readingIndex ?? blockById.get(focused)?.firstReading);
+    anchorRef.current = box === undefined || reading === undefined ? null : { readingIndex: reading, offsetX: box.x - viewportRef.current.x, offsetY: box.y - viewportRef.current.y };
   };
 
   const change = (next: (state: TimelineViewState) => TimelineViewState): void => {
@@ -321,7 +313,6 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
   }, [placed, visible, blocks, itemByKey]);
 
   const activeDocId = session.view.activeDocId;
-  const blockById = useMemo(() => new Map((blocks?.blocks ?? []).map((entry) => [entry.block.id, entry.block])), [blocks]);
 
   /* ----- moving focus ----- */
   const [, setFocusTick] = useState(0);
@@ -344,18 +335,13 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
     [announce, itemByKey, model, boxByKey, revealBox],
   );
 
+  /** The drawn cell of a key, matched by its dataset so a key never has to be escaped into a selector. */
+  const cellOf = (key: string): HTMLElement | undefined => Array.from(rootRef.current?.querySelectorAll<HTMLElement>('[data-key]') ?? []).find((el) => el.dataset['key'] === key);
   useLayoutEffect(() => {
-    const key = pendingFocus.current;
-    if (key === null) return;
-    const root = rootRef.current;
-    if (root === null) return;
-    for (const el of root.querySelectorAll<HTMLElement>('[data-key]')) {
-      if (el.dataset['key'] === key) {
-        pendingFocus.current = null;
-        el.focus({ preventScroll: true });
-        return;
-      }
-    }
+    const cell = pendingFocus.current === null ? undefined : cellOf(pendingFocus.current);
+    if (cell === undefined) return;
+    pendingFocus.current = null;
+    cell.focus({ preventScroll: true });
   });
 
   /* ----- follow the editor (§4.6) ----- */
@@ -415,7 +401,7 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
     const root = rootRef.current;
     const active = document.activeElement;
     if (root === null || (active !== null && active !== document.body && root.contains(active))) return;
-    const cell = agenda || focused === undefined ? undefined : Array.from(root.querySelectorAll<HTMLElement>('[data-key]')).find((el) => el.dataset['key'] === focused);
+    const cell = agenda || focused === undefined ? undefined : cellOf(focused);
     (cell ?? document.getElementById('tl-agenda'))?.focus({ preventScroll: true });
   }, [trayRowCount]); // eslint-disable-line react-hooks/exhaustive-deps
   const itemsByNode = useMemo(() => {
@@ -443,10 +429,8 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
   const pinsDrawn = useMemo(() => [...pinEntries.values()].filter((entry) => intersects(entry.rect, win)).slice(0, 80), [pinEntries, win]);
   const ghostsDrawn = useMemo(() => ghosts.filter((ghost) => intersects(ghost.box, win)).slice(0, 120), [ghosts, win]);
   const offscreenRows = useMemo(() => {
-    const seen = new Set<string>();
     const shown = new Set(ghosts.filter((ghost) => intersects(ghost.box, win)).map((ghost) => ghost.rowId));
-    for (const ghost of ghosts) if (!shown.has(ghost.rowId)) seen.add(ghost.rowId);
-    return [...seen];
+    return [...new Set(ghosts.map((ghost) => ghost.rowId).filter((rowId) => !shown.has(rowId)))];
   }, [ghosts, win]);
   const showOffscreen = (): void => {
     const target = ghosts.find((ghost) => ghost.rowId === offscreenRows[0]);
@@ -474,11 +458,9 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
   };
   const openKey = (key: string): void => {
     const item = itemByKey.get(key);
+    const block = blockById.get(key);
     if (item !== undefined) onOpenDocument(item.nodeId);
-    else {
-      const block = blockById.get(key);
-      if (block !== undefined) zoomInto(block.nodeId);
-    }
+    else if (block !== undefined) zoomInto(block.nodeId);
   };
   const openFindingsFor = (item: TimelineItem): void => {
     const group = badgeOf(item.findings)?.groups[0];
@@ -556,18 +538,15 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
   };
 
   /* ----- Save image (§8): a browser-only PNG; the file is never written to the project ----- */
-  const [savingImage, setSavingImage] = useState(false);
-  const [imageError, setImageError] = useState<string | null>(null);
+  const [imageSave, setImageSave] = useState<'idle' | 'saving' | { readonly error: string }>('idle');
   const saveImage = (): void => {
-    if (savingImage) return;
-    setSavingImage(true);
-    setImageError(null);
+    if (imageSave === 'saving') return;
+    setImageSave('saving');
     void saveTimelineImage({ state: session.state, scopeId }).then((outcome) => {
-      setSavingImage(false);
-      if (outcome.ok) {
-        const name = outcome.filename;
-        announce(t`Saved the timeline image as “${{ name }}”.`);
-      } else setImageError(outcome.message);
+      setImageSave(outcome.ok ? 'idle' : { error: outcome.message });
+      if (!outcome.ok) return;
+      const name = outcome.filename;
+      announce(t`Saved the timeline image as “${{ name }}”.`);
     });
   };
 
@@ -626,7 +605,7 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
         onFollow={(followEditor) => setView((state) => ({ ...state, followEditor }))}
         onAgenda={(on) => setView((state) => ({ ...state, agenda: on }))}
         onSaveImage={saveImage}
-        savingImage={savingImage}
+        savingImage={imageSave === 'saving'}
         onCalendar={() => setCalendarOpen(true)}
       />
       {calendarOpen ? <CalendarDialog session={session} lensOptions={lensOptions} onClose={() => setCalendarOpen(false)} /> : null}
@@ -635,9 +614,9 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
           <Trans>This project's calendar cannot be used, so days show as day numbers. Open Calendar to see what to fix.</Trans>
         </p>
       ) : null}
-      {imageError === null ? null : (
+      {typeof imageSave === 'string' ? null : (
         <p className="form-message is-error" role="alert" data-testid="timeline-image-error">
-          {imageError}
+          {imageSave.error}
         </p>
       )}
       <div className="visually-hidden" role="status" aria-live="polite" data-testid="timeline-live">
@@ -686,7 +665,6 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
                 )}
                 <div role="grid" aria-label={gridLabel} aria-rowcount={grid.rows.length} className="tl-grid" onKeyDown={keys.onGridKeyDown} data-testid="timeline-grid">
                   {visibleLaneBoxes.map((lane) => {
-                    const row = grid.rows[(rowIndexOf.get(lane.id) as number) - 1];
                     const label = blocks !== undefined ? labels.lane.all : (laneLabel.get(lane.id) ?? '');
                     const chips = chipsByLane.get(lane.id) ?? [];
                     return (
@@ -708,7 +686,7 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
                           const item = itemByKey.get(entry.key);
                           if (item !== undefined) return <SceneChip key={entry.key} entry={entry} laneY={lane.box.y} ctx={chipContext} item={item} />;
                           const block = blockById.get(entry.key);
-                          return block === undefined || row === undefined ? null : <BlockChip key={entry.key} entry={entry} laneY={lane.box.y} ctx={chipContext} block={block} />;
+                          return block === undefined ? null :<BlockChip key={entry.key} entry={entry} laneY={lane.box.y} ctx={chipContext} block={block} />;
                         })}
                       </div>
                     );
