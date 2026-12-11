@@ -129,9 +129,10 @@ export async function* runRoute(deps: RouteDeps, req: ChatRequest, signal: Abort
         throw refusesAfter(index) ? new EgressDeniedError(`Refused a request under the "${req.role}" role: its fallback names a profile that role may not use.`) : fault;
       }
       // What the next call's trace reports it took over from: the target as it was sent, and the fault that ended it. The first
-      // target is named by the profile it holds now; a fallback was only started on a profile that existed.
-      const from = first || profile === undefined ? deps.targetOf(target.profileId) : profile;
-      moved = { from: { profileId: target.profileId, model: sent.model ?? target.model ?? from.defaultModel }, reason };
+      // target's default model is read from the profile it holds now, and only when neither the request nor the target names one;
+      // a fallback was only started on a profile that existed.
+      const model = sent.model ?? target.model ?? (first || profile === undefined ? deps.targetOf(target.profileId) : profile).defaultModel;
+      moved = { from: { profileId: target.profileId, model }, reason };
       index = next;
     }
   }
