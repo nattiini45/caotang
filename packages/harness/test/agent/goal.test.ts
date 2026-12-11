@@ -107,6 +107,20 @@ const statusOf = (state: ProjectState, id: string, status: string | null): void 
 
 const SYNOPSES: CheckSpec = { kind: 'synopsis.filled', scope: FULL };
 const LANDING_DRAFT: CheckSpec = { kind: 'status.all', scope: { mode: 'doc', docIds: [LANDING] }, status: 'draft' };
+/** Elena and Kestrel are in the codex and named in no document of the fixture. */
+const CODEX_CLEAN: CheckSpec = { kind: 'coherence.clean', scope: FULL, checks: ['codex.never-mentioned'] };
+const STORM_ONLY = { mode: 'doc', docIds: [STORM] } as const;
+/** A write to The Friend, outside a write scope of The Storm alone. */
+const OUTSIDE: TurnReport['trace'] = [{ tool: 'meta.set', callId: 'c1', outcome: 'ok', params: { targets: [FRIEND], status: 'final' } }];
+
+/** The fixture with 20 more documents, so a full coherence scope is over the guard that asks first. */
+function largeState(): ProjectState {
+  const state = makeState();
+  for (let index = 0; index < 20; index += 1) {
+    addDocument(state, { parentId: CHAPTER_TWO, title: `Extra ${index}`, body: `Words ${index}.`, now: OPENED, id: `n_EXTRA${String(index).padStart(5, '0')}` });
+  }
+  return state;
+}
 
 function goalOf(checks: readonly CheckSpec[], extra: Partial<Goal> = {}): Goal {
   return { id: 'goal-1', intent: 'Fill every synopsis.', checks, limits: { maxModelCalls: 40 }, ...extra };
@@ -130,7 +144,6 @@ async function run(
 describe('a run that passes', () => {
   it('works until the checks pass, naming only what still fails, and records one coherence run at the end', async () => {
     const state = makeState();
-    const coherence: CheckSpec = { kind: 'coherence.clean', scope: FULL, checks: ['codex.never-mentioned'] };
     const scripts = scripted(state, [
       (s) => {
         synopsisOf(s, STORM, 'The lamp fails.');
@@ -138,7 +151,7 @@ describe('a run that passes', () => {
       },
       (s) => synopsisOf(s, FRIEND, 'The friend arrives.'),
     ]);
-    const finished = await run(scripts, goalOf([SYNOPSES, coherence, LANDING_DRAFT]));
+    const finished = await run(scripts, goalOf([SYNOPSES, CODEX_CLEAN, LANDING_DRAFT]));
 
     expect(finished.status).toBe('passed');
     expect(finished.iterations.map((record) => record.n)).toEqual([1, 2]);
@@ -232,30 +245,17 @@ describe('a run that regresses', () => {
     expect(scripts.restored).toEqual([]);
   });
 
-  it('restores the iteration when the writer chooses to', async () => {
+  it.each<[string, 'partial' | 'refused' | undefined, string]>([
+    ['restores the iteration when the writer chooses to', undefined, 'iteration 1 was restored'],
+    ['says so when the restore left writes in place, instead of calling the iteration restored', 'partial', 'restoring iteration 1 left 1 write in place: doc.write'],
+    ['says so when the restore is refused, instead of calling the iteration restored', 'refused', 'restoring iteration 1 failed: the undo group was edited since'],
+  ])('%s', async (_name, held, said) => {
     const scripts = scripted(makeState(), breaks);
+    if (held !== undefined) scripts[held].add('t1');
     const finished = await run(scripts, goalOf([SYNOPSES, LANDING_DRAFT]), { onRegression: () => 'restore' });
     expect(finished.status).toBe('regressed');
-    expect(finished.reason).toContain('iteration 1 was restored');
-    expect(scripts.restored).toEqual(['t1']);
-  });
-
-  it('says so when the restore left writes in place, instead of calling the iteration restored', async () => {
-    const scripts = scripted(makeState(), breaks);
-    scripts.partial.add('t1');
-    const finished = await run(scripts, goalOf([SYNOPSES, LANDING_DRAFT]), { onRegression: () => 'restore' });
-    expect(finished.status).toBe('regressed');
-    expect(finished.reason).toContain('restoring iteration 1 left 1 write in place: doc.write');
-    expect(finished.reason).not.toContain('was restored');
-  });
-
-  it('says so when the restore is refused, instead of calling the iteration restored', async () => {
-    const scripts = scripted(makeState(), breaks);
-    scripts.refused.add('t1');
-    const finished = await run(scripts, goalOf([SYNOPSES, LANDING_DRAFT]), { onRegression: () => 'restore' });
-    expect(finished.status).toBe('regressed');
-    expect(finished.reason).toContain('restoring iteration 1 failed: the undo group was edited since');
-    expect(finished.reason).not.toContain('was restored');
+    expect(finished.reason).toContain(said);
+    if (held !== undefined) expect(finished.reason).not.toContain('was restored');
     expect(scripts.restored).toEqual(['t1']);
   });
 
@@ -344,7 +344,6 @@ describe('a run that reaches a limit', () => {
 
 describe('the order the stops are checked in (agent-harness §7.2)', () => {
   const stop = { dimension: 'tokens', limit: 1000, spent: 900, needed: 400 } as const;
-  const outside: TurnReport['trace'] = [{ tool: 'meta.set', callId: 'c1', outcome: 'ok', params: { targets: [FRIEND], status: 'final' } }];
   const fillBoth: Edit = (s) => {
     synopsisOf(s, STORM, 'One.');
     synopsisOf(s, FRIEND, 'Two.');
@@ -353,7 +352,7 @@ describe('the order the stops are checked in (agent-harness §7.2)', () => {
   const regress: Edit = (s) => statusOf(s, LANDING, 'final');
 
   it.each<[string, readonly Edit[], Goal, GoalStatus, number?]>([
-    ['out-of-scope comes before passed', [(s) => ({ ...fillBoth(s, 1), trace: outside })], goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [STORM] } }), 'out-of-scope'],
+    ['out-of-scope comes before passed', [(s) => ({ ...fillBoth(s, 1), trace: OUTSIDE })], goalOf([SYNOPSES], { writeScope: STORM_ONLY }), 'out-of-scope'],
     ['passed comes before budget', [(s) => ({ ...fillBoth(s, 1), budgetStop: stop })], goalOf([SYNOPSES]), 'passed'],
     ['passed comes before cancelled', [(s) => ({ ...fillBoth(s, 1), status: 'cancelled' })], goalOf([SYNOPSES]), 'passed'],
     ['passed comes before failed', [(s) => ({ ...fillBoth(s, 1), status: 'failed' })], goalOf([SYNOPSES]), 'passed'],
@@ -403,19 +402,17 @@ describe('a run the writer ends', () => {
   });
 
   it('ends failed without a turn when every check it still has to meet is turned off in Settings', async () => {
-    const coherence: CheckSpec = { kind: 'coherence.clean', scope: FULL, checks: ['codex.never-mentioned'] };
     const scripts = scripted(makeState(), [() => undefined]);
-    const finished = await run(scripts, goalOf([coherence]), { checks: { enabled: ['pov.coverage'] } });
+    const finished = await run(scripts, goalOf([CODEX_CLEAN]), { checks: { enabled: ['pov.coverage'] } });
     expect(finished.status).toBe('failed');
     expect(finished.reason).toContain('turned off in Settings');
     expect(scripts.intents, 'no model turn was paid for').toEqual([]);
   });
 
   it('works the checks it can, then ends failed when only a turned-off one is left', async () => {
-    const coherence: CheckSpec = { kind: 'coherence.clean', scope: FULL, checks: ['codex.never-mentioned'] };
     const state = makeState();
     const scripts = scripted(state, [(s) => { for (const node of s.manifest.tree) node.synopsis = 'Filled.'; }, () => undefined]);
-    const finished = await run(scripts, goalOf([SYNOPSES, coherence]), { checks: { enabled: ['pov.coverage'] } });
+    const finished = await run(scripts, goalOf([SYNOPSES, CODEX_CLEAN]), { checks: { enabled: ['pov.coverage'] } });
     expect(finished.status).toBe('failed');
     expect(finished.reason).toContain('turned off in Settings');
     expect(scripts.intents).toHaveLength(1);
@@ -525,11 +522,8 @@ describe('a goal that is refused', () => {
   });
 
   it('reads a coherence scope over the document guard, unless the writer approved it when setting the goal', async () => {
-    const state = makeState();
-    for (let index = 0; index < 20; index += 1) {
-      addDocument(state, { parentId: CHAPTER_TWO, title: `Extra ${index}`, body: `Words ${index}.`, now: OPENED, id: `n_EXTRA${String(index).padStart(5, '0')}` });
-    }
-    const goal = goalOf([{ kind: 'coherence.clean', scope: FULL, checks: ['codex.never-mentioned'] }]);
+    const state = largeState();
+    const goal = goalOf([CODEX_CLEAN]);
     expect(await refused(goal, {}, state)).toContain('over the guard');
     const scripts = scripted(state, [(s) => setBody(s, LANDING, 'Elena met Kestrel.')]);
     const approved = await run(scripts, goal, { approvedLargeScope: true });
@@ -574,7 +568,7 @@ describe('durable final goal results', () => {
 
   it('saves a no-turn failure with the latest evaluated results', async () => {
     const saved: GoalCheckpoint[] = [];
-    const goal = goalOf([{ kind: 'coherence.clean', scope: FULL, checks: ['codex.never-mentioned'] }]);
+    const goal = goalOf([CODEX_CLEAN]);
     const finished = await run(scripted(makeState(), []), goal, {
       checks: { enabled: [] },
       saveCheckpoint: async (checkpoint) => { saved.push(checkpoint); },
@@ -639,17 +633,9 @@ describe('durable final goal results', () => {
 });
 
 describe('durable goal scope approval', () => {
-  const largeState = (): ProjectState => {
-    const state = makeState();
-    for (let index = 0; index < 20; index += 1) {
-      addDocument(state, { parentId: CHAPTER_TWO, title: `Extra ${index}`, body: `Words ${index}.`, now: OPENED, id: `n_EXTRA${String(index).padStart(5, '0')}` });
-    }
-    return state;
-  };
-  const coherence: CheckSpec = { kind: 'coherence.clean', scope: FULL, checks: ['codex.never-mentioned'] };
 
   it('keeps explicit approval in admission and completed checkpoints so resume needs no new approval', async () => {
-    const goal = goalOf([coherence]);
+    const goal = goalOf([CODEX_CLEAN]);
     const saved: GoalCheckpoint[] = [];
     const completed: GoalCheckpoint[] = [];
     const first = await run(scripted(largeState(), [() => undefined]), goal, {
@@ -673,7 +659,7 @@ describe('durable goal scope approval', () => {
   ] satisfies CheckSpec[])('does not borrow saved approval when the checks change: %j', async (changed) => {
     const goal = goalOf([changed]);
     const meter = createBudgetMeter(goal.limits);
-    const checkpoint = { goal: goalOf([coherence]), approvedLargeScope: true, iterations: [], results: [], nextIteration: 1, spend: meter.spend() };
+    const checkpoint = { goal: goalOf([CODEX_CLEAN]), approvedLargeScope: true, iterations: [], results: [], nextIteration: 1, spend: meter.spend() };
     const scripts = scripted(largeState(), []);
     const saved: GoalCheckpoint[] = [];
     let scans = 0;
@@ -692,7 +678,7 @@ describe('durable goal scope approval', () => {
   it('inherits approval for canonically equal checks and saves it in a no-turn finish', async () => {
     const state = largeState();
     setBody(state, LANDING, 'Elena met Kestrel.');
-    const goal = goalOf([coherence]);
+    const goal = goalOf([CODEX_CLEAN]);
     const meter = createBudgetMeter(goal.limits);
     const saved: GoalCheckpoint[] = [];
     const resumed = await run(scripted(state, []), goal, {
@@ -714,7 +700,7 @@ describe('durable goal scope approval', () => {
     const meter = createBudgetMeter(goal.limits);
     const saved: GoalCheckpoint[] = [];
     const finished = await run(scripted(makeState(), []), goal, {
-      checkpoint: { goal: goalOf([coherence]), approvedLargeScope: true, iterations: [], results: [], nextIteration: 1, spend: meter.spend() },
+      checkpoint: { goal: goalOf([CODEX_CLEAN]), approvedLargeScope: true, iterations: [], results: [], nextIteration: 1, spend: meter.spend() },
       saveCheckpoint: async (checkpoint) => { saved.push(checkpoint); },
     });
     expect(finished.status).toBe('passed');
@@ -724,25 +710,32 @@ describe('durable goal scope approval', () => {
 
 describe('the write scope', () => {
   it('ends a run whose iteration applied a write outside it, naming the document', async () => {
-    const trace: TurnReport['trace'] = [{ tool: 'meta.set', callId: 'c1', outcome: 'ok', params: { targets: [FRIEND], status: 'final' } }];
-    const scripts = scripted(makeState(), [() => ({ trace })]);
-    const finished = await run(scripts, goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [STORM] } }));
+    const scripts = scripted(makeState(), [() => ({ trace: OUTSIDE })]);
+    const finished = await run(scripts, goalOf([SYNOPSES], { writeScope: STORM_ONLY }));
     expect(finished.status).toBe('out-of-scope');
     expect(finished.iterations[0]?.outOfScope).toEqual(['meta.set: The Friend']);
   });
 
-  it('keeps the run when the iteration observer throws, and still judges the write scope', async () => {
-    const trace: TurnReport['trace'] = [{ tool: 'meta.set', callId: 'c1', outcome: 'ok', params: { targets: [FRIEND], status: 'final' } }];
-    const scripts = scripted(makeState(), [() => ({ trace })]);
-    const finished = await run(scripts, goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [STORM] } }), {
-      onIteration: () => {
-        throw new Error('the panel closed');
-      },
-    });
+  it.each<[string, NonNullable<GoalOptions['onIteration']>]>([
+    ['throws', () => {
+      throw new Error('the panel closed');
+    }],
+    ['rejects', async () => {
+      await Promise.resolve();
+      throw new Error('the panel closed');
+    }],
+  ])('keeps the run when the iteration observer %s, and still judges the write scope', async (_how, onIteration) => {
+    const scripts = scripted(makeState(), [() => ({ trace: OUTSIDE })]);
+    const finished = await run(scripts, goalOf([SYNOPSES], { writeScope: STORM_ONLY }), { onIteration });
     expect(finished.status).toBe('out-of-scope');
     expect(finished.iterations).toHaveLength(1);
     expect(finished.notes).toContain('the iteration observer failed: the panel closed');
-    expect(finished.reason).toContain('the iteration observer failed');
+    expect(finished.reason).toContain('the iteration observer failed: the panel closed');
+  });
+
+  it('notes an observer that returns a rejected promise', async () => {
+    const rejected = await run(scripted(makeState(), [() => undefined]), goalOf([SYNOPSES], { maxIterations: 1 }), { onIteration: () => Promise.reject(new Error('gone')) });
+    expect(rejected.notes).toEqual(['the iteration observer failed: gone']);
   });
 
   it('says a recurring observer failure once, in notes and in the reason, however many iterations it fails on', async () => {
@@ -756,24 +749,6 @@ describe('the write scope', () => {
     expect(finished.iterations.length).toBeGreaterThanOrEqual(3);
     expect(finished.notes).toEqual(['the iteration observer failed: the panel closed']);
     expect(finished.reason.split('the iteration observer failed: the panel closed').length - 1).toBe(1);
-  });
-
-  it('keeps the run when the iteration observer rejects, as when it throws, and still judges the write scope', async () => {
-    const trace: TurnReport['trace'] = [{ tool: 'meta.set', callId: 'c1', outcome: 'ok', params: { targets: [FRIEND], status: 'final' } }];
-    const scripts = scripted(makeState(), [() => ({ trace })]);
-    const finished = await run(scripts, goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [STORM] } }), {
-      onIteration: async () => {
-        await Promise.resolve();
-        throw new Error('the panel closed');
-      },
-    });
-    expect(finished.status).toBe('out-of-scope');
-    expect(finished.iterations).toHaveLength(1);
-    expect(finished.notes).toContain('the iteration observer failed: the panel closed');
-    expect(finished.reason).toContain('the iteration observer failed: the panel closed');
-
-    const rejected = await run(scripted(makeState(), [() => undefined]), goalOf([SYNOPSES], { maxIterations: 1 }), { onIteration: () => Promise.reject(new Error('gone')) });
-    expect(rejected.notes).toEqual(['the iteration observer failed: gone']);
   });
 
   it('waits for an async observer before the next iteration', async () => {
@@ -801,50 +776,31 @@ describe('the write scope', () => {
     expect(finished.iterations[0]?.outOfScope).toEqual([]);
   });
 
-  it('fails closed on an external call that ran under a card, whose documents cannot be worked out, and lets a trusted external read through', async () => {
-    const write: TurnReport['trace'] = [{ tool: 'mcp__notes__append', callId: 'c1', outcome: 'ok', params: { text: 'x' } }];
-    const cards: TurnReport['cards'] = [{ kind: 'confirm', tools: ['mcp__notes__append'], decision: 'approved', edits: 0, retries: 0 }];
-    const scripts = scripted(makeState(), [() => ({ trace: write, cards })]);
-    const finished = await run(scripts, goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [STORM] } }));
-    expect(finished.status).toBe('out-of-scope');
-    expect(finished.iterations[0]?.outOfScope).toEqual(['mcp__notes__append: its documents could not be worked out']);
+  const APPEND: TurnReport['trace'] = [{ tool: 'mcp__notes__append', callId: 'c1', outcome: 'ok', params: { text: 'x' } }];
+  const search = (callId: string): TurnReport['trace'][number] => ({ tool: 'mcp__notes__search', callId, outcome: 'ok', params: { q: 'x' } });
+  const card = (kind: 'confirm' | 'plan', tools: string[], decision: 'approved' | 'cancelled' = 'approved'): TurnReport['cards'][number] => ({ kind, tools, decision, edits: 0, retries: 0 });
 
-    const read: TurnReport['trace'] = [{ tool: 'mcp__notes__search', callId: 'c2', outcome: 'ok', params: { q: 'x' } }];
-    const trusted = await run(scripted(makeState(), [() => ({ trace: read })]), goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [STORM] }, maxIterations: 1 }));
-    expect(trusted.iterations[0]?.outOfScope).toEqual([]);
-  });
-
-  it('does not judge a trusted external read that rode an approved plan, whose card lists every step, reads included', async () => {
-    const trace: TurnReport['trace'] = [
-      { tool: 'mcp__notes__search', callId: 'c1', outcome: 'ok', params: { q: 'x' } },
-      { tool: 'meta.set', callId: 'c2', outcome: 'ok', params: { targets: [STORM], status: 'final' } },
-    ];
-    const cards: TurnReport['cards'] = [{ kind: 'plan', tools: ['mcp__notes__search', 'meta.set'], decision: 'approved', edits: 0, retries: 0 }];
-    const finished = await run(scripted(makeState(), [() => ({ trace, cards })]), goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [STORM] }, maxIterations: 1 }));
-    expect(finished.iterations[0]?.outOfScope).toEqual([]);
-  });
-
-  it('still judges an external write inside a plan, by the one-step card it gets of its own', async () => {
-    const trace: TurnReport['trace'] = [{ tool: 'mcp__notes__append', callId: 'c1', outcome: 'ok', params: { text: 'x' } }];
-    const cards: TurnReport['cards'] = [
-      { kind: 'plan', tools: ['mcp__notes__append'], decision: 'approved', edits: 0, retries: 0 },
-      { kind: 'confirm', tools: ['mcp__notes__append'], decision: 'approved', edits: 0, retries: 0 },
-    ];
-    const finished = await run(scripted(makeState(), [() => ({ trace, cards })]), goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [STORM] } }));
-    expect(finished.status).toBe('out-of-scope');
-    expect(finished.iterations[0]?.outOfScope).toEqual(['mcp__notes__append: its documents could not be worked out']);
-  });
-
-  it('does not take a trusted external read for a write because a declined card named the same tool', async () => {
-    const trace: TurnReport['trace'] = [{ tool: 'mcp__notes__search', callId: 'c1', outcome: 'ok', params: { q: 'x' } }];
-    const cards: TurnReport['cards'] = [{ kind: 'confirm', tools: ['mcp__notes__search'], decision: 'cancelled', edits: 0, retries: 0 }];
-    const finished = await run(scripted(makeState(), [() => ({ trace, cards })]), goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [STORM] }, maxIterations: 1 }));
-    expect(finished.iterations[0]?.outOfScope).toEqual([]);
+  // A breach ends the run at once; the rest run one iteration, which applies nothing outside the scope.
+  it.each<[string, TurnReport['trace'], TurnReport['cards'], boolean]>([
+    ['fails closed on an external call that ran under a card, whose documents cannot be worked out', APPEND, [card('confirm', ['mcp__notes__append'])], true],
+    ['lets a trusted external read through', [search('c2')], [], false],
+    [
+      'does not judge a trusted external read that rode an approved plan, whose card lists every step, reads included',
+      [search('c1'), { tool: 'meta.set', callId: 'c2', outcome: 'ok', params: { targets: [STORM], status: 'final' } }],
+      [card('plan', ['mcp__notes__search', 'meta.set'])],
+      false,
+    ],
+    ['still judges an external write inside a plan, by the one-step card it gets of its own', APPEND, [card('plan', ['mcp__notes__append']), card('confirm', ['mcp__notes__append'])], true],
+    ['does not take a trusted external read for a write because a declined card named the same tool', [search('c1')], [card('confirm', ['mcp__notes__search'], 'cancelled')], false],
+  ])('%s', async (_name, trace, cards, breach) => {
+    const finished = await run(scripted(makeState(), [() => ({ trace, cards })]), goalOf([SYNOPSES], { writeScope: STORM_ONLY, ...(breach ? {} : { maxIterations: 1 }) }));
+    if (breach) expect(finished.status).toBe('out-of-scope');
+    expect(finished.iterations[0]?.outOfScope).toEqual(breach ? ['mcp__notes__append: its documents could not be worked out'] : []);
   });
 
   it('refuses an external write at the preflight when the scope leaves a subtree to deny, and leaves the after-the-turn check as the only layer when it does not', async () => {
     const state = makeState();
-    const narrow = createHarness({ state, ports: createAgentPorts(), clock: clock.now, rules: goalRules(undefined, { mode: 'doc', docIds: [STORM] }, state) });
+    const narrow = createHarness({ state, ports: createAgentPorts(), clock: clock.now, rules: goalRules(undefined, STORM_ONLY, state) });
     // An external call is evaluated with its nodes unknown, so a scoped write-deny fails closed on a write and lets a trusted read through.
     expect(narrow.ruleCheck('mcp__notes__append', {}, { writes: true }).denied).toBeDefined();
     expect(narrow.ruleCheck('mcp__notes__search', {}, { writes: false })).toEqual({});
@@ -854,9 +810,7 @@ describe('the write scope', () => {
     expect(writeScopeRules({ mode: 'doc', docIds: [root] }, state)).toEqual([]);
     const wide = createHarness({ state, ports: createAgentPorts(), clock: clock.now, rules: goalRules(undefined, { mode: 'doc', docIds: [root] }, state) });
     expect(wide.ruleCheck('mcp__notes__append', {}, { writes: true })).toEqual({});
-    const trace: TurnReport['trace'] = [{ tool: 'mcp__notes__append', callId: 'c1', outcome: 'ok', params: { text: 'x' } }];
-    const cards: TurnReport['cards'] = [{ kind: 'confirm', tools: ['mcp__notes__append'], decision: 'approved', edits: 0, retries: 0 }];
-    const finished = await run(scripted(makeState(), [() => ({ trace, cards })]), goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [root] } }));
+    const finished = await run(scripted(makeState(), [() => ({ trace: APPEND, cards: [card('confirm', ['mcp__notes__append'])] })]), goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [root] } }));
     expect(finished.status).toBe('out-of-scope');
   });
 
@@ -890,7 +844,7 @@ describe('the write scope', () => {
         return { trace };
       },
     ]);
-    const finished = await run(scripts, goalOf([SYNOPSES], { writeScope: { mode: 'doc', docIds: [STORM] } }));
+    const finished = await run(scripts, goalOf([SYNOPSES], { writeScope: STORM_ONLY }));
     expect(finished.iterations[0]?.outOfScope).toEqual(['meta.set: The Friend']);
   });
 
@@ -938,11 +892,17 @@ describe('iterationIntent', () => {
   });
 });
 
+/** A run that stalls after two iterations, t1 and t2, each with its undo group. */
+async function twoIterations(): Promise<{ readonly scripts: Scripted; readonly finished: GoalRun }> {
+  const scripts = scripted(makeState(), [() => undefined]);
+  const finished = await run(scripts, goalOf([SYNOPSES]));
+  expect(finished.iterations).toHaveLength(2);
+  return { scripts, finished };
+}
+
 describe('restoreGoal', () => {
   it('restores every iteration, newest first, so the whole run goes back at once', async () => {
-    const scripts = scripted(makeState(), [() => undefined]);
-    const finished = await run(scripts, goalOf([SYNOPSES]));
-    expect(finished.iterations).toHaveLength(2);
+    const { scripts, finished } = await twoIterations();
     const restored = restoreGoal(scripts.session, finished);
     expect(restored.map((entry) => entry.turnId)).toEqual(['t2', 't1']);
     expect(restored.every((entry) => entry.result.ok)).toBe(true);
@@ -952,9 +912,7 @@ describe('restoreGoal', () => {
 
 describe('restoreGoal, when an iteration cannot be taken back completely', () => {
   it('stops at the first partial iteration, so an older one is not undone under newer writes', async () => {
-    const scripts = scripted(makeState(), [() => undefined]);
-    const finished = await run(scripts, goalOf([SYNOPSES]));
-    expect(finished.iterations).toHaveLength(2);
+    const { scripts, finished } = await twoIterations();
     scripts.partial.add('t2');
     const restored = restoreGoal(scripts.session, finished);
     expect(restored.map((entry) => [entry.turnId, entry.complete])).toEqual([['t2', false]]);
@@ -962,9 +920,7 @@ describe('restoreGoal, when an iteration cannot be taken back completely', () =>
   });
 
   it('carries on with the older iterations on a second call, skipping the one that was already taken back', async () => {
-    const scripts = scripted(makeState(), [() => undefined]);
-    const finished = await run(scripts, goalOf([SYNOPSES]));
-    expect(finished.iterations).toHaveLength(2);
+    const { scripts, finished } = await twoIterations();
     scripts.partial.add('t1');
     expect(restoreGoal(scripts.session, finished).map((entry) => [entry.turnId, entry.complete])).toEqual([['t2', true], ['t1', false]]);
     scripts.partial.delete('t1');
@@ -974,9 +930,7 @@ describe('restoreGoal, when an iteration cannot be taken back completely', () =>
   });
 
   it('reports an iteration the bus refuses to restore as incomplete with the error, and stops there so it can be retried', async () => {
-    const scripts = scripted(makeState(), [() => undefined]);
-    const finished = await run(scripts, goalOf([SYNOPSES]));
-    expect(finished.iterations).toHaveLength(2);
+    const { scripts, finished } = await twoIterations();
     scripts.refused.add('t2');
     const first = restoreGoal(scripts.session, finished);
     expect(first.map((entry) => [entry.turnId, entry.complete])).toEqual([['t2', false]]);
@@ -987,7 +941,7 @@ describe('restoreGoal, when an iteration cannot be taken back completely', () =>
   });
 
   it('lists nothing when the session handed in does not know the turns, as it would for a group already taken back', async () => {
-    const finished = await run(scripted(makeState(), [() => undefined]), goalOf([SYNOPSES]));
+    const { finished } = await twoIterations();
     const strangers = {
       restore: () => err({ code: 'not-found', message: 'no such turn' } as never),
     } as unknown as AgentSession;
@@ -995,14 +949,12 @@ describe('restoreGoal, when an iteration cannot be taken back completely', () =>
   });
 
   it('marks every iteration complete when nothing was left in place', async () => {
-    const scripts = scripted(makeState(), [() => undefined]);
-    const finished = await run(scripts, goalOf([SYNOPSES]));
+    const { scripts, finished } = await twoIterations();
     expect(restoreGoal(scripts.session, finished).map((entry) => entry.complete)).toEqual([true, true]);
   });
 });
 
 describe('a closing coherence run that goes wrong', () => {
-  const coherence: CheckSpec = { kind: 'coherence.clean', scope: FULL, checks: ['codex.never-mentioned'] };
   const named = (): ProjectState => {
     const state = makeState();
     setBody(state, LANDING, 'Elena met Kestrel.');
@@ -1011,7 +963,7 @@ describe('a closing coherence run that goes wrong', () => {
 
   it('says the scan ran but could not be recorded, in notes and in the reason, and keeps the status', async () => {
     const scripts = scripted(named(), [() => undefined]);
-    const finished = await run(scripts, goalOf([coherence]), {
+    const finished = await run(scripts, goalOf([CODEX_CLEAN]), {
       recordCoherence: () => {
         throw new Error('disk full');
       },
@@ -1027,7 +979,7 @@ describe('a closing coherence run that goes wrong', () => {
   it('is a record of what was measured, not a write: restoring the run leaves it as the last scan', async () => {
     const state = makeState();
     const scripts = scripted(state, [(s) => setBody(s, LANDING, 'Elena met Kestrel.')]);
-    const finished = await run(scripts, goalOf([coherence]));
+    const finished = await run(scripts, goalOf([CODEX_CLEAN]));
     expect(finished.status).toBe('passed');
     expect(finished.scanRunId).toBeDefined();
     const restored = restoreGoal(scripts.session, finished);
@@ -1039,7 +991,7 @@ describe('a closing coherence run that goes wrong', () => {
     let calls = 0;
     const scripts = scripted(named(), [() => undefined]);
     // The first call is the evaluation at the start, the second the closing scan.
-    const finished = await run(scripts, goalOf([coherence]), {
+    const finished = await run(scripts, goalOf([CODEX_CLEAN]), {
       checks: {
         dialogue: () => {
           calls += 1;
@@ -1096,9 +1048,8 @@ describe('a read rule', () => {
   it('ends with a coherence run that leaves the withheld document out, as the scan port would', async () => {
     const state = makeState();
     setBody(state, STORM, 'Rain. Elena and Kestrel at the lamp.');
-    const coherence: CheckSpec = { kind: 'coherence.clean', scope: FULL, checks: ['codex.never-mentioned'] };
     const scripts = scripted(state, [() => undefined]);
-    const finished = await run(scripts, goalOf([coherence]), { withheld: () => new Set([STORM]) });
+    const finished = await run(scripts, goalOf([CODEX_CLEAN]), { withheld: () => new Set([STORM]) });
     const held = state.coherence;
     expect(finished.scanRunId).toBe(held?.runs[0]?.id);
     // Elena and Kestrel are named only in the withheld document, so with it left out they are still never mentioned.
