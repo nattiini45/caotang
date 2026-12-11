@@ -25,14 +25,6 @@ export class PdfExtractionError extends Error {
   }
 }
 
-interface TextItemLike {
-  readonly str?: unknown;
-  readonly width?: unknown;
-  readonly height?: unknown;
-  readonly transform?: unknown;
-  readonly hasEOL?: unknown;
-}
-
 interface PageLike {
   readonly view?: unknown;
   getTextContent(): Promise<{ readonly items: readonly unknown[] }>;
@@ -91,15 +83,15 @@ interface PdfTextItem {
 }
 
 function textItems(items: readonly unknown[]): PdfTextItem[] {
-  return items.flatMap((raw) => {
-    if (!isRecord(raw)) return [];
-    const item = raw as TextItemLike;
-    if (typeof item.str !== 'string' || item.str === '') return [];
-    const width = numberOf(item.width);
-    const height = numberOf(item.height);
-    const transform = Array.isArray(item.transform) ? item.transform.map((entry) => numberOf(entry) ?? 0) : [];
+  return items.flatMap((item) => {
+    if (!isRecord(item)) return [];
+    const str = item['str'];
+    if (typeof str !== 'string' || str === '') return [];
+    const width = numberOf(item['width']);
+    const height = numberOf(item['height']);
+    const transform = Array.isArray(item['transform']) ? item['transform'].map((entry: unknown) => numberOf(entry) ?? 0) : [];
     if (width === undefined || height === undefined || transform.length < 6) return [];
-    return [{ str: item.str, width, height, transform, hasEOL: item.hasEOL === true }];
+    return [{ str, width, height, transform, hasEOL: item['hasEOL'] === true }];
   });
 }
 
@@ -169,9 +161,8 @@ export async function extractPdfProjection(document: PdfDocumentLike, options: E
     const page = await document.getPage(pageNumber);
     const box = viewBox(page.view);
     const extracted = extractPage((await page.getTextContent()).items, box);
-    const { width, height } = box;
     if (extracted.lines.some((line) => /\S/u.test(line))) anyText = true;
-    pages.push({ width, height, lines: extracted.lines, items: extracted.items });
+    pages.push({ width: box.width, height: box.height, ...extracted });
   }
   const projection: ReadingProjection = { version: 1, extractor: PDFJS_EXTRACTOR, pages };
   const byteLength = new TextEncoder().encode(JSON.stringify(projection)).byteLength;
