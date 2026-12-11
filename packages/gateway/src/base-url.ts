@@ -57,14 +57,10 @@ function parseBase(input: string, example: string): URL {
   return url;
 }
 
-function refuseCredentials(url: URL, example: string): void {
-  if (hasCredentials(url)) throw invalidField('baseUrl', { id: 'gateway.invalid.baseUrlCredentials', message: 'The base URL must not contain a username or password. For example {example}.', values: { example } });
-}
-
 /** The shape rules after the scheme and host: no credentials, query or fragment, and a path that is a base. Answers the base. */
 function checkedBase(url: URL, example: string): string {
   const path = trimSlashes(url.pathname);
-  refuseCredentials(url, example);
+  if (hasCredentials(url)) throw invalidField('baseUrl', { id: 'gateway.invalid.baseUrlCredentials', message: 'The base URL must not contain a username or password. For example {example}.', values: { example } });
   if (url.search !== '' || url.hash !== '') throw invalidField('baseUrl', { id: 'gateway.invalid.baseUrlQuery', message: 'The base URL must not contain a query string or fragment. For example {example}.', values: { example } });
   if (ENDPOINT_SUFFIX.test(path)) {
     throw invalidField('baseUrl', { id: 'gateway.invalid.baseUrlFullPath', message: 'The base URL is a full endpoint path. Enter the base only, usually ending in /v1. For example {example}.', values: { example } });
@@ -102,7 +98,8 @@ export function normalizeLocalBaseUrl(input: string): string {
   const example = 'http://127.0.0.1:11434/v1';
   const url = parseBase(input, example);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw invalidField('baseUrl', { id: 'gateway.invalid.baseUrlHttp', message: 'The base URL must start with http:// or https://. For example {example}.', values: { example } });
-  refuseCredentials(url, example);
+  // Checked here as well as in checkedBase, so a credential is named before the address that is not this computer.
+  if (hasCredentials(url)) throw invalidField('baseUrl', { id: 'gateway.invalid.baseUrlCredentials', message: 'The base URL must not contain a username or password. For example {example}.', values: { example } });
   if (!isLoopbackLiteral(url.hostname)) {
     throw invalidField('baseUrl', {
       id: 'gateway.invalid.baseUrlLocal',
