@@ -27,6 +27,8 @@ import {
   type PlanOffer,
   type PlanStep,
 } from '../../src/index.js';
+import { MODEL_BACKED_TOOLS } from '../../src/agent/cards.js';
+import { MODEL_BACKED } from '../../src/agent/model-backed.js';
 import { CHAPTER_TWO, LANDING, OPENED, STORM, FRIEND, makeState, run } from '../fixtures.js';
 import { mockGateway } from './gateway.js';
 import { prose, steps, transcript } from './scripts.js';
@@ -456,16 +458,35 @@ describe('which staged steps are out of date', () => {
     expect(staleSteps(state, plan.slice(0, 1), [good], [revision])).toEqual([true]);
   });
 
-  it('accepts only the shape each tool’s port reads', () => {
-    expect(proposalShapeOk('scene.draft', { text: 'x', words: 1, revision: 2 })).toBe(true);
-    expect(proposalShapeOk('scene.draft', { text: 'x' })).toBe(false);
-    expect(proposalShapeOk('synopsis.fill', { items: [{ docId: 'a', synopsis: 'b' }] })).toBe(true);
-    expect(proposalShapeOk('synopsis.fill', { items: [{ docId: 'a' }] })).toBe(false);
-    expect(proposalShapeOk('continuity.scan', { findings: [] })).toBe(true);
-    expect(proposalShapeOk('dialogue.draft', { ink: '-> END', revision: 0 })).toBe(true);
-    expect(proposalShapeOk('dialogue.draft', { ink: 3 })).toBe(false);
-    expect(proposalShapeOk('shots.derive', { shots: [] })).toBe(true);
-    expect(proposalShapeOk('shots.derive', [])).toBe(false);
-    expect(proposalShapeOk('meta.set', {})).toBe(false);
+  it.each([
+    ['scene.draft', { text: 'x', words: 1, revision: 2 }, true],
+    ['scene.draft', { text: 'x' }, false],
+    ['synopsis.fill', { items: [{ docId: 'a', synopsis: 'b' }] }, true],
+    ['synopsis.fill', { items: [{ docId: 'a' }] }, false],
+    ['continuity.scan', { findings: [] }, true],
+    ['dialogue.draft', { ink: '-> END', revision: 0 }, true],
+    ['dialogue.draft', { ink: 3 }, false],
+    ['shots.derive', { shots: [] }, true],
+    ['shots.derive', [], false],
+    ['meta.set', {}, false],
+    ['toString', {}, false],
+  ])('accepts only the shape each tool’s port reads: %s %j is %s', (tool, proposal, ok) => {
+    expect(proposalShapeOk(tool, proposal)).toBe(ok);
+  });
+});
+
+describe('the model-backed table', () => {
+  it('has one row for each model-backed tool the card knows', () => {
+    expect(Object.keys(MODEL_BACKED).sort()).toEqual([...MODEL_BACKED_TOOLS].sort());
+  });
+
+  it('reads the reach of a scene draft and a synopsis fill from the draft, before it applies', () => {
+    const state = makeState();
+    const scene: PlanStep = { tool: 'scene.draft', params: { doc: 'The Storm', instruction: 'Open.' }, expect: 'a draft' };
+    expect(MODEL_BACKED['scene.draft'].reach?.(state, scene, { text: 'Rain fell.', words: 2, revision: 1 })).toEqual({ docs: [STORM], words: 2 });
+    expect(MODEL_BACKED['scene.draft'].reach?.(state, { ...scene, params: { doc: 'No Such Scene' } }, undefined)).toEqual({ docs: [], words: 0 });
+    const items = [{ docId: STORM, synopsis: 'Rain at sea.' }, { docId: FRIEND, synopsis: 'A friend.' }];
+    expect(MODEL_BACKED['synopsis.fill'].reach?.(state, synopses(), { items })).toEqual({ docs: [STORM, FRIEND], words: 5 });
+    expect(MODEL_BACKED['continuity.scan'].reach).toBeUndefined();
   });
 });
