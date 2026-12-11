@@ -84,23 +84,32 @@ export interface LetteringFaceSpec {
   readonly family: string;
   readonly weight: string;
   readonly style: 'normal' | 'italic';
-  /** The system faces behind it, for the letters the face does not have. */
-  readonly fallback: string;
 }
 
-/** The five faces: the CSS `fontFor` writes, and the descriptors the browser host registers them under, so one finds the other. */
+/** The five faces, as the descriptors the browser host registers them under; `fontFor` names the same families. */
 export const LETTERING_FACES: Readonly<Record<LetteringFace, LetteringFaceSpec>> = {
-  regular: { family: COMIC_NEUE_FAMILY, weight: '400', style: 'normal', fallback: '"Comic Sans MS", sans-serif' },
-  italic: { family: COMIC_NEUE_FAMILY, weight: '400', style: 'italic', fallback: '"Comic Sans MS", sans-serif' },
-  bold: { family: COMIC_NEUE_FAMILY, weight: '700', style: 'normal', fallback: '"Comic Sans MS", sans-serif' },
-  'bold-italic': { family: COMIC_NEUE_FAMILY, weight: '700', style: 'italic', fallback: '"Comic Sans MS", sans-serif' },
-  sfx: { family: BANGERS_FAMILY, weight: '400', style: 'normal', fallback: 'Impact, sans-serif' },
+  regular: { family: COMIC_NEUE_FAMILY, weight: '400', style: 'normal' },
+  italic: { family: COMIC_NEUE_FAMILY, weight: '400', style: 'italic' },
+  bold: { family: COMIC_NEUE_FAMILY, weight: '700', style: 'normal' },
+  'bold-italic': { family: COMIC_NEUE_FAMILY, weight: '700', style: 'italic' },
+  sfx: { family: BANGERS_FAMILY, weight: '400', style: 'normal' },
 };
 
-/** The CSS font for a lettering face at a size in pixels. */
+/** The CSS font for a lettering face at a size in pixels, with a system fallback behind it for the letters the face does not have. */
 export function fontFor(face: LetteringFace, sizePx: number): string {
-  const { family, weight, style, fallback } = LETTERING_FACES[face];
-  return `${style === 'italic' ? 'italic ' : ''}${weight} ${Math.round(sizePx * 100) / 100}px "${family}", ${fallback}`;
+  const size = `${Math.round(sizePx * 100) / 100}px`;
+  switch (face) {
+    case 'regular':
+      return `400 ${size} "${COMIC_NEUE_FAMILY}", "Comic Sans MS", sans-serif`;
+    case 'italic':
+      return `italic 400 ${size} "${COMIC_NEUE_FAMILY}", "Comic Sans MS", sans-serif`;
+    case 'bold':
+      return `700 ${size} "${COMIC_NEUE_FAMILY}", "Comic Sans MS", sans-serif`;
+    case 'bold-italic':
+      return `italic 700 ${size} "${COMIC_NEUE_FAMILY}", "Comic Sans MS", sans-serif`;
+    case 'sfx':
+      return `400 ${size} "${BANGERS_FAMILY}", Impact, sans-serif`;
+  }
 }
 
 const RTL_LETTER = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
