@@ -1,12 +1,4 @@
-/**
- * The encoding report a load carries for files whose bytes are not UTF-8 text
- * (read.ts `encodingIssues`, encoding.ts). Detection changes nothing the load
- * does — a non-UTF-8 file is still held or declined exactly as before — it adds
- * a structured record of which files were held and what their bytes look like,
- * so a caller can act on them (preview, convert) rather than dead-ending on a
- * notice. `decodeForPreview` is the decode half of that flow, exercised here on
- * its own.
- */
+/** The encoding report a load carries for files whose bytes are not UTF-8 text (read.ts `encodingIssues`, encoding.ts). */
 import { describe, expect, it } from 'vitest';
 import { zipSync } from 'fflate';
 
@@ -25,18 +17,23 @@ import {
   recoverProject,
   writeProject,
 } from '../src/index.js';
-import { projectWith } from '../src/testing.js';
+import { projectWith, type NodeSpec } from '../src/testing.js';
 
 const NOW = new Date('2026-10-02T15:00:00.000Z');
 const ENC = new TextEncoder();
 const BODY = 'The ferry was late.';
 
-/** A project on disk, written by the real writer, with one document holding {@link BODY}. */
-async function writtenProject(): Promise<{ fs: MemoryArtifactFs; docId: string }> {
-  const state = projectWith({ now: NOW, nodes: [{ title: 'The Landing', body: BODY }] });
+/** A project on disk, written by the real writer, with one document holding {@link BODY} and any `more` nodes after it. */
+async function writtenProject(more: NodeSpec[] = []): Promise<{ fs: MemoryArtifactFs; docId: string }> {
+  const state = projectWith({ now: NOW, nodes: [{ title: 'The Landing', body: BODY, id: 'n_3W8RN2TQ6C' }, ...more] });
   const fs = new MemoryArtifactFs();
   await writeProject(fs, state, { now: NOW });
-  return { fs, docId: state.manifest.tree.at(-1)!.id };
+  return { fs, docId: 'n_3W8RN2TQ6C' };
+}
+
+/** One `encodingIssues` entry for `bytes` at `path`. */
+function issue(path: string, bytes: Uint8Array, encoding: string, kind = 'document') {
+  return { path, kind, size: bytes.length, encoding };
 }
 
 /** UTF-16 for BMP text, little-endian or big-endian, with or without the byte-order mark. */
@@ -81,8 +78,7 @@ describe('guessEncoding names what a non-UTF-8 file plausibly is', () => {
 
   it('declines to name binary bytes, and bytes cp1252 leaves undefined', () => {
     expect(guessEncoding(BINARY)).toBe('unknown');
-    // 0x81 is one of the five code points cp1252 does not define; a file
-    // carrying it is something else (another encoding, or not text at all).
+    // 0x81 is one of the five code points cp1252 does not define.
     expect(guessEncoding(Uint8Array.from([0x66, 0x6f, 0x6f, 0x81, 0x62, 0x61, 0x72]))).toBe('unknown');
   });
 });
@@ -100,9 +96,7 @@ describe('decodeForPreview decodes a file for the convert flow’s preview step'
   it('honours the UTF-16 byte-order marks and guesses UTF-16 without one', () => {
     expect(decodeForPreview(utf16('The ferry.', 'le', true))).toEqual({ encoding: 'utf-16le', text: 'The ferry.' });
     expect(decodeForPreview(utf16('The ferry.', 'be', true))).toEqual({ encoding: 'utf-16be', text: 'The ferry.' });
-    // Without a BOM the NUL-parity guess is what names it — and only a text whose
-    // non-ASCII bytes already failed strict UTF-8 reaches the guess. Pure-ASCII
-    // UTF-16 is valid UTF-8 (NUL is a code point), so it decodes as UTF-8 here.
+    // Pure-ASCII UTF-16 is valid UTF-8, so only text that already failed strict UTF-8 reaches the parity guess.
     expect(decodeForPreview(utf16('The café was late, as always.', 'le', false))).toEqual({
       encoding: 'utf-16le',
       text: 'The café was late, as always.',
@@ -129,7 +123,7 @@ describe('the load reports each non-UTF-8 file it holds', () => {
 
     const loaded = await readProject(fs);
 
-    expect(loaded.encodingIssues).toEqual([{ path, kind: 'document', size: bytes.length, encoding: 'utf-16le' }]);
+    expect(loaded.encodingIssues).toEqual([issue(path, bytes, 'utf-16le')]);
     const notice = loaded.notices.find((n) => n.path === path);
     expect(notice?.message).toContain('not UTF-8 text (its bytes look like UTF-16, little-endian)');
     // The hold is unchanged: kept node, no body record, declined file.
@@ -148,7 +142,7 @@ describe('the load reports each non-UTF-8 file it holds', () => {
     await fs.writeBytesAtomic(path, bytes);
     const loaded = await readProject(fs);
 
-    expect(loaded.encodingIssues).toEqual([{ path, kind: 'document', size: bytes.length, encoding: 'windows-1252' }]);
+    expect(loaded.encodingIssues).toEqual([issue(path, bytes, 'windows-1252')]);
     expect(loaded.notices.find((n) => n.path === path)?.message).toContain('Windows-1252');
   });
 
@@ -159,7 +153,7 @@ describe('the load reports each non-UTF-8 file it holds', () => {
 
     const loaded = await readProject(fs);
 
-    expect(loaded.encodingIssues).toEqual([{ path, kind: 'document', size: BINARY.length, encoding: 'unknown' }]);
+    expect(loaded.encodingIssues).toEqual([issue(path, BINARY, 'unknown')]);
     expect(loaded.notices.find((n) => n.path === path)?.message).toContain('not UTF-8 text');
   });
 
@@ -171,7 +165,7 @@ describe('the load reports each non-UTF-8 file it holds', () => {
 
     const loaded = await readProject(fs);
 
-    expect(loaded.encodingIssues).toEqual([{ path, kind: 'document', size: CP1252.length, encoding: 'windows-1252' }]);
+    expect(loaded.encodingIssues).toEqual([issue(path, CP1252, 'windows-1252')]);
     const node = loaded.state.manifest.tree.find((n) => n.id === orphan);
     expect(node?.title).toBeDefined();
     expect(loaded.state.declinedDocFiles.has(`${orphan}.md`)).toBe(true);
@@ -180,29 +174,13 @@ describe('the load reports each non-UTF-8 file it holds', () => {
   });
 
   it('a docs file named for a non-document node is declined and reported the same way', async () => {
-    const { fs } = await writtenProject();
+    const { fs } = await writtenProject([{ title: 'Chapter 1', type: 'folder', id: 'n_CHAPTER001' }]);
     const path = 'docs/n_CHAPTER001.md';
     await fs.writeBytesAtomic(path, CP1252);
-    const manifest = JSON.parse(fs.snapshot()['caotang.json']!);
-    manifest.tree.push({
-      id: 'n_CHAPTER001',
-      parentId: 'manuscript',
-      type: 'folder',
-      title: 'Chapter 1',
-      order: 20,
-      status: null,
-      label: null,
-      keywords: [],
-      synopsis: '',
-      notes: '',
-      createdAt: NOW.toISOString(),
-      updatedAt: NOW.toISOString(),
-    });
-    fs.putFile('caotang.json', JSON.stringify(manifest, null, 2));
 
     const loaded = await readProject(fs);
 
-    expect(loaded.encodingIssues).toEqual([{ path, kind: 'document', size: CP1252.length, encoding: 'windows-1252' }]);
+    expect(loaded.encodingIssues).toEqual([issue(path, CP1252, 'windows-1252')]);
     const notice = loaded.notices.find((n) => n.path === path);
     expect(notice?.message).toContain('not a document');
     expect(notice?.message).toContain('its text is not UTF-8 (its bytes look like Windows-1252)');
@@ -217,7 +195,7 @@ describe('the load reports each non-UTF-8 file it holds', () => {
 
     const loaded = await readProject(fs);
 
-    expect(loaded.encodingIssues).toEqual([{ path, kind: 'codex', size: bytes.length, encoding: 'windows-1252' }]);
+    expect(loaded.encodingIssues).toEqual([issue(path, bytes, 'windows-1252', 'codex')]);
     expect(loaded.state.declinedCodexFiles.has('c_5H8QK2M9RT.md')).toBe(true);
     expect(loaded.notices.find((n) => n.path === path)?.message).toContain('not UTF-8 text (its bytes look like Windows-1252)');
   });
@@ -253,7 +231,7 @@ describe('the load reports each non-UTF-8 file it holds', () => {
     const imported = await importProjectZip(zip);
     const loaded = await readProject(imported.fs);
 
-    expect(loaded.encodingIssues).toEqual([{ path, kind: 'document', size: bytes.length, encoding: 'windows-1252' }]);
+    expect(loaded.encodingIssues).toEqual([issue(path, bytes, 'windows-1252')]);
     expect(loaded.state.declinedDocFiles.has(`${docId}.md`)).toBe(true);
   });
 
@@ -269,9 +247,7 @@ describe('the load reports each non-UTF-8 file it holds', () => {
     const recovered = await recoverProject(fs, { now: NOW });
     expect(recovered.status).toBe('ok');
     if (recovered.status !== 'ok') return;
-    expect(recovered.offer.encodingIssues).toEqual([
-      { path, kind: 'document', size: bytes.length, encoding: 'windows-1252' },
-    ]);
+    expect(recovered.offer.encodingIssues).toEqual([issue(path, bytes, 'windows-1252')]);
   });
 
   it('the rebuild arm of recovery reports it too', async () => {
@@ -283,9 +259,7 @@ describe('the load reports each non-UTF-8 file it holds', () => {
     const recovered = await recoverProject(fs, { now: NOW });
     expect(recovered.status).toBe('needs-consent');
     if (recovered.status !== 'needs-consent') return;
-    expect(recovered.offer.encodingIssues).toEqual([
-      { path, kind: 'document', size: CP1252.length, encoding: 'windows-1252' },
-    ]);
+    expect(recovered.offer.encodingIssues).toEqual([issue(path, CP1252, 'windows-1252')]);
   });
 });
 
@@ -324,9 +298,7 @@ describe('detectEncoding scores the candidate encodings side by side', () => {
     const detection = detectEncoding(BIG5);
     expect(detection.best).toBe('big5');
     expect(detection.candidates[0]?.encoding).toBe('big5');
-    // The single guess calls these bytes windows-1252 — they carry no byte it
-    // can rule out. Scoring the decode is what tells a Han text from a Western
-    // one the histogram cannot see.
+    // The byte histogram cannot rule these bytes out of windows-1252; scoring the decode can.
     expect(guessEncoding(BIG5)).toBe('windows-1252');
     expect(decodeAs(BIG5, 'big5').text).toMatch(/[\u4e00-\u9fff]/);
   });
@@ -374,14 +346,16 @@ describe('decodeAs and decodeStrict read the file the way the writer picked', ()
 });
 
 describe('encodingName names every decodable encoding', () => {
-  it('names the guesses and the candidates alike', () => {
-    expect(encodingName('utf-16le')).toBe('UTF-16, little-endian');
-    expect(encodingName('utf-16be')).toBe('UTF-16, big-endian');
-    expect(encodingName('windows-1252')).toBe('Windows-1252');
-    expect(encodingName('iso-8859-15')).toBe('ISO-8859-15');
-    expect(encodingName('gb18030')).toBe('GB18030');
-    expect(encodingName('big5')).toBe('Big5');
-    expect(encodingName('shift_jis')).toBe('Shift JIS');
-    expect(encodingName('euc-kr')).toBe('EUC-KR');
+  it.each([
+    ['utf-16le', 'UTF-16, little-endian'],
+    ['utf-16be', 'UTF-16, big-endian'],
+    ['windows-1252', 'Windows-1252'],
+    ['iso-8859-15', 'ISO-8859-15'],
+    ['gb18030', 'GB18030'],
+    ['big5', 'Big5'],
+    ['shift_jis', 'Shift JIS'],
+    ['euc-kr', 'EUC-KR'],
+  ] as const)('names %s %s', (encoding, name) => {
+    expect(encodingName(encoding)).toBe(name);
   });
 });
