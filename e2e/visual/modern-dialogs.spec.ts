@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { NO_PIN } from '../classic-pin.js';
 import { settle } from '../a11y-support.js';
-import { blur, landing, shot as pageShot, still } from './still.js';
+import { blur, landing, lighthouse, shot as pageShot, still } from './still.js';
 
 /**
  * Modern's dialogs and projects screen (modern-interface.md §15.4; M10, #311): Home, the Export dialog, Settings › Appearance and a
@@ -32,9 +32,7 @@ async function openBinder(page: Page): Promise<void> {
 }
 
 async function project(page: Page): Promise<void> {
-  await page.getByLabel('Project name').fill('The Lighthouse Keeper');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page.getByTestId('modern-stage')).toBeVisible();
+  await lighthouse(page);
   await openBinder(page);
   await landing(page);
 }

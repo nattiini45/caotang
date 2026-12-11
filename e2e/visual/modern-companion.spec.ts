@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { NO_PIN } from '../classic-pin.js';
 import { leaveBinder, openBinder } from '../modern-support.js';
-import { blur, dismissBanner, landing, shot, still } from './still.js';
+import { blur, dismissBanner, landing, lighthouse, shot, still } from './still.js';
 
 /**
  * The agent's companion window (M8, #309; modern-interface.md §15.4): open beside the page at 1,440 by 900 and as a sheet at 1,280 by
@@ -16,9 +16,7 @@ test.use({ storageState: NO_PIN, actionTimeout: 15_000 });
 async function start(page: Page, scheme: 'light' | 'dark', solid: boolean): Promise<void> {
   await still(page, { scheme, shell: 'modern', theme: true, solid });
   await page.goto('/');
-  await page.getByLabel('Project name').fill('The Lighthouse Keeper');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page.getByTestId('modern-stage')).toBeVisible();
+  await lighthouse(page);
   await openBinder(page);
   await landing(page);
   await dismissBanner(page);

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { NO_PIN } from '../classic-pin.js';
 import { masks } from './visual-support.js';
-import { blur, dismissBanner, still } from './still.js';
+import { blur, dismissBanner, lighthouse, still } from './still.js';
 
 /**
  * The ornaments sit on the pixel grid, so their text rasterizes the same whichever layer it is painted in (#644).
@@ -23,9 +23,7 @@ test('the ornament rasterizes the same with and without its own compositing laye
   test.setTimeout(90_000);
   await still(page, { scheme: 'dark', shell: 'modern', theme: true });
   await page.goto('/');
-  await page.getByLabel('Project name').fill('The Lighthouse Keeper');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page.getByTestId('modern-stage')).toBeVisible();
+  await lighthouse(page);
   await dismissBanner(page);
   await page.mouse.move(1300, 450);
   await blur(page);

@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { NO_PIN } from '../classic-pin.js';
-import { blur, dismissBanner, landing, shot, still } from './still.js';
+import { openBinder } from '../modern-support.js';
+import { blur, dismissBanner, landing, lighthouse, shot, still } from './still.js';
 
 /**
  * Modern's bare page (modern-interface.md §15.4, M4 #305): the stage, the wallpaper and the page of paper with one scene on it, at
@@ -18,13 +19,10 @@ test.use({ storageState: NO_PIN, actionTimeout: 15_000 });
 async function start(page: Page, scheme: 'light' | 'dark', solid: boolean): Promise<void> {
   await still(page, { scheme, shell: 'modern', theme: true, solid });
   await page.goto('/');
-  await page.getByLabel('Project name').fill('The Lighthouse Keeper');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page.getByTestId('modern-stage')).toBeVisible();
+  await lighthouse(page);
   // The binder is in the sidebar (#307), inert while closed: open it from the tab bar, make the chapter and the scene, and let it close
   // as the pointer leaves.
-  await page.getByRole('navigation', { name: 'Binder' }).getByRole('button', { name: 'Binder', exact: true }).click();
-  await expect(page.getByTestId('modern-binder')).toHaveAttribute('data-state', 'open');
+  await openBinder(page);
   await landing(page);
   // The storage notice floats over the page's top until #311 makes notices toasts; dismissed so the baseline shows the bare page.
   await dismissBanner(page);

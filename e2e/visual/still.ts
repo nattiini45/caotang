@@ -53,6 +53,13 @@ export async function shot(page: Page, name: string): Promise<void> {
   await expect(page).toHaveScreenshot(`${name}.png`, { ...STILL, mask: masks(page) });
 }
 
+/** A new project, The Lighthouse Keeper, made from the projects screen and open on Modern's stage. */
+export async function lighthouse(page: Page): Promise<void> {
+  await page.getByLabel('Project name').fill('The Lighthouse Keeper');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(page.getByTestId('modern-stage')).toBeVisible();
+}
+
 /** Chapter 1 holding one scene, The Landing, written in and saved; call it once the binder is shown. */
 export async function landing(page: Page): Promise<void> {
   await firstChapter(page);

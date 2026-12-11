@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { NO_PIN } from '../classic-pin.js';
 import { waitForSaved } from '../support.js';
-import { blur, dismissBanner, shot, still } from './still.js';
+import { blur, dismissBanner, lighthouse, shot, still } from './still.js';
 
 /**
  * Modern's narrow layout (M11, #312; modern-interface.md §13, §15.4) at 390 by 844: the bare page between the compact capsule and the
@@ -20,9 +20,7 @@ async function start(page: Page, scheme: 'light' | 'dark', solid: boolean): Prom
   await page.setViewportSize(PHONE);
   await still(page, { scheme, shell: 'modern', theme: true, solid });
   await page.goto('/');
-  await page.getByLabel('Project name').fill('The Lighthouse Keeper');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page.getByTestId('modern-stage')).toBeVisible();
+  await lighthouse(page);
   // The binder is in the drawer: its button opens it for the empty manuscript's Create Chapter 1.
   await page.getByTestId('modern-narrow-binder').click();
   await expect(page.getByTestId('modern-drawer')).toHaveAttribute('data-state', 'open');
