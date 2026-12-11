@@ -14,6 +14,7 @@
 
 import { canonicalJson, sha256Hex } from './canonical.js';
 import type { ToolPin } from './config.js';
+import { byKey } from './util.js';
 
 /** One listed tool, as the diff sees it: its qualified name and its candidate hash, and the server's own name for it when a review keeps it. */
 export interface ListedPin {
@@ -72,7 +73,7 @@ export function hasDelta(delta: PinDelta): boolean {
  * get approved by accident.
  */
 export async function listingFingerprint(listed: readonly ListedPin[], removed: readonly string[]): Promise<string> {
-  const sortedListed = [...listed].sort((a, b) => (a.qualifiedName < b.qualifiedName ? -1 : a.qualifiedName > b.qualifiedName ? 1 : 0));
+  const sortedListed = [...listed].sort(byKey((tool) => tool.qualifiedName));
   return sha256Hex(canonicalJson({ listed: sortedListed.map((tool) => [tool.qualifiedName, tool.hash]), removed: [...removed].sort() }));
 }
 

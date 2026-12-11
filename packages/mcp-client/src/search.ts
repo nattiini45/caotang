@@ -23,7 +23,7 @@ import { err, ok, param, type ObjectSpec } from '@caotang/bus';
 import type { ExternalToolDescriptor, IndexedTools } from './client-types.js';
 import { isRecord } from '@caotang/ids';
 
-import { clipChars } from './util.js';
+import { byKey, clipChars } from './util.js';
 
 export const TOOL_SEARCH_NAME = 'tool.search' as const;
 
@@ -194,7 +194,7 @@ export interface LoadedTools {
 export function createLoadedTools(): LoadedTools {
   let turn: string | undefined;
   let loaded = new Map<string, LoadedTool>();
-  const sorted = (): LoadedTool[] => [...loaded.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, tool]) => tool);
+  const sorted = (): LoadedTool[] => [...loaded.entries()].sort(byKey(([name]) => name)).map(([, tool]) => tool);
   return {
     beginTurn(turnId) {
       turn = turnId;

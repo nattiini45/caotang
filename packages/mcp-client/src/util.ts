@@ -17,3 +17,12 @@ export function clipChars(text: string, max: number): string {
   }
   return `${out}…`;
 }
+
+/** A comparator on one string key, in UTF-16 code-unit order (the order `sort()` gives strings), so no order depends on the locale. */
+export function byKey<T>(keyOf: (item: T) => string): (a: T, b: T) => number {
+  return (a, b) => {
+    const x = keyOf(a);
+    const y = keyOf(b);
+    return x < y ? -1 : x > y ? 1 : 0;
+  };
+}

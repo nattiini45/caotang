@@ -22,7 +22,7 @@ import type { ExternalPromptDescriptor, ExternalResourceDescriptor, ExternalTool
 import type { McpServerConfig, ToolPin } from './config.js';
 import { diffPins, hasDelta, listingFingerprint, pinsAfterReview, pinStateOf, type ListedPin, type PinDelta } from './pins.js';
 import { effectiveRiskOf } from './risk.js';
-import { defined } from './util.js';
+import { byKey, defined } from './util.js';
 import type { McpWire, WireAnnotations, WireCapabilities, WireOptions, WireTool } from './wire.js';
 
 /**
@@ -81,7 +81,7 @@ export function isEnabledTool(server: McpServerConfig, toolName: string): boolea
 export async function buildListing(server: McpServerConfig, tools: readonly WireTool[]): Promise<Listing> {
   const seen = new Set<string>();
   const listed: ListedTool[] = [];
-  const ordered = [...tools].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const ordered = [...tools].sort(byKey((tool) => tool.name));
   // The model sees each tool's alias (alias.ts); the server still gets its own name in tools/call.
   const aliases = await modelSafeAliases(ordered.map((tool) => tool.name), QUALIFIED_NAME_MAX - prefixOf(server.key).length);
   for (const tool of ordered) {

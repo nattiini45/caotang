@@ -23,8 +23,10 @@
  * stopped partway through such a match. Both refusals are `unsupported`, so the call is refused by name.
  */
 
-import { canonicalJson } from './canonical.js';
 import { isRecord } from '@caotang/ids';
+
+import { canonicalJson } from './canonical.js';
+import { byKey } from './util.js';
 
 /** One violation: where it is (a JSON pointer, `''` for the root) and what is wrong there. */
 export interface SchemaFailure {
@@ -85,7 +87,7 @@ export function validateArguments(schema: unknown, value: unknown): SchemaVerdic
   }
   if (failures.length === 0) return { ok: true };
   // Ordered by path, so the same arguments always produce the same list in the same order.
-  failures.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  failures.sort(byKey((failure) => failure.path));
   return { ok: false, failures };
 }
 

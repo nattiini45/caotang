@@ -10,6 +10,7 @@
 import { canonicalJson, sha256Hex, subjectHash } from './canonical.js';
 import type { ToolPin } from './config.js';
 import { pinStateOf, type PinState } from './pins.js';
+import { byKey } from './util.js';
 import type { WirePrompt, WireResource, WireResourceTemplate } from './wire.js';
 
 /** The most of each kind that is kept from one server. A listing past it is cut, and the card says so. */
@@ -62,7 +63,7 @@ export const EMPTY_CATALOG: Catalog = { resources: [], templates: [], prompts: [
 function byName<T>(items: readonly T[], keyOf: (item: T) => string): T[] {
   const seen = new Set<string>();
   const kept: T[] = [];
-  for (const item of [...items].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0))) {
+  for (const item of [...items].sort(byKey(keyOf))) {
     const key = keyOf(item);
     // A name that would be an own key of a pin map under the wrong name is not kept; the rest of the list is.
     if (seen.has(key) || key === '__proto__') continue;
