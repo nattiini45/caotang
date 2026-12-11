@@ -76,7 +76,13 @@
 .tl-fold:focus-visible,
 .tl-chip:focus-visible,
 .tl-show summary:focus-visible,
-.tl-agenda-wrap:focus-visible {
+.tl-agenda-wrap:focus-visible,
+.tl-save:focus-visible,
+.tl-calendar-box:focus-visible,
+.tl-calendar-field select:focus-visible,
+.tl-thumb:focus-visible,
+.tl-pin:focus-visible,
+.tl-picture-button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -105,34 +111,24 @@
   font-size: 12.5px;
 }
 
-.tl-show summary {
-  cursor: pointer;
+.tl-show summary,
+.tl-save {
   padding: 5px 12px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: var(--raised);
   color: var(--ink-soft);
+  cursor: pointer;
 }
 
 .tl-save {
   font: inherit;
   font-size: 12.5px;
-  padding: 5px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--raised);
-  color: var(--ink-soft);
-  cursor: pointer;
 }
 
 .tl-save:disabled {
   cursor: progress;
   color: var(--muted);
-}
-
-.tl-save:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
 }
 
 .tl-show-body {
@@ -151,9 +147,10 @@
 }
 
 .tl-check {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
+  flex: none;
   color: var(--ink);
 }
 
@@ -193,10 +190,24 @@
   position: relative;
 }
 
-.tl-svg {
+/* The layers of the canvas start at its corner; the view places each box from there with a transform. */
+.tl-svg,
+.tl-band,
+.tl-fold,
+.tl-break-link,
+.tl-grid,
+.tl-pins,
+.tl-row,
+.tl-chip,
+.tl-ghost,
+.tl-drag-ghost,
+.tl-pin {
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
+}
+
+.tl-svg {
   pointer-events: none;
   font-size: 11px;
   fill: var(--muted);
@@ -254,11 +265,7 @@
   fill: var(--danger-soft);
 }
 
-.tl-pat-line {
-  stroke: var(--danger);
-  stroke-width: 1;
-}
-
+.tl-pat-line,
 .tl-gap-band rect {
   stroke: var(--danger);
   stroke-width: 1;
@@ -340,13 +347,16 @@
   stroke-width: 3.5;
 }
 
-.tl-band {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 0;
+.tl-band,
+.tl-rowhead,
+.tl-shelf-item,
+.tl-thumb-name {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.tl-band {
   padding-inline: 6px;
   font-size: 11px;
   line-height: 18px;
@@ -357,9 +367,6 @@
 }
 
 .tl-fold {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 0;
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -371,9 +378,6 @@
 }
 
 .tl-break-link {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 0;
   padding: 0;
   border: none;
   background: transparent;
@@ -382,19 +386,14 @@
 
 /* ----- the grid ----- */
 
-.tl-grid {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 0;
+.tl-grid,
+.tl-pins {
   inline-size: 100%;
   block-size: 100%;
   pointer-events: none;
 }
 
 .tl-row {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 0;
   display: flex;
   pointer-events: none;
 }
@@ -410,9 +409,6 @@
   flex: none;
   inline-size: 148px;
   padding-inline: 8px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   font-size: 12px;
   line-height: 30px;
   color: var(--ink-soft);
@@ -429,9 +425,6 @@
 }
 
 .tl-chip {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 0;
   z-index: 2;
   display: flex;
   align-items: center;
@@ -448,6 +441,8 @@
   box-sizing: border-box;
   pointer-events: auto;
   cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .tl-chip[data-part='prologue'],
@@ -499,13 +494,16 @@
   font-weight: 600;
 }
 
-.tl-chip[aria-selected='true'] {
+.tl-chip[aria-selected='true'],
+.tl-shelf-item.is-selected {
   background: var(--accent);
   color: var(--accent-ink);
   border-color: var(--accent);
 }
 
-.tl-chip[aria-current='true'] {
+.tl-chip[aria-current='true'],
+.tl-shelf-item[aria-current='true'],
+.tl-pin[data-marked='true'] {
   box-shadow: 0 0 0 2px var(--ink);
 }
 
@@ -567,7 +565,8 @@
   color: var(--muted);
 }
 
-.tl-media {
+.tl-media,
+.tl-pictures {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 8px;
@@ -626,9 +625,6 @@
   gap: 4px;
   max-inline-size: 240px;
   padding: 3px 8px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
   font: inherit;
   font-size: 12px;
   color: var(--ink);
@@ -638,19 +634,9 @@
   cursor: pointer;
 }
 
-.tl-shelf-item.is-selected {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-color: var(--accent);
-}
-
 .tl-shelf-item.is-cycle {
   border-style: dashed;
   border-color: var(--danger);
-}
-
-.tl-shelf-item[aria-current='true'] {
-  box-shadow: 0 0 0 2px var(--ink);
 }
 
 /* ----- the Agenda ----- */
@@ -728,64 +714,7 @@
   }
 }
 
-@media (forced-colors: active) {
-  .tl-chip,
-  .tl-shelf-item {
-    background: Canvas;
-    color: CanvasText;
-    border-color: CanvasText;
-    forced-color-adjust: none;
-  }
-
-  .tl-chip[aria-selected='true'],
-  .tl-shelf-item.is-selected {
-    background: Highlight;
-    color: HighlightText;
-    border-color: HighlightText;
-  }
-
-  .tl-chip[aria-current='true'],
-  .tl-shelf-item[aria-current='true'] {
-    outline: 2px solid Mark;
-    box-shadow: none;
-  }
-
-  .tl-badge {
-    background: Canvas;
-    color: CanvasText;
-  }
-
-  .tl-svg {
-    forced-color-adjust: auto;
-  }
-
-  .tl-conn path,
-  .tl-tick line,
-  .tl-gap-band rect,
-  .tl-zone {
-    stroke: CanvasText;
-  }
-
-  .tl-zone,
-  .tl-pat-bg {
-    fill: Canvas;
-  }
-
-  .tl-zone-label,
-  .tl-tick text,
-  .tl-conn text,
-  .tl-break text,
-  .tl-gap-band text {
-    fill: CanvasText;
-  }
-}
-
 /* ----- proposals: the ghosts, the tray and the forms (timeline.md §4) ----- */
-
-.tl-chip {
-  user-select: none;
-  -webkit-user-select: none;
-}
 
 .tl-chip[data-proposed='true'] {
   opacity: 0.45;
@@ -798,9 +727,6 @@
 
 .tl-ghost,
 .tl-drag-ghost {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 0;
   z-index: 4;
   box-sizing: border-box;
   border: 2px dashed var(--accent);
@@ -896,13 +822,6 @@
 
 .tl-row-proposal.is-suggestion {
   border-style: dotted;
-}
-
-.tl-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
 }
 
 .tl-row-body {
@@ -1016,39 +935,6 @@
   list-style: none;
 }
 
-@media (forced-colors: active) {
-  .tl-ghost,
-  .tl-drag-ghost {
-    background: Canvas;
-    border-color: Highlight;
-    forced-color-adjust: none;
-  }
-
-  .tl-pnum {
-    background: CanvasText;
-    color: Canvas;
-    forced-color-adjust: none;
-  }
-
-  .tl-ghost-link {
-    stroke: Highlight;
-  }
-
-  .tl-chip[data-proposed='true'] {
-    opacity: 1;
-    border-style: dotted;
-  }
-
-  .tl-tray,
-  .tl-row-proposal {
-    border-color: CanvasText;
-  }
-
-  .tl-row-proposal.is-stale {
-    border-style: dashed;
-  }
-}
-
 /* The calendar dialog (timeline.md §3.8): plain controls on the workspace's own tokens, so both themes read correctly. */
 .tl-calendar {
   inline-size: min(40rem, calc(100vw - 2rem));
@@ -1127,12 +1013,6 @@
 
 .tl-calendar-box[aria-invalid='true'] {
   border-color: var(--danger, currentColor);
-}
-
-.tl-calendar-box:focus-visible,
-.tl-calendar-field select:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
 }
 
 .tl-calendar-status p,
@@ -1226,26 +1106,7 @@
   color: var(--accent-ink);
 }
 
-.tl-thumb:focus-visible,
-.tl-pin:focus-visible,
-.tl-picture-button:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.tl-pins {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  pointer-events: none;
-}
-
 .tl-pin {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 0;
   z-index: 3;
   border: 2px solid var(--accent);
   border-radius: 4px;
@@ -1268,10 +1129,6 @@
 .tl-pin[data-proposed='true'] {
   opacity: 0.45;
   border-style: dashed;
-}
-
-.tl-pin[data-marked='true'] {
-  box-shadow: 0 0 0 2px var(--ink);
 }
 
 .tl-pin[data-marked='true']::before {
@@ -1307,15 +1164,6 @@
   background: var(--accent-soft);
 }
 
-.tl-pictures {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
 .tl-picture-button {
   display: inline-flex;
   align-items: center;
@@ -1331,13 +1179,88 @@
   border-radius: 3px;
 }
 
-.tl-thumb-name {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 @media (forced-colors: active) {
+  .tl-chip,
+  .tl-shelf-item {
+    background: Canvas;
+    color: CanvasText;
+    border-color: CanvasText;
+    forced-color-adjust: none;
+  }
+
+  .tl-chip[aria-selected='true'],
+  .tl-shelf-item.is-selected {
+    background: Highlight;
+    color: HighlightText;
+    border-color: HighlightText;
+  }
+
+  .tl-chip[aria-current='true'],
+  .tl-shelf-item[aria-current='true'] {
+    outline: 2px solid Mark;
+    box-shadow: none;
+  }
+
+  .tl-badge {
+    background: Canvas;
+    color: CanvasText;
+  }
+
+  .tl-svg {
+    forced-color-adjust: auto;
+  }
+
+  .tl-conn path,
+  .tl-tick line,
+  .tl-gap-band rect,
+  .tl-zone {
+    stroke: CanvasText;
+  }
+
+  .tl-zone,
+  .tl-pat-bg {
+    fill: Canvas;
+  }
+
+  .tl-zone-label,
+  .tl-tick text,
+  .tl-conn text,
+  .tl-break text,
+  .tl-gap-band text {
+    fill: CanvasText;
+  }
+
+  .tl-ghost,
+  .tl-drag-ghost {
+    background: Canvas;
+    border-color: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .tl-pnum {
+    background: CanvasText;
+    color: Canvas;
+    forced-color-adjust: none;
+  }
+
+  .tl-ghost-link {
+    stroke: Highlight;
+  }
+
+  .tl-chip[data-proposed='true'] {
+    opacity: 1;
+    border-style: dotted;
+  }
+
+  .tl-tray,
+  .tl-row-proposal {
+    border-color: CanvasText;
+  }
+
+  .tl-row-proposal.is-stale {
+    border-style: dashed;
+  }
+
   .tl-thumb,
   .tl-pin {
     background: Canvas;
