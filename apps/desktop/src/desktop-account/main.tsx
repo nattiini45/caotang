@@ -98,12 +98,14 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
     return () => { delete host.renewAccountLease; };
   }, []);
 
+  const fail = (error: unknown, fallback: Problem) => setNotice(error instanceof RemoteSessionError ? 'signedOut' : fallback);
+
   const run = async (action: () => Promise<void>, fallback: Problem = 'unavailable') => {
     if (busy) return;
     setBusy(true);
     setNotice(null);
     try { await action(); }
-    catch (error) { setNotice(error instanceof RemoteSessionError ? 'signedOut' : fallback); }
+    catch (error) { fail(error, fallback); }
     finally { setBusy(false); }
   };
 
@@ -162,13 +164,13 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
       }
       setUnlocked({ master, projects, unreadable });
     } catch (error) {
-      setNotice(error instanceof RemoteSessionError ? 'signedOut' : 'listFailed');
+      fail(error, 'listFailed');
     }
   };
 
   const settle = async (result: AccountState, origin: string) => {
     try { await accept(result, origin); }
-    catch (error) { setNotice(error instanceof RemoteSessionError ? 'signedOut' : 'unavailable'); }
+    catch (error) { fail(error, 'unavailable'); }
   };
 
   const begin = (origin: string) => run(async () => {
@@ -230,15 +232,13 @@ function AccountWindow({ native }: { readonly native: AccountBridge }) {
   }, [native, restored, session, unlocked]);
 
   useEffect(() => {
-    const stop = native.onOpenProject((projectId) => {
-      wanted.current = projectId;
-      setOpenRequest((count) => count + 1);
-    });
-    void native.takeOpen().then((projectId) => {
+    const want = (projectId: string | null) => {
       if (projectId === null) return;
       wanted.current = projectId;
       setOpenRequest((count) => count + 1);
-    });
+    };
+    const stop = native.onOpenProject(want);
+    void native.takeOpen().then(want);
     return stop;
   }, [native]);
 

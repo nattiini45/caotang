@@ -27,16 +27,18 @@ if (root && parentWindow !== window && parentWindow.location.origin === ACCOUNT_
   const native = bridge(parentWindow);
   const mount = parentWindow.document.getElementById('account-recovery-actions');
   if (native) {
+    /** While a close is being decided the frame and the recovery actions take no input. */
+    const setClosing = (value: boolean): void => {
+      closing = value;
+      root.inert = value;
+      if (mount) mount.inert = value;
+    };
     (window as AccountStudioWindow).closeAccountProject = async () => {
       if (closing) return false;
-      closing = true;
-      root.inert = true;
-      if (mount) mount.inert = true;
+      setClosing(true);
       const target = editing === undefined ? null : hostedTargetFor(editing);
       if (target && !await target.canLeave()) {
-        root.inert = false;
-        if (mount) mount.inert = false;
-        closing = false;
+        setClosing(false);
         return false;
       }
       receiver?.lock();

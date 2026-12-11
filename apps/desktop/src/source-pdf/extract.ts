@@ -6,6 +6,7 @@
  * boxes the reader's text layer paints. Nothing here renders, fetches or evaluates PDF JavaScript.
  */
 
+import { isRecord } from '@caotang/ids';
 import type { ProjectionPage, ProjectionTextItem, ReadingProjection } from '@caotang/sources';
 
 export const PDFJS_EXTRACTOR = 'pdfjs-6.4.299';
@@ -91,7 +92,7 @@ interface PdfTextItem {
 
 function textItems(items: readonly unknown[]): PdfTextItem[] {
   return items.flatMap((raw) => {
-    if (typeof raw !== 'object' || raw === null) return [];
+    if (!isRecord(raw)) return [];
     const item = raw as TextItemLike;
     if (typeof item.str !== 'string' || item.str === '') return [];
     const width = numberOf(item.width);
@@ -140,8 +141,7 @@ function extractPage(items: readonly unknown[], box: { x0: number; y0: number; w
 }
 
 function metadataText(info: unknown, key: string): string | undefined {
-  if (typeof info !== 'object' || info === null) return undefined;
-  const value = (info as Record<string, unknown>)[key];
+  const value = isRecord(info) ? info[key] : undefined;
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
 }
 
