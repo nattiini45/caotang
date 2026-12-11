@@ -6,26 +6,12 @@
 
 import { describe, expect, it } from 'vitest';
 
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type Command,
-  type CommandName,
-  type UndoStore,
-} from '@caotang/bus';
-import { newId } from '@caotang/ids';
+import type { CommandName } from '@caotang/bus';
+import { expectOk } from '@caotang/bus/testing';
 
 import { declarationChangeWords, dismissalWordsOf, runWordsOf } from '../src/coherence-words.js';
-import {
-  createProjectCommandRegistry,
-  emptyCoherenceState,
-  type ProjectState,
-} from '../src/index.js';
-import { projectWith } from '../src/testing.js';
+import { emptyCoherenceState, type ProjectState } from '../src/index.js';
+import { projectWith, storeHarness } from '../src/testing.js';
 
 const OPENED = new Date('2026-10-01T09:00:00.000Z');
 const clock = { now: () => Date.parse('2026-10-08T10:00:00.000Z') };
@@ -64,23 +50,9 @@ function fixture(status: 'open' | 'fixed' = 'open'): ProjectState {
 
 /** One send as the writer, on a fresh project: the activity log's summary for it. A refusal fails the test, since the summary is the point. */
 function writerSummaryOf(name: CommandName, params: Record<string, unknown>, status: 'open' | 'fixed' = 'open'): string {
-  const state = fixture(status);
-  const registry = createProjectCommandRegistry({ clock });
-  const log = createActivityLog();
-  const undo: UndoStore = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log,
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  const command: Command = { id: newId('cmd'), name, params, issuedBy: 'user', createdAt: clock.now() };
-  const result = execute(command, bus, registry);
-  if (!result.ok) throw new Error(`refused: ${result.error.code}: ${result.error.message}`);
-  return log.entries().at(-1)?.summary ?? '';
+  const h = storeHarness({ state: fixture(status), clock, createdAt: clock.now() });
+  expectOk(h.send(name, params));
+  return h.log.entries().at(-1)?.summary ?? '';
 }
 
 describe('the coherence words name a change in the writer’s terms (coherence.md §7.1, §8)', () => {

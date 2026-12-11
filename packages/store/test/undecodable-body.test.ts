@@ -1,9 +1,6 @@
 /**
- * A file whose bytes are not UTF-8 text. The state holds text only (state.ts), so the
- * loader holds such a file in place rather than decoding it lossily: the load keeps
- * the file, says which one it is, and no save writes over it (write.ts). Before this
- * the loader threw on the first one, so a Windows-1252 chapter stopped a project from
- * opening at all.
+ * A file whose bytes are not UTF-8 text. The state holds text only (state.ts), so the loader holds such a file in place
+ * rather than decoding it lossily: the load keeps the file, says which one it is, and no save writes over it (write.ts).
  */
 import { describe, expect, it } from 'vitest';
 import { zipSync } from 'fflate';
@@ -17,6 +14,7 @@ import {
   writeProject,
 } from '../src/index.js';
 import { projectWith } from '../src/testing.js';
+import { savedFolder } from './project-folder-fixture.js';
 
 const NOW = new Date('2026-10-02T15:00:00.000Z');
 const ENC = new TextEncoder();
@@ -25,15 +23,10 @@ const BODY = 'The ferry was late.';
 /** A project on disk, written by the real writer, with one document holding {@link BODY}. */
 async function writtenProject(): Promise<{ fs: MemoryArtifactFs; docId: string }> {
   const state = projectWith({ now: NOW, nodes: [{ title: 'The Landing', body: BODY }] });
-  const fs = new MemoryArtifactFs();
-  await writeProject(fs, state, { now: NOW });
-  return { fs, docId: state.manifest.tree.at(-1)!.id };
+  return { fs: await savedFolder(state, NOW), docId: state.manifest.tree.at(-1)!.id };
 }
 
-/**
- * The file the writer left, with {@link BODY} replaced by Windows-1252 bytes: `é` is
- * 0xE9 there, and 0xE9 on its own is not UTF-8. The front matter stays as written.
- */
+/** The file the writer left, with {@link BODY} replaced by Windows-1252 bytes (a lone 0xE9 `é` is not UTF-8). */
 function withWindows1252Body(text: string): Uint8Array {
   const at = text.indexOf(BODY);
   if (at < 0) throw new Error('the fixture body is not in the file');
@@ -56,7 +49,6 @@ describe('a body that is not UTF-8 text is held in place (read.ts readUtf8)', ()
 
     const notice = loaded.notices.find((n) => n.path === path);
     expect(notice?.message).toContain('not UTF-8');
-    // The node stays in the tree, with no body record: the state holds no text for it.
     expect(loaded.state.manifest.tree.some((n) => n.id === docId)).toBe(true);
     expect(loaded.state.documents.has(docId)).toBe(false);
     expect(loaded.state.declinedDocFiles.has(`${docId}.md`)).toBe(true);
@@ -72,8 +64,7 @@ describe('a body that is not UTF-8 text is held in place (read.ts readUtf8)', ()
     await writeProject(fs, loaded.state, { now: NOW });
     expect(Buffer.from(fs.snapshotBytes()[path]!).equals(Buffer.from(original))).toBe(true);
 
-    // A target that does not hold the file cannot be given the empty body the state
-    // would otherwise write, so both an export and a copy into a new folder refuse.
+    // A target that does not hold the file would get an empty body, so an export and a copy refuse.
     await expect(writeProject(new MemoryArtifactFs(), loaded.state, { now: NOW })).rejects.toThrow(
       'it will not write an empty document in its place',
     );

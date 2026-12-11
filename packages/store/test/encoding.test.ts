@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { zipSync } from 'fflate';
 
 import {
-  MemoryArtifactFs,
   RECOVERED_TITLE,
   decodeAs,
   decodeForPreview,
@@ -15,9 +14,10 @@ import {
   importProjectZip,
   readProject,
   recoverProject,
-  writeProject,
+  type MemoryArtifactFs,
 } from '../src/index.js';
 import { projectWith, type NodeSpec } from '../src/testing.js';
+import { savedFolder } from './project-folder-fixture.js';
 
 const NOW = new Date('2026-10-02T15:00:00.000Z');
 const ENC = new TextEncoder();
@@ -26,9 +26,7 @@ const BODY = 'The ferry was late.';
 /** A project on disk, written by the real writer, with one document holding {@link BODY} and any `more` nodes after it. */
 async function writtenProject(more: NodeSpec[] = []): Promise<{ fs: MemoryArtifactFs; docId: string }> {
   const state = projectWith({ now: NOW, nodes: [{ title: 'The Landing', body: BODY, id: 'n_3W8RN2TQ6C' }, ...more] });
-  const fs = new MemoryArtifactFs();
-  await writeProject(fs, state, { now: NOW });
-  return { fs, docId: 'n_3W8RN2TQ6C' };
+  return { fs: await savedFolder(state, NOW), docId: 'n_3W8RN2TQ6C' };
 }
 
 /** One `encodingIssues` entry for `bytes` at `path`. */
