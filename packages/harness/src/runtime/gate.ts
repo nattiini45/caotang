@@ -6,7 +6,7 @@
 import type { CommandError, PermissionContext } from '@caotang/bus';
 
 import { invalidParams, refusal } from '../errors.js';
-import { blockWords, hookLabel, type blockOf } from '../hooks.js';
+import { blockWords, hookLabel, type BlockedRun } from '../hooks.js';
 import type { ToolMetadata, ToolRisk } from '../metadata.js';
 import type { CallParams, MacroEntry, NativeEntry, PortEntry, PreparedCall, ToolCall, TurnContext } from '../types.js';
 import { canonicalJson } from '../util.js';
@@ -211,7 +211,7 @@ export function toolGrant(meta: ToolMetadata, turn: TurnContext, externalWrites:
   return GRANTS[meta.risk](meta, turn, externalWrites);
 }
 
-export function hookBlocked(run: NonNullable<ReturnType<typeof blockOf>>, tool: string, afterHook = false): CommandError {
+export function hookBlocked(run: BlockedRun, tool: string, afterHook = false): CommandError {
   return refusal('permission-denied', `${blockWords(run, tool)} ${afterHook ? 'The original tool did not run.' : 'Nothing was run.'}`, {
     target: tool,
     correctiveHint: 'change the step so the hook passes, or tell the writer which hook is in the way; only the writer can change a hook',
