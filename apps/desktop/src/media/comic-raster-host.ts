@@ -4,35 +4,20 @@
  * is tested without a browser; this file only reaches for the browser's objects, so a real canvas is the one thing here that is not unit tested.
  */
 
-import { BANGERS_FAMILY, COMIC_NEUE_FAMILY } from '@caotang/comic';
 import type { ComicLetteringFace } from '@caotang/pdf-fonts';
 
 import { loadComicLetteringFontOverHttp } from '../app/fallback-fonts.js';
-import type { ComicRasterHost, RasterImage, RasterSurface } from './comic-raster.js';
-
-interface FaceSpec {
-  readonly face: ComicLetteringFace;
-  readonly family: string;
-  readonly weight: string;
-  readonly style: string;
-}
-
-/** The five faces, registered under descriptors that match the CSS `fontFor` writes, so a canvas font string finds each one. */
-const FACES: readonly FaceSpec[] = [
-  { face: 'regular', family: COMIC_NEUE_FAMILY, weight: '400', style: 'normal' },
-  { face: 'italic', family: COMIC_NEUE_FAMILY, weight: '400', style: 'italic' },
-  { face: 'bold', family: COMIC_NEUE_FAMILY, weight: '700', style: 'normal' },
-  { face: 'bold-italic', family: COMIC_NEUE_FAMILY, weight: '700', style: 'italic' },
-  { face: 'sfx', family: BANGERS_FAMILY, weight: '400', style: 'normal' },
-];
+import { LETTERING_FACES, type ComicRasterHost, type RasterImage, type RasterSurface } from './comic-raster.js';
 
 let registered: Promise<void> | undefined;
 
 async function registerFaces(): Promise<void> {
+  // Registered under the descriptors `fontFor` writes, so a canvas font string finds each face.
   await Promise.all(
-    FACES.map(async (spec) => {
-      const bytes = await loadComicLetteringFontOverHttp(spec.face);
-      const font = new FontFace(spec.family, bytes as BufferSource, { weight: spec.weight, style: spec.style });
+    (Object.keys(LETTERING_FACES) as ComicLetteringFace[]).map(async (face) => {
+      const { family, weight, style } = LETTERING_FACES[face];
+      const bytes = await loadComicLetteringFontOverHttp(face);
+      const font = new FontFace(family, bytes as BufferSource, { weight, style });
       await font.load();
       document.fonts.add(font);
     }),

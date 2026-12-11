@@ -79,21 +79,27 @@ const PAPER = '#ffffff';
 const FRAME_FILL = '#e6e6e6';
 const OVERFLOW = '#d91a1a';
 
-/** The CSS font for a lettering face at a size in pixels, with a system fallback behind it for the letters the face does not have. */
+export interface LetteringFaceSpec {
+  readonly family: string;
+  readonly weight: string;
+  readonly style: 'normal' | 'italic';
+  /** The system faces behind it, for the letters the face does not have. */
+  readonly fallback: string;
+}
+
+/** The five faces: the CSS `fontFor` writes, and the descriptors the browser host registers them under, so one finds the other. */
+export const LETTERING_FACES: Readonly<Record<LetteringFace, LetteringFaceSpec>> = {
+  regular: { family: COMIC_NEUE_FAMILY, weight: '400', style: 'normal', fallback: '"Comic Sans MS", sans-serif' },
+  italic: { family: COMIC_NEUE_FAMILY, weight: '400', style: 'italic', fallback: '"Comic Sans MS", sans-serif' },
+  bold: { family: COMIC_NEUE_FAMILY, weight: '700', style: 'normal', fallback: '"Comic Sans MS", sans-serif' },
+  'bold-italic': { family: COMIC_NEUE_FAMILY, weight: '700', style: 'italic', fallback: '"Comic Sans MS", sans-serif' },
+  sfx: { family: BANGERS_FAMILY, weight: '400', style: 'normal', fallback: 'Impact, sans-serif' },
+};
+
+/** The CSS font for a lettering face at a size in pixels. */
 export function fontFor(face: LetteringFace, sizePx: number): string {
-  const size = `${Math.round(sizePx * 100) / 100}px`;
-  switch (face) {
-    case 'regular':
-      return `400 ${size} "${COMIC_NEUE_FAMILY}", "Comic Sans MS", sans-serif`;
-    case 'italic':
-      return `italic 400 ${size} "${COMIC_NEUE_FAMILY}", "Comic Sans MS", sans-serif`;
-    case 'bold':
-      return `700 ${size} "${COMIC_NEUE_FAMILY}", "Comic Sans MS", sans-serif`;
-    case 'bold-italic':
-      return `italic 700 ${size} "${COMIC_NEUE_FAMILY}", "Comic Sans MS", sans-serif`;
-    case 'sfx':
-      return `400 ${size} "${BANGERS_FAMILY}", Impact, sans-serif`;
-  }
+  const { family, weight, style, fallback } = LETTERING_FACES[face];
+  return `${style === 'italic' ? 'italic ' : ''}${weight} ${Math.round(sizePx * 100) / 100}px "${family}", ${fallback}`;
 }
 
 const RTL_LETTER = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
@@ -150,6 +156,7 @@ export function setBalloonText(
   const sizes = letteringSizesPt(base, typeof balloon.fontSize === 'number' ? balloon.fontSize : undefined);
   const boxW = box.width * pxPerMm;
   const boxH = box.height * pxPerMm;
+  const faceOf = (emphasis: boolean): LetteringFace => (emphasis && base !== 'sfx' ? 'bold-italic' : base);
   let last: TextSetting | undefined;
   for (const sizePt of sizes) {
     const sizePx = ptToPx(sizePt, pxPerMm);
@@ -162,11 +169,11 @@ export function setBalloonText(
       esszett: settings.esszett === true,
       language,
       maxWidth: boxW,
-      measure: (text, style) => widthOf(text, style.emphasis && base !== 'sfx' ? 'bold-italic' : base),
+      measure: (text, style) => widthOf(text, faceOf(style.emphasis)),
     });
     const lines: LineSetting[] = laid.map((line) => {
       const runs = line.runs.map((run) => {
-        const face: LetteringFace = run.emphasis && base !== 'sfx' ? 'bold-italic' : base;
+        const face = faceOf(run.emphasis);
         return { text: run.text, face, width: widthOf(run.text, face) };
       });
       return { runs, width: runs.reduce((sum, run) => sum + run.width, 0) };
@@ -181,6 +188,14 @@ export function setBalloonText(
     if (fits) break;
   }
   return last;
+}
+
+/** Sets the pen a balloon's outline and tail are drawn with. */
+function balloonPen(ctx: RasterContext, ink: string, widthPx: number): void {
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = widthPx;
+  ctx.lineJoin = 'miter';
+  ctx.lineCap = 'round';
 }
 
 function drawBalloonShape(ctx: RasterContext, balloon: DrawnBalloon, pxPerMm: number, overflow: boolean): void {
@@ -203,10 +218,7 @@ function drawBalloonShape(ctx: RasterContext, balloon: DrawnBalloon, pxPerMm: nu
       ctx.fill();
     }
     if (stroked) {
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = widthPx;
-      ctx.lineJoin = 'miter';
-      ctx.lineCap = 'round';
+      balloonPen(ctx, ink, widthPx);
       if (dashed && balloon.dash !== undefined) ctx.setLineDash([balloon.dash[0] * widthPx, balloon.dash[1] * widthPx]);
       ctx.stroke();
     }
@@ -240,10 +252,7 @@ function drawBalloonShape(ctx: RasterContext, balloon: DrawnBalloon, pxPerMm: nu
     ctx.moveTo(b0[0], b0[1]);
     ctx.lineTo(tip[0], tip[1]);
     ctx.lineTo(b1[0], b1[1]);
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = widthPx;
-    ctx.lineJoin = 'miter';
-    ctx.lineCap = 'round';
+    balloonPen(ctx, ink, widthPx);
     ctx.stroke();
     ctx.restore();
   }
