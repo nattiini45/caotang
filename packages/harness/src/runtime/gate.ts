@@ -8,7 +8,18 @@ import type { CommandError, PermissionContext } from '@caotang/bus';
 import { invalidParams, refusal } from '../errors.js';
 import { blockWords, hookLabel, type blockOf } from '../hooks.js';
 import type { ToolMetadata, ToolRisk } from '../metadata.js';
-import type { ToolCall, TurnContext } from '../types.js';
+import type { CallParams, MacroEntry, NativeEntry, PortEntry, PreparedCall, ToolCall, TurnContext } from '../types.js';
+import { canonicalJson } from '../util.js';
+
+/** A call that passed its checks: its row, its params, and for a native tool the commands it will dispatch, already validated. */
+export interface Prepared {
+  readonly entry: NativeEntry | PortEntry | MacroEntry;
+  readonly params: CallParams;
+  readonly prepared?: PreparedCall;
+}
+
+/** What makes two calls under one id the same call. The staged proposal is part of it: a replay with a different draft is a different call. */
+export const fingerprintOf = (call: ToolCall): string => canonicalJson({ name: call.name, params: call.params, proposal: call.proposal ?? null });
 
 /**
  * The approvals a turn carries, as the gate may read them.
