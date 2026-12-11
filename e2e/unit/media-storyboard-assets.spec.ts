@@ -45,6 +45,20 @@ function manuscript(title: string): ProjectState {
   return state;
 }
 
+/** The pictures of project `projectId`, kept in the browser's copy `factory`. */
+async function assetsFor(projectId: string, factory: MemoryIndexedDb): Promise<ProjectAssets> {
+  const assets = new ProjectAssets();
+  await assets.persistFor(projectId, factory);
+  return assets;
+}
+
+/** An in-memory project folder holding the given files under their paths. */
+async function folderHolding(files: Readonly<Record<string, Uint8Array>>): Promise<ReturnType<typeof memoryFolder>> {
+  const folder = memoryFolder();
+  for (const [path, bytes] of Object.entries(files)) await folderBytes(folder.handle).writeBytes(path, bytes);
+  return folder;
+}
+
 async function openedOf(outcome: Promise<OpenOutcome>): Promise<Opened> {
   const result = await outcome;
   if (result.kind !== 'opened') throw new Error('expected the project to open, not to be offered a recovery');
@@ -53,12 +67,10 @@ async function openedOf(outcome: Promise<OpenOutcome>): Promise<Opened> {
 
 test('a folder attached after a reload gets every picture the browser holds, not only the ones this page wrote', async () => {
   const factory = new MemoryIndexedDb();
-  const first = new ProjectAssets();
-  await first.persistFor('p_ATTACHALL01', factory);
+  const first = await assetsFor('p_ATTACHALL01', factory);
   await first.writeBytes(`assets/${PICTURE}.png`, PNG);
 
-  const reopened = new ProjectAssets();
-  await reopened.persistFor('p_ATTACHALL01', factory);
+  const reopened = await assetsFor('p_ATTACHALL01', factory);
   const { handle, tree } = memoryFolder();
   await reopened.attach(handle);
 
@@ -67,17 +79,14 @@ test('a folder attached after a reload gets every picture the browser holds, not
 
 test('a folder holding another file under one of the pictures is refused before any picture is written', async () => {
   const factory = new MemoryIndexedDb();
-  const first = new ProjectAssets();
-  await first.persistFor('p_REFUSEALL01', factory);
+  const first = await assetsFor('p_REFUSEALL01', factory);
   await first.writeBytes(`assets/${PICTURE}.png`, PNG);
   await first.writeBytes(`assets/${OTHER}.png`, PNG);
 
   // A page after a reload: both pictures are in the browser's copy only, so the clash is found there and not in memory.
-  const reopened = new ProjectAssets();
-  await reopened.persistFor('p_REFUSEALL01', factory);
-  const { handle, tree } = memoryFolder();
+  const reopened = await assetsFor('p_REFUSEALL01', factory);
   const theirs = Uint8Array.from([1, 2, 3]);
-  await folderBytes(handle).writeBytes(`assets/${PICTURE}.png`, theirs);
+  const { handle, tree } = await folderHolding({ [`assets/${PICTURE}.png`]: theirs });
 
   await expect(reopened.attach(handle)).rejects.toThrow(`assets/${PICTURE}.png`);
   expect(reopened.hasFolder()).toBe(false);
@@ -113,8 +122,7 @@ test('a folder opened here puts its pictures into the browser’s copy, so a lat
   await opened.session.close();
 
   // A later open from the list has no folder, so it reads the browser's copy, which must now hold the picture.
-  const later = new ProjectAssets();
-  await later.persistFor(state.manifest.project.id, factory);
+  const later = await assetsFor(state.manifest.project.id, factory);
   expect(later.presentIds().has(PICTURE)).toBe(true);
 });
 
@@ -137,12 +145,9 @@ function dangling(session: ProjectSession): string[] {
 
 test('a folder whose attach is refused for a different file is still read: its pictures are present, and the browser’s copy is the one shown', async () => {
   const factory = new MemoryIndexedDb();
-  const assets = new ProjectAssets();
-  await assets.persistFor('p_REFUSEREAD1', factory);
+  const assets = await assetsFor('p_REFUSEREAD1', factory);
   await assets.writeBytes(`assets/${PICTURE}.png`, PNG);
-  const { handle, tree } = memoryFolder();
-  await folderBytes(handle).writeBytes(`assets/${PICTURE}.png`, THEIRS);
-  await folderBytes(handle).writeBytes(`assets/${OTHER}.png`, PNG);
+  const { handle, tree } = await folderHolding({ [`assets/${PICTURE}.png`]: THEIRS, [`assets/${OTHER}.png`]: PNG });
 
   await assets.listFolder(handle);
   await expect(assets.attach(handle)).rejects.toThrow(`assets/${PICTURE}.png`);
@@ -160,9 +165,7 @@ test('a shot keeps the picture a refused folder holds, and the one that differs 
   globals['indexedDB'] = new MemoryIndexedDb();
   const session = track(await sessionOver(shotProject(OTHER), store));
   await session.assets.writeBytes(`assets/${PICTURE}.png`, PNG);
-  const { handle } = memoryFolder();
-  await folderBytes(handle).writeBytes(`assets/${PICTURE}.png`, THEIRS);
-  await folderBytes(handle).writeBytes(`assets/${OTHER}.png`, PNG);
+  const { handle } = await folderHolding({ [`assets/${PICTURE}.png`]: THEIRS, [`assets/${OTHER}.png`]: PNG });
 
   await expect(session.attachFolder(handle)).rejects.toThrow(PICTURE);
   await session.settle();
@@ -176,8 +179,7 @@ test('a shot naming the picture that differs from the browser’s copy keeps it'
   globals['indexedDB'] = new MemoryIndexedDb();
   const session = track(await sessionOver(shotProject(PICTURE), store));
   await session.assets.writeBytes(`assets/${PICTURE}.png`, PNG);
-  const { handle } = memoryFolder();
-  await folderBytes(handle).writeBytes(`assets/${PICTURE}.png`, THEIRS);
+  const { handle } = await folderHolding({ [`assets/${PICTURE}.png`]: THEIRS });
 
   await expect(session.attachFolder(handle)).rejects.toThrow(PICTURE);
   await session.settle();
@@ -189,9 +191,7 @@ test('a shot naming the picture that differs from the browser’s copy keeps it'
 test('a folder refused for its compile log still lends its pictures to the shots', async ({ store, track }) => {
   globals['indexedDB'] = new MemoryIndexedDb();
   const session = track(await sessionOver(shotProject(OTHER), store));
-  const { handle } = memoryFolder();
-  await folderBytes(handle).writeBytes(`assets/${OTHER}.png`, PNG);
-  await folderBytes(handle).writeBytes('exports/compile-log.json', new TextEncoder().encode('{}'));
+  const { handle } = await folderHolding({ [`assets/${OTHER}.png`]: PNG, 'exports/compile-log.json': new TextEncoder().encode('{}') });
 
   await expect(session.attachFolder(handle)).rejects.toThrow();
   await session.settle();
@@ -211,8 +211,7 @@ test('with no browser copy and no folder listed nothing is dropped, and the chec
   expect(dangling(session)).toEqual([PICTURE]);
 
   // A folder that holds the picture is a list that can be trusted, and the reference resolves.
-  const { handle } = memoryFolder();
-  await folderBytes(handle).writeBytes(`assets/${PICTURE}.png`, PNG);
+  const { handle } = await folderHolding({ [`assets/${PICTURE}.png`]: PNG });
   await session.attachFolder(handle);
   expect(session.assets.listingAuthoritative()).toBe(true);
   expect(session.imageNotices()).toEqual([]);
