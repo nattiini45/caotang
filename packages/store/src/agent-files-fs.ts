@@ -9,6 +9,7 @@
 
 import { ArtifactNotFoundError, type ArtifactFs } from './artifact-fs.js';
 import { holdsText, removeFiles, type FolderWrite } from './folder-files.js';
+import { strictUtf8 } from './encoding.js';
 import {
   INSTRUCTIONS_FALLBACK,
   INSTRUCTIONS_FILE,
@@ -49,11 +50,7 @@ async function readText(fs: ArtifactFs, path: string): Promise<string | undefine
     if (cause instanceof ArtifactNotFoundError) return null;
     throw cause;
   }
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return undefined;
-  }
+  return strictUtf8(bytes);
 }
 
 interface ReadAgentFiles extends ParsedAgentFiles {

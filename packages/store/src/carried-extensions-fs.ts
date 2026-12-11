@@ -11,7 +11,7 @@
 import { BUNDLE_BYTES_MAX, NAME_PATTERN } from '@caotang/extensions';
 
 import type { ArtifactFs } from './artifact-fs.js';
-import { holdsBytes, listTree, notTakenNotice, type FolderWrite } from './folder-files.js';
+import { listTree, notTakenNotice, writeFolderFiles, type FolderNotice, type FolderWrite } from './folder-files.js';
 import { EXTENSIONS_DIR, extensionFilePath } from './paths.js';
 
 /** How deep a carried folder is read. Bundles are two levels (`skills/<name>/SKILL.md`); more is not a bundle. */
@@ -23,13 +23,6 @@ const MAX_FILES = 1_000;
 interface CarriedFile {
   readonly path: string;
   readonly bytes: Uint8Array;
-}
-
-interface CarriedNotice {
-  /** The carried folder's project path. */
-  readonly path: string;
-  readonly message: string;
-  readonly say: string;
 }
 
 function listCarried(fs: ArtifactFs, name: string) {
@@ -71,9 +64,9 @@ async function readFolder(fs: ArtifactFs, name: string): Promise<{ files: Carrie
  * extension name is left alone, as loaders always have; a folder over the caps is not taken, is named in a notice and is left
  * on disk as it is.
  */
-export async function readCarried(fs: ArtifactFs): Promise<{ readonly extensions: Map<string, CarriedFile[]>; readonly notices: CarriedNotice[] }> {
+export async function readCarried(fs: ArtifactFs): Promise<{ readonly extensions: Map<string, CarriedFile[]>; readonly notices: FolderNotice[] }> {
   const extensions = new Map<string, CarriedFile[]>();
-  const notices: CarriedNotice[] = [];
+  const notices: FolderNotice[] = [];
   if (!(await fs.exists(EXTENSIONS_DIR))) return { extensions, notices };
   for (const name of (await fs.listDirs(EXTENSIONS_DIR)).sort()) {
     if (!NAME_PATTERN.test(name)) continue;
@@ -86,14 +79,5 @@ export async function readCarried(fs: ArtifactFs): Promise<{ readonly extensions
 
 /** Writes the carried files whose bytes the folder does not already hold: the round-trip of an import or a copy, never a change. */
 export async function writeCarriedFiles(fs: ArtifactFs, extensions: ReadonlyMap<string, readonly CarriedFile[]>, out: FolderWrite): Promise<void> {
-  for (const [name, files] of extensions) {
-    for (const file of files) {
-      const path = extensionFilePath(name, file.path);
-      if (await holdsBytes(fs, path, file.bytes)) continue;
-      await out.guard(path);
-      await fs.ensureDir(path.slice(0, path.lastIndexOf('/')));
-      await fs.writeBytesAtomic(path, file.bytes);
-      out.written.push(path);
-    }
-  }
+  await writeFolderFiles(fs, extensions, extensionFilePath, out);
 }

@@ -23,7 +23,7 @@ export async function holdsText(fs: ArtifactFs, path: string, text: string): Pro
 }
 
 /** Whether `path` already holds exactly `bytes`. A file that cannot be read is not held, so the writer writes it. */
-export async function holdsBytes(fs: ArtifactFs, path: string, bytes: Uint8Array): Promise<boolean> {
+async function holdsBytes(fs: ArtifactFs, path: string, bytes: Uint8Array): Promise<boolean> {
   let held: Uint8Array;
   try {
     held = await fs.readBytes(path);
@@ -33,7 +33,32 @@ export async function holdsBytes(fs: ArtifactFs, path: string, bytes: Uint8Array
   return held.length === bytes.length && held.every((byte, index) => byte === bytes[index]);
 }
 
-export interface TreeListing {
+/**
+ * Writes each folder's files that the target does not already hold byte for byte, at `pathOf(folder, file.path)`. A file
+ * `textOf` decodes is written as text, so any file system keeps it so; the rest go in as bytes.
+ */
+export async function writeFolderFiles(
+  fs: ArtifactFs,
+  folders: ReadonlyMap<string, readonly { readonly path: string; readonly bytes: Uint8Array }[]>,
+  pathOf: (folder: string, path: string) => string,
+  out: FolderWrite,
+  textOf: (bytes: Uint8Array) => string | undefined = () => undefined,
+): Promise<void> {
+  for (const [folder, files] of folders) {
+    for (const file of files) {
+      const path = pathOf(folder, file.path);
+      if (await holdsBytes(fs, path, file.bytes)) continue;
+      await out.guard(path);
+      await fs.ensureDir(path.slice(0, path.lastIndexOf('/')));
+      const text = textOf(file.bytes);
+      if (text === undefined) await fs.writeBytesAtomic(path, file.bytes);
+      else await fs.writeAtomic(path, text);
+      out.written.push(path);
+    }
+  }
+}
+
+interface TreeListing {
   /** Every file under the base, relative to it: each folder's files sorted, then its sub-folders in order. */
   readonly paths: string[];
   /** False when the listing stopped past its file limit. */
@@ -88,8 +113,15 @@ export async function removeFiles(
   }
 }
 
-/** The load's notice for a folder it did not take: the log line, and the sentence the writer reads. */
-export function notTakenNotice(path: string, problem: string): { path: string; message: string; say: string } {
+/** A load notice about one folder: its project path, the log line, and the sentence the writer reads. */
+export interface FolderNotice {
+  readonly path: string;
+  readonly message: string;
+  readonly say: string;
+}
+
+/** The load's notice for a folder it did not take. */
+export function notTakenNotice(path: string, problem: string): FolderNotice {
   return {
     path,
     message: `${problem} It was not taken and is left as it is`,

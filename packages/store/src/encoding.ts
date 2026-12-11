@@ -66,8 +66,8 @@ function utf16Parity(sample: Uint8Array): 'utf-16le' | 'utf-16be' | undefined {
   return undefined;
 }
 
-/** The bytes as UTF-8 text, or `undefined` when they are not valid UTF-8. */
-function strictUtf8(bytes: Uint8Array): string | undefined {
+/** The bytes as UTF-8 text (a leading BOM dropped), or `undefined` when they are not valid UTF-8. */
+export function strictUtf8(bytes: Uint8Array): string | undefined {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {

@@ -11,18 +11,11 @@
 import { SKILL_FILE, SKILL_LIMITS, isSkillJunk, isSkillName, skillFilesProblem, skillPathProblem, textOfBytes, type SkillFile } from '@caotang/skills';
 
 import type { ArtifactFs } from './artifact-fs.js';
-import { holdsBytes, listTree, notTakenNotice, removeFiles, type FolderWrite } from './folder-files.js';
+import { listTree, notTakenNotice, removeFiles, writeFolderFiles, type FolderNotice, type FolderWrite } from './folder-files.js';
 import { SKILLS_DIR, skillFilePath } from './paths.js';
 
 /** How deep a skill folder is read. Real skills are two levels (`references/x.md`); more is a folder that is not a skill. */
 const MAX_DEPTH = 8;
-
-interface SkillsNotice {
-  /** The skill folder's project path. */
-  readonly path: string;
-  readonly message: string;
-  readonly say: string;
-}
 
 /** Every file of one skill folder, skipping what an operating system leaves behind. Stops past `limit` files. */
 function listSkill(fs: ArtifactFs, folder: string, limit: number) {
@@ -81,9 +74,9 @@ async function readFolder(fs: ArtifactFs, folder: string): Promise<{ files: Skil
  * taken; a folder with no `SKILL.md` is not a skill and is ignored; a name that is not a skill name is left alone, since a skill by
  * that name could never be offered.
  */
-export async function readSkills(fs: ArtifactFs): Promise<{ readonly skills: Map<string, SkillFile[]>; readonly notices: SkillsNotice[] }> {
+export async function readSkills(fs: ArtifactFs): Promise<{ readonly skills: Map<string, SkillFile[]>; readonly notices: FolderNotice[] }> {
   const skills = new Map<string, SkillFile[]>();
-  const notices: SkillsNotice[] = [];
+  const notices: FolderNotice[] = [];
   if (!(await fs.exists(SKILLS_DIR))) return { skills, notices };
   const folders = (await fs.listDirs(SKILLS_DIR)).sort();
   for (const folder of folders) {
@@ -105,20 +98,9 @@ export async function readSkills(fs: ArtifactFs): Promise<{ readonly skills: Map
   return { skills, notices };
 }
 
-/** Writes the skill files whose bytes the folder does not already hold. A text file is written as text, so any file system keeps it so. */
+/** Writes the skill files whose bytes the folder does not already hold, a text file as text. */
 export async function writeSkillFiles(fs: ArtifactFs, skills: ReadonlyMap<string, readonly SkillFile[]>, out: FolderWrite): Promise<void> {
-  for (const [folder, files] of skills) {
-    for (const file of files) {
-      const path = skillFilePath(folder, file.path);
-      if (await holdsBytes(fs, path, file.bytes)) continue;
-      await out.guard(path);
-      await fs.ensureDir(path.slice(0, path.lastIndexOf('/')));
-      const text = textOfBytes(file.bytes);
-      if (text === undefined) await fs.writeBytesAtomic(path, file.bytes);
-      else await fs.writeAtomic(path, text);
-      out.written.push(path);
-    }
-  }
+  await writeFolderFiles(fs, skills, skillFilePath, out, textOfBytes);
 }
 
 /** Removes the skill files the writer removed. A path a skill holds again (an undone delete) is not removed. */
