@@ -1,23 +1,11 @@
 import type { CodexEntry } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 import { describe, expect, it } from 'vitest';
 
 import { BLOCK_BRANCHES, COLON_GATHER, CUE_NAMES, DECLARED_UNDER_KNOT, DIVERT_VAR, TAVERN, TAVERN_TAGGED, TWO_WAY, WHOLE_STORY } from './fixtures.js';
 import { buildRows, compileInk, csvField, ensureLineIds, exportCsv, planInkImport, toCsv } from '../src/index.js';
 
-const entry = (id: string, name: string, type: string, aliases: string[] = []): CodexEntry => ({
-  id,
-  name,
-  aliases,
-  type,
-  description: '',
-  includePolicy: 'detected',
-  caseSensitive: false,
-  exclude: [],
-  attachments: [],
-  keywords: [],
-  origin: 'manual',
-  sources: [],
-});
+const entry = (id: string, name: string, type: string, aliases: string[] = []): CodexEntry => codexEntry({ id, name, type, aliases });
 
 const CODEX = [
   entry('c_ALICE00001', 'Alice', 'character', ['Al']),

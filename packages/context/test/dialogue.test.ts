@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { addDocument, createEmptyManifest, createProjectState, type CodexEntry, type ProjectState } from '@caotang/store';
+import { codexEntry as baseEntry } from '@caotang/store/testing';
 
 import { ContextError, assemble, type AgentTask, type AppSnapshot } from '../src/index.js';
 import { textOf } from '@caotang/gateway';
@@ -19,23 +20,8 @@ const PROSE = 'n_PROSE00001';
 const INK = ['=== opening ===', 'Elena: The ferry is late again.', '-> arrival', '', '=== arrival ===', 'A bird sings from the rafters.', '-> END'].join('\n');
 
 function codexEntry(name: string, overrides: Partial<CodexEntry> = {}): CodexEntry {
-  return {
-    id: `c_${name.toUpperCase().padEnd(10, 'X').slice(0, 10)}`,
-    name,
-    aliases: [],
-    type: 'character',
-    description: `${name} keeps the light.`,
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    createdAt: NOW.toISOString(),
-    updatedAt: NOW.toISOString(),
-    ...overrides,
-  };
+  const at = NOW.toISOString();
+  return baseEntry({ id: `c_${name.toUpperCase().padEnd(10, 'X').slice(0, 10)}`, name, description: `${name} keeps the light.`, createdAt: at, updatedAt: at, ...overrides });
 }
 
 /** A manuscript with a prose scene and a dialogue container holding `ink`, and the codex `entries`. */

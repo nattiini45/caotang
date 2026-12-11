@@ -1,26 +1,14 @@
 import type { CodexEntry } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 import { describe, expect, it } from 'vitest';
 
 import { DRAFT_BROKEN, LOOSE_AND_DEAD, SPEAKERS, STITCH_ONLY, TAVERN } from './fixtures.js';
 import { BRANCH_SEVERITY, compileInk, validateContainer, exportInkJson, groupKey } from '../src/index.js';
 
-const entry = (over: Partial<CodexEntry> & Pick<CodexEntry, 'id' | 'name' | 'type'>): CodexEntry => ({
-  aliases: [],
-  description: '',
-  includePolicy: 'detected',
-  caseSensitive: false,
-  exclude: [],
-  attachments: [],
-  keywords: [],
-  origin: 'manual',
-  sources: [],
-  ...over,
-});
-
 /** Alice is a character, reachable by alias too; Bob is in no entry; Lantern is an object, which never speaks. */
 const CODEX: CodexEntry[] = [
-  entry({ id: 'c_ALICE00001', name: 'Alice', type: 'character', aliases: ['Al'] }),
-  entry({ id: 'c_LANTERN001', name: 'Lantern', type: 'object' }),
+  codexEntry({ id: 'c_ALICE00001', name: 'Alice', type: 'character', aliases: ['Al'] }),
+  codexEntry({ id: 'c_LANTERN001', name: 'Lantern', type: 'object' }),
 ];
 
 describe('the compile gate', () => {
@@ -110,7 +98,7 @@ describe('the deterministic findings', () => {
   });
 
   it('reports the tavern clean: no loose end, no dead end, no unknown speaker', () => {
-    const report = validateContainer('d1', TAVERN, { entries: CODEX.concat(entry({ id: 'c_INNKEEP01', name: 'Innkeeper', type: 'character' })) });
+    const report = validateContainer('d1', TAVERN, { entries: CODEX.concat(codexEntry({ id: 'c_INNKEEP01', name: 'Innkeeper', type: 'character' })) });
     expect(report.findings).toEqual([]);
   });
 });

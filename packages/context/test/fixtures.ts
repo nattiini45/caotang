@@ -19,7 +19,7 @@ import {
   type CodexEntry,
   type ProjectState,
 } from '@caotang/store';
-
+import { codexEntry } from '@caotang/store/testing';
 import { textOf } from '@caotang/gateway';
 
 import { DEFAULT_CONTINUATION_CHARS, type AppSnapshot, type AssembledPrompt, type LayerId, type RecentTurn } from '../src/index.js';
@@ -121,21 +121,7 @@ function activity(turnId: string, undoGroupId: string, summary: string): Activit
 
 /** A codex entry with the manifest's shape and benign defaults. */
 export function entry(name: string, overrides: Partial<CodexEntry> = {}): CodexEntry {
-  return {
-    id: `c_${name.replace(/\s+/g, '_')}`,
-    name,
-    aliases: [],
-    type: 'character',
-    description: `About ${name}.`,
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    ...overrides,
-  };
+  return codexEntry({ id: `c_${name.replace(/\s+/g, '_')}`, name, description: `About ${name}.`, ...overrides });
 }
 
 export const CODEX: readonly CodexEntry[] = [
