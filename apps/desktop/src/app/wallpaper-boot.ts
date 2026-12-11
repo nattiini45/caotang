@@ -4,6 +4,8 @@
  * the material colours measured for it (`css`, custom property declarations only).
  */
 
+import { localStore } from './local-store.js';
+
 export const WALLPAPER_KEY = 'caotang.modern.wallpaper';
 export const PICTURE_KEY = 'caotang.modern.wallpaper.picture';
 const PICTURE_CSS = /^(?:--wp-(?:scrim|thick|frost)-(?:light|dark): rgba\([\d., ]+\);)+$/;
@@ -21,13 +23,7 @@ export function readBootWallpaper(store: Pick<Storage, 'getItem'> | null): { sho
 
 /** Puts the kept choice on `<html>`; a shown picture's pixels load lazily. */
 export function applyWallpaper(): void {
-  let store: Storage | null = null;
-  try {
-    store = window.localStorage;
-  } catch {
-    // No store: the harbour.
-  }
-  const { shown, css } = readBootWallpaper(store);
+  const { shown, css } = readBootWallpaper(localStore());
   const root = document.documentElement;
   root.dataset['wallpaper'] = shown;
   if (css === null) return;
