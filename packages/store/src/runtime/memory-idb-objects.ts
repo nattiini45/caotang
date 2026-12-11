@@ -59,22 +59,21 @@ export class FakeObjectStore implements IDBObjectStore {
   }
 
   put(value: unknown, key?: IDBValidKey): IDBRequest<IDBValidKey> {
-    return this.request('put', () => {
-      const resolved = key ?? this.transaction.keyForValue(this.store, value);
-      this.transaction.stagePut(this.store, resolved, value);
-      return resolved;
-    });
+    return this.request('put', () => this.stage(value, key, false));
   }
 
   add(value: unknown, key?: IDBValidKey): IDBRequest<IDBValidKey> {
-    return this.request('add', () => {
-      const resolved = key ?? this.transaction.keyForValue(this.store, value);
-      if (this.transaction.readOne(this.store, resolved) !== undefined) {
-        throw domError('ConstraintError', `key already exists in "${this.name}"`);
-      }
-      this.transaction.stagePut(this.store, resolved, value);
-      return resolved;
-    });
+    return this.request('add', () => this.stage(value, key, true));
+  }
+
+  /** Stages `value` under its key; `add` refuses a key this transaction can already read. */
+  private stage(value: unknown, key: IDBValidKey | undefined, refuseTaken: boolean): IDBValidKey {
+    const resolved = key ?? this.transaction.keyForValue(this.store, value);
+    if (refuseTaken && this.transaction.readOne(this.store, resolved) !== undefined) {
+      throw domError('ConstraintError', `key already exists in "${this.name}"`);
+    }
+    this.transaction.stagePut(this.store, resolved, value);
+    return resolved;
   }
 
   delete(key: IDBValidKey): IDBRequest<undefined> {
