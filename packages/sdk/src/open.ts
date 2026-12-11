@@ -43,6 +43,7 @@ import { openFolder } from './folder.js';
 import { createNodeProviders, type ModelChoice, type NodeProviders, type ProviderConfig } from './providers.js';
 import { projectRules } from './rules.js';
 import { createEventQueue, type AgentRun } from './run.js';
+import { createSerialQueue } from './serial.js';
 import { MCP_VOICE, type FolderVoice } from './voice.js';
 
 export interface OpenOptions {
@@ -275,12 +276,7 @@ export async function openProject(options: OpenOptions): Promise<CaotangProject>
 
     let closed = false;
     /** Turns and calls run one after the other: the project has one writer. */
-    let chain: Promise<unknown> = Promise.resolve();
-    const inSequence = <T>(task: () => Promise<T>): Promise<T> => {
-      const next = chain.then(task);
-      chain = next.catch(() => undefined);
-      return next;
-    };
+    const turns = createSerialQueue();
     const assertOpen = (): void => {
       if (closed) throw new Error('this project is closed');
     };
@@ -316,7 +312,7 @@ export async function openProject(options: OpenOptions): Promise<CaotangProject>
         assertOpen();
         const queue = createEventQueue();
         const signal = runOptions.signal;
-        const report = inSequence(async (): Promise<TurnReport> => {
+        const report = turns.run(async (): Promise<TurnReport> => {
           const turn: RunningTurn = { emit: () => undefined, signal, refused: [] };
           // The report event and the report the call returns are one value: a built-in policy's cancel adds its ask-back to both.
           const amend = (report: TurnReport): TurnReport =>
@@ -356,7 +352,7 @@ export async function openProject(options: OpenOptions): Promise<CaotangProject>
 
       async call(tool, params) {
         assertOpen();
-        return inSequence(async () => {
+        return turns.run(async () => {
           calls += 1;
           const turnId = `sdk-call-${calls}`;
           const before = base.log.length;
@@ -390,7 +386,7 @@ export async function openProject(options: OpenOptions): Promise<CaotangProject>
 
       replay(input) {
         assertOpen();
-        return inSequence(() => {
+        return turns.run(() => {
           const parsed = replayInputOf(input);
           return replayTrace({
             ...parsed,
@@ -414,13 +410,13 @@ export async function openProject(options: OpenOptions): Promise<CaotangProject>
         if (!write) {
           throw new Error('this project was opened with write: false, so it cannot be saved. Open it with write: true, or read diff() and apply the changes yourself.');
         }
-        await inSequence(() => saveIfWriting(true));
+        await turns.run(() => saveIfWriting(true));
       },
 
       async close() {
         if (closed) return;
         closed = true;
-        await chain;
+        await turns.idle();
         try {
           await saveIfWriting();
         } finally {

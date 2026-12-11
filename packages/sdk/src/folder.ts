@@ -73,6 +73,7 @@ import {
 import { writeTimelineBatch } from './folder-timeline.js';
 import { acquireProjectLock, type ProjectLock } from './lock.js';
 import { byteArtifactsOver, NodeArtifactFs } from './node-fs.js';
+import { createSerialQueue } from './serial.js';
 import { timelineCsvOf, timelineModelOf, type TimelineReadOptions } from './timeline.js';
 import type { TimelineApplied, TimelineWriteResult } from './timeline-persistence.js';
 import type { FolderVoice } from './voice.js';
@@ -314,7 +315,7 @@ export async function openFolder(options: OpenFolderOptions): Promise<OpenFolder
 
     let saved: string = manifestText;
     let writer: WriterState = { kind: 'open' };
-    let queue: Promise<void> = Promise.resolve();
+    const queue = createSerialQueue();
 
     const errorOf = (applied: boolean): FolderChangedError =>
       new FolderChangedError(
@@ -384,15 +385,6 @@ export async function openFolder(options: OpenFolderOptions): Promise<OpenFolder
       return report;
     };
 
-    const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
-      const next = queue.then(task);
-      queue = next.then(
-        () => undefined,
-        () => undefined,
-      );
-      return next;
-    };
-
     return {
       root,
       fs,
@@ -414,14 +406,14 @@ export async function openFolder(options: OpenFolderOptions): Promise<OpenFolder
       timeline: (options) => timelineModelOf(state, options),
       timelineCsv: (options) => timelineCsvOf(state, options),
       persist: () =>
-        enqueue(async () => {
+        queue.run(async () => {
           await saveProjectOnce();
         }),
       // coherence.json is saved on the same queue as the project and never overlaps a project save, but it is outside driftCause: a
       // findings write by the app must not stop manuscript writes, and a manuscript change does not stop this one.
-      persistCoherence: () => enqueue(coherenceHold.save),
+      persistCoherence: () => queue.run(coherenceHold.save),
       applyTimeline: (applied) =>
-        enqueue(() =>
+        queue.run(() =>
           writeTimelineBatch(
             {
               fs,
@@ -444,13 +436,13 @@ export async function openFolder(options: OpenFolderOptions): Promise<OpenFolder
       // The check a confirmed write runs before the host is asked: queued like a save, so it never reads a file a save in flight is
       // still writing, and a change it finds stops the writes exactly as a save's check would.
       verifyFolder: () =>
-        enqueue(async () => {
+        queue.run(async () => {
           if (writer.kind !== 'open') return;
           const cause = await driftCause();
           if (cause !== undefined) markChanged(cause);
         }),
       reload: () =>
-        enqueue(async (): Promise<boolean> => {
+        queue.run(async (): Promise<boolean> => {
           // A save this host coordinated with rewrites caotang.json whatever else it changes (`writeProject` stamps
           // `project.modifiedAt`), so the manifest text this copy last wrote is the whole check that there is anything to read again.
           const text = await manifestOnDisk(fs);
@@ -483,7 +475,7 @@ export async function openFolder(options: OpenFolderOptions): Promise<OpenFolder
         }),
       async close() {
         await exporter.idle();
-        await queue;
+        await queue.idle();
         await lock.release();
       },
       releaseLockSync() {
