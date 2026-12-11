@@ -10,6 +10,7 @@ import {
   CODEX_READ_TOKEN_CAP,
   codexRead,
   type CodexReadItem,
+  type CodexReadResult,
   type CodexReadSource,
 } from '../src/index.js';
 import { entry } from './fixtures/detection-corpus.js';
@@ -37,18 +38,23 @@ function ids(items: readonly CodexReadItem[]): string[] {
   return items.map((item) => item.id);
 }
 
-describe('codexRead — search (codex.md §7)', () => {
-  it('matches name, alias and description, case-insensitively', () => {
-    expect(ids(codexRead({ query: 'ELENA' }, SOURCE).entries)).toEqual(['c_Elena']);
-    expect(ids(codexRead({ query: 'ellie' }, SOURCE).entries)).toEqual(['c_Elena']);
-    expect(ids(codexRead({ query: 'cartographer' }, SOURCE).entries)).toEqual(['c_Elena']);
-  });
+/** A code unit of a surrogate pair standing without its other half. */
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
-  it('records which fields matched', () => {
-    const [elena] = codexRead({ query: 'ellie' }, SOURCE).entries;
-    expect(elena?.matchedOn).toEqual(['alias']);
-    const [byDescription] = codexRead({ query: 'cartographer' }, SOURCE).entries;
-    expect(byDescription?.matchedOn).toEqual(['description']);
+/** The serialised result is within the token cap, on the estimate the budget uses. */
+function expectWithinCap(result: CodexReadResult): void {
+  expect(Math.ceil(JSON.stringify(result).length / 4)).toBeLessThanOrEqual(CODEX_READ_TOKEN_CAP);
+}
+
+describe('codexRead — search (codex.md §7)', () => {
+  it.each([
+    ['ELENA', ['name']],
+    ['ellie', ['alias']],
+    ['cartographer', ['description']],
+  ])('matches %j case-insensitively, and records which fields matched', (query, matchedOn) => {
+    const result = codexRead({ query }, SOURCE);
+    expect(ids(result.entries)).toEqual(['c_Elena']);
+    expect(result.entries[0]?.matchedOn).toEqual(matchedOn);
   });
 
   it('lists a name or alias hit above a description-only hit, then in codex order', () => {
@@ -113,7 +119,7 @@ describe('codexRead — id fetch', () => {
     const long = 'He said "hello".\n'.repeat(4000);
     const result = codexRead({ id: 'c_Long' }, { entries: [entry('Long', { id: 'c_Long', description: long })] });
     const shown = result.entries[0]?.description ?? '';
-    expect(Math.ceil(JSON.stringify(result).length / 4)).toBeLessThanOrEqual(CODEX_READ_TOKEN_CAP);
+    expectWithinCap(result);
     expect(result.entries[0]?.excerpt).toBe(true);
     expect(shown.length).toBeGreaterThan(0);
     expect(long.startsWith(shown)).toBe(true);
@@ -128,8 +134,8 @@ describe('codexRead — id fetch', () => {
     const shown = result.entries[0]?.description ?? '';
     expect(shown.length).toBeGreaterThan(0);
     expect(long.startsWith(shown)).toBe(true);
-    expect(shown).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
-    expect(Math.ceil(JSON.stringify(result).length / 4)).toBeLessThanOrEqual(CODEX_READ_TOKEN_CAP);
+    expect(shown).not.toMatch(LONE_SURROGATE);
+    expectWithinCap(result);
   });
 
   it('returns no entry, with a note, when the name and aliases alone overflow the cap', () => {
@@ -140,7 +146,7 @@ describe('codexRead — id fetch', () => {
     expect(result.total).toBe(1);
     expect(result.truncated).toBe(true);
     expect(result.note).toContain('8k-token');
-    expect(Math.ceil(JSON.stringify(result).length / 4)).toBeLessThanOrEqual(CODEX_READ_TOKEN_CAP);
+    expectWithinCap(result);
   });
 
   it('returns a note, not an error, for an id that does not exist', () => {
@@ -195,30 +201,16 @@ describe('codexRead — empty results, limit and truncation', () => {
 });
 
 describe('codexRead — excerpt windows (codex.md §7)', () => {
-  it('shows 80 characters either side of a description hit, with ellipses where it was cut', () => {
-    const description = `${'x'.repeat(300)}NEEDLE${'y'.repeat(300)}`;
-    const [item] = codexRead({ query: 'needle' }, { entries: [entry('Pin', { description })] }).entries;
-    expect(item?.description).toBe(`…${'x'.repeat(80)}NEEDLE${'y'.repeat(80)}…`);
-    expect(item?.excerpt).toBe(true);
-  });
-
-  it('has no leading ellipsis when the hit is at the start', () => {
-    const description = `NEEDLE${'y'.repeat(300)}`;
-    const [item] = codexRead({ query: 'needle' }, { entries: [entry('Pin', { description })] }).entries;
-    expect(item?.description).toBe(`NEEDLE${'y'.repeat(80)}…`);
-  });
-
-  it('shows the first 200 characters when the description has no hit', () => {
-    const [item] = codexRead({ query: 'alpha' }, { entries: [entry('Alpha', { description: 'a'.repeat(500) })] }).entries;
-    expect(item?.matchedOn).toEqual(['name']);
-    expect(item?.description).toBe(`${'a'.repeat(200)}…`);
-    expect(item?.excerpt).toBe(true);
-  });
-
-  it('shows a short description whole, and says it is not an excerpt', () => {
-    const [item] = codexRead({ query: 'alpha' }, { entries: [entry('Alpha', { description: 'Short.' })] }).entries;
-    expect(item?.description).toBe('Short.');
-    expect(item?.excerpt).toBe(false);
+  it.each([
+    ['shows 80 characters either side of a description hit, with ellipses where it was cut', 'Pin', 'needle', `${'x'.repeat(300)}NEEDLE${'y'.repeat(300)}`, `…${'x'.repeat(80)}NEEDLE${'y'.repeat(80)}…`, true, 'description'],
+    ['has no leading ellipsis when the hit is at the start', 'Pin', 'needle', `NEEDLE${'y'.repeat(300)}`, `NEEDLE${'y'.repeat(80)}…`, true, 'description'],
+    ['shows the first 200 characters when the description has no hit', 'Alpha', 'alpha', 'a'.repeat(500), `${'a'.repeat(200)}…`, true, 'name'],
+    ['shows a short description whole, and says it is not an excerpt', 'Alpha', 'alpha', 'Short.', 'Short.', false, 'name'],
+  ])('%s', (_label, name, query, description, shown, excerpt, field) => {
+    const [item] = codexRead({ query }, { entries: [entry(name, { description })] }).entries;
+    expect(item?.matchedOn).toEqual([field]);
+    expect(item?.description).toBe(shown);
+    expect(item?.excerpt).toBe(excerpt);
   });
 
   it('never splits a surrogate pair at a window edge', () => {
@@ -226,7 +218,7 @@ describe('codexRead — excerpt windows (codex.md §7)', () => {
     const description = `${'\u{1D49C}'.repeat(100)}x NEEDLE ${'\u{1D49C}'.repeat(100)}`;
     const [item] = codexRead({ query: 'needle' }, { entries: [entry('Pin', { description })] }).entries;
     expect(item?.description).toContain('NEEDLE');
-    expect(item?.description).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+    expect(item?.description).not.toMatch(LONE_SURROGATE);
   });
 });
 
@@ -243,7 +235,7 @@ describe('codexRead — the token cap (agent-harness row 12)', () => {
     expect(result.truncated).toBe(true);
     expect(result.entries.length).toBeLessThan(100);
     expect(result.note).toContain('8k tokens');
-    expect(Math.ceil(JSON.stringify(result).length / 4)).toBeLessThanOrEqual(CODEX_READ_TOKEN_CAP);
+    expectWithinCap(result);
   });
 
   it('drops entries from the end, so what remains is a prefix of the ordered result', () => {
