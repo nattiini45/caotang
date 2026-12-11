@@ -259,19 +259,15 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
     if (el === null) return;
     const anchor = anchorRef.current;
     anchorRef.current = null;
-    if (anchor !== null) {
-      const key =
-        blocks === undefined
+    const key =
+      anchor === null
+        ? undefined
+        : blocks === undefined
           ? model.items.find((item) => item.readingIndex === anchor.readingIndex)?.key
           : blocks.blocks.find((entry) => anchor.readingIndex >= entry.block.firstReading && anchor.readingIndex <= entry.block.lastReading)?.block.id;
-      const box = key === undefined ? undefined : boxByKey.get(key);
-      if (box !== undefined) {
-        el.scrollTo({ left: Math.max(0, box.x - anchor.offsetX), top: Math.max(0, box.y - anchor.offsetY) });
-        syncViewport();
-        return;
-      }
-    }
-    el.scrollTo({ left: direction === 'rtl' ? el.scrollWidth : 0, top: 0 });
+    const box = key === undefined ? undefined : boxByKey.get(key);
+    if (anchor !== null && box !== undefined) el.scrollTo({ left: Math.max(0, box.x - anchor.offsetX), top: Math.max(0, box.y - anchor.offsetY) });
+    else el.scrollTo({ left: direction === 'rtl' ? el.scrollWidth : 0, top: 0 });
     syncViewport();
   }, [structure]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -404,11 +400,8 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
     const cell = agenda || focused === undefined ? undefined : cellOf(focused);
     (cell ?? document.getElementById('tl-agenda'))?.focus({ preventScroll: true });
   }, [trayRowCount]); // eslint-disable-line react-hooks/exhaustive-deps
-  const itemsByNode = useMemo(() => {
-    const map = new Map<string, TimelineItem>();
-    for (const item of model.items) if (!map.has(item.nodeId)) map.set(item.nodeId, item);
-    return map;
-  }, [model]);
+  /** The first item of each scene: the reversed list lets the earliest entry win. */
+  const itemsByNode = useMemo(() => new Map([...model.items].reverse().map((item) => [item.nodeId, item])), [model]);
   /** The pin rows of the tray by placement. */
   const pinRowOf = useMemo(() => new Map(rows.filter((row): row is PinRow => row.kind === 'pin').map((row) => [row.linkId, row])), [rows]);
   const ghostContext = useMemo<GhostContext>(
