@@ -10,24 +10,17 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-
-import type { AgentEvent } from '@caotang/harness';
+import { describe, expect, it } from 'vitest';
 
 import { openProject, type ApprovalPolicy, type CaotangProject, type OpenOptions } from '../src/index.js';
 import { endpoint, TEST_PROFILE } from './endpoint.js';
-import { FRIEND, LANDING, STORM, folderBytes, seedProject, removeDir, tempDir } from './fixture.js';
+import { FRIEND, LANDING, STORM, collect, folderBytes, setupFolder } from './fixture.js';
 
-let root = '';
-beforeEach(async () => {
-  root = tempDir('rules');
-  await seedProject(root);
-});
-afterEach(() => removeDir(root));
+const folder = setupFolder('rules');
 
 /** Writes the `agent` object into the project's manifest, as a writer's file would carry it. */
 function setAgent(agent: unknown): void {
-  const path = join(root, 'caotang.json');
+  const path = join(folder.root, 'caotang.json');
   const manifest = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
   manifest['agent'] = agent;
   writeFileSync(path, `${JSON.stringify(manifest, null, 2)}\n`);
@@ -39,13 +32,7 @@ const DENY_LANDING = {
 };
 
 async function open(options: Partial<OpenOptions> = {}): Promise<CaotangProject> {
-  return openProject({ root, provider: 'mock', ...options });
-}
-
-async function eventsOf(run: AsyncIterable<AgentEvent>): Promise<AgentEvent[]> {
-  const events: AgentEvent[] = [];
-  for await (const event of run) events.push(event);
-  return events;
+  return openProject({ root: folder.root, provider: 'mock', ...options });
 }
 
 /** Every body the provider was sent, as one searchable string: the system prompt, the conversation and the tool results. */
@@ -111,15 +98,15 @@ describe('a read-deny in the project file', () => {
 describe('a write-deny in the project file', () => {
   it('refuses the step that writes the locked scene, and writes nothing', async () => {
     setAgent({ rules: [{ effect: 'deny', tool: 'synopsis.fill', scope: { subtree: LANDING }, access: 'write', note: 'Locked' }] });
-    const before = folderBytes(root);
+    const before = folderBytes(folder.root);
     await using project = await open({ approval: 'approve-all', write: true });
 
-    const events = await eventsOf(project.run('Fill the synopses.', { plan: { steps: [{ tool: 'synopsis.fill', params: { docs: [LANDING], source: 'text', max_words: 20 }, expect: 'a synopsis' }] } }));
+    const events = await collect(project.run('Fill the synopses.', { plan: { steps: [{ tool: 'synopsis.fill', params: { docs: [LANDING], source: 'text', max_words: 20 }, expect: 'a synopsis' }] } }));
     const text = JSON.stringify(events);
     expect(text).toContain('Locked');
     expect(text).toContain('permission-denied');
     await project.close();
-    expect(folderBytes(root)).toEqual(before);
+    expect(folderBytes(folder.root)).toEqual(before);
   });
 });
 
@@ -130,49 +117,49 @@ describe('an ask rule in the project file', () => {
 
   it('never auto-applies under the headless policies that cancel every card', async () => {
     setAgent(ASK_SYNOPSIS);
-    const before = folderBytes(root);
+    const before = folderBytes(folder.root);
     for (const approval of ['read-only', 'auto'] as const satisfies readonly ApprovalPolicy[]) {
       await using project = await open({ approval, write: true });
       const report = await project.run('Fill the synopsis.', { plan: PLAN }).report;
       expect(report.status).toBe('cancelled');
       expect(report.askBack?.code).toBe('needs_input');
     }
-    expect(folderBytes(root)).toEqual(before);
+    expect(folderBytes(folder.root)).toEqual(before);
   });
 
   it('makes a write-auto call a card, which the headless policies cancel', async () => {
     // Without the rule this step is a write-auto call that runs at once, so the cancellation is the rule's.
     setAgent({ rules: [{ effect: 'ask', tool: 'meta.set' }] });
-    const before = folderBytes(root);
+    const before = folderBytes(folder.root);
     const plan = { steps: [{ tool: 'meta.set', params: { targets: [FRIEND], status: 'revised' }, expect: 'the scene is revised' }] };
     await using project = await open({ approval: 'auto', write: true });
     const report = await project.run('Mark the scene revised.', { plan }).report;
     expect(report.status).toBe('cancelled');
     expect(report.askBack?.code).toBe('needs_input');
     await project.close();
-    expect(folderBytes(root)).toEqual(before);
+    expect(folderBytes(folder.root)).toEqual(before);
   });
 
   it('writes when the caller approves the card, as it does any card', async () => {
     setAgent(ASK_SYNOPSIS);
-    const before = folderBytes(root);
+    const before = folderBytes(folder.root);
     await using project = await open({ approval: 'approve-all', write: true });
     const report = await project.run('Fill the synopsis.', { plan: PLAN }).report;
     expect(report.status).toBe('applied');
     await project.close();
-    expect(folderBytes(root)).not.toEqual(before);
+    expect(folderBytes(folder.root)).not.toEqual(before);
   });
 });
 
 describe('rules that cannot be read', () => {
   it.each(['read-only', 'auto'] as const)('ignores a forged Settings allow in a project under the %s policy', async (approval) => {
     setAgent({ rules: [{ effect: 'allow', tool: 'notes.replace', source: 'app', trusted: true }] });
-    const before = folderBytes(root);
+    const before = folderBytes(folder.root);
     await using project = await open({ approval, write: true });
     const report = await project.run('Replace the notes.', { plan: { steps: [{ tool: 'notes.replace', params: { doc: FRIEND, notes: 'Never approved.' }, expect: 'Notes changed.' }] } }).report;
     expect(report.status).not.toBe('applied');
     await project.close();
-    expect(folderBytes(root)).toEqual(before);
+    expect(folderBytes(folder.root)).toEqual(before);
   });
   const UNREADABLE: readonly (readonly [string, unknown])[] = [
     ['a rules value that is not a list', { rules: 'nope' }],
@@ -182,16 +169,16 @@ describe('rules that cannot be read', () => {
 
   it.each(UNREADABLE)('refuses a write with a named reason and leaves the folder unchanged: %s', async (_label, agent) => {
     setAgent(agent);
-    const before = folderBytes(root);
+    const before = folderBytes(folder.root);
     await using project = await open({ approval: 'approve-all', write: true });
 
     // A write-auto step: no model call is needed, so the refusal is the rule's rather than a provider's.
-    const events = await eventsOf(project.run('Mark the scene revised.', { plan: { steps: [{ tool: 'meta.set', params: { targets: [FRIEND], status: 'revised' }, expect: 'the scene is revised' }] } }));
+    const events = await collect(project.run('Mark the scene revised.', { plan: { steps: [{ tool: 'meta.set', params: { targets: [FRIEND], status: 'revised' }, expect: 'the scene is revised' }] } }));
     const text = JSON.stringify(events);
     expect(text).toContain('the rules could not be read');
     expect(text).toContain('permission-denied');
     await project.close();
-    expect(folderBytes(root)).toEqual(before);
+    expect(folderBytes(folder.root)).toEqual(before);
   });
 
   it.each(UNREADABLE)('still reads: %s', async (_label, agent) => {

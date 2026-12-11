@@ -33,7 +33,9 @@ import {
   type ToolOutcome,
   type TurnReport,
 } from '@caotang/harness';
+import type { ExporterService } from '@caotang/exporter';
 import type { ThinkingLevel } from '@caotang/gateway';
+import { messageOf } from '@caotang/ids';
 import { cloneProjectState, type LoadNotice, type ProjectState } from '@caotang/store';
 
 import { allowsAutoWrites, askBackFor, explainDecision, withAskBack, withoutAutoWrites, type ApprovalPolicy, type DecisionRecord } from './approval.js';
@@ -132,13 +134,36 @@ const SDK_VOICE: FolderVoice = {
 /** The answer for a card nobody approved: the turn ends as a cancelled one, with a report. */
 const CANCEL: Decision = { action: 'cancel' };
 
-/** Where a headless replay is sent: the one profile this project was opened with, which is a destination the caller named. */
-function replayTargetOf(providers: NodeProviders): { readonly profileId: string; readonly model?: string; readonly thinking?: ThinkingLevel } {
+/** The model and thinking level the caller named, as every request of this project carries them (absent ones left out). */
+function modelChoiceOf(providers: NodeProviders): { readonly model?: string; readonly thinking?: ThinkingLevel } {
   return {
-    profileId: providers.profile.id,
     ...(providers.model === undefined ? {} : { model: providers.model }),
     ...(providers.thinking === undefined ? {} : { thinking: providers.thinking }),
   };
+}
+
+/** Where a headless replay is sent: the one profile this project was opened with, which is a destination the caller named. */
+function replayTargetOf(providers: NodeProviders): { readonly profileId: string; readonly model?: string; readonly thinking?: ThinkingLevel } {
+  return { profileId: providers.profile.id, ...modelChoiceOf(providers) };
+}
+
+/** A report whose `export.compile` steps carry their finished job: an export that failed fails its step and the turn. */
+async function withSettledExports(report: TurnReport, exporter: ExporterService): Promise<TurnReport> {
+  const failures: string[] = [];
+  const steps = await Promise.all(report.steps.map(async (step) => {
+    if (step.tool !== 'export.compile' || step.status !== 'done') return step;
+    const digest = step.data?.['result'] as { readonly jobId: string };
+    const job = await exporter.settled(digest.jobId);
+    const data = { ...step.data, job };
+    if (job.state.kind !== 'failed') return { ...step, data };
+    const error = job.state.failures.map((failure) => failure.message).join('; ');
+    failures.push(error);
+    return { ...step, data, status: 'failed' as const, error };
+  }));
+  if (failures.length === 0) return { ...report, steps };
+  const reason = `The export failed: ${failures.join('; ')}`;
+  return { ...report, steps, status: report.status === 'cancelled' ? 'cancelled' : 'failed', summary: reason,
+    askBack: report.askBack ?? { code: 'needs_input', reason, options: ['Check the export folder and compile again.', 'Choose another export format.'] } };
 }
 
 /** A trace file read into the engine's terms: the records, the turn it names, and the mode. */
@@ -200,10 +225,7 @@ export async function openProject(options: OpenOptions): Promise<CaotangProject>
       rules,
       coherence: {
         // The review runs through the caller's model, read at each call.
-        model: () => gatewayCoherenceModel(providers.gateway, providers.profile, {
-          ...(providers.model === undefined ? {} : { model: providers.model }),
-          ...(providers.thinking === undefined ? {} : { thinking: providers.thinking }),
-        }),
+        model: () => gatewayCoherenceModel(providers.gateway, providers.profile, modelChoiceOf(providers)),
       },
     });
     const harness = policy === 'read-only' ? withoutAutoWrites(base) : base;
@@ -255,8 +277,7 @@ export async function openProject(options: OpenOptions): Promise<CaotangProject>
       emit: (event) => current?.emit(event),
       role: providers.role,
       profileId: providers.profile.id,
-      ...(providers.model === undefined ? {} : { model: providers.model }),
-      ...(providers.thinking === undefined ? {} : { thinking: providers.thinking }),
+      ...modelChoiceOf(providers),
       ...(options.maxModelCalls === undefined ? {} : { maxModelCalls: options.maxModelCalls }),
       clock,
     });
@@ -324,25 +345,7 @@ export async function openProject(options: OpenOptions): Promise<CaotangProject>
             };
             const result = await (runOptions.plan === undefined ? agent.submit(intent, turnOptions) : agent.submitPlan(intent, runOptions.plan, turnOptions));
             if (turn.policyError !== undefined) throw turn.policyError;
-            let settled = reported ?? amend(result);
-            const failures: string[] = [];
-            const steps = await Promise.all(settled.steps.map(async (step) => {
-              if (step.tool !== 'export.compile' || step.status !== 'done') return step;
-              const digest = step.data?.['result'] as { readonly jobId: string };
-              const job = await folder.exporter.settled(digest.jobId);
-              const data = { ...step.data, job };
-              if (job.state.kind !== 'failed') return { ...step, data };
-              const error = job.state.failures.map((failure) => failure.message).join('; ');
-              failures.push(error);
-              return { ...step, data, status: 'failed' as const, error };
-            }));
-            if (failures.length > 0) {
-              const reason = `The export failed: ${failures.join('; ')}`;
-              settled = { ...settled, steps, status: settled.status === 'cancelled' ? 'cancelled' : 'failed', summary: reason,
-                askBack: settled.askBack ?? { code: 'needs_input', reason, options: ['Check the export folder and compile again.', 'Choose another export format.'] } };
-            } else {
-              settled = { ...settled, steps };
-            }
+            const settled = await withSettledExports(reported ?? amend(result), folder.exporter);
             await saveIfWriting();
             queue.push({ type: 'report', turnId: settled.turnId, report: settled });
             return settled;
@@ -373,7 +376,7 @@ export async function openProject(options: OpenOptions): Promise<CaotangProject>
             // A refusal is a result. A defect in a tool (fontkit throws on the next tick) is one too, not an unhandled rejection.
             outcome = {
               ok: false,
-              error: { code: 'internal', message: error instanceof Error ? error.message : String(error), target: tool },
+              error: { code: 'internal', message: messageOf(error), target: tool },
             };
           } finally {
             base.external.endTurn(turnId);

@@ -6,31 +6,26 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { DEMO_INTENTS } from '@caotang/gateway/mock';
 import type { AgentEvent, TurnReport } from '@caotang/harness';
 
 import { FolderChangedError, LOCK_FILE, ProjectLockedError, openProject, type ApprovalPolicy, type CaotangProject, type DecisionRecord, type OpenOptions } from '../src/index.js';
 import { DRAFT_THE_FRIEND, TEST_PROFILE, endpoint } from './endpoint.js';
-import { FRIEND, LANDING, folderBytes, seedProject, removeDir, tempDir } from './fixture.js';
+import { FRIEND, LANDING, collect, folderBytes, removeDir, setupFolder, tempDir } from './fixture.js';
 
-let root = '';
-beforeEach(async () => {
-  root = tempDir('open');
-  await seedProject(root);
-});
-afterEach(() => removeDir(root));
+const folder = setupFolder('open');
 
 async function open(options: Partial<OpenOptions> = {}): Promise<CaotangProject> {
-  return openProject({ root, provider: 'mock', ...options });
+  return openProject({ root: folder.root, provider: 'mock', ...options });
 }
 
-async function eventsOf(run: AsyncIterable<AgentEvent>): Promise<AgentEvent[]> {
-  const events: AgentEvent[] = [];
-  for await (const event of run) events.push(event);
-  return events;
-}
+/** The Friend's document as the folder holds it. */
+const friendOnDisk = (): string => readFileSync(join(folder.root, 'docs', `${FRIEND}.md`), 'utf8');
+
+/** The paths `diff()` lists. */
+const diffPaths = async (project: CaotangProject): Promise<string[]> => (await project.diff()).map((change) => change.path);
 
 const WRITE_INTENTS = [DEMO_INTENTS.draftScene, DEMO_INTENTS.fillSynopses] as const;
 
@@ -39,7 +34,7 @@ describe('the demo provider drives each demo intent', () => {
     const project = await open({ approval: 'approve-all' });
     try {
       const run = project.run(intent);
-      const events = await eventsOf(run);
+      const events = await collect(run);
       const report = await run.report;
       const last = events[events.length - 1];
       expect(last).toMatchObject({ type: 'report', report });
@@ -53,19 +48,19 @@ describe('the demo provider drives each demo intent', () => {
   it('reads the events and never the report without an unhandled rejection', async () => {
     await using project = await open();
     const run = project.run(DEMO_INTENTS.continuity);
-    expect((await eventsOf(run)).length).toBeGreaterThan(0);
+    expect((await collect(run)).length).toBeGreaterThan(0);
   });
 });
 
 describe("approval: 'read-only'", () => {
   it('leaves every file in the folder byte-identical, and a write-confirm card ends the turn needing input', async () => {
-    const before = folderBytes(root);
+    const before = folderBytes(folder.root);
     const project = await open({ write: true });
     const reports: TurnReport[] = [];
     for (const intent of Object.values(DEMO_INTENTS)) reports.push(await project.run(intent).report);
     await project.close();
 
-    expect(folderBytes(root)).toEqual(before);
+    expect(folderBytes(folder.root)).toEqual(before);
     const [draft, synopses, continuity, review] = reports;
     for (const report of [draft, synopses, review]) {
       expect(report?.status).toBe('cancelled');
@@ -87,22 +82,22 @@ describe("approval: 'read-only'", () => {
     const project = await open({ write: true });
     await project.run(DEMO_INTENTS.continuity).report;
     await project.close();
-    expect(existsSync(join(root, 'coherence.json'))).toBe(false);
+    expect(existsSync(join(folder.root, 'coherence.json'))).toBe(false);
   });
 });
 
 describe('a folder that is not byte-canonical', () => {
-  const landing = (): string => join(root, 'docs', `${LANDING}.md`);
+  const landing = (): string => join(folder.root, 'docs', `${LANDING}.md`);
 
   it('is left byte-identical by a read-only run, and diff() reports nothing for it', async () => {
     writeFileSync(landing(), readFileSync(landing(), 'utf8').split(String.fromCharCode(10)).join(String.fromCharCode(13, 10)));
-    const before = folderBytes(root);
+    const before = folderBytes(folder.root);
     const project = await open({ write: true });
     expect(await project.diff()).toEqual([]);
     expect((await project.run(DEMO_INTENTS.continuity).report).status).toBe('replied');
     expect(await project.diff()).toEqual([]);
     await project.close();
-    expect(folderBytes(root)).toEqual(before);
+    expect(folderBytes(folder.root)).toEqual(before);
   });
 
   it('keeps a document whose bytes are not UTF-8 as it is, and still saves the turn that changed another', async () => {
@@ -113,26 +108,26 @@ describe('a folder that is not byte-canonical', () => {
     expect(await project.diff()).toEqual([]);
     expect((await project.run(DEMO_INTENTS.continuity).report).status).toBe('replied');
     expect((await project.run(DEMO_INTENTS.draftScene).report).status).toBe('applied');
-    expect((await project.diff()).map((change) => change.path)).not.toContain(`docs/${LANDING}.md`);
+    expect(await diffPaths(project)).not.toContain(`docs/${LANDING}.md`);
     await project.close();
     expect(readFileSync(landing()).equals(utf16)).toBe(true);
-    expect(readFileSync(join(root, 'docs', `${FRIEND}.md`), 'utf8')).toContain('friend');
+    expect(friendOnDisk()).toContain('friend');
   });
 
   it('with write: false lists the changes of a project that holds such a document', async () => {
     writeFileSync(landing(), Buffer.from(String.fromCharCode(0xfeff) + readFileSync(landing(), 'utf8'), 'utf16le'));
     await using project = await open({ approval: 'approve-all' });
     await project.run(DEMO_INTENTS.draftScene).report;
-    expect((await project.diff()).map((change) => change.path)).toContain(`docs/${FRIEND}.md`);
+    expect(await diffPaths(project)).toContain(`docs/${FRIEND}.md`);
   });
 
   it('writes the folder again when a save is followed by an undo of that turn', async () => {
     await using project = await open({ approval: 'approve-all', write: true });
     const report = await project.run(DEMO_INTENTS.draftScene).report;
     expect(project.restore(report.turnId).ok).toBe(true);
-    expect((await project.diff()).map((change) => change.path)).toContain(`docs/${FRIEND}.md`);
+    expect(await diffPaths(project)).toContain(`docs/${FRIEND}.md`);
     await project.close();
-    expect(readFileSync(join(root, 'docs', `${FRIEND}.md`), 'utf8')).not.toContain('friend');
+    expect(friendOnDisk()).not.toContain('friend');
   });
 });
 
@@ -144,17 +139,17 @@ describe("approval: 'auto'", () => {
     const report = await project.run(DEMO_INTENTS.draftScene).report;
     expect(report.status).toBe('cancelled');
     expect(report.askBack?.code).toBe('needs_input');
-    expect((await project.diff()).map((change) => change.path)).toEqual(['caotang.json']);
+    expect(await diffPaths(project)).toEqual(['caotang.json']);
   });
 });
 
 describe("approval: 'approve-all'", () => {
   it('with write: false changes nothing on disk, and diff() lists exactly the changed documents', async () => {
-    const before = folderBytes(root);
+    const before = folderBytes(folder.root);
     const project = await open({ approval: 'approve-all' });
     for (const intent of WRITE_INTENTS) expect((await project.run(intent).report).status).toBe('applied');
 
-    expect(folderBytes(root)).toEqual({ ...before, [LOCK_FILE]: expect.any(String) });
+    expect(folderBytes(folder.root)).toEqual({ ...before, [LOCK_FILE]: expect.any(String) });
     const changes = await project.diff();
     expect(changes.map((change) => [change.path, change.kind])).toEqual([
       ['caotang.json', 'changed'],
@@ -168,14 +163,14 @@ describe("approval: 'approve-all'", () => {
 
     await expect(project.save()).rejects.toThrow(/write: false/);
     await project.close();
-    expect(folderBytes(root)).toEqual(before);
+    expect(folderBytes(folder.root)).toEqual(before);
   });
 
   it('with write: true saves after each turn, and reopening the folder shows the change', async () => {
     const project = await open({ approval: 'approve-all', write: true });
     expect((await project.run(DEMO_INTENTS.draftScene).report).status).toBe('applied');
     expect(await project.diff()).toEqual([]);
-    expect(readFileSync(join(root, 'docs', `${FRIEND}.md`), 'utf8')).toContain('friend');
+    expect(friendOnDisk()).toContain('friend');
     await project.close();
 
     await using again = await open();
@@ -187,19 +182,19 @@ describe("approval: 'approve-all'", () => {
   it('restore() takes a turn back in memory, and diff() and save() follow it', async () => {
     await using project = await open({ approval: 'approve-all', write: true });
     const report = await project.run(DEMO_INTENTS.draftScene).report;
-    expect(readFileSync(join(root, 'docs', `${FRIEND}.md`), 'utf8')).toContain('friend');
+    expect(friendOnDisk()).toContain('friend');
     expect(project.restore(report.turnId).ok).toBe(true);
-    expect((await project.diff()).map((change) => change.path)).toContain(`docs/${FRIEND}.md`);
+    expect(await diffPaths(project)).toContain(`docs/${FRIEND}.md`);
     await project.save();
-    expect(readFileSync(join(root, 'docs', `${FRIEND}.md`), 'utf8')).not.toContain('friend');
+    expect(friendOnDisk()).not.toContain('friend');
   });
 
   it('keeps an export out of the folder when the project is not open for writing', async () => {
-    const before = folderBytes(root);
+    const before = folderBytes(folder.root);
     const project = await open({ approval: 'approve-all' });
     await project.run('Export the manuscript as Markdown.').report;
     await project.close();
-    expect(folderBytes(root)).toEqual(before);
+    expect(folderBytes(folder.root)).toEqual(before);
   });
 });
 
@@ -217,7 +212,7 @@ describe('a cut draft is never approved by approve-all', () => {
     expect(report.askBack?.code).toBe('needs_input');
     expect(report.askBack?.reason).toContain('cut off');
     expect(report.steps.every((step) => step.status !== 'done')).toBe(true);
-    expect(readFileSync(join(root, 'docs', `${FRIEND}.md`), 'utf8')).not.toContain('soaked');
+    expect(friendOnDisk()).not.toContain('soaked');
   });
 
   it('is the caller’s to decide with a policy function, which can accept the cut text knowingly', async () => {
@@ -277,12 +272,12 @@ describe('the key', () => {
   async function everythingAfter(options: Partial<OpenOptions>, intent: string): Promise<string> {
     const project = await open({ approval: 'approve-all', write: true, ...options });
     const run = project.run(intent);
-    const events = await eventsOf(run);
+    const events = await collect(run);
     const report = await run.report;
     const diff = await project.diff();
     const state = JSON.stringify([...project.notices]);
     await project.close();
-    const files = readdirSync(root, { recursive: true, withFileTypes: true })
+    const files = readdirSync(folder.root, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .map((entry) => readFileSync(join(entry.parentPath, entry.name), 'utf8'));
     return JSON.stringify({ report, events, diff, state, files });
@@ -339,10 +334,10 @@ describe('the folder lock', () => {
   it('is released by close() and by disposal, and the lock file leaves the folder', async () => {
     {
       await using project = await open();
-      expect(existsSync(join(root, LOCK_FILE))).toBe(true);
+      expect(existsSync(join(folder.root, LOCK_FILE))).toBe(true);
       void project;
     }
-    expect(existsSync(join(root, LOCK_FILE))).toBe(false);
+    expect(existsSync(join(folder.root, LOCK_FILE))).toBe(false);
   });
 
   it('refuses a folder that holds no project, before taking anything', async () => {
@@ -357,7 +352,7 @@ describe('the folder lock', () => {
 
   it('refuses a provider it cannot build before it locks the folder', async () => {
     await expect(open({ provider: { profile: { ...TEST_PROFILE, baseUrl: 'http://insecure.example.test/v1' }, apiKey: 'k-123456789' } })).rejects.toThrow(/https/i);
-    expect(existsSync(join(root, LOCK_FILE))).toBe(false);
+    expect(existsSync(join(folder.root, LOCK_FILE))).toBe(false);
   });
 });
 
@@ -386,13 +381,13 @@ describe('call()', () => {
 
 describe('export job completion', () => {
   it('reports a rejected compile-log write as a failed export step and retries as a new job', async () => {
-    mkdirSync(join(root, 'exports'), { recursive: true });
-    const log = join(root, 'exports', 'compile-log.json');
+    mkdirSync(join(folder.root, 'exports'), { recursive: true });
+    const log = join(folder.root, 'exports', 'compile-log.json');
     writeFileSync(log, 'corrupt evidence');
     await using project = await open({ approval: 'approve-all', write: true });
     const plan = { steps: [{ tool: 'export.compile', params: { format: 'md', selection: { root: 'manuscript', includeSubtrees: true } }, expect: 'The manuscript is exported.' }] };
     const run = project.run('Export the manuscript.', { plan });
-    const events = await eventsOf(run);
+    const events = await collect(run);
     const report = await run.report;
     expect(report.status).toBe('failed');
     expect(report.steps[0]).toMatchObject({ status: 'failed', tool: 'export.compile', error: expect.stringContaining('JSON') });
@@ -409,15 +404,12 @@ describe('export job completion', () => {
 describe('terminal reports belong to successful runs', () => {
   it('rejects an event-only consumer without a report when the folder changed before saving', async () => {
     const outside = 'Words saved by another program.';
-    const path = join(root, 'docs', `${FRIEND}.md`);
+    const path = join(folder.root, 'docs', `${FRIEND}.md`);
     const project = await open({ approval: 'approve-all', write: true, onDecision: () => writeFileSync(path, outside) });
     const events: AgentEvent[] = [];
     const run = project.run(DEMO_INTENTS.draftScene);
-    const drain = async (): Promise<void> => {
-      for await (const event of run) events.push(event);
-    };
     try {
-      await expect(drain()).rejects.toBeInstanceOf(FolderChangedError);
+      await expect(collect(run, events)).rejects.toBeInstanceOf(FolderChangedError);
       expect(events.filter((event) => event.type === 'report')).toEqual([]);
       expect(readFileSync(path, 'utf8')).toBe(outside);
     } finally {
@@ -430,10 +422,7 @@ describe('terminal reports belong to successful runs', () => {
     await using project = await open({ approval: () => { throw failure; } });
     const events: AgentEvent[] = [];
     const run = project.run(DEMO_INTENTS.draftScene);
-    const drain = async (): Promise<void> => {
-      for await (const event of run) events.push(event);
-    };
-    await expect(drain()).rejects.toBe(failure);
+    await expect(collect(run, events)).rejects.toBe(failure);
     expect(events.filter((event) => event.type === 'report')).toEqual([]);
   });
 });
@@ -474,7 +463,7 @@ describe('onDecision and a given plan', () => {
 
   it('runs a plan the caller wrote with no planner call, and cancels a card approveTools does not cover whole', async () => {
     const records: DecisionRecord[] = [];
-    const before = folderBytes(root);
+    const before = folderBytes(folder.root);
     const project = await open({ approval: { approveTools: ['synopsis.fill'] }, write: true, onDecision: (record) => records.push(record) });
     const report = await project.run('Fill the synopses and rename.', { plan: MIXED_PLAN }).report;
     await project.close();
@@ -483,14 +472,14 @@ describe('onDecision and a given plan', () => {
     expect(records).toHaveLength(1);
     expect(records[0]?.action).toBe('cancel');
     expect(records[0]?.reason).toContain('binder.restructure is not in the approved tools');
-    expect(folderBytes(root)).toEqual(before);
+    expect(folderBytes(folder.root)).toEqual(before);
   });
 
   it('approves the same card when both tools are listed', async () => {
     await using project = await open({ approval: { approveTools: ['synopsis.fill', 'binder.restructure'] } });
     const report = await project.run('Fill the synopses and rename.', { plan: MIXED_PLAN }).report;
     expect(report.status).toBe('applied');
-    expect((await project.diff()).map((change) => change.path)).toContain('caotang.json');
+    expect(await diffPaths(project)).toContain('caotang.json');
   });
 
   it('refuses a plan that does not parse as a failed report, not a throw', async () => {
