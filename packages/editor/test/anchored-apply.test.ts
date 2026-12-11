@@ -50,12 +50,15 @@ const AFTER = ' She counted the boats twice, because the first count was always 
 const BODY = `${BEFORE}${SENTENCE}${AFTER}`;
 const INSERTED = 'A gull settled on the rail and watched them do nothing at all. ';
 
+type RequestOverrides = Partial<Parameters<typeof applyAnchoredEdit>[0]>;
+
 interface Harness {
   readonly state: ProjectState;
-  readonly dispatch: AnchoredEditDispatch;
   readonly undo: ReturnType<typeof createUndoStore>;
   readonly snapshots: BodySnapshot[];
   readonly activity: string[];
+  /** `applyAnchoredEdit` over {@link request} with these overrides, through this harness's bus. */
+  apply(over?: RequestOverrides): ReturnType<typeof applyAnchoredEdit>;
   /** The document's revision as the store currently holds it (§9's number). */
   revision(): number;
   body(): string;
@@ -101,12 +104,13 @@ function harness(initialBody: string): Harness {
     return originalAppend(entry);
   };
 
+  const dispatch: AnchoredEditDispatch = (command) => execute(command, bus, registry);
   return {
     state,
     undo,
     snapshots,
     activity,
-    dispatch: (command) => execute(command, bus, registry),
+    apply: (over) => applyAnchoredEdit(request(over), dispatch),
     revision: () => state.documents.get(SCENE)?.revision ?? -1,
     body: () => getBody(state, SCENE),
   };
@@ -125,7 +129,7 @@ const capture = (body: string, revision: number): TextAnchor => {
   };
 };
 
-const request = (over: Partial<Parameters<typeof applyAnchoredEdit>[0]> = {}) => ({
+const request = (over: RequestOverrides = {}) => ({
   anchor: capture(BODY, 1),
   docId: SCENE,
   body: BODY,
@@ -172,10 +176,7 @@ describe('edit-anchors §4 — the apply path, over the real bus and store', () 
     test.state.documents.get(SCENE)!.body = drifted;
     const applyRevision = test.revision();
 
-    const outcome = await applyAnchoredEdit(
-      request({ anchor, body: drifted, applyRevision }),
-      test.dispatch,
-    );
+    const outcome = await test.apply({ anchor, body: drifted, applyRevision });
 
     expect(outcome.status).toBe('applied');
     if (outcome.status !== 'applied') return;
@@ -209,15 +210,12 @@ describe('edit-anchors §4 — the apply path, over the real bus and store', () 
     const test = harness(BODY);
     const firstRevision = test.revision();
 
-    const first = await applyAnchoredEdit(
-      request({
-        anchor: capture(BODY, firstRevision),
-        applyRevision: firstRevision,
-        turnId: 'turn_one',
-        id: 'cmd_0000000001',
-      }),
-      test.dispatch,
-    );
+    const first = await test.apply({
+      anchor: capture(BODY, firstRevision),
+      applyRevision: firstRevision,
+      turnId: 'turn_one',
+      id: 'cmd_0000000001',
+    });
     expect(first.status).toBe('applied');
 
     // Captured against the current body, so this one resolves on step 1 and the test is about grouping.
@@ -230,31 +228,25 @@ describe('edit-anchors §4 — the apply path, over the real bus and store', () 
       suffix: '',
       capturedRevision: test.revision(),
     };
-    const second = await applyAnchoredEdit(
-      request({
-        anchor: secondAnchor,
-        body: current,
-        applyRevision: test.revision(),
-        turnId: 'turn_one',
-        id: 'cmd_0000000002',
-        text: 'ledger by hand',
-      }),
-      test.dispatch,
-    );
+    const second = await test.apply({
+      anchor: secondAnchor,
+      body: current,
+      applyRevision: test.revision(),
+      turnId: 'turn_one',
+      id: 'cmd_0000000002',
+      text: 'ledger by hand',
+    });
     expect(second.status).toBe('applied');
     expect(test.undo.groups()).toHaveLength(1);
     expect(test.undo.groups()[0]!.entries).toHaveLength(2);
     expect(test.body()).toContain('ledger by hand');
 
-    const third = await applyAnchoredEdit(
-      request({
-        turnId: 'turn_two',
-        id: 'cmd_0000000003',
-        applyRevision: test.revision(),
-        text: 'the wind kept the rest',
-      }),
-      test.dispatch,
-    );
+    const third = await test.apply({
+      turnId: 'turn_two',
+      id: 'cmd_0000000003',
+      applyRevision: test.revision(),
+      text: 'the wind kept the rest',
+    });
     expect(third.status).toBe('applied');
     expect(test.undo.groups()).toHaveLength(2);
     expect(test.undo.groups().map((group) => group.kind)).toEqual(['agent-turn', 'agent-turn']);
@@ -266,10 +258,7 @@ describe('edit-anchors §4 — the apply path, over the real bus and store', () 
     const gone = 'Nothing here resembles the sentence the plan was written against.';
     const anchor = capture(BODY, test.revision());
 
-    const outcome = await applyAnchoredEdit(
-      request({ anchor, body: gone, applyRevision: test.revision() }),
-      test.dispatch,
-    );
+    const outcome = await test.apply({ anchor, body: gone, applyRevision: test.revision() });
 
     expect(outcome.status).toBe('ask-back');
     if (outcome.status !== 'ask-back') return;
@@ -287,10 +276,7 @@ describe('edit-anchors §4 — the apply path, over the real bus and store', () 
     const anchor = capture(BODY, test.revision());
 
     // The anchor resolves but the revision does not match (§6): the refusal reaches the caller.
-    const outcome = await applyAnchoredEdit(
-      request({ anchor, applyRevision: test.revision() + 41 }),
-      test.dispatch,
-    );
+    const outcome = await test.apply({ anchor, applyRevision: test.revision() + 41 });
 
     expect(outcome.status).toBe('refused');
     if (outcome.status !== 'refused') return;
@@ -310,10 +296,7 @@ describe('edit-anchors §4 — the apply path, over the real bus and store', () 
     const drifted = BODY.replace(SENTENCE, 'The ferry ran late, as always.');
     const anchor = capture(BODY, test.revision());
 
-    const outcome = await applyAnchoredEdit(
-      request({ anchor, body: drifted, applyRevision: test.revision() }),
-      test.dispatch,
-    );
+    const outcome = await test.apply({ anchor, body: drifted, applyRevision: test.revision() });
 
     expect(outcome.status).toBe('applied');
     if (outcome.status !== 'applied') return;
