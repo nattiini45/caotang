@@ -49,15 +49,9 @@ export interface DrawFrame {
   readonly overlays: TimelineOverlays;
 }
 
-export interface DrawnTick {
-  readonly x: number;
-  readonly level: number;
-  readonly label: string;
-}
-
 /** The story axis's ticks in the window, the highest level first, so the budget keeps the ones that name months over days. */
-export function ticksIn({ model, geometry, win, ox }: DrawFrame): DrawnTick[] {
-  const out: DrawnTick[] = [];
+export function ticksIn({ model, geometry, win, ox }: DrawFrame): { readonly x: number; readonly level: number; readonly label: string }[] {
+  const out: { x: number; level: number; label: string }[] = [];
   for (const tick of geometry.ticks) {
     const x = tick.x + ox;
     const source = model.axis.ticks[tick.index];

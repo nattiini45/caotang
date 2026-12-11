@@ -54,7 +54,7 @@ import {
   type Viewport,
 } from '../../app/timeline-model.js';
 import { dayFrames, type GhostContext } from '../../app/timeline-edit-model.js';
-import { declaredOf, type MetaRow, type PinRow } from '../../app/timeline-proposals.js';
+import { declaredOf, type PinRow } from '../../app/timeline-proposals.js';
 import { picturePins, pictureIndex, pinBandPx, portraitOf } from '../../app/timeline-pictures.js';
 import { isModern } from '../../app/interface.js';
 import { accessibleText } from '../../i18n/accessible-text.js';
@@ -544,7 +544,7 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
   );
   const agendaEdit: AgendaEdit = {
     rowOf: (nodeId) => {
-      const row = rows.find((candidate): candidate is MetaRow => candidate.kind === 'meta' && candidate.nodeId === nodeId);
+      const row = edits.metaRowOf(nodeId);
       return row === undefined ? undefined : { row, number: rows.indexOf(row) + 1 };
     },
     declared: (nodeId) => declaredOf(session.state, nodeId),

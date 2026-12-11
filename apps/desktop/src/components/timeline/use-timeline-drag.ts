@@ -67,17 +67,6 @@ export interface DragContext {
   readonly announce: (text: string) => void;
 }
 
-export interface TimelineDrag {
-  /** A bar is picked up by a primary press on it, or by its end edge for a length. */
-  readonly onChipPointerDown: (event: ReactPointerEvent<HTMLElement>, item: TimelineItem) => void;
-  readonly onPinPointerDown: (event: ReactPointerEvent<HTMLElement>, pin: PicturePin) => void;
-  readonly onShelfPointerDown: (event: ReactPointerEvent<HTMLElement>, item: TimelineItem) => void;
-  /** A press on the background, or with the middle button anywhere, pans. */
-  readonly onScrollPointerDown: (event: ReactPointerEvent<HTMLElement>) => void;
-  /** A click that ends a drag is not a click. */
-  readonly clickAllowed: () => boolean;
-}
-
 function canvasPoint(el: HTMLElement, client: Point): Point {
   const box = el.getBoundingClientRect();
   return { x: client.x - box.left + el.scrollLeft, y: client.y - box.top + el.scrollTop };
@@ -164,7 +153,7 @@ function panTo(el: HTMLElement, drag: Drag, to: Point): void {
   el.scrollTop = drag.startScroll.y - (to.y - drag.start.y);
 }
 
-export function useTimelineDrag(context: DragContext): TimelineDrag {
+export function useTimelineDrag(context: DragContext) {
   const ctx = useRef(context);
   useLayoutEffect(() => {
     ctx.current = context;
@@ -264,6 +253,7 @@ export function useTimelineDrag(context: DragContext): TimelineDrag {
     const narrative = (): boolean => ctx.current.ghost.model.axis.kind === 'narrative';
     return {
       end,
+      /** A bar is picked up by a primary press on it, or by its end edge for a length. */
       onChipPointerDown: (event: ReactPointerEvent<HTMLElement>, item: TimelineItem): void => {
         const { sceneLevel, ghost, scrollRef } = ctx.current;
         if (!pressable(event) || !sceneLevel || (event.target as HTMLElement).closest('.tl-badge') !== null) return;
@@ -283,6 +273,7 @@ export function useTimelineDrag(context: DragContext): TimelineDrag {
       onShelfPointerDown: (event: ReactPointerEvent<HTMLElement>, item: TimelineItem): void => {
         if (pressable(event) && !narrative()) begin('shelf', event, item);
       },
+      /** A press on the background, or with the middle button anywhere, pans. */
       onScrollPointerDown: (event: ReactPointerEvent<HTMLElement>): void => {
         if (dragRef.current !== null || !event.isPrimary) return;
         const middle = event.button === 1;
@@ -290,16 +281,13 @@ export function useTimelineDrag(context: DragContext): TimelineDrag {
         if (middle) event.preventDefault();
         begin('pan', event, undefined);
       },
+      /** A click that ends a drag is not a click. */
       clickAllowed: (): boolean => !suppressClick.current,
     };
   }, []);
-  useEffect(() => () => gestures.end(false), [gestures]);
-
-  return {
-    onChipPointerDown: gestures.onChipPointerDown,
-    onPinPointerDown: gestures.onPinPointerDown,
-    onShelfPointerDown: gestures.onShelfPointerDown,
-    onScrollPointerDown: gestures.onScrollPointerDown,
-    clickAllowed: gestures.clickAllowed,
-  };
+  const { end, ...handlers } = gestures;
+  useEffect(() => () => end(false), [end]);
+  return handlers;
 }
+
+export type TimelineDrag = ReturnType<typeof useTimelineDrag>;

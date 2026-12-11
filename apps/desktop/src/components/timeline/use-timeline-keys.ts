@@ -41,17 +41,6 @@ export interface KeysContext {
 
 type Handlers<E> = (event: ReactKeyboardEvent<HTMLElement>, target: E) => void;
 
-export interface TimelineKeys {
-  readonly onGridKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
-  readonly onRootKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
-  readonly onPinKeyDown: Handlers<PicturePin>;
-  readonly onPinKeyUp: Handlers<PicturePin>;
-  /** The pins marked with Space: their arrows propose a day without Alt. */
-  readonly markedPins: ReadonlySet<string>;
-  /** Alt+R: a new serial opens the scene panel's form that places the scene some days after another. */
-  readonly placeRequest: { readonly serial: number } | null;
-}
-
 interface ChordContext extends KeysContext {
   readonly requestPlace: () => void;
 }
@@ -98,8 +87,10 @@ export function toggled(set: ReadonlySet<string>, key: string): ReadonlySet<stri
   return next;
 }
 
-export function useTimelineKeys(ctx: KeysContext): TimelineKeys {
+export function useTimelineKeys(ctx: KeysContext) {
+  /** The pins marked with Space: their arrows propose a day without Alt. */
   const [markedPins, setMarkedPins] = useState<ReadonlySet<string>>(() => new Set());
+  /** Alt+R: a new serial opens the scene panel's form that places the scene some days after another. */
   const [placeRequest, setPlaceRequest] = useState<{ readonly serial: number } | null>(null);
   const { itemByKey, proposals, announce } = ctx;
 
@@ -209,3 +200,5 @@ export function useTimelineKeys(ctx: KeysContext): TimelineKeys {
 
   return { onGridKeyDown, onRootKeyDown, onPinKeyDown, onPinKeyUp, markedPins, placeRequest };
 }
+
+export type TimelineKeys = ReturnType<typeof useTimelineKeys>;
