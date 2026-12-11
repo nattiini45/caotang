@@ -52,22 +52,10 @@ export interface AwaitedDeps {
   readonly callTool: (call: ToolCall, turn: TurnContext) => ToolOutcome;
 }
 
-export interface AwaitedCalls {
-  hasMcpHook(tool: string): boolean;
-  modelHooks(): readonly ModelHook[];
-  modelHookInput(hook: ModelHook, params: CallParams, proposal?: unknown, affected?: readonly string[]): readonly ChatMessage[] | undefined;
-  /** A call the writer's hooks watch is awaited; any other runs synchronously. */
-  callWithHooks(call: ToolCall, turn: TurnContext, boundary?: ActorCallBoundary, actor?: ModelHookActor): ToolOutcome | Promise<ToolOutcome>;
-  callAsync(call: ToolCall, turn: TurnContext, boundary?: ActorCallBoundary, actor?: ModelHookActor): Promise<ToolOutcome>;
-  /** Whether a hooked call is in flight under this turn and id. */
-  inFlight(turnId: string, callId: string): boolean;
-  forget(turnId: string): void;
-}
-
 /** Only the app's own agent turn runs the writer's MCP and model hooks: not an external caller, and not a delegated agent. */
 const actorTurn = (turn: TurnContext): boolean => turn.source !== 'mcp' && turn.agentPath === undefined;
 
-export function createAwaitedCalls(deps: AwaitedDeps): AwaitedCalls {
+export function createAwaitedCalls(deps: AwaitedDeps) {
   const { state, clock, mcpClient, entries, rules, hooks, skillLoads, callCache } = deps;
   const mcpHookIdempotency = createIdempotencyCache();
   const mcpHookCalls = new Map<string, Map<string, { fingerprint: string; result: Promise<ToolOutcome> }>>();
@@ -78,7 +66,7 @@ export function createAwaitedCalls(deps: AwaitedDeps): AwaitedCalls {
   const modelHooks = (): readonly ModelHook[] => (deps.modelHooks?.() ?? []).slice(0, MODEL_HOOK_LIMIT).filter((hook) => hook.enabled
     && (hook.event === 'turn.end' ? hook.tool === '' : MODEL_HOOK_TOOLS.some((tool) => tool === hook.tool)));
 
-  const modelHookInput: AwaitedCalls['modelHookInput'] = (hook, params, proposal, affected = []) => {
+  const modelHookInput = (hook: ModelHook, params: CallParams, proposal?: unknown, affected: readonly string[] = []): readonly ChatMessage[] | undefined => {
     const entry = entries.get(hook.tool as ToolName);
     if (entry === undefined || entry.kind === 'protocol' || !MODEL_HOOK_TOOLS.some((tool) => tool === hook.tool)) return undefined;
     const parsed = checkParams(hook.tool, entry.params, params);
@@ -301,22 +289,24 @@ export function createAwaitedCalls(deps: AwaitedDeps): AwaitedCalls {
     return result;
   }
 
+  /** Whether a hooked call is in flight under this turn and id. */
   const inFlight = (turnId: string, callId: string): boolean => mcpHookCalls.get(turnId)?.has(callId) === true;
   const hooksOf = (call: ToolCall, turn: TurnContext): readonly McpReadHook[] => (actorTurn(turn) ? mcpHooksFor(call.name) : []);
 
   return {
-    hasMcpHook: (tool) => mcpHooksFor(tool).length > 0,
+    hasMcpHook: (tool: string): boolean => mcpHooksFor(tool).length > 0,
     modelHooks,
     modelHookInput,
-    callWithHooks: (call, turn, boundary, actor) => {
+    /** A call the writer's hooks watch is awaited; any other runs synchronously. */
+    callWithHooks: (call: ToolCall, turn: TurnContext, boundary?: ActorCallBoundary, actor?: ModelHookActor): ToolOutcome | Promise<ToolOutcome> => {
       const selected = hooksOf(call, turn);
       return selected.length === 0 && !(actorTurn(turn) && actor?.hooks.some((hook) => hook.tool === call.name)) && !inFlight(turn.turnId, call.callId)
         ? deps.callTool(call, turn)
         : callAwaited(call, turn, false, selected, boundary, actor);
     },
-    callAsync: (call, turn, boundary, actor) => callAwaited(call, turn, true, hooksOf(call, turn), boundary, actor),
+    callAsync: (call: ToolCall, turn: TurnContext, boundary?: ActorCallBoundary, actor?: ModelHookActor): Promise<ToolOutcome> => callAwaited(call, turn, true, hooksOf(call, turn), boundary, actor),
     inFlight,
-    forget: (turnId) => {
+    forget: (turnId: string): void => {
       mcpHookIdempotency.endTurn(turnId);
       mcpHookCalls.delete(turnId);
     },

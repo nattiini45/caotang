@@ -31,13 +31,9 @@ export interface PortRunnerDeps {
   readonly dispatchAsync: (name: CommandName, params: CallParams, turn: TurnContext, callId: string) => Promise<Dispatched>;
 }
 
-export interface PortRunner {
-  run(call: ToolCall, turn: TurnContext, entry: PortEntry, params: CallParams, port: ToolPort): Ran;
-  /** An async port: the same context and the same settling, with the answer awaited. Only `callAsync` reaches it. */
-  runAsync(call: ToolCall, turn: TurnContext, entry: PortEntry, params: CallParams, port: AsyncToolPort): Promise<Ran>;
-}
+export type PortRunner = ReturnType<typeof createPortRunner>;
 
-export function createPortRunner({ state, log, clock, readPolicy, withheldFor, dispatch, dispatchAsync }: PortRunnerDeps): PortRunner {
+export function createPortRunner({ state, log, clock, readPolicy, withheldFor, dispatch, dispatchAsync }: PortRunnerDeps) {
   /** The context a port runs with. Its dispatches, effects and log rows are tallied into `tally`, which the settling reads. */
   const contextOf = (call: ToolCall, turn: TurnContext, tally: PortTally): PortContext => {
     const settle = (name: CommandName, result: Dispatched): Dispatched => {
@@ -97,7 +93,7 @@ export function createPortRunner({ state, log, clock, readPolicy, withheldFor, d
   };
 
   return {
-    run: (call, turn, entry, params, port) => {
+    run: (call: ToolCall, turn: TurnContext, entry: PortEntry, params: CallParams, port: ToolPort): Ran => {
       const tally = newPortTally();
       let outcome: ToolOutcome;
       try {
@@ -107,7 +103,8 @@ export function createPortRunner({ state, log, clock, readPolicy, withheldFor, d
       }
       return portSettled(call.name, entry.meta, tally, outcome);
     },
-    runAsync: async (call, turn, entry, params, port) => {
+    /** An async port: the same context and the same settling, with the answer awaited. Only `callAsync` reaches it. */
+    runAsync: async (call: ToolCall, turn: TurnContext, entry: PortEntry, params: CallParams, port: AsyncToolPort): Promise<Ran> => {
       const tally = newPortTally();
       let outcome: ToolOutcome;
       try {

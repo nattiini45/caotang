@@ -12,16 +12,9 @@ import { isMacroName } from '../metadata.js';
 import type { MacroEntry } from '../types.js';
 import type { ToolListing } from './types.js';
 
-export interface MacroView {
-  /** Whether `name` is a macro the writer's review covers as it is now. */
-  trusted(name: string): boolean;
-  /** The row of a trusted macro, the refusal of a trusted macro that no longer checks, or undefined for any other name. */
-  entryOf(name: string): Result<MacroEntry | undefined, CommandError>;
-  /** The listing rows the writer's reviews cover, read fresh on every listing. */
-  rows(): readonly ToolListing[];
-}
+export type MacroView = ReturnType<typeof createMacroView>;
 
-export function createMacroView(state: ProjectState, source: MacrosOption | undefined): MacroView {
+export function createMacroView(state: ProjectState, source: MacrosOption | undefined) {
   /** The project's macro of `slug` as it is now, when the writer's review is of exactly these bytes. Read at each use. */
   const live = (slug: string): ProjectMacro | undefined => {
     const macro = state.manifest.macros?.find((candidate) => candidate.slug === slug);
@@ -30,8 +23,10 @@ export function createMacroView(state: ProjectState, source: MacrosOption | unde
   const liveByName = (name: string): ProjectMacro | undefined => (isMacroName(name) ? live(name.slice('macro.'.length)) : undefined);
 
   return {
-    trusted: (name) => liveByName(name) !== undefined,
-    entryOf: (name) => {
+    /** Whether `name` is a macro the writer's review covers as it is now. */
+    trusted: (name: string): boolean => liveByName(name) !== undefined,
+    /** The row of a trusted macro, the refusal of a trusted macro that no longer checks, or undefined for any other name. */
+    entryOf: (name: string): Result<MacroEntry | undefined, CommandError> => {
       const macro = liveByName(name);
       if (macro === undefined) return ok(undefined);
       const entry = macroEntry(macro);
@@ -39,7 +34,8 @@ export function createMacroView(state: ProjectState, source: MacrosOption | unde
       const why = checkMacro(macro);
       return why.ok ? ok(undefined) : err(why.error);
     },
-    rows: () => {
+    /** The listing rows the writer's reviews cover, read fresh on every listing. */
+    rows: (): readonly ToolListing[] => {
       const rows: ToolListing[] = [];
       for (const macro of state.manifest.macros ?? []) {
         const entry = live(macro.slug) === undefined ? undefined : macroEntry(macro);

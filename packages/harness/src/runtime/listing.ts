@@ -18,18 +18,12 @@ export interface ToolListDeps {
   readonly macroRows: () => readonly ToolListing[];
 }
 
-export interface ToolList {
-  readonly wiring: (port: PortToolName) => PortWiring;
-  /** The registry's rows, then the macro rows the writer's reviews cover. */
-  list(): readonly ToolListing[];
-  /** The rows `tool.search` may load: deferred, callable and wired, in registry order, so a search never offers a tool that would be refused. */
-  searchable(loadedNative: readonly string[]): readonly NativeIndexRow[];
-}
-
 /** A row a turn may be offered: callable, wired, and not only for an external caller. */
 export const offerable = (tool: ToolListing): boolean => tool.callable && tool.wired && tool.externalOnly !== true;
 
-export function createToolList({ entries, ports, asyncPorts, restricted, macroRows }: ToolListDeps): ToolList {
+export type ToolList = ReturnType<typeof createToolList>;
+
+export function createToolList({ entries, ports, asyncPorts, restricted, macroRows }: ToolListDeps) {
   const wiring = (port: PortToolName): PortWiring => (ports[port] !== undefined ? 'sync' : asyncPorts[port] !== undefined ? 'async' : undefined);
   /**
    * Memoized on first read: `TOOL_METADATA` is static and `entries`/`ports`/`asyncPorts` are closed at creation, and a plan with many
@@ -60,6 +54,7 @@ export function createToolList({ entries, ports, asyncPorts, restricted, macroRo
     cached = rows;
     return rows;
   };
+  /** The registry's rows, then the macro rows the writer's reviews cover. */
   const list = (): readonly ToolListing[] => {
     const generated = macroRows();
     return generated.length === 0 ? base() : [...base(), ...generated];
@@ -68,7 +63,8 @@ export function createToolList({ entries, ports, asyncPorts, restricted, macroRo
   return {
     wiring,
     list,
-    searchable: (loadedNative) => list()
+    /** The rows `tool.search` may load: deferred, callable and wired, in registry order, so a search never offers a tool that would be refused. */
+    searchable: (loadedNative: readonly string[]): readonly NativeIndexRow[] => list()
       .filter((tool) => tool.load === 'deferred' && offerable(tool))
       .filter((tool) => tool.name !== 'skill.read' || loadedNative.includes('skill.read'))
       .map((tool) => ({ source: 'native', name: tool.name, description: tool.description, keywords: tool.keywords ?? [], risk: tool.risk === 'read' ? 'read' : 'write' })),

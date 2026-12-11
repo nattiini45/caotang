@@ -29,22 +29,13 @@ export interface SkillClash {
   readonly extension: string;
 }
 
-export interface SkillRoster {
-  states(): readonly SkillState[];
-  /** The clashes the last `states()` found. */
-  clashes(): readonly SkillClash[];
-  catalog(): SkillCatalog | undefined;
-  /** `skill.load` and `skill.read`, wired only where the app says how to find the writer's review of a skill. */
-  ports(loads: SkillLoads, loadTools: (turnId: string, names: readonly string[]) => void): Partial<Record<PortToolName, ToolPort>>;
-  /** Runs `load` with the writer's own pick of a skill in force, so `skill.load` answers for that skill alone. */
-  withWriter<T>(selection: WriterSkill, load: () => T): T;
-  /** Re-loads a resumed run's skills, when each still matches the snapshot it was approved as. */
-  restore(turnId: string, snapshots: readonly LoadedSkill[], loads: SkillLoads, loadTools: (turnId: string, names: readonly string[]) => void): Result<void, CommandError>;
-}
-
 const SKILL_LOAD_CAP = capOf('skill.load');
 
-export function createSkillRoster(state: ProjectState, source: SkillsOption | undefined, externalNames: () => readonly string[]): SkillRoster {
+type LoadTools = (turnId: string, names: readonly string[]) => void;
+
+export type SkillRoster = ReturnType<typeof createSkillRoster>;
+
+export function createSkillRoster(state: ProjectState, source: SkillsOption | undefined, externalNames: () => readonly string[]) {
   let clashList: readonly SkillClash[] = [];
   let writer: WriterSkill | undefined;
   const knownTools = (): ReadonlySet<string> => new Set([...TOOL_METADATA.filter((tool) => tool.name !== 'agent.plan').map((tool) => tool.name), ...externalNames()]);
@@ -73,16 +64,19 @@ export function createSkillRoster(state: ProjectState, source: SkillsOption | un
 
   return {
     states,
-    clashes: () => [...clashList],
-    catalog: () => {
+    /** The clashes the last `states()` found. */
+    clashes: (): readonly SkillClash[] => [...clashList],
+    catalog: (): SkillCatalog | undefined => {
       const catalog = source === undefined ? undefined : skillCatalog(states());
       return catalog === undefined || catalog.text === '' ? undefined : catalog;
     },
-    ports: (loads, loadTools) => source === undefined ? {} : {
+    /** `skill.load` and `skill.read`, wired only where the app says how to find the writer's review of a skill. */
+    ports: (loads: SkillLoads, loadTools: LoadTools): Partial<Record<PortToolName, ToolPort>> => source === undefined ? {} : {
       'skill.load': (params, context) => skillLoadPort(states, loads, SKILL_LOAD_CAP, knownTools, (turnId) => loadTools(turnId, ['skill.read']), writer)(params, context),
       'skill.read': skillReadPort(states, loads, capOf('skill.read')),
     },
-    withWriter: (selection, load) => {
+    /** Runs `load` with the writer's own pick of a skill in force, so `skill.load` answers for that skill alone. */
+    withWriter: <T>(selection: WriterSkill, load: () => T): T => {
       writer = selection;
       try {
         return load();
@@ -90,7 +84,8 @@ export function createSkillRoster(state: ProjectState, source: SkillsOption | un
         writer = undefined;
       }
     },
-    restore: (turnId, snapshots, loads, loadTools) => {
+    /** Re-loads a resumed run's skills, when each still matches the snapshot it was approved as. */
+    restore: (turnId: string, snapshots: readonly LoadedSkill[], loads: SkillLoads, loadTools: LoadTools): Result<void, CommandError> => {
       const current = states();
       const known = knownTools();
       const found = snapshots.map((snapshot) => current.find((candidate) => candidate.skill.frontMatter.name === snapshot.name && candidate.skill.pin === snapshot.pin && (snapshot.origin === 'writer' ? isWriterInvocable(candidate) : snapshot.origin === undefined && isOffered(candidate) && candidate.skill.body.trim() === snapshot.body)));

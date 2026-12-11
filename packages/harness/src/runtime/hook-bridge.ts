@@ -41,26 +41,6 @@ export interface BeforeCall {
   readonly write?: boolean;
 }
 
-export interface Hooked {
-  readonly runs: readonly HookRun[];
-  readonly error?: CommandError;
-}
-
-export interface HookBridge {
-  /**
-   * The `tool.before` hooks for a call that has not run. `preflight` is the plan card's check (no effect, nothing awaited); a call that
-   * runs asks the hooks again, against the project as it stands then. A block is a refusal the model and the card read as `hook_blocked`.
-   */
-  before(call: BeforeCall, meta: ToolMetadata | undefined, turnId: string | undefined, phase: 'preflight' | 'run', record?: boolean): Hooked;
-  /** The `tool.after` hooks for a call that returned: its result, with what they reported added for the model. */
-  after(call: { readonly name: string; readonly callId: string; readonly params: CallParams; readonly proposal?: unknown }, turnId: string, outcome: ToolOutcome): ToolOutcome;
-  /** Keeps what the hooks said on a turn. The same hook saying the same thing about the same call is kept once. */
-  record(turnId: string | undefined, runs: readonly HookRun[], params: CallParams): void;
-  lifecycle(input: HookInput & { readonly turnId: string }): readonly HookRun[];
-  take(turnId: string): readonly HookRun[];
-  forget(turnId: string): void;
-}
-
 export interface HookBridgeDeps {
   readonly hooks: HookRunner | undefined;
   readonly state: ProjectState;
@@ -69,11 +49,14 @@ export interface HookBridgeDeps {
   readonly entryMeta: (tool: string) => ToolMetadata | undefined;
 }
 
-export function createHookBridge({ hooks, state, targetsOf, entryMeta }: HookBridgeDeps): HookBridge {
+export type HookBridge = ReturnType<typeof createHookBridge>;
+
+export function createHookBridge({ hooks, state, targetsOf, entryMeta }: HookBridgeDeps) {
   const hookRuns = new Map<string, HookRun[]>();
   const hookSeen = new Map<string, Set<string>>();
 
-  const record: HookBridge['record'] = (turnId, runs, params) => {
+  /** Keeps what the hooks said on a turn for the loop to drain. The same hook saying the same thing about the same call is kept once. */
+  const record = (turnId: string | undefined, runs: readonly HookRun[], params: CallParams): void => {
     if (turnId === undefined) return;
     for (const run of runs) {
       if (run.decision.action === 'allow') continue;
@@ -89,7 +72,11 @@ export function createHookBridge({ hooks, state, targetsOf, entryMeta }: HookBri
 
   return {
     record,
-    before: (call, meta, turnId, phase, recordRuns = true) => {
+    /**
+     * The `tool.before` hooks for a call that has not run. `preflight` is the plan card's check (no effect, nothing awaited); a call that
+     * runs asks the hooks again, against the project as it stands then. A block is a refusal the model and the card read as `hook_blocked`.
+     */
+    before: (call: BeforeCall, meta: ToolMetadata | undefined, turnId: string | undefined, phase: 'preflight' | 'run', recordRuns = true): { readonly runs: readonly HookRun[]; readonly error?: CommandError } => {
       if (hooks === undefined) return { runs: [] };
       const ask = (input: HookInput & { readonly event: 'tool.before' | 'export.before' }) => (phase === 'preflight' ? hooks.preflight(input) : hooks.run(input));
       const targets = meta === undefined ? undefined : targetsOf(meta, call.params);
@@ -111,7 +98,8 @@ export function createHookBridge({ hooks, state, targetsOf, entryMeta }: HookBri
       if (recordRuns || blocked !== undefined) record(turnId, runs, call.params);
       return blocked === undefined ? { runs } : { runs, error: hookBlocked(blocked, call.name) };
     },
-    after: (call, turnId, outcome) => {
+    /** The `tool.after` hooks for a call that returned: its result, with what they reported added for the model. */
+    after: (call: { readonly name: string; readonly callId: string; readonly params: CallParams; readonly proposal?: unknown }, turnId: string, outcome: ToolOutcome): ToolOutcome => {
       if (hooks === undefined || !outcome.ok) return outcome;
       // The nodes the call changed; for a read, which changes none, the nodes it read.
       const changed = outcome.value.affected.map((node) => node.nodeId);
@@ -132,17 +120,17 @@ export function createHookBridge({ hooks, state, targetsOf, entryMeta }: HookBri
       record(turnId, runs, call.params);
       return withNotes(outcome, notesOf(runs));
     },
-    lifecycle: (input) => {
+    lifecycle: (input: HookInput & { readonly turnId: string }): readonly HookRun[] => {
       const runs = hooks?.run(input) ?? [];
       record(input.turnId, runs, input.params);
       return runs;
     },
-    take: (turnId) => {
+    take: (turnId: string): readonly HookRun[] => {
       const runs = hookRuns.get(turnId) ?? [];
       hookRuns.delete(turnId);
       return runs;
     },
-    forget: (turnId) => {
+    forget: (turnId: string): void => {
       hookRuns.delete(turnId);
       hookSeen.delete(turnId);
     },
