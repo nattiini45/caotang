@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { clearBrowserPictures, RED } from './pictures-support.js';
+import { RED, reopenWithoutPictures } from './pictures-support.js';
 import { binderTitle, bodyOf, idOf, projectWithScene, reopenProject, waitForSaved } from './support.js';
 
 /**
@@ -40,6 +40,24 @@ async function slashMenu(page: Page): Promise<Locator> {
   return menu;
 }
 
+/** A new project with one scene, the native chooser stubbed, and `Intro /pic` typed so the slash menu is open; returns the surface. */
+async function slashTyped(page: Page, project: string, scene: string): Promise<Locator> {
+  await stubNativePictureChooser(page);
+  await projectWithScene(page, project, scene);
+  const surface = surfaceOf(page);
+  await surface.click();
+  await page.keyboard.type('Intro /pic');
+  return surface;
+}
+
+/** Expects the picture to be drawn from its bytes. */
+async function expectDrawn(picture: Locator): Promise<void> {
+  await expect.poll(() => picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+}
+
+/** The text of a scene that holds only the red picture, as Markdown. */
+const RED_ALONE = /^!\[red\]\(\.\.\/assets\/a_[A-Za-z0-9]+\.png\)\n$/;
+
 async function answerSlashChooser(page: Page, files: readonly (typeof RED)[]): Promise<void> {
   await page.keyboard.press('Enter');
   const input = page.locator('input[data-caotang-picture-input]');
@@ -61,24 +79,20 @@ test('Insert picture stores the file, writes it into the scene as Markdown, and 
 
   // A picture alone in its paragraph is a figure, and its bytes come from the project, not from the network.
   await expect(surface.locator('figure.caotang-picture img')).toBeVisible();
-  await expect.poll(() => surface.locator(PICTURE_IMG).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expectDrawn(surface.locator(PICTURE_IMG));
   await waitForSaved(page);
-  expect(await bodyOf(page, docId)).toMatch(/^!\[red\]\(\.\.\/assets\/a_[A-Za-z0-9]+\.png\)\n$/);
+  expect(await bodyOf(page, docId)).toMatch(RED_ALONE);
 
   await reopenProject(page, 'Pictured Book');
   await binderTitle(page, 'Pictured').click();
   await expect(surfaceOf(page).locator(PICTURE_IMG)).toBeVisible();
-  await expect.poll(() => surfaceOf(page).locator(PICTURE_IMG).evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
-  expect(await bodyOf(page, docId)).toMatch(/^!\[red\]\(\.\.\/assets\/a_[A-Za-z0-9]+\.png\)\n$/);
+  await expectDrawn(surfaceOf(page).locator(PICTURE_IMG));
+  expect(await bodyOf(page, docId)).toMatch(RED_ALONE);
   expect(problems).toEqual([]);
 });
 
 test('typing a slash opens the menu, the keyboard chooses, and a cancelled chooser leaves what was typed', async ({ page }) => {
-  await stubNativePictureChooser(page);
-  await projectWithScene(page, 'Slash Book', 'Slashed');
-  const surface = surfaceOf(page);
-  await surface.click();
-  await page.keyboard.type('Intro /pic');
+  const surface = await slashTyped(page, 'Slash Book', 'Slashed');
   const menu = await slashMenu(page);
 
   // Escape dismisses it and the text stays.
@@ -96,12 +110,8 @@ test('typing a slash opens the menu, the keyboard chooses, and a cancelled choos
 });
 
 test('a picture chosen from the slash menu replaces the slash, and one undo takes it back', async ({ page }) => {
-  await stubNativePictureChooser(page);
-  await projectWithScene(page, 'Undo Book', 'Undone');
+  const surface = await slashTyped(page, 'Undo Book', 'Undone');
   const docId = await idOf(page, 'Undone');
-  const surface = surfaceOf(page);
-  await surface.click();
-  await page.keyboard.type('Intro /pic');
   await slashMenu(page);
 
   await answerSlashChooser(page, [RED]);
@@ -126,11 +136,9 @@ test('a picture whose file is gone from the project says so, and its Markdown is
   await expect(surfaceOf(page).locator(PICTURE_IMG)).toBeVisible();
   await waitForSaved(page);
   const written = await bodyOf(page, docId);
-  expect(written).toMatch(/^!\[red\]\(\.\.\/assets\/a_[A-Za-z0-9]+\.png\)\n$/);
+  expect(written).toMatch(RED_ALONE);
 
-  await page.reload();
-  await clearBrowserPictures(page);
-  await page.getByRole('listitem').filter({ hasText: 'Gone Book' }).getByRole('button', { name: 'Open' }).click();
+  await reopenWithoutPictures(page, 'Gone Book');
   await binderTitle(page, 'Gone').click();
 
   await expect(surfaceOf(page).locator('.caotang-image-placeholder[data-state="missing"]')).toContainText('Picture not found');

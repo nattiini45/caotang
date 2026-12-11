@@ -1,21 +1,14 @@
 /**
- * The P14 handwriting-transcription witness (pictures.md §8.4, #146/C3), driven through the real app UI end to end:
- * the agent's `pictures.transcribe` plan card shows the three handwritten pages, the real request schedule, both
- * vision routes and their costs before any image is sent; Approve runs the two reads as separate model requests at
- * temperature 0, each pinned to its own route; the review gate (`TranscriptionReviewDialog`) lets the writer exclude
- * one page, edit another and see the `[?…?]`/`[illegible]` and second-read disagreement marks; approving the selected
- * pages publishes one `asset.transcribe` — one Research document with reciprocal source links and no excluded text;
- * a re-transcription is diffed against the approved text (the edit included) and never overwrites it; restoring the
+ * The handwriting-transcription witness (pictures.md §8.4, #146/C3), through the app end to end: the `pictures.transcribe` plan card
+ * shows the pages, the request schedule, both vision routes and their costs before any image is sent; Approve runs two reads at
+ * temperature 0, each on its own route; the review gate excludes one page and edits another; one `asset.transcribe` publishes a
+ * Research document with source links; a re-transcription is diffed against the approved text and never overwrites it; restoring the
  * turns takes each publication back.
  *
- * Providers: the existing e2e fake-endpoint fixture (endpoint.ts) on one routed preset origin — Mistral, whose
- * registry rows for the two models used carry vision and native tools. The key field takes the suite's placeholder (long enough to be checked as a pasted key), never a real key, and nothing leaves the page: Playwright answers
- * every request to that origin. The raw request bodies are recorded at that boundary (a recorder route registered in
- * front of the fixture, falling through to it), which is where temperature 0, the three image parts per read and the
- * two distinct route models are asserted. The in-process mock provider's `calls` list is reachable only from the
- * pure-model specs in e2e/unit; the app's demo mock is built without `capsVision`, so a browser run of §8.4 needs a
- * routed vision-capable profile — the harness mock path itself is covered by
- * packages/harness/test/agent/picture-transcribe.test.ts.
+ * The model is the fake endpoint (endpoint.ts) on one routed Mistral origin, whose two models carry vision; the key is a placeholder,
+ * and Playwright answers every request. A recorder route in front of the fixture keeps the raw bodies, where temperature 0, the image
+ * parts and the two route models are asserted. The app's demo mock has no vision, so this needs a routed profile; the harness mock
+ * path is covered by packages/harness/test/agent/picture-transcribe.test.ts.
  */
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -126,9 +119,14 @@ function imageReads(): { readonly model: string; readonly temperature: unknown; 
         model: String(body.model ?? ''),
         temperature: body.temperature,
         images: parts.filter((part) => part['type'] === 'image_url').length,
-        prompt: parts.filter((part) => part['type'] === 'text').map((part) => String(part['text'] ?? '')).join(''),
+        prompt: promptTextOf(body),
       };
     });
+}
+
+/** The registry's source links: the placements a publication makes. */
+async function sourceLinksOf(page: Page): Promise<Awaited<ReturnType<typeof registry>>['links']> {
+  return (await registry(page)).links.filter((link) => link.role === 'source');
 }
 
 /** Restores to before a turn with its button, and confirms. */
@@ -282,7 +280,7 @@ test('the P14 transcription flow: the plan card shows pages, schedule, both visi
   expect(await bodyOf(page, docId)).toBe(`${FIRST_READ[0]}\n\n${EDITED_PAGE_TWO}`);
 
   // Reciprocal source links on exactly the two published records, pinned to the new document's paragraphs.
-  const sourceLinks = (await registry(page)).links.filter((link) => link.role === 'source');
+  const sourceLinks = await sourceLinksOf(page);
   expect(sourceLinks.map((link) => link.assetId).sort()).toEqual([ids[0], ids[1]].sort());
   for (const link of sourceLinks) {
     expect(link.kind).toBe('paragraph');
@@ -338,12 +336,12 @@ test('the P14 transcription flow: the plan card shows pages, schedule, both visi
   await restoreTurn(page, restores.last());
   await expect(page.getByRole('status').filter({ hasText: 'Restored to before that turn.' })).toBeVisible();
   expect(await hasTitle(page, SECOND_TITLE)).toBe(false);
-  expect((await registry(page)).links.filter((link) => link.role === 'source')).toHaveLength(2);
+  expect(await sourceLinksOf(page)).toHaveLength(2);
   expect(await bodyOf(page, docId)).toBe(`${FIRST_READ[0]}\n\n${EDITED_PAGE_TWO}`);
 
   // Restoring the first turn takes its publication back too: document, links and records in the one undo group.
   await restoreTurn(page, restores.first());
   // The first restore's status may still be on screen, so the outcome itself is waited for.
   await expect.poll(() => hasTitle(page, TITLE)).toBe(false);
-  expect((await registry(page)).links.filter((link) => link.role === 'source')).toHaveLength(0);
+  expect(await sourceLinksOf(page)).toHaveLength(0);
 });

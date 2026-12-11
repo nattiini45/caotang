@@ -8,14 +8,12 @@
  * one. Nothing here needs a provider.
  */
 
-import { writeFileSync } from 'node:fs';
-
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
-import { captureParagraphAnchor, type ReadAssetRecord } from '../packages/pictures/src/index.js';
-import { addDocument, createEmptyManifest, createProjectState, exportProjectZip } from '../packages/store/src/index.js';
+import { captureParagraphAnchor } from '../packages/pictures/src/index.js';
+import { addDocument } from '../packages/store/src/index.js';
 
-import { choosePictures, RED, registry, solidPng, storageKept } from './pictures-support.js';
+import { choosePictures, openBundle, pictureProject, pictureRecord, RED, registry, storageKept, writeBundle } from './pictures-support.js';
 import {
   binderTitle,
   countOf,
@@ -52,42 +50,20 @@ interface Pack {
 
 /** A project with a chapter, pictures of the sizes asked for, and placements that lost their paragraph, packed as a bundle. */
 async function bundleOf(pack: Pack, path: string): Promise<void> {
-  const now = new Date('2026-10-01T09:00:00.000Z');
-  const state = createProjectState(createEmptyManifest(pack.name, now, { locale: 'en-US' }), { now });
-  addDocument(state, { parentId: 'manuscript', title: 'Chapter 1', body: BODY, now, id: CHAPTER });
-  const records: ReadAssetRecord[] = pack.pictures.map((picture) => ({
-    id: picture.id,
-    file: `${picture.id}.png`,
-    mime: 'image/png',
-    sha256: picture.id.slice(2).toLowerCase().padEnd(64, '0'),
-    bytes: picture.bytes,
-    width: 8,
-    height: 6,
-    caption: picture.caption,
-    createdAt: now.toISOString(),
-  }));
-  state.manifest.assets = records;
   const anchor = captureParagraphAnchor(BODY, BODY.indexOf('The keeper'), 1);
   if (anchor === undefined) throw new Error('no paragraph to capture');
-  state.manifest.assetLinks = (pack.orphans ?? []).map((orphan, index) => ({
-    id: orphan.linkId,
-    assetId: orphan.assetId,
-    target: { kind: 'paragraph' as const, nodeId: CHAPTER, anchor, orphaned: true as const },
-    role: 'reference' as const,
-    order: 10 * (index + 1),
-    ...(orphan.note === undefined ? {} : { note: orphan.note }),
-  }));
-  const bundle = await exportProjectZip(state, {
-    now,
-    assets: Object.fromEntries(records.map((record) => [`assets/${record.file}`, Uint8Array.from(solidPng([200, 30, 30]))])),
-  });
-  writeFileSync(path, bundle.bytes);
-}
-
-async function openBundle(page: Page, path: string, name: string): Promise<void> {
-  await page.goto('/');
-  await page.getByTestId('bundle-input').setInputFiles(path);
-  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+  const records = pack.pictures.map((picture) => pictureRecord(picture.id, picture.caption, picture.bytes));
+  await writeBundle(pictureProject(pack.name, records, (state, now) => {
+    addDocument(state, { parentId: 'manuscript', title: 'Chapter 1', body: BODY, now, id: CHAPTER });
+    state.manifest.assetLinks = (pack.orphans ?? []).map((orphan, index) => ({
+      id: orphan.linkId,
+      assetId: orphan.assetId,
+      target: { kind: 'paragraph' as const, nodeId: CHAPTER, anchor, orphaned: true as const },
+      role: 'reference' as const,
+      order: 10 * (index + 1),
+      ...(orphan.note === undefined ? {} : { note: orphan.note }),
+    }));
+  }), path);
 }
 
 /** Packs `pack` into the test's output folder as `file` and opens it. */
@@ -129,6 +105,8 @@ async function importRed(page: Page): Promise<void> {
 
 const banner = (page: Page) => page.getByTestId('storage-banner');
 const reminder = (page: Page) => page.getByTestId('bundle-reminder');
+const lostOf = (page: Page) => page.locator('.inspector').getByTestId('lost-paragraphs');
+const exportBundle = (page: Page) => page.getByRole('button', { name: 'Export bundle', exact: true });
 
 test.describe('the picture-aware eviction banner', () => {
   test('replaces the general banner once the project has pictures, and a dismissal lasts for the project across a reload', async ({ page, browserName }) => {
@@ -263,7 +241,7 @@ test.describe('Make document-level', () => {
     await openPack(page, testInfo, pack('Lost Book'), 'lost.caotang');
     await binderTitle(page, 'Chapter 1').click();
 
-    const lost = page.locator('.inspector').getByTestId('lost-paragraphs');
+    const lost = lostOf(page);
     await expect(lost).toBeVisible();
     await expect(lost.getByRole('heading', { name: 'Lost their paragraph' })).toBeVisible();
     await expect(lost).toContainText('The jetty');
@@ -286,7 +264,7 @@ test.describe('Make document-level', () => {
 
     await undoNewest(page);
     await binderTitle(page, 'Chapter 1').click();
-    await expect(page.locator('.inspector').getByTestId('lost-paragraphs')).toBeVisible();
+    await expect(lostOf(page)).toBeVisible();
     const back = (await registry(page)).links;
     expect(back).toHaveLength(1);
     expect(back[0]).toMatchObject({ kind: 'paragraph', note: 'Arrival' });
@@ -319,13 +297,13 @@ test.describe('Re-pin', () => {
       { linkId: 'l_2AAAAAAAAA', assetId: 'a_BBBBBBBBBB' },
     ],
   });
-  const repinOf = (page: Page, title: string) => page.locator('.inspector').getByTestId('lost-paragraphs').getByRole('button', { name: `Re-pin ${title} to the selected paragraph` });
+  const repinOf = (page: Page, title: string) => lostOf(page).getByRole('button', { name: `Re-pin ${title} to the selected paragraph` });
 
   test('is unavailable until the editor has a range selected, and refusing changes nothing', async ({ page }, testInfo) => {
     await openPack(page, testInfo, pack('Repin None Book'), 'repin-none.caotang');
     await binderTitle(page, 'Chapter 1').click();
 
-    const lost = page.locator('.inspector').getByTestId('lost-paragraphs');
+    const lost = lostOf(page);
     await expect(lost).toBeVisible();
     await expect(repinOf(page, 'The jetty')).toBeDisabled();
     await expect(repinOf(page, 'The chart')).toBeDisabled();
@@ -345,7 +323,7 @@ test.describe('Re-pin', () => {
     await openPack(page, testInfo, pack('Repin Book'), 'repin.caotang');
     await binderTitle(page, 'Chapter 1').click();
 
-    const lost = page.locator('.inspector').getByTestId('lost-paragraphs');
+    const lost = lostOf(page);
     await expect(lost.locator('li')).toHaveCount(2);
 
     const editor = page.getByRole('textbox', { name: 'Document text' });
@@ -405,7 +383,7 @@ test.describe('the sweep before Export bundle', () => {
     // Cancel: nothing is downloaded and nothing is removed.
     let downloads = 0;
     page.on('download', () => (downloads += 1));
-    await page.getByRole('button', { name: 'Export bundle', exact: true }).click();
+    await exportBundle(page).click();
     const offer = page.getByRole('dialog', { name: 'Remove 1 unused file before exporting?' });
     await expect(offer).toBeVisible();
     await expect(offer.getByTestId('export-sweep-candidates').getByRole('listitem')).toHaveCount(1);
@@ -416,11 +394,11 @@ test.describe('the sweep before Export bundle', () => {
     expect(downloads).toBe(0);
 
     // Export without removing: the bundle is made, and the file is still offered next time.
-    await page.getByRole('button', { name: 'Export bundle', exact: true }).click();
+    await exportBundle(page).click();
     const plain = await downloadOf(page, () => offer.getByRole('button', { name: 'Export without removing' }).click());
     expect(plain.name).toMatch(/\.caotang$/);
     await expect(page.locator('.status-line')).toContainText('Exported');
-    await page.getByRole('button', { name: 'Export bundle', exact: true }).click();
+    await exportBundle(page).click();
     await expect(offer).toBeVisible();
 
     // Remove them, then export: the sweep runs first, the status line says so, and the file is gone for the next export.
@@ -428,7 +406,7 @@ test.describe('the sweep before Export bundle', () => {
     expect(swept.name).toMatch(/\.caotang$/);
     await expect(page.locator('.status-line')).toContainText('Removed 1 unused file.');
     expect(await countOf(page, 'asset.sweep')).toBe(1);
-    const again = await downloadOf(page, () => page.getByRole('button', { name: 'Export bundle', exact: true }).click());
+    const again = await downloadOf(page, () => exportBundle(page).click());
     expect(again.name).toMatch(/\.caotang$/);
     await expect(offer).toBeHidden();
   });
@@ -437,7 +415,7 @@ test.describe('the sweep before Export bundle', () => {
     await createProject(page, 'No Sweep Book');
     await firstChapter(page);
     await importRed(page);
-    const { name } = await downloadOf(page, () => page.getByRole('button', { name: 'Export bundle', exact: true }).click());
+    const { name } = await downloadOf(page, () => exportBundle(page).click());
     expect(name).toMatch(/\.caotang$/);
     await expect(page.getByRole('dialog', { name: /unused file/ })).toHaveCount(0);
     expect(await countOf(page, 'asset.sweep')).toBe(0);

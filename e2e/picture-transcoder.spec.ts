@@ -51,6 +51,13 @@ function close(actual: readonly number[] | undefined, expected: readonly number[
   for (let i = 0; i < 3; i += 1) expect(Math.abs((actual?.[i] ?? -999) - (expected[i] ?? 0))).toBeLessThanOrEqual(tolerance);
 }
 
+/** Red, green and blue: the corner colours, sampled in that order. */
+function redGreenBlue(colors: readonly (readonly number[] | undefined)[], tolerance: number): void {
+  close(colors[0], [255, 0, 0], tolerance);
+  close(colors[1], [0, 255, 0], tolerance);
+  close(colors[2], [0, 0, 255], tolerance);
+}
+
 interface Outcome {
   readonly bytes: number[];
   readonly mime: string;
@@ -58,8 +65,20 @@ interface Outcome {
   readonly height: number;
 }
 
+/** The two modules as the page holds them once loaded. */
+interface Loaded {
+  readonly transcoder: typeof Transcoder;
+  readonly helpers: typeof PagePictures;
+}
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
+  await page.evaluate(async ({ transcoderUrl, helpersUrl }) => {
+    Object.assign(globalThis, {
+      transcoder: (await import(/* @vite-ignore */ transcoderUrl)) as typeof Transcoder,
+      helpers: (await import(/* @vite-ignore */ helpersUrl)) as typeof PagePictures,
+    });
+  }, { transcoderUrl: TRANSCODER_URL, helpersUrl: HELPERS_URL });
 });
 
 interface Run {
@@ -70,18 +89,14 @@ interface Run {
 
 /** Paints the source on a canvas, runs it through the app's transcoder, and samples the result through the browser's decoder. */
 async function transcode(page: Page, run: Run): Promise<{ outcome: Outcome; sampled: PagePictures.Sampled }> {
-  return page.evaluate(
-    async ({ transcoderUrl, helpersUrl, run: job }) => {
-      const transcoder = (await import(/* @vite-ignore */ transcoderUrl)) as typeof Transcoder;
-      const helpers = (await import(/* @vite-ignore */ helpersUrl)) as typeof PagePictures;
-      let bytes = await helpers.paintCorners(job.source.columns, job.source.rows, job.source.cell, job.source.type);
-      if (job.source.orientation !== undefined) bytes = helpers.withOrientation(bytes, job.source.orientation);
-      const result = await transcoder.processPictureInBrowser({ bytes, mime: job.source.type, width: 1, height: 1 }, job.profile);
-      const sampled = await helpers.sample(result.bytes, job.points);
-      return { outcome: { bytes: [...result.bytes], mime: result.mime, width: result.width, height: result.height }, sampled };
-    },
-    { transcoderUrl: TRANSCODER_URL, helpersUrl: HELPERS_URL, run },
-  );
+  return page.evaluate(async (job) => {
+    const { transcoder, helpers } = globalThis as unknown as Loaded;
+    let bytes = await helpers.paintCorners(job.source.columns, job.source.rows, job.source.cell, job.source.type);
+    if (job.source.orientation !== undefined) bytes = helpers.withOrientation(bytes, job.source.orientation);
+    const result = await transcoder.processPictureInBrowser({ bytes, mime: job.source.type, width: 1, height: 1 }, job.profile);
+    const sampled = await helpers.sample(result.bytes, job.points);
+    return { outcome: { bytes: [...result.bytes], mime: result.mime, width: result.width, height: result.height }, sampled };
+  }, run);
 }
 
 test.describe('processPictureInBrowser', () => {
@@ -98,9 +113,7 @@ test.describe('processPictureInBrowser', () => {
       expect([outcome.width, outcome.height]).toEqual([w, h]);
       expect([sampled.width, sampled.height]).toEqual([w, h]);
       expect(outcome.mime).toBe('image/jpeg');
-      close(sampled.colors[0], [255, 0, 0], 45);
-      close(sampled.colors[1], [0, 255, 0], 45);
-      close(sampled.colors[2], [0, 0, 255], 45);
+      redGreenBlue(sampled.colors, 45);
     });
   }
 
@@ -112,9 +125,7 @@ test.describe('processPictureInBrowser', () => {
     });
     expect([outcome.width, outcome.height]).toEqual([16, 24]);
     expect([sampled.width, sampled.height]).toEqual([16, 24]);
-    close(sampled.colors[0], [255, 0, 0], 50);
-    close(sampled.colors[1], [0, 255, 0], 50);
-    close(sampled.colors[2], [0, 0, 255], 50);
+    redGreenBlue(sampled.colors, 50);
   });
 
   test('never makes a picture larger, and writes the format the profile asks for', async ({ page }) => {
@@ -149,22 +160,18 @@ test.describe('processPictureInBrowser', () => {
 
   test('flattens transparency onto white for a JPEG, and for a PNG only when asked', async ({ page }) => {
     const read = (flattenAlpha: boolean, output: 'png' | 'jpeg') =>
-      page.evaluate(
-        async ({ transcoderUrl, helpersUrl, flatten, out }) => {
-          const transcoder = (await import(/* @vite-ignore */ transcoderUrl)) as typeof Transcoder;
-          const helpers = (await import(/* @vite-ignore */ helpersUrl)) as typeof PagePictures;
-          const bytes = await helpers.paint(16, 16, 'image/png', (context) => {
-            context.fillStyle = 'rgb(200,0,0)';
-            context.fillRect(8, 0, 8, 16);
-          });
-          const result = await transcoder.processPictureInBrowser(
-            { bytes, mime: 'image/png', width: 16, height: 16 },
-            { maxEdge: 4096, output: out, jpegQuality: 0.9, flattenAlpha: flatten, stripMetadata: true },
-          );
-          return helpers.sample(result.bytes, [[2, 8], [12, 8]]);
-        },
-        { transcoderUrl: TRANSCODER_URL, helpersUrl: HELPERS_URL, flatten: flattenAlpha, out: output },
-      );
+      page.evaluate(async ({ flatten, out }) => {
+        const { transcoder, helpers } = globalThis as unknown as Loaded;
+        const bytes = await helpers.paint(16, 16, 'image/png', (context) => {
+          context.fillStyle = 'rgb(200,0,0)';
+          context.fillRect(8, 0, 8, 16);
+        });
+        const result = await transcoder.processPictureInBrowser(
+          { bytes, mime: 'image/png', width: 16, height: 16 },
+          { maxEdge: 4096, output: out, jpegQuality: 0.9, flattenAlpha: flatten, stripMetadata: true },
+        );
+        return helpers.sample(result.bytes, [[2, 8], [12, 8]]);
+      }, { flatten: flattenAlpha, out: output });
     const flat = await read(true, 'png');
     expect(flat.colors[0]).toEqual([255, 255, 255, 255]);
     expect(flat.colors[1]).toEqual([200, 0, 0, 255]);
@@ -175,40 +182,32 @@ test.describe('processPictureInBrowser', () => {
   });
 
   test('keeps a picture that really is white: a valid white result is not a failed decode', async ({ page }) => {
-    const result = await page.evaluate(
-      async ({ transcoderUrl, helpersUrl }) => {
-        const transcoder = (await import(/* @vite-ignore */ transcoderUrl)) as typeof Transcoder;
-        const helpers = (await import(/* @vite-ignore */ helpersUrl)) as typeof PagePictures;
-        const bytes = await helpers.paint(40, 30, 'image/png', (context) => {
-          context.fillStyle = '#fff';
-          context.fillRect(0, 0, 40, 30);
-        });
-        const out = await transcoder.processPictureInBrowser(
-          { bytes, mime: 'image/png', width: 40, height: 30 },
-          { maxEdge: 20, output: 'jpeg', jpegQuality: 0.9, flattenAlpha: true, stripMetadata: true },
-        );
-        return { width: out.width, height: out.height, seen: await helpers.sample(out.bytes, [[3, 3], [15, 10]]) };
-      },
-      { transcoderUrl: TRANSCODER_URL, helpersUrl: HELPERS_URL },
-    );
+    const result = await page.evaluate(async () => {
+      const { transcoder, helpers } = globalThis as unknown as Loaded;
+      const bytes = await helpers.paint(40, 30, 'image/png', (context) => {
+        context.fillStyle = '#fff';
+        context.fillRect(0, 0, 40, 30);
+      });
+      const out = await transcoder.processPictureInBrowser(
+        { bytes, mime: 'image/png', width: 40, height: 30 },
+        { maxEdge: 20, output: 'jpeg', jpegQuality: 0.9, flattenAlpha: true, stripMetadata: true },
+      );
+      return { width: out.width, height: out.height, seen: await helpers.sample(out.bytes, [[3, 3], [15, 10]]) };
+    });
     expect([result.width, result.height]).toEqual([20, 15]);
     for (const color of result.seen.colors) close(color, [255, 255, 255], 2);
   });
 
   test('hands back the stored bytes when a preserve profile has nothing to change', async ({ page }) => {
-    const same = await page.evaluate(
-      async ({ transcoderUrl, helpersUrl }) => {
-        const transcoder = (await import(/* @vite-ignore */ transcoderUrl)) as typeof Transcoder;
-        const helpers = (await import(/* @vite-ignore */ helpersUrl)) as typeof PagePictures;
-        const bytes = helpers.withOrientation(await helpers.paintCorners(2, 2, 8, 'image/jpeg'), 6);
-        const out = await transcoder.processPictureInBrowser(
-          { bytes, mime: 'image/jpeg', width: 16, height: 16 },
-          { maxEdge: 4096, output: 'preserve', jpegQuality: 0.9, flattenAlpha: false, stripMetadata: false },
-        );
-        return { same: out.bytes === bytes, width: out.width, height: out.height };
-      },
-      { transcoderUrl: TRANSCODER_URL, helpersUrl: HELPERS_URL },
-    );
+    const same = await page.evaluate(async () => {
+      const { transcoder, helpers } = globalThis as unknown as Loaded;
+      const bytes = helpers.withOrientation(await helpers.paintCorners(2, 2, 8, 'image/jpeg'), 6);
+      const out = await transcoder.processPictureInBrowser(
+        { bytes, mime: 'image/jpeg', width: 16, height: 16 },
+        { maxEdge: 4096, output: 'preserve', jpegQuality: 0.9, flattenAlpha: false, stripMetadata: false },
+      );
+      return { same: out.bytes === bytes, width: out.width, height: out.height };
+    });
     expect(same).toEqual({ same: true, width: 16, height: 16 });
   });
 });
@@ -216,62 +215,55 @@ test.describe('processPictureInBrowser', () => {
 test.describe('processPictureInBrowser refusals', () => {
   /** Runs the transcoder on bytes the page builds, and reports what it threw. */
   async function refusalFor(page: Page, build: 'garbage' | 'svg' | 'heic' | 'huge' | 'corrupt' | 'dead-canvas' | 'no-jpeg'): Promise<PagePictures.Caught | undefined> {
-    return page.evaluate(
-      async ({ transcoderUrl, helpersUrl, kind }) => {
-        const transcoder = (await import(/* @vite-ignore */ transcoderUrl)) as typeof Transcoder;
-        const helpers = (await import(/* @vite-ignore */ helpersUrl)) as typeof PagePictures;
-        const text = (s: string): Uint8Array => new TextEncoder().encode(s);
-        let bytes: Uint8Array;
-        if (kind === 'garbage') bytes = Uint8Array.from([1, 2, 3, 4, 5, 6]);
-        else if (kind === 'svg') bytes = text('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>');
-        else if (kind === 'heic') bytes = Uint8Array.from([0, 0, 0, 24, ...text('ftypheic'), 0, 0, 0, 0, ...text('mif1heic')]);
-        else if (kind === 'huge') {
-          // A PNG header that states 10,000 x 5,001 pixels and nothing else: 50,000,000 and one row.
-          const png = await helpers.paint(4, 4, 'image/png', () => undefined);
-          bytes = png.slice();
-          const view = new DataView(bytes.buffer);
-          view.setUint32(16, 10_000);
-          view.setUint32(20, 5_001);
-        } else if (kind === 'corrupt') {
-          const png = await helpers.paint(40, 40, 'image/png', (context) => {
-            context.fillStyle = 'rgb(10,200,30)';
-            context.fillRect(0, 0, 40, 40);
-          });
-          bytes = png.slice(0, png.length - 30);
-        } else {
-          bytes = await helpers.paintCorners(2, 2, 8, 'image/png');
-        }
-        const spec = { maxEdge: 4096, output: 'jpeg' as const, jpegQuality: 0.9, flattenAlpha: true, stripMetadata: true };
-        if (kind === 'dead-canvas') {
-          // A canvas that was allocated and silently holds nothing, as over a browser's size limit.
-          const proto = OffscreenCanvasRenderingContext2D.prototype;
-          const original = proto.getImageData;
-          proto.getImageData = function (this: OffscreenCanvasRenderingContext2D, ...args: Parameters<typeof original>) {
-            return new ImageData(Math.max(1, args[2]), Math.max(1, args[3]));
-          } as typeof original;
-          try {
-            return await helpers.caught(() => transcoder.processPictureInBrowser({ bytes, mime: 'image/png', width: 16, height: 16 }, spec));
-          } finally {
-            proto.getImageData = original;
-          }
-        }
-        if (kind === 'no-jpeg') {
-          // A browser that cannot write JPEG answers with a PNG.
-          const proto = OffscreenCanvas.prototype;
-          const original = proto.convertToBlob;
-          proto.convertToBlob = function (this: OffscreenCanvas, options?: ImageEncodeOptions) {
-            return original.call(this, { ...options, type: 'image/png' });
-          };
-          try {
-            return await helpers.caught(() => transcoder.processPictureInBrowser({ bytes, mime: 'image/png', width: 16, height: 16 }, spec));
-          } finally {
-            proto.convertToBlob = original;
-          }
-        }
-        return helpers.caught(() => transcoder.processPictureInBrowser({ bytes, mime: 'image/png', width: 1, height: 1 }, spec));
-      },
-      { transcoderUrl: TRANSCODER_URL, helpersUrl: HELPERS_URL, kind: build },
-    );
+    return page.evaluate(async (kind) => {
+      const { transcoder, helpers } = globalThis as unknown as Loaded;
+      const text = (s: string): Uint8Array => new TextEncoder().encode(s);
+      let bytes: Uint8Array;
+      if (kind === 'garbage') bytes = Uint8Array.from([1, 2, 3, 4, 5, 6]);
+      else if (kind === 'svg') bytes = text('<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"/>');
+      else if (kind === 'heic') bytes = Uint8Array.from([0, 0, 0, 24, ...text('ftypheic'), 0, 0, 0, 0, ...text('mif1heic')]);
+      else if (kind === 'huge') {
+        // A PNG header that states 10,000 x 5,001 pixels and nothing else: 50,000,000 and one row.
+        const png = await helpers.paint(4, 4, 'image/png', () => undefined);
+        bytes = png.slice();
+        const view = new DataView(bytes.buffer);
+        view.setUint32(16, 10_000);
+        view.setUint32(20, 5_001);
+      } else if (kind === 'corrupt') {
+        const png = await helpers.paint(40, 40, 'image/png', (context) => {
+          context.fillStyle = 'rgb(10,200,30)';
+          context.fillRect(0, 0, 40, 40);
+        });
+        bytes = png.slice(0, png.length - 30);
+      } else {
+        bytes = await helpers.paintCorners(2, 2, 8, 'image/png');
+      }
+      const spec = { maxEdge: 4096, output: 'jpeg' as const, jpegQuality: 0.9, flattenAlpha: true, stripMetadata: true };
+      let restore: (() => void) | undefined;
+      if (kind === 'dead-canvas') {
+        // A canvas that was allocated and silently holds nothing, as over a browser's size limit.
+        const proto = OffscreenCanvasRenderingContext2D.prototype;
+        const original = proto.getImageData;
+        proto.getImageData = function (this: OffscreenCanvasRenderingContext2D, ...args: Parameters<typeof original>) {
+          return new ImageData(Math.max(1, args[2]), Math.max(1, args[3]));
+        } as typeof original;
+        restore = () => { proto.getImageData = original; };
+      } else if (kind === 'no-jpeg') {
+        // A browser that cannot write JPEG answers with a PNG.
+        const proto = OffscreenCanvas.prototype;
+        const original = proto.convertToBlob;
+        proto.convertToBlob = function (this: OffscreenCanvas, options?: ImageEncodeOptions) {
+          return original.call(this, { ...options, type: 'image/png' });
+        };
+        restore = () => { proto.convertToBlob = original; };
+      }
+      const size = restore === undefined ? 1 : 16;
+      try {
+        return await helpers.caught(() => transcoder.processPictureInBrowser({ bytes, mime: 'image/png', width: size, height: size }, spec));
+      } finally {
+        restore?.();
+      }
+    }, build);
   }
 
   const cases: readonly [Parameters<typeof refusalFor>[1], string][] = [
@@ -308,66 +300,54 @@ test.describe('convertHeicInBrowser', () => {
   };
 
   test('refuses with the remedy where the browser has no HEIC decoder, and refuses what is not HEIC', async ({ page }) => {
-    const outcome = await page.evaluate(
-      async ({ transcoderUrl, helpersUrl, heic }) => {
-        const transcoder = (await import(/* @vite-ignore */ transcoderUrl)) as typeof Transcoder;
-        const helpers = (await import(/* @vite-ignore */ helpersUrl)) as typeof PagePictures;
-        const none = await helpers.caught(() => transcoder.convertHeicInBrowser(Uint8Array.from(heic)));
-        const png = await helpers.caught(async () => transcoder.convertHeicInBrowser(await helpers.paintCorners(2, 2, 4, 'image/png')));
-        return { none, png };
-      },
-      { transcoderUrl: TRANSCODER_URL, helpersUrl: HELPERS_URL, heic: heicOf(4032, 3024) },
-    );
+    const outcome = await page.evaluate(async (heic) => {
+      const { transcoder, helpers } = globalThis as unknown as Loaded;
+      const none = await helpers.caught(() => transcoder.convertHeicInBrowser(Uint8Array.from(heic)));
+      const png = await helpers.caught(async () => transcoder.convertHeicInBrowser(await helpers.paintCorners(2, 2, 4, 'image/png')));
+      return { none, png };
+    }, heicOf(4032, 3024));
     expect(outcome.none).toMatchObject({ name: 'PictureRefusal', code: 'heic-unavailable' });
     expect(outcome.none?.remedy).toMatch(/JPEG/);
     expect(outcome.png).toMatchObject({ name: 'PictureRefusal', code: 'unsupported-format' });
   });
 
   test('refuses a HEIC over 50,000,000 pixels without asking the browser to decode it', async ({ page }) => {
-    const outcome = await page.evaluate(
-      async ({ transcoderUrl, helpersUrl, heic }) => {
-        const transcoder = (await import(/* @vite-ignore */ transcoderUrl)) as typeof Transcoder;
-        const helpers = (await import(/* @vite-ignore */ helpersUrl)) as typeof PagePictures;
-        const original = globalThis.createImageBitmap;
-        let decoded = 0;
-        globalThis.createImageBitmap = ((...args: Parameters<typeof original>) => {
-          decoded += 1;
-          return original(...args);
-        }) as typeof original;
-        try {
-          const error = await helpers.caught(() => transcoder.convertHeicInBrowser(Uint8Array.from(heic)));
-          return { error, decoded };
-        } finally {
-          globalThis.createImageBitmap = original;
-        }
-      },
-      { transcoderUrl: TRANSCODER_URL, helpersUrl: HELPERS_URL, heic: heicOf(10_000, 5_001) },
-    );
+    const outcome = await page.evaluate(async (heic) => {
+      const { transcoder, helpers } = globalThis as unknown as Loaded;
+      const original = globalThis.createImageBitmap;
+      let decoded = 0;
+      globalThis.createImageBitmap = ((...args: Parameters<typeof original>) => {
+        decoded += 1;
+        return original(...args);
+      }) as typeof original;
+      try {
+        const error = await helpers.caught(() => transcoder.convertHeicInBrowser(Uint8Array.from(heic)));
+        return { error, decoded };
+      } finally {
+        globalThis.createImageBitmap = original;
+      }
+    }, heicOf(10_000, 5_001));
     expect(outcome.error).toMatchObject({ code: 'too-many-pixels' });
     expect(outcome.decoded).toBe(0);
   });
 
   test('writes a JPEG at quality 0.9 when the browser decodes the HEIC (stand-in decoder)', async ({ page }) => {
-    const outcome = await page.evaluate(
-      async ({ transcoderUrl, helpersUrl, heic }) => {
-        const transcoder = (await import(/* @vite-ignore */ transcoderUrl)) as typeof Transcoder;
-        const helpers = (await import(/* @vite-ignore */ helpersUrl)) as typeof PagePictures;
-        const original = globalThis.createImageBitmap;
-        const png = await helpers.paintCorners(3, 2, 16, 'image/png');
-        globalThis.createImageBitmap = ((source: ImageBitmapSource, ...rest: unknown[]) => {
-          const blob = source as Blob;
-          const real = blob.type === 'image/heic' ? new Blob([png as BlobPart], { type: 'image/png' }) : blob;
-          return (original as (...a: unknown[]) => Promise<ImageBitmap>)(real, ...rest);
-        }) as typeof original;
-        try {
-          const result = await transcoder.convertHeicInBrowser(Uint8Array.from(heic));
-          return { bytes: [...result.bytes], mime: result.mime, width: result.width, height: result.height, seen: await helpers.sample(result.bytes, [[4, 4]]) };
-        } finally {
-          globalThis.createImageBitmap = original;
-        }
-      },
-      { transcoderUrl: TRANSCODER_URL, helpersUrl: HELPERS_URL, heic: heicOf(48, 32) },
-    );
+    const outcome = await page.evaluate(async (heic) => {
+      const { transcoder, helpers } = globalThis as unknown as Loaded;
+      const original = globalThis.createImageBitmap;
+      const png = await helpers.paintCorners(3, 2, 16, 'image/png');
+      globalThis.createImageBitmap = ((source: ImageBitmapSource, ...rest: unknown[]) => {
+        const blob = source as Blob;
+        const real = blob.type === 'image/heic' ? new Blob([png as BlobPart], { type: 'image/png' }) : blob;
+        return (original as (...a: unknown[]) => Promise<ImageBitmap>)(real, ...rest);
+      }) as typeof original;
+      try {
+        const result = await transcoder.convertHeicInBrowser(Uint8Array.from(heic));
+        return { bytes: [...result.bytes], mime: result.mime, width: result.width, height: result.height, seen: await helpers.sample(result.bytes, [[4, 4]]) };
+      } finally {
+        globalThis.createImageBitmap = original;
+      }
+    }, heicOf(48, 32));
     expect([outcome.mime, outcome.width, outcome.height]).toEqual(['image/jpeg', 48, 32]);
     expect(sniffPicture(Uint8Array.from(outcome.bytes))).toMatchObject({ ok: true, mime: 'image/jpeg' });
     close(outcome.seen.colors[0], [255, 0, 0], 45);

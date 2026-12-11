@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { agent } from './agent-page.js';
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint, type FakeRequest } from './endpoint.js';
+import { clearStore } from './pictures-support.js';
 import { countOf, openSample, openSettings, trace, traceNames, treeOf } from './support.js';
 
 /**
@@ -163,29 +164,7 @@ test('a macro the writer has not reviewed waits for the review, and approving it
 
   // A macro that arrives another way — a shared project, a hand-edited file — carries no review. The review store is
   // this browser's own, so the test clears it the way a fresh browser would see the project.
-  await page.evaluate(async () => {
-    const dbs = await indexedDB.databases();
-    for (const info of dbs) {
-      if (!info.name?.includes('caotang-app')) continue;
-      await new Promise<void>((resolve) => {
-        const open = indexedDB.open(info.name!);
-        open.onsuccess = () => {
-          const db = open.result;
-          if (!db.objectStoreNames.contains('macro-reviews')) {
-            db.close();
-            resolve();
-            return;
-          }
-          const tx = db.transaction('macro-reviews', 'readwrite');
-          tx.objectStore('macro-reviews').clear();
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-        };
-      });
-    }
-  });
+  await clearStore(page, 'caotang-app', 'macro-reviews');
   await reopenSample(page);
   await openMacros(page);
 
@@ -198,10 +177,7 @@ test('a macro the writer has not reviewed waits for the review, and approving it
   const review = page.getByTestId('macro-review');
   await expect(review).toBeVisible();
   const json = await review.getByTestId('macro-review-json').textContent();
-  expect(json).toContain('revise-a-scene');
-  expect(json).toContain('meta.set');
-  expect(json).toContain('notes.append');
-  expect(json).toContain('Checked the tide.');
+  for (const part of ['revise-a-scene', 'meta.set', 'notes.append', 'Checked the tide.']) expect(json).toContain(part);
 
   // Approving is what lets the agent run it, and the row says so from then on.
   await review.getByTestId('macro-approve').click();

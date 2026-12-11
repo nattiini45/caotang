@@ -6,19 +6,8 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { asSent, BLUE, choosePictures, clearBrowserPictures, RED, registry, send, undoLatest } from './pictures-support.js';
-import {
-  binderTitle,
-  card,
-  chooseInterfaceLanguage,
-  closeSettings,
-  countOf,
-  createProject,
-  firstChapter,
-  openSettings,
-  reopenProject,
-  waitForSaved,
-} from './support.js';
+import { asSent, BLUE, choosePictures, chooseRightToLeft, RED, registry, reopenWithoutPictures, send, undoLatest } from './pictures-support.js';
+import { binderTitle, card, countOf, createProject, firstChapter, reopenProject, waitForSaved } from './support.js';
 
 const PICTURE_TYPE = 'application/x-caotang-picture';
 
@@ -37,8 +26,9 @@ async function addCard(page: Page, title: string): Promise<Locator> {
   return made;
 }
 
-/** A card named "Scene A" in the new chapter, whose board is open: a chapter selected in the binder shows its own children. */
-async function sceneCard(page: Page): Promise<Locator> {
+/** A new project with a card named "Scene A" in its new chapter, whose board is open: a chapter selected in the binder shows its own children. */
+async function sceneCard(page: Page, name: string): Promise<Locator> {
+  await createProject(page, name);
   await firstChapter(page);
   await openCorkboard(page);
   return addCard(page, 'Scene A');
@@ -73,8 +63,7 @@ async function cardPictureDialog(page: Page, chapter: Locator): Promise<Locator>
 }
 
 test('files dropped on a card are imported and the first is its picture, shown on medium and large cards and not on small ones, and the tab does not open the file', async ({ page }) => {
-  await createProject(page, 'Cork Book');
-  const chapter = await sceneCard(page);
+  const chapter = await sceneCard(page, 'Cork Book');
   await expect(chapter.locator('img.card-picture')).toHaveCount(0);
 
   const { cancelled } = await send(chapter, 'drop', [asSent(RED)]);
@@ -99,8 +88,7 @@ test('files dropped on a card are imported and the first is its picture, shown o
 });
 
 test('a picture from the board dropped on a card is its card picture, the earlier one stays on the item as a reference, and one Undo puts it back', async ({ page }) => {
-  await createProject(page, 'Swap Book');
-  const chapter = await sceneCard(page);
+  const chapter = await sceneCard(page, 'Swap Book');
   await send(chapter, 'drop', [asSent(RED)]);
   await expect(chapter.locator('img.card-picture')).toBeVisible();
 
@@ -156,15 +144,12 @@ test('the card menu gives the keyboard the same: it opens a dialog to choose a p
 });
 
 test('a card whose picture file is gone shows it as missing, and the placement is kept', async ({ page }) => {
-  await createProject(page, 'Gone Book');
-  const chapter = await sceneCard(page);
+  const chapter = await sceneCard(page, 'Gone Book');
   await send(chapter, 'drop', [asSent(RED)]);
   await expect(chapter.locator('img.card-picture')).toBeVisible();
   await waitForSaved(page);
 
-  await page.reload();
-  await clearBrowserPictures(page);
-  await page.getByRole('listitem').filter({ hasText: 'Gone Book' }).getByRole('button', { name: 'Open' }).click();
+  await reopenWithoutPictures(page, 'Gone Book');
   await backToChapter(page);
   await expect(card(page, 'Scene A').locator('.card-picture-missing')).toBeVisible();
   await expect(card(page, 'Scene A').locator('img.card-picture')).toHaveCount(0);
@@ -173,12 +158,8 @@ test('a card whose picture file is gone shows it as missing, and the placement i
 
 test('in a right-to-left interface the card still shows its dropped picture', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('caotang.pseudo', '1'));
-  await createProject(page, 'RTL Cork');
-  await sceneCard(page);
-  const settings = await openSettings(page, { via: 'keyboard', tab: 'appearance' });
-  await chooseInterfaceLanguage(page, settings, 'ar-XB');
-  await expect.poll(() => page.evaluate(() => document.documentElement.dir)).toBe('rtl');
-  await closeSettings(settings);
+  await sceneCard(page, 'RTL Cork');
+  await chooseRightToLeft(page, 'keyboard');
 
   const chapter = page.locator('article.card').first();
   await expect(chapter).toBeVisible();

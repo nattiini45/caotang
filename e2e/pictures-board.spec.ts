@@ -7,28 +7,10 @@
  * working-copy path decodes and scales a real picture.
  */
 
-import { writeFileSync } from 'node:fs';
-
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import type { ReadAssetRecord } from '../packages/pictures/src/index.js';
-import { createEmptyManifest, createProjectState, exportProjectZip } from '../packages/store/src/index.js';
-
-import { asSent, bigPhoto, BLUE, clearBrowserPictures, GREEN, RED, registry, send, solidPng, undoLatest } from './pictures-support.js';
-import {
-  binderTitle,
-  chooseInterfaceLanguage,
-  closeSettings,
-  countOf,
-  createProject,
-  firstChapter,
-  idOf,
-  openSettings,
-  rejected,
-  reopenProject,
-  traceNames,
-  waitForSaved,
-} from './support.js';
+import { asSent, bigPhoto, BLUE, chooseRightToLeft, GREEN, openBundle, pictureProject, pictureRecord, RED, registry, reopenWithoutPictures, send, undoLatest, writeBundle } from './pictures-support.js';
+import { binderTitle, countOf, createProject, firstChapter, idOf, rejected, reopenProject, traceNames, waitForSaved } from './support.js';
 
 const board = (page: Page): Locator => page.locator('section.pb-board');
 const tiles = (page: Page): Locator => board(page).locator('.pb-tile');
@@ -43,6 +25,16 @@ async function importFiles(page: Page, files: readonly { name: string; mimeType:
   await page.getByTestId('pictures-file-input').setInputFiles([...files]);
 }
 
+/** A new project (with its Chapter 1 when `chapter`) open on the Pictures board, holding `files` once their tiles show. */
+async function boardWith(page: Page, name: string, files: Parameters<typeof importFiles>[1] = [], chapter = false): Promise<void> {
+  await createProject(page, name);
+  if (chapter) await firstChapter(page);
+  await openBoard(page);
+  if (files.length === 0) return;
+  await importFiles(page, files);
+  await expect(tiles(page)).toHaveCount(files.length);
+}
+
 async function openDetails(page: Page, label: string): Promise<Locator> {
   await board(page).getByRole('button', { name: `Details of ${label}` }).click();
   // The panel is named by the picture's label, which a caption changes, so it is found by its place.
@@ -52,8 +44,7 @@ async function openDetails(page: Page, label: string): Promise<Locator> {
 }
 
 test('Choose imports pictures as one batch, shows them with the meter, and the same file again is already in the project', async ({ page }) => {
-  await createProject(page, 'Board Book');
-  await openBoard(page);
+  await boardWith(page, 'Board Book');
   await expect(board(page).getByRole('heading', { name: 'No pictures yet' })).toBeVisible();
 
   await importFiles(page, [RED, BLUE]);
@@ -73,8 +64,7 @@ test('Choose imports pictures as one batch, shows them with the meter, and the s
 });
 
 test('a drop and a paste import too, a file that is not a picture is left out with its reason, and the tab does not open the file', async ({ page }) => {
-  await createProject(page, 'Drop Book');
-  await openBoard(page);
+  await boardWith(page, 'Drop Book');
   const notes = { name: 'notes.txt', type: 'text/plain', bytes: Buffer.from('not a picture') };
 
   const dropped = await send(board(page), 'drop', [asSent(RED), notes]);
@@ -90,8 +80,7 @@ test('a drop and a paste import too, a file that is not a picture is left out wi
 });
 
 test('a large photo asks once for the whole batch; Cancel writes nothing, and the choice is kept for what follows', async ({ page }) => {
-  await createProject(page, 'Large Book');
-  await openBoard(page);
+  await boardWith(page, 'Large Book');
   const first = await bigPhoto(page, 'wide-1.jpg', '#a33');
   const second = await bigPhoto(page, 'wide-2.jpg', '#33a');
 
@@ -125,10 +114,7 @@ test('a large photo asks once for the whole batch; Cancel writes nothing, and th
 });
 
 test('a caption, alt text and tags are edited in the details, each one undoable, and survive a reload', async ({ page }) => {
-  await createProject(page, 'Caption Book');
-  await openBoard(page);
-  await importFiles(page, [RED]);
-  await expect(tiles(page)).toHaveCount(1);
+  await boardWith(page, 'Caption Book', [RED]);
 
   const details = await openDetails(page, 'red.png');
   await details.getByLabel('Caption').fill('The signal lamp at dusk');
@@ -155,11 +141,7 @@ test('a caption, alt text and tags are edited in the details, each one undoable,
 });
 
 test('filters narrow the board by tag, by where a picture is placed and by unused, and Clear filters brings them back', async ({ page }) => {
-  await createProject(page, 'Filter Book');
-  await firstChapter(page);
-  await openBoard(page);
-  await importFiles(page, [RED, BLUE, GREEN]);
-  await expect(tiles(page)).toHaveCount(3);
+  await boardWith(page, 'Filter Book', [RED, BLUE, GREEN], true);
 
   await (await openDetails(page, 'red.png')).getByLabel('Add tags, separated by commas').fill('lamp');
   await board(page).getByRole('button', { name: 'Add tags', exact: true }).last().click();
@@ -189,35 +171,14 @@ test('filters narrow the board by tag, by where a picture is placed and by unuse
 test('typing in the transcription search narrows the board, and clearing it brings the pictures back', async ({ page }, testInfo) => {
   // A project whose pictures already carry transcriptions, packed as a bundle and opened the way a writer opens one, so the
   // search reads what a saved project holds (timeline-view.spec.ts packs one the same way). Nothing here needs a provider.
-  const now = new Date('2026-10-01T09:00:00.000Z');
-  const state = createProjectState(createEmptyManifest('Search Book', now, { locale: 'en-US' }), { now });
-  const picture = (id: string, caption: string, text?: string): ReadAssetRecord => ({
-    id,
-    file: `${id}.png`,
-    mime: 'image/png',
-    sha256: 'a'.repeat(64),
-    bytes: 100,
-    width: 8,
-    height: 6,
-    caption,
-    transcription: text === undefined ? undefined : { at: now.toISOString(), text },
-    createdAt: now.toISOString(),
-  });
-  const records = [
-    picture('a_AAAAAAAAAA', 'Lamp', 'A red lamp glowing at dusk'),
-    picture('a_BBBBBBBBBB', 'Harbour', 'cafe\u0301 au lait at the harbour'),
-    picture('a_CCCCCCCCCC', 'Plain'),
-  ];
-  state.manifest.assets = records;
-  const bundle = await exportProjectZip(state, {
-    now,
-    assets: Object.fromEntries(records.map((asset) => [`assets/${asset.file}`, Uint8Array.from(solidPng([200, 30, 30]))])),
-  });
+  const said = (text: string) => ({ transcription: { at: '2026-10-01T09:00:00.000Z', text } });
   const path = testInfo.outputPath('search-book.caotang');
-  writeFileSync(path, bundle.bytes);
-  await page.goto('/');
-  await page.getByTestId('bundle-input').setInputFiles(path);
-  await expect(page.getByRole('heading', { name: 'Search Book', level: 1 })).toBeVisible();
+  await writeBundle(pictureProject('Search Book', [
+    pictureRecord('a_AAAAAAAAAA', 'Lamp', 100, said('A red lamp glowing at dusk')),
+    pictureRecord('a_BBBBBBBBBB', 'Harbour', 100, said('cafe\u0301 au lait at the harbour')),
+    pictureRecord('a_CCCCCCCCCC', 'Plain'),
+  ]), path);
+  await openBundle(page, path, 'Search Book');
 
   await openBoard(page);
   await expect(tiles(page)).toHaveCount(3);
@@ -246,11 +207,7 @@ test('typing in the transcription search narrows the board, and clearing it brin
 });
 
 test('several selected pictures are tagged and placed together, the thumbnail size changes the grid, and delete asks first and one Undo brings the picture back', async ({ page }) => {
-  await createProject(page, 'Batch Book');
-  await firstChapter(page);
-  await openBoard(page);
-  await importFiles(page, [RED, BLUE, GREEN]);
-  await expect(tiles(page)).toHaveCount(3);
+  await boardWith(page, 'Batch Book', [RED, BLUE, GREEN], true);
 
   await board(page).getByLabel('Select red.png').check();
   await board(page).getByLabel('Select blue.png').check();
@@ -293,19 +250,14 @@ test('several selected pictures are tagged and placed together, the thumbnail si
 });
 
 test('a picture the project cannot read shows as missing with its caption and placements kept', async ({ page }) => {
-  await createProject(page, 'Missing Book');
-  await firstChapter(page);
-  await openBoard(page);
-  await importFiles(page, [RED]);
+  await boardWith(page, 'Missing Book', [RED], true);
   const details = await openDetails(page, 'red.png');
   await details.getByLabel('Caption').fill('Kept caption');
   await details.getByLabel('Caption').blur();
   await expect.poll(async () => (await registry(page)).records[0]?.caption).toBe('Kept caption');
   await waitForSaved(page);
 
-  await page.reload();
-  await clearBrowserPictures(page);
-  await page.getByRole('listitem').filter({ hasText: 'Missing Book' }).getByRole('button', { name: 'Open' }).click();
+  await reopenWithoutPictures(page, 'Missing Book');
   await openBoard(page);
   await expect(tiles(page)).toHaveCount(1);
   await expect(tiles(page).first().locator('.badge.is-warn')).toContainText('File missing');
@@ -315,11 +267,7 @@ test('a picture the project cannot read shows as missing with its caption and pl
 });
 
 test('the Inspector strip links a picture to the selected item, makes it the card picture, keeps a note, and opens it on the board', async ({ page }) => {
-  await createProject(page, 'Strip Book');
-  await firstChapter(page);
-  await openBoard(page);
-  await importFiles(page, [RED, BLUE]);
-  await expect(tiles(page)).toHaveCount(2);
+  await boardWith(page, 'Strip Book', [RED, BLUE], true);
 
   await binderTitle(page, 'Chapter 1').click();
   const strip = page.locator('.inspector').locator('section.pi-strip');
@@ -355,10 +303,7 @@ test('the Inspector strip links a picture to the selected item, makes it the car
 test('the board is read in the same order in a right-to-left interface, and adds no sideways scrolling', async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem('caotang.pseudo', '1'));
   await createProject(page, 'RTL Book');
-  const settings = await openSettings(page, { via: 'keyboard', tab: 'appearance' });
-  await chooseInterfaceLanguage(page, settings, 'ar-XB');
-  await expect.poll(() => page.evaluate(() => document.documentElement.dir)).toBe('rtl');
-  await closeSettings(settings);
+  await chooseRightToLeft(page, 'keyboard');
 
   // The pseudo shell already scrolls sideways at this width, with no picture view open; the board must not add to it.
   const shellWidth = await page.evaluate(() => document.documentElement.scrollWidth);
