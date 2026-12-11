@@ -29,6 +29,7 @@ import type { DecodableEncoding } from '@caotang/store/encoding';
 
 import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewChip, PreviewCodexRow, PreviewLoss, PreviewNode, PreviewPlan, PreviewSettings } from './model.js';
+import { flattenTree } from './shape.js';
 import { ReaderHost } from './reader-host.js';
 import { EMPTY_COUNTS, NO_SETTINGS, emptyPlan } from './source-factory.js';
 import { encodingChip, encodingLabel, isEncoding } from './text-source.js';
@@ -496,22 +497,12 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
     return { tree: roots, losses, scenes: scenes.length, words };
   };
 
-  const countNodes = (nodes: readonly PreviewNode[]): number => {
-    let total = 0;
-    const stack = [...nodes];
-    for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
-      total += 1;
-      stack.push(...(node.children ?? []));
-    }
-    return total;
-  };
-
   const commitRefusal = (settings: PreviewSettings): string | undefined => {
     const shape = shapeFor(settings);
     if (shape === undefined || shape.mode === 'codex') return undefined;
     const mapped = timelineRowsFor(settings);
     const built = timelineTree(mapped.rows, settings);
-    const nodes = countNodes(built.tree);
+    const nodes = flattenTree(built.tree).length;
     if (nodes > IMPORT_TREE_NODES_MAX) return t`This selection makes ${{ count: formatCount(nodes) }} binder nodes, over one import's limit of ${{ limit: formatCount(IMPORT_TREE_NODES_MAX) }}. Use a smaller file.`;
     const entities = new Set<string>();
     for (const row of mapped.rows) {

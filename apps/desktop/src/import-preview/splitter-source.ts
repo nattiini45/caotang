@@ -51,6 +51,7 @@ import type {
   PreviewSettings,
   ScanExtra,
 } from './model.js';
+import { definedFields, flattenTree } from './shape.js';
 
 /** The ids of the rule chips this source draws. */
 export const SPLIT_CHIPS = {
@@ -221,17 +222,8 @@ function detailLoss(warning: LossWarning): string | undefined {
 /** A reader's loss as the report lists it: its structured words first, then the reader's own words, else the code's. */
 export function lossOf(warning: LossWarning): PreviewLoss {
   const detailed = detailLoss(warning);
-  if (detailed !== undefined) {
-    return {
-      message: detailed,
-      ...(warning.blockIndex === undefined ? {} : { blockIndex: warning.blockIndex }),
-    };
-  }
-  return {
-    message: warning.message ?? LOSS_WORDS[warning.code](),
-    ...(warning.count === undefined ? {} : { count: warning.count }),
-    ...(warning.blockIndex === undefined ? {} : { blockIndex: warning.blockIndex }),
-  };
+  if (detailed !== undefined) return { message: detailed, ...definedFields(warning, ['blockIndex']) };
+  return { message: warning.message ?? LOSS_WORDS[warning.code](), ...definedFields(warning, ['count', 'blockIndex']) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -406,44 +398,26 @@ export function withoutPictures(body: string): string {
 
 /** How many imported pictures the bodies name: each a paragraph of its own, or inline in a sentence. What leaving them out removes. */
 function pictureCount(tree: readonly PreviewNode[]): number {
-  let count = 0;
-  const walk = (nodes: readonly PreviewNode[]): void => {
-    for (const node of nodes) {
-      for (const part of (node.body ?? '').split('\n\n')) {
-        if (PICTURE_PARAGRAPH.test(part.trim())) count += 1;
-        else count += (part.match(PICTURE_INLINE) ?? []).length;
-      }
-      walk(node.children ?? []);
-    }
-  };
-  walk(tree);
-  return count;
+  return flattenTree(tree)
+    .flatMap((node) => (node.body ?? '').split('\n\n'))
+    .reduce((count, part) => count + (PICTURE_PARAGRAPH.test(part.trim()) ? 1 : (part.match(PICTURE_INLINE) ?? []).length), 0);
 }
 
+/** A body with its pictures, or without them when the pictures option is off. */
+const bodyOf = (body: string, pictures: boolean): string => (pictures ? body : withoutPictures(body));
+/** The notes a node carries, when they say anything. */
+const notesOf = (notes: string | undefined): { notes?: string } => (notes === undefined || notes === '' ? {} : { notes });
+
 function nodeOf(node: ProposedNode, pictures: boolean): PreviewNode {
-  if (node.kind === 'doc') {
-    return {
-      id: node.id,
-      role: node.role,
-      title: node.title,
-      startBlock: node.startBlock,
-      endBlock: node.endBlock,
-      words: node.words,
-      body: pictures ? node.body : withoutPictures(node.body),
-      ...(node.notes === undefined || node.notes === '' ? {} : { notes: node.notes }),
-    };
-  }
+  const shared = { id: node.id, role: node.role, title: node.title, startBlock: node.startBlock, words: node.words };
+  if (node.kind === 'doc') return { ...shared, endBlock: node.endBlock, body: bodyOf(node.body, pictures), ...notesOf(node.notes) };
   const children = node.children.map((child) => nodeOf(child, pictures));
   const endBlock = children.reduce((end, child) => Math.max(end, child.endBlock), node.startBlock);
   return {
-    id: node.id,
-    role: node.role,
-    title: node.title,
-    startBlock: node.startBlock,
+    ...shared,
     endBlock,
-    words: node.words,
     children,
-    ...(node.notes === undefined || node.notes === '' ? {} : { notes: node.notes }),
+    ...notesOf(node.notes),
     ...(node.keywords === undefined || node.keywords.length === 0 ? {} : { keywords: node.keywords }),
   };
 }
@@ -456,9 +430,9 @@ function chunkOf(chunk: ProposedChunk, pictures: boolean): PreviewNode {
     startBlock: chunk.startBlock,
     endBlock: chunk.endBlock,
     words: chunk.words,
-    body: pictures ? chunk.body : withoutPictures(chunk.body),
+    body: bodyOf(chunk.body, pictures),
     place: chunk.destination,
-    ...(chunk.notes === undefined || chunk.notes === '' ? {} : { notes: chunk.notes }),
+    ...notesOf(chunk.notes),
   };
 }
 
@@ -473,17 +447,7 @@ export function treeOf(result: SplitResult, pictures = true): PreviewNode[] {
   return nodes.map((node, index) => ({ node, index })).sort((a, b) => a.node.startBlock - b.node.startBlock || a.index - b.index).map(({ node }) => node);
 }
 
-function titleIndex(tree: readonly PreviewNode[]): Map<string, PreviewNode> {
-  const out = new Map<string, PreviewNode>();
-  const walk = (nodes: readonly PreviewNode[]): void => {
-    for (const node of nodes) {
-      out.set(node.id, node);
-      walk(node.children ?? []);
-    }
-  };
-  walk(tree);
-  return out;
-}
+const titleIndex = (tree: readonly PreviewNode[]): Map<string, PreviewNode> => new Map(flattenTree(tree).map((node) => [node.id, node]));
 
 /** A sanity flag in words (import-core.md §3.7), with a one-click fix where one is obvious. */
 export function flagOf(flag: SanityFlag, nodes: ReadonlyMap<string, PreviewNode>, markers: readonly PreviewMarker[]): PreviewFlag {
@@ -638,10 +602,7 @@ export function splitterPreviewSource(input: SplitterSourceInput): ImportPreview
   return {
     fileName: input.fileName,
     title: t`Import “${{ file: input.fileName }}”`,
-    ...(input.load === undefined ? {} : { load: input.load }),
-    ...(input.prepare === undefined ? {} : { prepare: input.prepare }),
-    ...(input.prepared === undefined ? {} : { prepared: input.prepared }),
-    ...(input.dispose === undefined ? {} : { dispose: input.dispose }),
+    ...definedFields(input, ['load', 'prepare', 'prepared', 'dispose', 'pictures', 'picturesOption', 'scanExtra']),
     chips: () => [...(input.readerChips?.() ?? []), ...chipsFromSplit(current().baseline)],
     options: () => input.readerOptions?.() ?? [],
     plan: (settings, overrides) => {
@@ -651,13 +612,10 @@ export function splitterPreviewSource(input: SplitterSourceInput): ImportPreview
       last = { result, tree: plan.tree };
       return plan;
     },
-    ...(input.pictures === undefined ? {} : { pictures: input.pictures }),
-    ...(input.picturesOption === undefined ? {} : { picturesOption: input.picturesOption }),
-    ...(input.scanExtra === undefined ? {} : { scanExtra: input.scanExtra }),
     metadata: () => {
       const meta = current().reader.doc.metadata ?? {};
       const title = last?.result.title?.text ?? meta.title;
-      return { ...(title === undefined ? {} : { title }), ...(meta.author === undefined ? {} : { author: meta.author }), ...(meta.language === undefined ? {} : { language: meta.language }) };
+      return { ...(title === undefined ? {} : { title }), ...definedFields(meta, ['author', 'language']) };
     },
     report: () => [...(input.report?.() ?? []), ...(last === undefined ? [] : noticesList(last.result, last.tree))],
     importLabel: (plan) => {

@@ -15,6 +15,7 @@ import type { ImportPreviewSource, PreviewBlock, PreviewChip, PreviewCodexRow, P
 import { ReaderHost } from './reader-host.js';
 import type { FolderFiles, ReaderOpen } from './reader-protocol.js';
 import { SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded } from './scrivener-members.js';
+import { flattenTree } from './shape.js';
 import { NO_SETTINGS, emptyPlan, picturesOption, wordsIn } from './source-factory.js';
 
 const TRASH_OPTION = 'include-trash';
@@ -26,7 +27,6 @@ const DATE_DAYS_OPTION = 'date-fields-as-story-days';
 const SNAPSHOTS_OPTION = 'scrivener-snapshots';
 const SNAPSHOT_CAP_CHIP = 'scrivener-snapshot-cap';
 const codexChipId = (id: string): string => `scrivener-codex-${id}`;
-
 
 function hexOfScrivenerColor(raw: string | undefined): string | undefined {
   if (raw === undefined) return undefined;
@@ -48,14 +48,8 @@ export function scrivenerErrorText(error: ScrivenerError): string {
     case 'not-scrivener': return t`This folder or zip does not hold a Scrivener project. Choose the .scriv folder, or a zip of it.`;
     case 'ambiguous-project': return t`This archive holds more than one Scrivener project. Zip one project and import it on its own.`;
     case 'unsupported-version': return error.version === '1' ? t`This is a Scrivener 1 project. Open it once in Scrivener 3, then import the saved project.` : t`This project is not in Scrivener 3 format. Open it once in Scrivener 3, then import the saved project.`;
-    case 'bad-xml': {
-      const message = error.message;
-      return t`This Scrivener project file could not be read: ${message}`;
-    }
-    case 'archive': {
-      const message = error.message;
-      return t`This Scrivener project could not be read: ${message}`;
-    }
+    case 'bad-xml': return t`This Scrivener project file could not be read: ${{ message: error.message }}`;
+    case 'archive': return t`This Scrivener project could not be read: ${{ message: error.message }}`;
     case 'empty': return t`This Scrivener project carries no manuscript or research documents.`;
   }
 }
@@ -83,7 +77,6 @@ export function scrivenerLossText(loss: ScrivenerLoss): string {
   return text === undefined ? (loss.value ?? loss.code) : text(loss.title ?? '', loss.subject);
 }
 
-
 function dedupeLosses(losses: readonly { readonly message: string; readonly count?: number }[]): readonly { readonly message: string; readonly count?: number }[] {
   const byMessage = new Map<string, number>();
   for (const loss of losses) byMessage.set(loss.message, (byMessage.get(loss.message) ?? 0) + (loss.count ?? 1));
@@ -108,13 +101,13 @@ interface Converted {
   readonly pictures: number;
 }
 
-
 interface CodexCandidate {
   readonly node: ScrivenerNode;
   readonly kind: 'character' | 'place' | 'item';
 }
 
-const flattenScrivener = (nodes: readonly ScrivenerNode[]): ScrivenerNode[] => nodes.flatMap((node) => [node, ...flattenScrivener(node.children)]);
+/** The manuscript and research nodes, with Trash's when it is included, flattened. */
+const projectNodes = (read: ScrivenerImport, withTrash: boolean): ScrivenerNode[] => flattenTree([...read.manuscript, ...read.research, ...(withTrash ? read.trashNodes : [])]);
 
 function codexKindOf(node: ScrivenerNode): 'character' | 'place' | 'item' | undefined {
   if (node.type !== 'folder') return undefined;
@@ -151,18 +144,11 @@ function candidateAction(candidate: CodexCandidate, settings: PreviewSettings): 
 /** Remove a candidate folder from the ordinary tree when the writer maps it to codex or skips it. */
 function withoutMappedCodexFolders(nodes: readonly ScrivenerNode[], candidates: readonly CodexCandidate[], settings: PreviewSettings): ScrivenerNode[] {
   const byId = new Map(candidates.map((candidate) => [candidate.node.id, candidate]));
-  const filter = (node: ScrivenerNode): ScrivenerNode | undefined => {
+  const keep = (list: readonly ScrivenerNode[]): ScrivenerNode[] => list.flatMap((node) => {
     const candidate = byId.get(node.id);
-    if (candidate !== undefined && candidateAction(candidate, settings) !== 'research') return undefined;
-    return { ...node, children: node.children.flatMap((child) => {
-      const kept = filter(child);
-      return kept === undefined ? [] : [kept];
-    }) };
-  };
-  return nodes.flatMap((node) => {
-    const kept = filter(node);
-    return kept === undefined ? [] : [kept];
+    return candidate !== undefined && candidateAction(candidate, settings) !== 'research' ? [] : [{ ...node, children: keep(node.children) }];
   });
+  return keep(nodes);
 }
 
 const povField = (title: string): boolean => {
@@ -180,7 +166,7 @@ const dateValue = (value: string): number | undefined => {
 };
 
 function dateAnchor(nodes: readonly ScrivenerNode[]): number | undefined {
-  const dates = flattenScrivener(nodes).flatMap((node) => node.customMetadata.flatMap((field) => {
+  const dates = flattenTree(nodes).flatMap((node) => node.customMetadata.flatMap((field) => {
     if (node.type !== 'text' || field.type !== 'Date') return [];
     const date = dateValue(field.value);
     return date === undefined ? [] : [date];
@@ -239,15 +225,10 @@ function firstPictureRef(node: ScrivenerNode): string | undefined {
   return undefined;
 }
 
-
-function snapshotTotals(nodes: readonly ScrivenerNode[]): { count: number; words: number } {
-  let count = 0;
-  let words = 0;
-  for (const node of flattenScrivener(nodes)) {
-    count += node.snapshots.length;
-    words += node.snapshots.reduce((sum, snapshot) => sum + snapshot.words, 0);
-  }
-  return { count, words };
+/** How many snapshots the whole project, Trash included, carries, and their words. */
+function snapshotTotals(read: ScrivenerImport): { count: number; words: number } {
+  const snapshots = projectNodes(read, true).flatMap((node) => node.snapshots);
+  return { count: snapshots.length, words: snapshots.reduce((sum, snapshot) => sum + snapshot.words, 0) };
 }
 
 function snapshotCap(settings: PreviewSettings): number | undefined {
@@ -259,14 +240,12 @@ function snapshotCap(settings: PreviewSettings): number | undefined {
 function keptSnapshots(read: ScrivenerImport, settings: PreviewSettings): { readonly node: ScrivenerNode; readonly kept: ScrivenerNode['snapshots'] }[] {
   if (settings.options[SNAPSHOTS_OPTION] === false) return [];
   const cap = snapshotCap(settings);
-  const sources = [...read.manuscript, ...read.research, ...(settings.options[TRASH_OPTION] === true ? read.trashNodes : [])];
-  return flattenScrivener(sources).map((node) => ({ node, kept: cap === undefined ? node.snapshots : node.snapshots.slice(-cap) }));
+  return projectNodes(read, settings.options[TRASH_OPTION] === true).map((node) => ({ node, kept: cap === undefined ? node.snapshots : node.snapshots.slice(-cap) }));
 }
 
 function includedSnapshotKeys(read: ScrivenerImport, settings: PreviewSettings): ReadonlySet<string> {
   return new Set(keptSnapshots(read, settings).flatMap(({ kept }) => kept.map((snapshot) => snapshot.scanKey)));
 }
-
 
 function snapshotLossIncluded(loss: ScrivenerLoss, settings: PreviewSettings, trashDocumentIds: ReadonlySet<string>): boolean {
   if (loss.snapshotKey === undefined) return true;
@@ -280,7 +259,6 @@ function snapshotLossIncluded(loss: ScrivenerLoss, settings: PreviewSettings, tr
 function emptyNode(id: string, type: 'folder' | 'text', title: string): ScrivenerNode {
   return { id, type, title, words: 0, keywords: [], customMetadata: [], references: [], collections: [], bookmarked: false, includeInCompile: true, snapshots: [], children: [] };
 }
-
 
 function boundedSnapshotTitle(title: string, date: string): string {
   const suffix = ` — ${date}`;
@@ -304,8 +282,8 @@ function snapshotResearch(read: ScrivenerImport, settings: PreviewSettings): Scr
   return groups.length === 0 ? [] : [{ ...emptyNode('scrivener-snapshots', 'folder', t`Snapshots`), children: groups }];
 }
 
-const countSnapshotDocuments = (nodes: readonly PreviewNode[]): number => flattenPreview(nodes).filter((node) => node.id.startsWith('scrivener-scrivener-snapshot-')).length;
-const flattenPreview = (nodes: readonly PreviewNode[]): PreviewNode[] => nodes.flatMap((node) => [node, ...flattenPreview(node.children ?? [])]);
+/** The preview documents that are snapshots. */
+const snapshotDocuments = (nodes: readonly PreviewNode[]): PreviewNode[] => flattenTree(nodes).filter((node) => node.id.startsWith('scrivener-scrivener-snapshot-'));
 
 function codexRowsFor(read: ScrivenerImport | null, settings: PreviewSettings): PreviewCodexRow[] {
   if (read === null) return [];
@@ -313,7 +291,7 @@ function codexRowsFor(read: ScrivenerImport | null, settings: PreviewSettings): 
   for (const candidate of codexCandidates(read)) {
     const action = candidateAction(candidate, settings);
     if (action === 'research' || action === 'skip') continue;
-    const items = flattenScrivener(candidate.node.children).filter((node) => node.type === 'text');
+    const items = flattenTree(candidate.node.children).filter((node) => node.type === 'text');
     for (const item of items) {
       const bodyText = item.body ?? '';
       const descriptionText = [item.synopsis ?? '', bodyText].filter((part) => part !== '').join('\n\n');
@@ -395,6 +373,10 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         },
       };
     };
+    const makeAll = (list: readonly ScrivenerNode[], topResearch: boolean): PreviewNode[] => list.flatMap((node) => {
+      const made = make(node, topResearch);
+      return made === undefined ? [] : [made];
+    });
     const make = (node: ScrivenerNode, topResearch: boolean): PreviewNode | undefined => {
       const start = blocks.length;
       const { notes, sceneMeta, shared } = facts(node);
@@ -404,10 +386,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       }
       const body = node.body !== undefined && !withPictures ? node.body.replace(/!\[([^\]]*)\]\(import:[^)]+\)/g, (_match, alt: string) => alt) : node.body;
       if (body !== undefined) pushBodyBlocks(body, blocks);
-      const children = (node.children ?? []).flatMap((child) => {
-        const made = make(child, false);
-        return made === undefined ? [] : [made];
-      });
+      const children = makeAll(node.children ?? [], false);
       const endBlock = Math.max(start, blocks.length - 1);
       const folder = node.type === 'folder' || children.length > 0;
       const nestedFolder = (node.children ?? []).some((child) => child.type === 'folder');
@@ -431,10 +410,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         ...(topResearch ? { place: 'research' as const } : {}),
       };
     };
-    return { nodes: nodes.flatMap((node) => {
-      const made = make(node, researchTop);
-      return made === undefined ? [] : [made];
-    }), media, scenes, chapters, parts, pictures: picturesCount };
+    return { nodes: makeAll(nodes, researchTop), media, scenes, chapters, parts, pictures: picturesCount };
   };
 
   const plan = (settings: PreviewSettings): PreviewPlan => {
@@ -454,7 +430,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
     const tree = [...manuscript.nodes, ...research.nodes, ...trash.nodes, ...(settings.options[MEDIA_STUBS_OPTION] === false ? [] : media)];
     const comments = tree.reduce((sum, node) => sum + ((node.notes?.match(/\n\n/g)?.length ?? 0) + (node.notes === undefined || node.notes === '' ? 0 : 1)), 0);
     const footnotes = blocks.reduce((sum, block) => sum + (block.text.match(/^\[\^[^\]]+]:/gm)?.length ?? 0), 0);
-    const trashDocumentIds = new Set(flattenScrivener(read.trashNodes).map((node) => node.id));
+    const trashDocumentIds = new Set(flattenTree(read.trashNodes).map((node) => node.id));
     return {
       blocks,
       markers: [],
@@ -499,7 +475,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
         value: loadedProject ?? '',
         options: projects.map((path) => ({ value: path, label: path.replace(/\.scrivx$/i, '') })),
       }]),
-      ...(current !== null && snapshotTotals([...current.manuscript, ...current.research, ...current.trashNodes]).count === 0 ? [] : [{
+      ...(current !== null && snapshotTotals(current).count === 0 ? [] : [{
         id: SNAPSHOT_CAP_CHIP,
         label: t`Snapshots per document`,
         value: 'all',
@@ -534,8 +510,8 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       const mediaCount = plan({ chips: {}, options: { [TRASH_OPTION]: true, [MEDIA_STUBS_OPTION]: true } }).tree.filter((node) => node.id.startsWith('scrivener-media-')).length;
       const trashCount = read.trash;
       const collectionCount = read.collections.length;
-      const dateCount = flattenScrivener(read.manuscript).filter((node) => node.type === 'text').reduce((sum, node) => sum + node.customMetadata.filter((field) => field.type === 'Date').length, 0);
-      const snapshots = snapshotTotals([...read.manuscript, ...read.research, ...read.trashNodes]);
+      const dateCount = flattenTree(read.manuscript).filter((node) => node.type === 'text').reduce((sum, node) => sum + node.customMetadata.filter((field) => field.type === 'Date').length, 0);
+      const snapshots = snapshotTotals(read);
       const snapshotOptionCount = snapshots.count;
       const snapshotOptionWords = formatCount(snapshots.words);
       return [
@@ -549,7 +525,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
     },
     plan,
     fields: () => {
-      const rows = flattenScrivener([...(current?.manuscript ?? []), ...(current?.research ?? []), ...(current?.trashNodes ?? [])]);
+      const rows = current === null ? [] : projectNodes(current, true);
       const statuses = rows.flatMap((node) => node.status === undefined ? [] : [node.status]);
       const labels = rows.flatMap((node) => node.label === undefined ? [] : [node.label]);
       return [
@@ -564,7 +540,7 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
     scanExtra: (settings): ScanExtra[] => {
       const read = current;
       if (read === null) return [];
-      const nodes = flattenScrivener([...read.manuscript, ...read.research, ...(settings.options[TRASH_OPTION] === true ? read.trashNodes : [])]);
+      const nodes = projectNodes(read, settings.options[TRASH_OPTION] === true);
       const titles = nodes.map((node) => node.title);
       const synopses: ScanExtra[] = nodes.flatMap((node) => (node.synopsis === undefined ? [] : [{ label: t`Synopsis of “${{ title: node.title }}”`, text: node.synopsis }]));
       const custom: ScanExtra[] = nodes.flatMap((node) => [
@@ -597,9 +573,10 @@ export function scrivenerPreviewSource(fileName: string, openReq: ReaderOpen): I
       const lines: string[] = [];
       const count = preview.counts.scenes;
       if (count > 0) lines.push(plural(count, { one: '# Scrivener text document', other: '# Scrivener text documents' }));
-      const snapshotTotal = snapshotTotals([...read.manuscript, ...read.research, ...read.trashNodes]);
-      const snapshotIncluded = countSnapshotDocuments(preview.tree);
-      const snapshotWords = flattenPreview(preview.tree).filter((node) => node.id.startsWith('scrivener-scrivener-snapshot-')).reduce((sum, node) => sum + node.words, 0);
+      const snapshotTotal = snapshotTotals(read);
+      const snapshotDocs = snapshotDocuments(preview.tree);
+      const snapshotIncluded = snapshotDocs.length;
+      const snapshotWords = snapshotDocs.reduce((sum, node) => sum + node.words, 0);
       if (snapshotIncluded > 0) lines.push(plural(snapshotIncluded, { one: '# Scrivener snapshot becomes a Research document', other: '# Scrivener snapshots become Research documents' }));
       const snapshotWordText = formatCount(snapshotWords);
       if (snapshotIncluded > 0) lines.push(t`Snapshot text carries ${snapshotWordText} words.`);

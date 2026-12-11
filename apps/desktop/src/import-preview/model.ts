@@ -23,6 +23,7 @@ import type { keepsImportedBody } from '@caotang/store';
 
 import { formatCount } from '../i18n/locale.js';
 import type { ProjectSession } from '../app/session.js';
+import { flattenTree } from './shape.js';
 
 /**
  * The package functions the model calls, handed in rather than imported (helpers.ts builds the one set the app uses). The dialog and
@@ -327,16 +328,12 @@ export interface InjectionRow {
 export function scanTree(tree: readonly PreviewNode[], helpers: PreviewHelpers, extra: readonly ScanExtra[] = []): { readonly total: number; readonly rows: readonly InjectionRow[]; readonly sentence: (name: string) => string | undefined } {
   const parts: { where: string; text: string }[] = [];
   const titles = new Map<string, string>();
-  const walk = (nodes: readonly PreviewNode[]): void => {
-    for (const node of nodes) {
-      titles.set(node.id, node.title);
-      if (node.body !== undefined) parts.push({ where: node.id, text: node.body });
-      if (node.notes !== undefined && node.notes !== '') parts.push({ where: node.id, text: node.notes });
-      if (node.synopsis !== undefined && node.synopsis !== '') parts.push({ where: node.id, text: node.synopsis });
-      walk(node.children ?? []);
-    }
-  };
-  walk(tree);
+  for (const node of flattenTree(tree)) {
+    titles.set(node.id, node.title);
+    if (node.body !== undefined) parts.push({ where: node.id, text: node.body });
+    if (node.notes !== undefined && node.notes !== '') parts.push({ where: node.id, text: node.notes });
+    if (node.synopsis !== undefined && node.synopsis !== '') parts.push({ where: node.id, text: node.synopsis });
+  }
   const labels = new Map<string, string>();
   extra.forEach((part, index) => {
     const where = `extra:${index}`;

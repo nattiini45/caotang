@@ -25,6 +25,7 @@ import {
   type ValueAnswer,
 } from './model.js';
 import type { ImportPreviewRequest } from './requests.js';
+import { flattenTree } from './shape.js';
 
 /** A field destination in the writer's interface language; the value stays the target id. */
 export const FIELD_WORDS: Readonly<Record<FieldTarget, () => string>> = {
@@ -82,19 +83,11 @@ export function valuesFor(tree: readonly PreviewNode[], mapping: Readonly<Record
   const keys = Object.entries(mapping)
     .filter(([, value]) => value === target)
     .map(([key]) => key);
-  const out: string[] = [];
-  const walk = (nodes: readonly PreviewNode[]): void => {
-    for (const node of nodes) {
-      for (const key of keys) {
-        const raw = node.fields?.[key];
-        if (typeof raw === 'string') out.push(raw);
-        else if (raw !== undefined && raw[0] !== undefined) out.push(raw[0]);
-      }
-      walk(node.children ?? []);
-    }
-  };
-  walk(tree);
-  return out;
+  return flattenTree(tree).flatMap((node) => keys.flatMap((key) => {
+    const raw = node.fields?.[key];
+    const first = typeof raw === 'string' ? raw : raw?.[0];
+    return first === undefined ? [] : [first];
+  }));
 }
 
 export function RuleChips({

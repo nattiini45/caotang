@@ -14,6 +14,7 @@ import { formatCount } from '../i18n/locale.js';
 
 import { ReaderHost } from './reader-host.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewLoss, PreviewNode, PreviewOption, PreviewPlan, PreviewSettings } from './model.js';
+import { flattenTree } from './shape.js';
 import { EMPTY_COUNTS, emptyPlan } from './source-factory.js';
 
 const BOOK = 'plottr-book';
@@ -225,21 +226,13 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
   const plan = (settings: PreviewSettings): PreviewPlan => {
     currentSettings = settings;
     const shaped = build(settings);
-    const walk = (nodes: readonly PreviewNode[], count: (node: PreviewNode) => number): number => {
-      let total = 0;
-      const stack = [...nodes];
-      for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
-        total += count(node);
-        stack.push(...(node.children ?? []));
-      }
-      return total;
-    };
-    const projected = walk(shaped.tree, () => 1);
+    const nodes = flattenTree(shaped.tree);
+    const projected = nodes.length;
     if (projected > IMPORT_TREE_NODES_MAX) {
       const refusal = t`This selection makes ${{ count: formatCount(projected) }} binder nodes, over one import's limit of ${{ limit: formatCount(IMPORT_TREE_NODES_MAX) }}. Use a smaller file.`;
       return emptyPlan({ losses: [...shaped.losses, { message: refusal }], refusal });
     }
-    const chapters = walk(shaped.tree, (node) => (node.role === 'chapter' ? 1 : 0));
+    const chapters = nodes.filter((node) => node.role === 'chapter').length;
     return emptyPlan({ blocks: shaped.blocks, tree: shaped.tree, counts: { ...EMPTY_COUNTS, words: shaped.words, chapters, scenes: shaped.scenes, images: read?.images.length ?? 0 }, losses: shaped.losses });
   };
 
