@@ -10,8 +10,6 @@ import {
   SessionsShrinkError,
   appendSession,
   createAutosave,
-  createEmptyManifest,
-  createProjectState,
   createSessionTracker,
   deleteProject,
   isSessionRecord,
@@ -22,11 +20,12 @@ import {
   writeDocumentBody,
   writeProjectState,
   writeSessionsFile,
-  type ProjectState,
   type RuntimeStore,
   type SessionRecord,
+  type SessionTracker,
+  type SessionWrite,
 } from '../src/index.js';
-import { closeOpenedStores, openTestStore } from '../src/testing.js';
+import { closeOpenedStores, openTestStore, projectWith } from '../src/testing.js';
 import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
 import { SESSION_STORE } from '../src/runtime/store.js';
 
@@ -35,13 +34,14 @@ const PROJECT = 'p_9XK2M4Q7RZ';
 const OTHER = 'p_1AAAA2BBBB';
 const SCENE = 'n_7K2QX9M4A1';
 const CHAPTER = 'n_3W8RN2TQ6C';
+const LOG = 'sessions.jsonl';
 
 const SESSION_START = new Date('2026-09-30T04:40:00.000Z');
 const SESSION_END = new Date('2026-09-30T05:05:00.000Z');
 
 /** A clock the test moves by hand, so a session's two timestamps do not depend on how often the code asked the time. */
 class ManualClock {
-  constructor(private current: Date) {}
+  constructor(private current: Date = SESSION_START) {}
   now = (): Date => this.current;
   advance(minutes: number): void {
     this.current = new Date(this.current.getTime() + minutes * 60_000);
@@ -49,60 +49,55 @@ class ManualClock {
 }
 
 function record(overrides: Partial<SessionRecord> = {}): SessionRecord {
-  return {
-    startedAt: SESSION_START.toISOString(),
-    endedAt: SESSION_END.toISOString(),
-    wordsWritten: 0,
-    docIds: [],
-    ...overrides,
-  };
+  return { startedAt: SESSION_START.toISOString(), endedAt: SESSION_END.toISOString(), wordsWritten: 0, docIds: [], ...overrides };
 }
+
+const write = (docId: string, wordsBefore: number, wordsAfter: number): SessionWrite => ({ docId, wordsBefore, wordsAfter });
 
 afterEach(closeOpenedStores);
 
 async function freshStore(): Promise<{ factory: MemoryIndexedDb; store: RuntimeStore }> {
   const factory = new MemoryIndexedDb();
-  const store = await openTestStore(factory, DB);
-  return { factory, store };
+  return { factory, store: await openTestStore(factory, DB) };
 }
 
 /** The production binding, composed the way an app would compose it. */
-function trackerFor(store: RuntimeStore, clock?: () => Date) {
-  return createSessionTracker({
-    projectId: PROJECT,
-    append: (request) => appendSession(store, request),
-    ...(clock ? { now: clock } : {}),
-  });
+function trackerFor(store: RuntimeStore, now: () => Date = new ManualClock().now): SessionTracker {
+  return createSessionTracker({ projectId: PROJECT, append: (request) => appendSession(store, request), now });
 }
 
-function fixtureProject(): ProjectState {
-  const manifest = createEmptyManifest('The Lighthouse Keeper', SESSION_START);
-  manifest.project.id = PROJECT;
-  return createProjectState(manifest);
+/** One whole session: begin, the writes, end. */
+async function session(tracker: SessionTracker, ...writes: SessionWrite[]): Promise<SessionRecord | null> {
+  tracker.beginSession();
+  for (const each of writes) tracker.noteWrite(each);
+  return tracker.endSession();
 }
+
+/** Plants log rows directly in the backing store, past the appender. */
+function plant(factory: MemoryIndexedDb, ...rows: [index: number, storedIndex: number, record: SessionRecord][]): void {
+  const backing = factory.dataFor(DB)?.stores.get(SESSION_STORE);
+  for (const [index, storedIndex, planted] of rows) backing?.put([PROJECT, index], { projectId: PROJECT, index: storedIndex, record: planted });
+}
+
+const wordsOf = (rows: readonly SessionRecord[]): number[] => rows.map((row) => row.wordsWritten);
 
 describe('§9 A5 — one JSON line per session', () => {
   it('three writes in one sitting are one line, byte-exact', async () => {
-    // A5: "One JSON line per session: {startedAt, endedAt, wordsWritten, docIds[]}".
-    // The claim under test is the *unit* — a session, not a write — so the test
-    // writes three times and counts lines. An implementation that appended per
-    // write would produce three, and would be the shape §2.1's day-sum breaks on.
+    // A5's unit is a session, not a write: a per-write appender would give three lines, the shape §2.1's day-sum breaks on.
     const { store } = await freshStore();
-    const clock = new ManualClock(SESSION_START);
+    const clock = new ManualClock();
     const tracker = trackerFor(store, clock.now);
 
     tracker.beginSession();
-    tracker.noteWrite({ docId: SCENE, wordsBefore: 100, wordsAfter: 180 });
-    tracker.noteWrite({ docId: SCENE, wordsBefore: 180, wordsAfter: 240 });
-    tracker.noteWrite({ docId: CHAPTER, wordsBefore: 50, wordsAfter: 50 });
+    tracker.noteWrite(write(SCENE, 100, 180));
+    tracker.noteWrite(write(SCENE, 180, 240));
+    tracker.noteWrite(write(CHAPTER, 50, 50));
     clock.advance(25);
     await tracker.endSession();
 
     const rows = await readSessions(store, PROJECT);
     expect(rows).toHaveLength(1);
-    // Exact bytes, not a deep-equal: A5 fixes the field order, and the manifest
-    // already argues stable key order so a log line diffs readably. 240 − 100 for
-    // the scene, and 0 for the chapter the writer opened and did not change.
+    // Exact bytes: A5 fixes the field order. 240 − 100 for the scene, and 0 for the chapter opened and not changed.
     expect(serializeSessionRecord(rows[0]!)).toBe(
       `{"startedAt":"${SESSION_START.toISOString()}","endedAt":"${SESSION_END.toISOString()}",` +
         `"wordsWritten":140,"docIds":["${SCENE}","${CHAPTER}"]}`,
@@ -111,122 +106,75 @@ describe('§9 A5 — one JSON line per session', () => {
 
   it('a document written to fifty times is listed once, in first-touch order', async () => {
     const { store } = await freshStore();
-    const tracker = trackerFor(store, new ManualClock(SESSION_START).now);
 
-    tracker.beginSession();
-    tracker.noteWrite({ docId: SCENE, wordsBefore: 0, wordsAfter: 10 });
-    tracker.noteWrite({ docId: CHAPTER, wordsBefore: 0, wordsAfter: 5 });
-    tracker.noteWrite({ docId: SCENE, wordsBefore: 10, wordsAfter: 20 });
-    const record = await tracker.endSession();
+    const ended = await session(trackerFor(store), write(SCENE, 0, 10), write(CHAPTER, 0, 5), write(SCENE, 10, 20));
 
-    // Per-document nets: the scene grew 20 across two writes, the chapter 5
-    // across one. A sum of per-write deltas would give 15 and a whole-key
-    // comparison of "was it the same doc" would give either 20 or 25 — this is
-    // the assertion that pins both halves at once.
-    expect(record?.docIds).toEqual([SCENE, CHAPTER]);
-    expect(record?.wordsWritten).toBe(25);
+    // Per-document nets, 20 + 5: a sum of per-write deltas would give 15, a whole-key comparison 20 or 25.
+    expect(ended?.docIds).toEqual([SCENE, CHAPTER]);
+    expect(ended?.wordsWritten).toBe(25);
   });
 
   it('wordsWritten is a per-document net, floored at zero per document', async () => {
-    // The aggregation rule is this slice's one genuinely delegated interpretation
-    //. A writer who grew one scene by 500 and deleted 200
-    // from another has written 300 — not 300 either way round by luck, and
-    // emphatically not 700 because two of the writes happened.
+    // Grew one scene by 500, cut 200 from it, left another alone: 300 written, not 700 because two writes happened.
     const { store } = await freshStore();
-    const tracker = trackerFor(store, new ManualClock(SESSION_START).now);
 
-    tracker.beginSession();
-    tracker.noteWrite({ docId: SCENE, wordsBefore: 1000, wordsAfter: 1500 });
-    tracker.noteWrite({ docId: SCENE, wordsBefore: 1500, wordsAfter: 1300 });
-    tracker.noteWrite({ docId: CHAPTER, wordsBefore: 400, wordsAfter: 400 });
-    const record = await tracker.endSession();
+    const ended = await session(trackerFor(store), write(SCENE, 1000, 1500), write(SCENE, 1500, 1300), write(CHAPTER, 400, 400));
 
-    expect(record?.wordsWritten).toBe(300);
-    // A delete-only session still names the document: the writer was in it.
-    expect(record?.docIds).toEqual([SCENE, CHAPTER]);
+    expect(ended?.wordsWritten).toBe(300);
+    // A delete-only document is still named: the writer was in it.
+    expect(ended?.docIds).toEqual([SCENE, CHAPTER]);
   });
 
   it('a session that only deletes records zero, never a negative count', async () => {
-    // The floor is what makes the field a count. `wordsWritten: -200` is a lie
-    // about its own domain, and §2.1 adds it straight into a day total — where a
-    // negative would move a writer's progress ring backwards for editing.
+    // §2.1 adds this straight into a day total, where a negative would move a progress ring backwards for editing.
     const { store } = await freshStore();
-    const tracker = trackerFor(store, new ManualClock(SESSION_START).now);
 
-    tracker.beginSession();
-    tracker.noteWrite({ docId: SCENE, wordsBefore: 900, wordsAfter: 700 });
-    const record = await tracker.endSession();
+    const ended = await session(trackerFor(store), write(SCENE, 900, 700));
 
-    expect(record?.wordsWritten).toBe(0);
-    expect(record?.docIds).toEqual([SCENE]);
+    expect(ended?.wordsWritten).toBe(0);
+    expect(ended?.docIds).toEqual([SCENE]);
   });
 
   it('a session with no writes at all is still a line, with no ids and no words', async () => {
-    // Opening a project and closing it is a real sitting, and §2.1 counts a day
-    // from these lines — a zero is a fact, not a gap. Refusing to write it would
-    // make "words written today" unknowable for a day nobody wrote.
+    // Opening a project and closing it is a real sitting: a zero is a fact, not a gap.
     const { store } = await freshStore();
-    const clock = new ManualClock(SESSION_START);
+    const clock = new ManualClock();
     const tracker = trackerFor(store, clock.now);
 
     tracker.beginSession();
     clock.advance(25);
-    const record = await tracker.endSession();
+    const ended = await tracker.endSession();
 
-    expect(record).toEqual({
-      startedAt: SESSION_START.toISOString(),
-      endedAt: SESSION_END.toISOString(),
-      wordsWritten: 0,
-      docIds: [],
-    });
+    expect(ended).toEqual(record());
     expect(await readSessions(store, PROJECT)).toHaveLength(1);
   });
 
   it('refuses a write with no session open, and a second session while one is open', async () => {
-    // Both edges are loud. A write nobody can end is words counted into a void,
-    // and a second `beginSession` would either overwrite the open line's times or
-    // end it without anyone asking.
     const { store } = await freshStore();
-    const tracker = trackerFor(store, new ManualClock(SESSION_START).now);
+    const tracker = trackerFor(store);
 
-    expect(() => tracker.noteWrite({ docId: SCENE, wordsBefore: 0, wordsAfter: 5 })).toThrow(
-      /no session is open/,
-    );
+    expect(() => tracker.noteWrite(write(SCENE, 0, 5))).toThrow(/no session is open/);
 
     tracker.beginSession();
     expect(() => tracker.beginSession()).toThrow(/already open/);
   });
 
   it('refuses a word count that could not be summed', async () => {
-    // §2.1 adds this number up. A float, a negative or a string reaching the log
-    // is a number no future read can total, and a log is kept, not guessed at.
     const { store } = await freshStore();
-    const tracker = trackerFor(store, new ManualClock(SESSION_START).now);
+    const tracker = trackerFor(store);
     tracker.beginSession();
 
-    expect(() => tracker.noteWrite({ docId: SCENE, wordsBefore: 0, wordsAfter: 1.5 })).toThrow(
-      /whole number of words/,
-    );
-    expect(() => tracker.noteWrite({ docId: SCENE, wordsBefore: 0, wordsAfter: -3 })).toThrow(
-      /whole number of words/,
-    );
-    expect(() => tracker.noteWrite({ docId: '', wordsBefore: 0, wordsAfter: 3 })).toThrow(
-      /needs a document id/,
-    );
+    expect(() => tracker.noteWrite(write(SCENE, 0, 1.5))).toThrow(/whole number of words/);
+    expect(() => tracker.noteWrite(write(SCENE, 0, -3))).toThrow(/whole number of words/);
+    expect(() => tracker.noteWrite(write('', 0, 3))).toThrow(/needs a document id/);
     // None of those writes were counted, so the session still ends honestly.
     expect((await tracker.endSession())?.wordsWritten).toBe(0);
   });
 
   it('keeps the session open when the append fails, so the words are not lost', async () => {
-    // The flush path keeps the body when a write fails for the same reason: the
-    // text is the thing that must not go missing. An append that threw and closed
-    // the session anyway would drop a whole sitting on the floor.
-    const tracker = createSessionTracker({
-      projectId: PROJECT,
-      append: () => Promise.reject(new Error('store is closed')),
-    });
+    const tracker = createSessionTracker({ projectId: PROJECT, append: () => Promise.reject(new Error('store is closed')) });
     tracker.beginSession();
-    tracker.noteWrite({ docId: SCENE, wordsBefore: 0, wordsAfter: 700 });
+    tracker.noteWrite(write(SCENE, 0, 700));
     await expect(tracker.endSession()).rejects.toThrow(/store is closed/);
     expect(tracker.isOpen()).toBe(true);
     expect(tracker.pending()?.wordsWritten).toBe(700);
@@ -236,139 +184,93 @@ describe('§9 A5 — one JSON line per session', () => {
 describe('§4 — append-only, never rewritten', () => {
   it('three sessions are three lines, and the first two are byte-identical afterwards', async () => {
     const { store } = await freshStore();
-    const clock = new ManualClock(SESSION_START);
-    const tracker = trackerFor(store, clock.now);
+    const tracker = trackerFor(store);
 
     const ended: string[] = [];
-    for (let n = 0; n < 3; n += 1) {
-      tracker.beginSession();
-      tracker.noteWrite({ docId: SCENE, wordsBefore: n * 10, wordsAfter: n * 10 + 25 });
-      ended.push(serializeSessionRecord((await tracker.endSession())!));
-    }
+    for (let n = 0; n < 3; n += 1) ended.push(serializeSessionRecord((await session(tracker, write(SCENE, n * 10, n * 10 + 25)))!));
 
-    const rows = await readSessions(store, PROJECT);
-    expect(rows.map(serializeSessionRecord)).toEqual(ended);
+    expect((await readSessions(store, PROJECT)).map(serializeSessionRecord)).toEqual(ended);
   });
 
   it('reads back in append order past the ninth line', async () => {
-    // The load-bearing half of this test is the count. `[projectId, 10]` sorts
-    // before `[projectId, 2]` under a whole-key string comparison, so a binding
-    // that compares compound keys as strings returns a log with ten and eleven
-    // wedged between one and two — and §2.1 would then sum a day from the wrong
-    // sequence while every line was individually correct.
+    // `[projectId, 10]` sorts before `[projectId, 2]` under a whole-key string comparison, so the count is the load-bearing half.
     const { store } = await freshStore();
-    const tracker = trackerFor(store, new ManualClock(SESSION_START).now);
+    const tracker = trackerFor(store);
 
-    for (let n = 0; n < 12; n += 1) {
-      tracker.beginSession();
-      tracker.noteWrite({ docId: SCENE, wordsBefore: 0, wordsAfter: n + 1 });
-      await tracker.endSession();
-    }
+    for (let n = 0; n < 12; n += 1) await session(tracker, write(SCENE, 0, n + 1));
 
     const rows = await readSessions(store, PROJECT);
     expect(rows).toHaveLength(12);
-    expect(rows.map((row) => row.wordsWritten)).toEqual([
-      1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12,
-    ]);
+    expect(wordsOf(rows)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     expect(MemoryIndexedDb.cmp([PROJECT, 2], [PROJECT, 10])).toBeLessThan(0);
   });
 
   it('continues after the highest existing line, and rewrites none of them', async () => {
-    // A log with a gap in it is a log an import or a hand-repair produced.
-    // Numbering from the row *count* would land the new line on an index that is
-    // taken, and a store that put would overwrite a session to do it.
+    // Numbering from the row *count* would land the new line on a taken index of a log with a gap in it.
     const { factory, store } = await freshStore();
-    const backing = factory.dataFor(DB)?.stores.get(SESSION_STORE);
-    const planted = record({ startedAt: '2026-01-01T00:00:00.000Z', wordsWritten: 11 });
-    const older = record({ startedAt: '2025-01-01T00:00:00.000Z', wordsWritten: 7 });
-    backing?.put([PROJECT, 0], { projectId: PROJECT, index: 0, record: planted });
-    backing?.put([PROJECT, 5], { projectId: PROJECT, index: 5, record: older });
+    plant(
+      factory,
+      [0, 0, record({ startedAt: '2026-01-01T00:00:00.000Z', wordsWritten: 11 })],
+      [5, 5, record({ startedAt: '2025-01-01T00:00:00.000Z', wordsWritten: 7 })],
+    );
 
-    const tracker = trackerFor(store, new ManualClock(SESSION_START).now);
-    tracker.beginSession();
-    tracker.noteWrite({ docId: SCENE, wordsBefore: 0, wordsAfter: 3 });
-    await tracker.endSession();
+    await session(trackerFor(store), write(SCENE, 0, 3));
 
-    const rows = await readSessions(store, PROJECT);
-    expect(rows.map((row) => row.wordsWritten)).toEqual([11, 7, 3]);
+    expect(wordsOf(await readSessions(store, PROJECT))).toEqual([11, 7, 3]);
   });
 
   it('a taken line number is a refusal, not an overwrite', async () => {
     // Pins `add` over `put` (docs/decisions.md): reverting to `put` leaves every other test green. A row whose stored `index`
     // disagrees with its key (a partial import, a hand-repaired store) makes the next index collide with a line on disk.
     const { factory, store } = await freshStore();
-    const backing = factory.dataFor(DB)?.stores.get(SESSION_STORE);
     const planted = record({ startedAt: '2025-01-01T00:00:00.000Z', wordsWritten: 99 });
-    backing?.put([PROJECT, 0], { projectId: PROJECT, index: 0, record: planted });
-    backing?.put([PROJECT, 1], { projectId: PROJECT, index: -1, record: planted });
+    plant(factory, [0, 0, planted], [1, -1, planted]);
 
-    const tracker = trackerFor(store, new ManualClock(SESSION_START).now);
+    const tracker = trackerFor(store);
     tracker.beginSession();
-    tracker.noteWrite({ docId: SCENE, wordsBefore: 0, wordsAfter: 4 });
+    tracker.noteWrite(write(SCENE, 0, 4));
 
-    // A refusal, not an overwrite: the session stays open so the words are not
-    // lost (the same posture as a failing store), and the two planted lines are
-    // both still there afterwards.
+    // The session stays open so the words are not lost, and both planted lines are still there.
     await expect(tracker.endSession()).rejects.toThrow(/ConstraintError|already exists/i);
     expect(tracker.isOpen()).toBe(true);
-
-    const rows = await readSessions(store, PROJECT);
-    expect(rows.map((row) => row.wordsWritten)).toEqual([99, 99]);
+    expect(wordsOf(await readSessions(store, PROJECT))).toEqual([99, 99]);
   });
 
   it('two connections ending a session at once both land, on distinct lines', async () => {
-    // The check-then-act race with a different payload. If the line number were
-    // chosen before the transaction opened, both of these would compute "next is
-    // 0" and one session would overwrite the other — in a log whose entire value
-    // is that it cannot be.
+    // A line number chosen before the transaction opened would be "0" for both, and one session would overwrite the other.
     const { store, factory } = await freshStore();
     const second = await openTestStore(factory, DB);
 
-    const a = trackerFor(store, new ManualClock(SESSION_START).now);
-    const b = trackerFor(second, new ManualClock(SESSION_START).now);
+    const a = trackerFor(store);
+    const b = trackerFor(second);
     a.beginSession();
     b.beginSession();
-    a.noteWrite({ docId: SCENE, wordsBefore: 0, wordsAfter: 100 });
-    b.noteWrite({ docId: SCENE, wordsBefore: 0, wordsAfter: 200 });
+    a.noteWrite(write(SCENE, 0, 100));
+    b.noteWrite(write(SCENE, 0, 200));
 
     await Promise.all([a.endSession(), b.endSession()]);
 
     const rows = await readSessions(store, PROJECT);
     expect(rows).toHaveLength(2);
-    expect(rows.map((row) => row.wordsWritten).sort()).toEqual([100, 200]);
+    expect(wordsOf(rows).sort()).toEqual([100, 200]);
   });
 
   it('a refused append leaves the log exactly as it was', async () => {
     const { store } = await freshStore();
-    const tracker = trackerFor(store, new ManualClock(SESSION_START).now);
-    tracker.beginSession();
-    tracker.noteWrite({ docId: SCENE, wordsBefore: 0, wordsAfter: 42 });
-    await tracker.endSession();
+    await session(trackerFor(store), write(SCENE, 0, 42));
 
-    await expect(
-      appendSession(store, {
-        projectId: PROJECT,
-        record: record({ wordsWritten: -1, docIds: [] }),
-      }),
-    ).rejects.toThrow(/not a sessions.jsonl record/);
-    await expect(
-      appendSession(store, { projectId: PROJECT, record: record({ wordsWritten: 1.5 }) }),
-    ).rejects.toThrow(/not a sessions.jsonl record/);
+    await expect(appendSession(store, { projectId: PROJECT, record: record({ wordsWritten: -1, docIds: [] }) }))
+      .rejects.toThrow(/not a sessions.jsonl record/);
+    await expect(appendSession(store, { projectId: PROJECT, record: record({ wordsWritten: 1.5 }) }))
+      .rejects.toThrow(/not a sessions.jsonl record/);
 
-    const rows = await readSessions(store, PROJECT);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]!.wordsWritten).toBe(42);
+    expect(wordsOf(await readSessions(store, PROJECT))).toEqual([42]);
   });
 
   it('deleting a project takes its session lines with it, and no other project’s', async () => {
-    // A session log is a record of what somebody wrote, and a project that is
-    // deleted taking its documents with it while leaving "412 words on the
-    // 30th" behind is not a defensible half-deletion.
     const { factory, store } = await freshStore();
     for (const projectId of [PROJECT, OTHER]) {
-      const manifest = createEmptyManifest('Project', SESSION_START);
-      manifest.project.id = projectId;
-      await writeProjectState(store, createProjectState(manifest), { now: SESSION_START });
+      await writeProjectState(store, projectWith({ title: 'Project', now: SESSION_START, projectId }), { now: SESSION_START });
       await appendSession(store, { projectId, record: record({ docIds: [SCENE] }) });
     }
 
@@ -376,8 +278,7 @@ describe('§4 — append-only, never rewritten', () => {
     expect(await readSessions(store, PROJECT)).toEqual([]);
     expect(await readSessions(store, OTHER)).toHaveLength(1);
     const left = factory.rawRecords(DB, SESSION_STORE) as { projectId: string }[];
-    expect(left).toHaveLength(1);
-    expect(left[0]!.projectId).toBe(OTHER);
+    expect(left.map((row) => row.projectId)).toEqual([OTHER]);
   });
 
   it('keeps two projects’ logs apart in one store', async () => {
@@ -386,17 +287,14 @@ describe('§4 — append-only, never rewritten', () => {
     await appendSession(store, { projectId: OTHER, record: record({ wordsWritten: 2 }) });
     await appendSession(store, { projectId: PROJECT, record: record({ wordsWritten: 3 }) });
 
-    expect((await readSessions(store, PROJECT)).map((row) => row.wordsWritten)).toEqual([1, 3]);
-    expect((await readSessions(store, OTHER)).map((row) => row.wordsWritten)).toEqual([2]);
+    expect(wordsOf(await readSessions(store, PROJECT))).toEqual([1, 3]);
+    expect(wordsOf(await readSessions(store, OTHER))).toEqual([2]);
   });
 });
 
 describe('§4 — the file is a projection, and it never shortens', () => {
   it('one line per record, each terminated, with LF by default', () => {
-    const text = serializeSessionsLog([
-      record({ wordsWritten: 5, docIds: [SCENE] }),
-      record({ wordsWritten: 9, docIds: [] }),
-    ]);
+    const text = serializeSessionsLog([record({ wordsWritten: 5, docIds: [SCENE] }), record({ wordsWritten: 9, docIds: [] })]);
     expect(text).toBe(
       `{"startedAt":"${SESSION_START.toISOString()}","endedAt":"${SESSION_END.toISOString()}","wordsWritten":5,"docIds":["${SCENE}"]}\n` +
         `{"startedAt":"${SESSION_START.toISOString()}","endedAt":"${SESSION_END.toISOString()}","wordsWritten":9,"docIds":[]}\n`,
@@ -404,16 +302,10 @@ describe('§4 — the file is a projection, and it never shortens', () => {
   });
 
   it('reads a log back, skipping blank lines without counting them as losses', async () => {
-    // The round trip an export needs: store → file text → records, with nothing
-    // lost in the middle. The expectations are read from the store rather than
-    // re-typed, so this cannot pass by two mistakes cancelling.
+    // The expectations are read from the store rather than re-typed, so this cannot pass by two mistakes cancelling.
     const { store } = await freshStore();
-    const tracker = trackerFor(store, new ManualClock(SESSION_START).now);
-    for (let n = 1; n <= 2; n += 1) {
-      tracker.beginSession();
-      tracker.noteWrite({ docId: SCENE, wordsBefore: 0, wordsAfter: n * 10 });
-      await tracker.endSession();
-    }
+    const tracker = trackerFor(store);
+    for (let n = 1; n <= 2; n += 1) await session(tracker, write(SCENE, 0, n * 10));
     const rows = await readSessions(store, PROJECT);
     const text = serializeSessionsLog(rows);
 
@@ -423,15 +315,11 @@ describe('§4 — the file is a projection, and it never shortens', () => {
     expect(parseSessionsLog(text.replace(/\n/g, '\r\n')).records).toEqual(rows);
   });
 
-  it('counts a corrupt line and keeps the rest, because stats never block a load', async () => {
-    // §4 puts this file in the tier that is kept, and §1 says loaders ignore what
-    // they cannot use. But "ignore" is not "pretend it was never there" — the
-    // count is how anyone finds out that a line was lost.
+  it('counts a corrupt line and keeps the rest, because stats never block a load', () => {
+    // §1's loaders ignore what they cannot use, and the count is how anyone finds out that a line was lost.
     const good = serializeSessionRecord(record({ wordsWritten: 3, docIds: [] }));
-    const parsed = parseSessionsLog(
-      [good, '{"startedAt":"2026-09-30T04:40:00.000Z"', good, 'not json at all', ''].join('\n'),
-    );
-    expect(parsed.records.map((row) => row.wordsWritten)).toEqual([3, 3]);
+    const parsed = parseSessionsLog([good, '{"startedAt":"2026-09-30T04:40:00.000Z"', good, 'not json at all', ''].join('\n'));
+    expect(wordsOf(parsed.records)).toEqual([3, 3]);
     expect(parsed.skipped).toBe(2);
   });
 
@@ -439,174 +327,125 @@ describe('§4 — the file is a projection, and it never shortens', () => {
     const fs = new MemoryArtifactFs();
     const records = [record({ wordsWritten: 12, docIds: [SCENE] })];
 
-    const first = await writeSessionsFile(fs, records);
-    expect(first).toMatchObject({ written: true, lines: 1, existingLines: 0 });
-    expect(await fs.read('sessions.jsonl')).toBe(serializeSessionsLog(records));
+    expect(await writeSessionsFile(fs, records)).toMatchObject({ written: true, lines: 1, existingLines: 0 });
+    expect(await fs.read(LOG)).toBe(serializeSessionsLog(records));
 
-    const second = await writeSessionsFile(fs, records);
-    expect(second.written).toBe(false);
+    expect((await writeSessionsFile(fs, records)).written).toBe(false);
   });
 
   it('refuses to write a file that holds more lines than the export offers', async () => {
-    // §4: "never rewritten … survives everything except full folder loss". The
-    // case the clause is about is a writer whose history is *behind* the history
-    // already on disk — a cleared runtime store, a folder shared between two
-    // machines. Exporting would truncate, and the bytes would be gone before
-    // anything reported a failure.
+    // §4: "never rewritten". A history *behind* the file's (a cleared store, a folder shared by two machines) would truncate it.
     const fs = new MemoryArtifactFs();
     const three = [1, 2, 3].map((n) => record({ wordsWritten: n, docIds: [SCENE] }));
     await writeSessionsFile(fs, three);
-    const before = await fs.read('sessions.jsonl');
+    const before = await fs.read(LOG);
 
     await expect(writeSessionsFile(fs, three.slice(0, 2))).rejects.toThrow(SessionsShrinkError);
-    expect(await fs.read('sessions.jsonl')).toBe(before);
+    expect(await fs.read(LOG)).toBe(before);
   });
 
   it('creates no file for a project with no sessions', async () => {
-    // An empty `sessions.jsonl` would assert that sessions happened and there
-    // were none of them, which is a different claim from "none were recorded".
+    // An empty file would claim that sessions were recorded and there were none.
     const fs = new MemoryArtifactFs();
-    const report = await writeSessionsFile(fs, []);
-    expect(report).toMatchObject({ written: false, lines: 0 });
-    expect(await fs.exists('sessions.jsonl')).toBe(false);
+    expect(await writeSessionsFile(fs, [])).toMatchObject({ written: false, lines: 0 });
+    expect(await fs.exists(LOG)).toBe(false);
   });
 });
 
 describe('§4 — the guard compares histories, and no byte already written is rewritten', () => {
-  /** A torn line: a record that was cut off mid-write, which is what §4's
-   * "a torn-write class cannot occur" is about and what the writer must not
-   * resolve by deleting it. */
+  /** A torn line: a record cut off mid-write, which the writer must not resolve by deleting it. */
   const DAMAGED = '{"startedAt":"2026-09-30T04:40:00.000Z"';
 
-  it('a damaged line survives the export that offers the readable ones unchanged', async () => {
-    // The reproduction, exactly: two readable lines and one damaged one, offered
-    // those same two records. The guard compared `2 > 2`, so the write went ahead
-    // and destroyed the damaged line — while its own report said
-    // `existingSkipped: 1` as it happened.
+  /** Two readable records with the damaged line between them, written as the file. */
+  async function damagedLog() {
     const fs = new MemoryArtifactFs();
     const records = [record({ wordsWritten: 1 }), record({ wordsWritten: 2 })];
-    await writeSessionsFile(fs, records);
-    const planted = [
-      serializeSessionRecord(records[0]!),
-      DAMAGED,
-      serializeSessionRecord(records[1]!),
-      '',
-    ].join('\n');
-    await fs.writeAtomic('sessions.jsonl', planted);
+    const planted = [serializeSessionRecord(records[0]!), DAMAGED, serializeSessionRecord(records[1]!), ''].join('\n');
+    await fs.writeAtomic(LOG, planted);
+    return { fs, records, planted };
+  }
+
+  it('a damaged line survives the export that offers the readable ones unchanged', async () => {
+    // A guard that compared counts (`2 > 2`) went ahead and destroyed the damaged line while reporting `existingSkipped: 1`.
+    const { fs, records, planted } = await damagedLog();
 
     const report = await writeSessionsFile(fs, records);
 
-    expect(await fs.read('sessions.jsonl')).toBe(planted);
+    expect(await fs.read(LOG)).toBe(planted);
     expect(report).toMatchObject({ written: false, existingSkipped: 1 });
   });
 
   it('a new line goes after the damaged one, which does not move', async () => {
-    // The same file, offered one more session. A writer that re-serialized what
-    // it could parse would drop the damaged line here, and one that appended in
-    // front of the unreadable lines would file the new session at the wrong point
-    // in the history.
-    const fs = new MemoryArtifactFs();
-    const records = [record({ wordsWritten: 1 }), record({ wordsWritten: 2 })];
-    await writeSessionsFile(fs, records);
-    const planted = [
-      serializeSessionRecord(records[0]!),
-      DAMAGED,
-      serializeSessionRecord(records[1]!),
-      '',
-    ].join('\n');
-    await fs.writeAtomic('sessions.jsonl', planted);
+    // Re-serializing what parsed would drop the damaged line; appending before it would misplace the new session.
+    const { fs, records, planted } = await damagedLog();
 
     const third = record({ wordsWritten: 3 });
     const report = await writeSessionsFile(fs, [...records, third]);
 
-    expect(await fs.read('sessions.jsonl')).toBe(planted + `${serializeSessionRecord(third)}\n`);
-    expect(parseSessionsLog(await fs.read('sessions.jsonl')).records).toEqual([...records, third]);
+    expect(await fs.read(LOG)).toBe(planted + `${serializeSessionRecord(third)}\n`);
+    expect(parseSessionsLog(await fs.read(LOG)).records).toEqual([...records, third]);
     expect(report).toMatchObject({ written: true, lines: 3, existingSkipped: 1 });
   });
 
   it('a file of nothing but damaged lines is not emptied by an export that has none', async () => {
-    // The second reproduction. `writeSessionsFile(fs, [])` used to write an empty
-    // file over it: `0 > 0` is false, and the "never create a file with nothing in
-    // it" guard only covered a file that did not exist yet.
     const fs = new MemoryArtifactFs();
     const planted = `${DAMAGED}\nalso not json at all\n`;
-    await fs.writeAtomic('sessions.jsonl', planted);
+    await fs.writeAtomic(LOG, planted);
 
     const report = await writeSessionsFile(fs, []);
 
-    expect(await fs.read('sessions.jsonl')).toBe(planted);
+    expect(await fs.read(LOG)).toBe(planted);
     expect(report).toMatchObject({ written: false, lines: 0, existingSkipped: 2 });
   });
 
   it('refuses a history of the same length that is not the same history', async () => {
-    // The third instance of that one guard, and the one a review did not find: it was a
-    // *count*, so three lines offered to a file holding three passed it, and the
-    // write replaced recorded history with a different one — no refusal, no
-    // warning, and the report agreeing with itself throughout.
+    // Three lines offered to a file of three pass a count, and would replace recorded history with a different one.
     const fs = new MemoryArtifactFs();
     const onDisk = [1, 2, 3].map((words) => record({ wordsWritten: words }));
     await writeSessionsFile(fs, onDisk);
-    const before = await fs.read('sessions.jsonl');
+    const before = await fs.read(LOG);
 
-    const offered = [...onDisk.slice(0, 2), record({ wordsWritten: 99 })];
-    await expect(writeSessionsFile(fs, offered)).rejects.toThrow(/line 3/);
-    expect(await fs.read('sessions.jsonl')).toBe(before);
+    await expect(writeSessionsFile(fs, [...onDisk.slice(0, 2), record({ wordsWritten: 99 })])).rejects.toThrow(/line 3/);
+    expect(await fs.read(LOG)).toBe(before);
   });
 
   it('a key order this build does not write is a difference of spelling, not of history', async () => {
-    // Compared field by field, not by re-serialized bytes. A byte comparison would
-    // call this a different session and refuse the export — and refuse it forever,
-    // since nothing the writer can do would make the two spellings agree. The
-    // line also keeps the spelling it was written with, which the re-serializing
-    // writer would have quietly normalised away.
+    // Compared field by field: a byte comparison would refuse this export forever, and the line keeps its own spelling.
     const fs = new MemoryArtifactFs();
     const only = record({ wordsWritten: 5, docIds: [SCENE] });
-    const handWritten =
-      `{"endedAt":"${only.endedAt}","startedAt":"${only.startedAt}","wordsWritten":5,"docIds":["${SCENE}"]}\n`;
-    await fs.writeAtomic('sessions.jsonl', handWritten);
+    const handWritten = `{"endedAt":"${only.endedAt}","startedAt":"${only.startedAt}","wordsWritten":5,"docIds":["${SCENE}"]}\n`;
+    await fs.writeAtomic(LOG, handWritten);
 
-    const report = await writeSessionsFile(fs, [only]);
-
-    expect(report).toMatchObject({ written: false });
-    expect(await fs.read('sessions.jsonl')).toBe(handWritten);
+    expect(await writeSessionsFile(fs, [only])).toMatchObject({ written: false });
+    expect(await fs.read(LOG)).toBe(handWritten);
   });
 
   it('an unterminated last line does not swallow the line appended after it', async () => {
-    // Without that terminator the appended record is concatenated onto the damaged
-    // line, so the record this write exists to save is the one destroyed — and the
-    // file still *looks* like it kept everything.
     const fs = new MemoryArtifactFs();
     const first = record({ wordsWritten: 1 });
-    await fs.writeAtomic('sessions.jsonl', `${serializeSessionRecord(first)}\n${DAMAGED}`);
+    await fs.writeAtomic(LOG, `${serializeSessionRecord(first)}\n${DAMAGED}`);
 
     const second = record({ wordsWritten: 2 });
     const report = await writeSessionsFile(fs, [first, second]);
 
-    const after = await fs.read('sessions.jsonl');
+    const after = await fs.read(LOG);
     expect(after.startsWith(`${serializeSessionRecord(first)}\n${DAMAGED}\n`)).toBe(true);
     expect(parseSessionsLog(after).records).toEqual([first, second]);
     expect(report).toMatchObject({ written: true, existingLines: 1, existingSkipped: 1 });
   });
 
-  // -------------------------------------------------------------------------
-  // A review — two pins for two things the own tests
-  // could not see. Both are the standing species: a claim in a message or a
-  // doc comment that the code does not deliver, next to a guard that works.
-  // -------------------------------------------------------------------------
+  // Two pins for the KNOWN GAPs in sessions.ts: a claim the code does not deliver, next to a guard that works.
 
   it('names the line that differs, which it once did not', async () => {
-    // Characterises the KNOWN GAP in `SessionsShrinkError`: `divergesAt` indexes the parsed records, so each damaged line above
-    // the divergence makes the named line one too low. The refusal is right; fixing the pointer is a change of its own.
+    // `divergesAt` indexes the parsed records, so each damaged line above the divergence makes the named line one too low.
     const fs = new MemoryArtifactFs();
     const recs = [record({ wordsWritten: 1 }), record({ wordsWritten: 2 }), record({ wordsWritten: 3 })];
     const damaged = ['{"startedAt":"2026-09-30T04:40:00.000Z"a', '{"startedAt":"2026-09-30T04:40:00.000Z"b'];
     const planted = [...damaged, ...recs.map((r) => serializeSessionRecord(r)), ''].join('\n');
-    await fs.writeAtomic('sessions.jsonl', planted);
+    await fs.writeAtomic(LOG, planted);
 
-    // The file is: line 1 damaged, line 2 damaged, lines 3/4/5 the three
-    // records. The divergence is the *third* record, which is physical line 5 —
-    // and the message names line 3, the *first* record, which is exactly right
-    // for the export and exactly wrong for the file.
+    // Lines 1 and 2 are damaged, lines 3–5 the records. The divergence is the third record, physical line 5, and the message
+    // names line 3: right for the export, wrong for the file.
     let caught: unknown;
     try {
       await writeSessionsFile(fs, [recs[0]!, recs[1]!, record({ wordsWritten: 999 })]);
@@ -617,57 +456,46 @@ describe('§4 — the guard compares histories, and no byte already written is r
     const error = caught as SessionsShrinkError;
     expect(error.divergesAt).toBe(2);
     expect(error.message).toMatch(/its line 3 is not the line the export offers/);
-    // Asserted so the gap cannot close silently: the line it names holds the
-    // FIRST record, and the line that actually differs is two further down.
+    // Asserted so the gap cannot close silently: the named line holds the first record, the differing one is two further down.
     const physical = planted.split('\n');
     expect(parseSessionsLog(physical[2]!).records[0]!.wordsWritten).toBe(1);
     expect(parseSessionsLog(physical[4]!).records[0]!.wordsWritten).toBe(3);
 
     // The guarantee that actually matters is unaffected by the wrong pointer.
-    expect(await fs.read('sessions.jsonl')).toBe(planted);
+    expect(await fs.read(LOG)).toBe(planted);
   });
 
   it('appends with the newline it was asked for, except for the one byte it hardcodes', async () => {
-    // Characterises the KNOWN GAP in `writeSessionsFile`: the terminator inserted after an unterminated line is a literal `\n`
-    // even with `newline: '\r\n'`. Latent (no caller passes CRLF) and lossless, but the option is public.
+    // The terminator inserted after an unterminated line is a literal `\n` even with `newline: '\r\n'`.
     const fs = new MemoryArtifactFs();
     const first = record({ wordsWritten: 1 });
-    // A timestamp no record in this file carries, so locating this line cannot
-    // land inside a real one — `record()` fixes every record's `startedAt` at
-    // SESSION_START, and the appended record would otherwise match.
+    // A timestamp no record carries, so locating this line cannot land inside a real one.
     const damaged = '{"startedAt":"2026-01-02T03:04:05.000Z"';
-    await fs.writeAtomic('sessions.jsonl', `${serializeSessionRecord(first)}\n${damaged}`);
+    await fs.writeAtomic(LOG, `${serializeSessionRecord(first)}\n${damaged}`);
 
     await writeSessionsFile(fs, [first, record({ wordsWritten: 2 })], { newline: '\r\n' });
 
-    const after = await fs.read('sessions.jsonl');
+    const after = await fs.read(LOG);
     const at = after.indexOf(damaged) + damaged.length;
-    // The one hardcoded byte: a bare LF, not the CRLF that was asked for.
+    // The one hardcoded byte, a bare LF; the appended line itself honours the option; and the mixed file still reads.
     expect(after.slice(at, at + 2)).toBe('\n{');
-    // The appended line itself does honour the option.
     expect(after.endsWith('\r\n')).toBe(true);
-    // And the mixed file is still readable, which is why this is latent.
     const parsed = parseSessionsLog(after);
-    expect(parsed.records.map((r) => r.wordsWritten)).toEqual([1, 2]);
+    expect(wordsOf(parsed.records)).toEqual([1, 2]);
     expect(parsed.skipped).toBe(1);
   });
 });
 
 describe('editor-engine §9 / command-bus §9 — a side-effect of doc.write, not a command', () => {
   it('a flushed write is counted, and an unchanged one is not', async () => {
-    // §9: "Session-target progress reads sessions.jsonl (appender side-effect of
-    // doc.write)". The test composes the two halves the way the app will: the
-    // scheduler flushes, the caller tells the tracker what the store committed,
-    // and the tracker produces one line. The word count stands in for the editor's
-    // per-revision count — the tracker is the subscriber, not the counter.
+    // §9: "Session-target progress reads sessions.jsonl (appender side-effect of doc.write)". The scheduler flushes, the caller
+    // tells the tracker what the store committed, and the tracker writes one line; the tracker is the subscriber, not the counter.
     const { store } = await freshStore();
-    const state = fixtureProject();
+    const state = projectWith({ now: SESSION_START, projectId: PROJECT });
     state.documents.set(SCENE, { id: SCENE, body: '', revision: 0 });
     await writeProjectState(store, state, { now: SESSION_START });
 
-    // A debounce that never fires, so the only flush is the one the test asks
-    // for. The own suite has the same clock; sharing it would mean sharing its
-    // file's seam, and the composition is the thing under test here.
+    // A debounce that never fires, so the only flush is the one the test asks for.
     const neverArms = { setTimeout: () => 1, clearTimeout: () => undefined };
     const wordCount = (body: string): number => body.split(/\s+/).filter(Boolean).length;
     const autosave = createAutosave({
@@ -680,19 +508,14 @@ describe('editor-engine §9 / command-bus §9 — a side-effect of doc.write, no
     });
     autosave.open(SCENE, { body: '', revision: 0 });
 
-    const tracker = trackerFor(store, new ManualClock(SESSION_START).now);
+    const tracker = trackerFor(store);
     tracker.beginSession();
     autosave.noteEdit(SCENE, 'the ferry was late');
     const [flushed] = await autosave.flush();
     expect(flushed!.outcome).toBe('saved');
-    tracker.noteWrite({
-      docId: SCENE,
-      wordsBefore: 0,
-      wordsAfter: wordCount('the ferry was late'),
-    });
+    tracker.noteWrite(write(SCENE, 0, wordCount('the ferry was late')));
 
-    // An edit that changes nothing is not a mutation, so it is not a write, so it
-    // is not counted. That change's "unchanged" outcome is what carries that.
+    // An edit that changes nothing is not a write, so it is not counted.
     autosave.noteEdit(SCENE, 'the ferry was late');
     const [idle] = await autosave.flush();
     expect(idle!.outcome).toBe('unchanged');
@@ -704,19 +527,17 @@ describe('editor-engine §9 / command-bus §9 — a side-effect of doc.write, no
   });
 
   it('a record is a record: the type guard accepts A5 and rejects everything else', () => {
-    expect(isSessionRecord(record())).toBe(true);
-    // Tolerantly: a timestamp this build cannot parse is still history.
-    expect(isSessionRecord(record({ startedAt: 'sometime' }))).toBe(true);
-    expect(isSessionRecord(record({ docIds: [] }))).toBe(true);
-    // Strictly where summing depends on it.
-    expect(isSessionRecord({ ...record(), wordsWritten: '12' })).toBe(false);
-    expect(isSessionRecord({ ...record(), wordsWritten: 1.5 })).toBe(false);
-    expect(isSessionRecord({ ...record(), wordsWritten: -1 })).toBe(false);
-    expect(isSessionRecord({ ...record(), docIds: 'n_1' })).toBe(false);
-    expect(isSessionRecord({ ...record(), docIds: [1] })).toBe(false);
-    expect(isSessionRecord({ ...record(), startedAt: '' })).toBe(false);
-    expect(isSessionRecord(null)).toBe(false);
+    // Tolerant where a future build's timestamp is still history; strict where summing depends on it.
+    for (const good of [record(), record({ startedAt: 'sometime' }), record({ docIds: [] })]) expect(isSessionRecord(good)).toBe(true);
+    const bad: unknown[] = [
+      { ...record(), wordsWritten: '12' },
+      { ...record(), wordsWritten: 1.5 },
+      { ...record(), wordsWritten: -1 },
+      { ...record(), docIds: 'n_1' },
+      { ...record(), docIds: [1] },
+      { ...record(), startedAt: '' },
+      null,
+    ];
+    for (const value of bad) expect(isSessionRecord(value), JSON.stringify(value)).toBe(false);
   });
 });
-
-
