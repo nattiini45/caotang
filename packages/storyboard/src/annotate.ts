@@ -11,7 +11,7 @@
  * replaces, so the bus can build the inverse exactly, including any value the load had kept as unknown.
  */
 
-import { isRecord } from '@caotang/ids';
+import { isRecord, unknownKeys } from '@caotang/ids';
 import { nodeById, type ProjectState, type TreeNode } from '@caotang/store';
 
 import type { ShotCommand } from './commands.js';
@@ -111,11 +111,8 @@ export function planAnnotate(state: ProjectState, request: AnnotateRequest, pres
   }
   if (request.spec !== undefined) {
     const spec: Record<string, unknown> = request.spec;
-    for (const key of Object.keys(spec)) {
-      if (!(SPEC_FIELDS as readonly string[]).includes(key)) {
-        return refuse('spec-field-unknown', `spec has the field "${key}", which is not one of ${SPEC_FIELDS.join(', ')}.`);
-      }
-    }
+    const [unknown] = unknownKeys(spec, SPEC_FIELDS);
+    if (unknown !== undefined) return refuse('spec-field-unknown', `spec has the field "${unknown}", which is not one of ${SPEC_FIELDS.join(', ')}.`);
     // checkShotMeta below checks the closed lists first, then the lens.
     for (const field of SPEC_FIELDS) {
       if (spec[field] !== undefined) patch[field] = spec[field];

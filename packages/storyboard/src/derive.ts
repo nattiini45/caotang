@@ -15,7 +15,7 @@
  */
 
 import { getBody, getRevision, nodeById, type ProjectState } from '@caotang/store';
-import { isRecord, newId, type RandomBytes } from '@caotang/ids';
+import { isRecord, newId, unknownKeys, type RandomBytes } from '@caotang/ids';
 
 import type { ShotCommand } from './commands.js';
 import { ANCHOR_MAX_EXACT_CHARS, captureTextAnchor, locateQuote } from './anchors.js';
@@ -33,7 +33,10 @@ import {
 import { checkShotMeta, writeShotMeta } from './shot-meta.js';
 import { firstLineOf, ok, refuse, type StoryboardRefusal, type StoryboardResult } from './result.js';
 
-/** The fields a proposed shot may carry. Closed, so a field the schema lacks is refused rather than dropped. */
+/**
+ * The fields a proposed shot may carry. Closed, so a field the schema lacks is refused rather than dropped. `dialogueQuotes` is
+ * verbatim scene text the shot covers, which this module turns into anchors.
+ */
 export const PROPOSED_SHOT_FIELDS = [
   'shotSize',
   'cameraAngle',
@@ -44,23 +47,6 @@ export const PROPOSED_SHOT_FIELDS = [
   'transition',
   'dialogueQuotes',
 ] as const;
-
-/**
- * The shape the model proposes, as the loop stages it. `dialogueQuotes` is verbatim scene text
- * that the shot covers; this module turns each quote into an anchor.
- */
-export interface DeriveProposal {
-  readonly shots: ReadonlyArray<{
-    readonly shotSize?: string;
-    readonly cameraAngle?: string;
-    readonly cameraMovement?: string;
-    readonly lens?: string;
-    readonly action?: string;
-    readonly durationSec?: number;
-    readonly transition?: string;
-    readonly dialogueQuotes?: readonly string[];
-  }>;
-}
 
 export interface DeriveRequest {
   /** The resolved id of a screenplay scene document. The harness resolves a title to it, as `doc.read` does. */
@@ -152,13 +138,12 @@ function parseProposal(raw: unknown): StoryboardResult<ParsedShot[]> {
   for (const [index, item] of items.entries()) {
     const number = index + 1;
     if (!isRecord(item)) return refuse('proposal-malformed', `shot ${number} is not an object`);
-    for (const key of Object.keys(item)) {
-      if (!(PROPOSED_SHOT_FIELDS as readonly string[]).includes(key)) {
-        return refuse(
-          'proposal-unknown-field',
-          `shot ${number} has the field "${key}", which is not in the shot schema. The fields are ${PROPOSED_SHOT_FIELDS.join(', ')}.`,
-        );
-      }
+    const [unknown] = unknownKeys(item, PROPOSED_SHOT_FIELDS);
+    if (unknown !== undefined) {
+      return refuse(
+        'proposal-unknown-field',
+        `shot ${number} has the field "${unknown}", which is not in the shot schema. The fields are ${PROPOSED_SHOT_FIELDS.join(', ')}.`,
+      );
     }
 
     // checkShotMeta checks the closed lists first, in their order, then the other fields.

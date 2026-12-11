@@ -19,7 +19,7 @@
 
 import { isRecord, type RandomBytes } from '@caotang/ids';
 import type { ProjectState } from '@caotang/store';
-import { param, type CommandError, type CommandErrorCode, type ObjectSpec, type ParamSpec, type Result } from '@caotang/bus';
+import { param, type CommandError, type CommandErrorCode, type ObjectSpec, type Result } from '@caotang/bus';
 
 import type { ShotCommand } from './commands.js';
 import { planAnnotate, type AnnotatePlan, type AnnotateRequest, type SpecPatch } from './annotate.js';
@@ -60,15 +60,11 @@ export interface StoryboardToolMeta {
   readonly keywords: readonly string[];
 }
 
-/** The bus's `ParamSpec` (`tool-schema.ts`), which the harness re-exports and reads as it is. */
-export type StoryboardParamSpec = ParamSpec;
-
-export type StoryboardParamsObject = ObjectSpec;
-
 export interface StoryboardToolEntry {
   readonly kind: 'port';
   readonly meta: StoryboardToolMeta;
-  readonly params: StoryboardParamsObject;
+  /** The bus's param spec (`tool-schema.ts`), which the harness re-exports and reads as it is. */
+  readonly params: ObjectSpec;
   readonly port: StoryboardToolName;
   /**
    * A cross-field rule the closed-set shape cannot express. Returns the refusal the harness reports, or
@@ -192,18 +188,15 @@ export function toBusResult<T>(result: StoryboardResult<T>): Result<T, CommandEr
   return result.ok ? { ok: true, value: result.value } : { ok: false, error: commandErrorOf(result.refusal) };
 }
 
-/** What the harness is handed back from the derive handler: the plan to show, the commands to apply, and a line to report. */
-export interface DeriveToolData {
-  readonly plan: DerivePlan;
+/** What the harness is handed back from a handler: the plan to show, the commands to apply, and a line to report. */
+export interface StoryboardToolData<P> {
+  readonly plan: P;
   readonly commands: readonly ShotCommand[];
   readonly summary: string;
 }
 
-export interface AnnotateToolData {
-  readonly plan: AnnotatePlan;
-  readonly commands: readonly ShotCommand[];
-  readonly summary: string;
-}
+export type DeriveToolData = StoryboardToolData<DerivePlan>;
+export type AnnotateToolData = StoryboardToolData<AnnotatePlan>;
 
 export interface StoryboardToolContext {
   readonly state: ProjectState;
