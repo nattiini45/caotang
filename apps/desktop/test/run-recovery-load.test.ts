@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { createRun, MemoryIndexedDb, openRuntimeStore, readRunBaseline } from '@caotang/store';
+import { createRun, readRunBaseline } from '@caotang/store';
+import { closeOpenedStores, openTestStore } from '@caotang/store/testing';
 import { sampleProjectState } from '../src/app/demo.js';
 import { ProjectSession } from '../src/app/session.js';
 import type * as RecoveryModule from '../src/app/run-recovery.js';
@@ -16,6 +17,7 @@ vi.mock('../src/app/run-recovery.js', async (importOriginal) => {
 });
 
 afterEach(() => {
+  closeOpenedStores();
   vi.unstubAllGlobals();
   construct.mockReset();
 });
@@ -24,7 +26,7 @@ it('shares a failed recovery load and lets a later action construct and use reco
   vi.stubGlobal('document', new EventTarget());
   vi.stubGlobal('window', new EventTarget());
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
+  const store = await openTestStore();
   const session = new ProjectSession({ store, state, projectId: state.manifest.project.id, shadow: null });
   try {
     const runId = 'run_retry';
@@ -39,6 +41,5 @@ it('shares a failed recovery load and lets a later action construct and use reco
     expect(await session.prepareRunRestore(runId)).not.toBe('');
   } finally {
     await session.close();
-    store.close();
   }
 });
