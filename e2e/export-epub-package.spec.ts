@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
 
-import { expect, test, type Page } from '@playwright/test';
-
-import { createProject, waitForSaved } from './support.js';
+import { manuscriptWithScene, PNG_1X1 } from './export-support.js';
+import { compile, createProject, downloadOf, waitForSaved } from './support.js';
+import { expect, test } from './test.js';
 import { textEntry, zipEntries } from './zip-entries.js';
 
 /**
@@ -11,20 +11,6 @@ import { textEntry, zipEntries } from './zip-entries.js';
  * it: the project is removed from the browser, imported back from its bundle, and the same checks pass again.
  */
 
-/** A 1×1 PNG, the smallest picture a cover can be. The cover import checks it, and the EPUB carries its transcoded PNG. */
-const COVER_PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-  'base64',
-);
-
-async function manuscriptWithScene(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The boat came in with the tide. Nobody was on it.');
-  await waitForSaved(page);
-}
 
 /** The Project panel: an author, an ISBN and a cover, each saved when its field is left. */
 async function setProjectDetails(page: Page, projectName: string): Promise<void> {
@@ -35,7 +21,7 @@ async function setProjectDetails(page: Page, projectName: string): Promise<void>
   await panel.getByRole('textbox', { name: 'ISBN' }).fill('978-0-306-40615-7');
   await panel.getByRole('textbox', { name: 'ISBN' }).press('Enter');
   await expect(panel.getByRole('alert')).toHaveCount(0);
-  await panel.getByLabel('Cover image file').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: COVER_PNG });
+  await panel.getByLabel('Cover image file').setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: PNG_1X1 });
   await expect(page.getByRole('status').filter({ hasText: 'The cover is set' })).toBeVisible();
   await panel.getByRole('button', { name: 'Done' }).click();
   await expect(panel).toHaveCount(0);
@@ -44,15 +30,7 @@ async function setProjectDetails(page: Page, projectName: string): Promise<void>
 
 /** Compiles the manuscript to EPUB from the export dialog, and reads the file the browser downloads. */
 async function downloadEpub(page: Page): Promise<Map<string, Uint8Array>> {
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export' });
-  await dialog.getByRole('radio', { name: /^EPUB \(\.epub\)/ }).check();
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Compile', exact: true }).click(),
-  ]);
-  const path = await download.path();
-  return zipEntries(new Uint8Array(readFileSync(path ?? '')));
+  return zipEntries(new Uint8Array((await compile(page, { format: /^EPUB \(\.epub\)/ })).bytes));
 }
 
 /** The package document of an EPUB carries the panel's values, and the identifier it returns is the one a retailer keys on. */
@@ -66,7 +44,7 @@ function expectPackage(entries: Map<string, Uint8Array>): string {
   // EPUB export strips and re-encodes the cover under the picture profile, so check the carried PNG rather than the source bytes.
   const cover = entries.get('OEBPS/cover.png');
   expect(cover).toBeDefined();
-  expect(Array.from(cover?.subarray(0, 8) ?? [])).toEqual(Array.from(COVER_PNG.subarray(0, 8)));
+  expect(Array.from(cover?.subarray(0, 8) ?? [])).toEqual(Array.from(PNG_1X1.subarray(0, 8)));
   expect(cover?.length).toBeGreaterThan(8);
 
   const pubId = /<dc:identifier id="pub-id">(urn:uuid:[^<]+)<\/dc:identifier>/.exec(opf)?.[1];
@@ -87,11 +65,7 @@ test('the EPUB package document carries the author, the ISBN and the cover, and 
   await waitForSaved(page);
   await page.getByRole('button', { name: 'Projects' }).click();
   await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
-  const [bundle] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Export Package Book as a bundle' }).click(),
-  ]);
-  const bundlePath = (await bundle.path()) ?? '';
+  const bundlePath = (await downloadOf(page, () => page.getByRole('button', { name: 'Export Package Book as a bundle' }).click())).path;
 
   await page.getByRole('button', { name: 'Remove Package Book from this browser' }).click();
   await page.getByRole('dialog', { name: 'Remove “Package Book” from this browser?' }).getByRole('button', { name: 'Remove' }).click();

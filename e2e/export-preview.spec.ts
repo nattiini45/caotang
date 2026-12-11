@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
+import type { Locator, Page } from '@playwright/test';
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
-
-import { createProject, projectTrace, rejected, traceNames, waitForSaved } from './support.js';
+import { compileIn } from './export-support.js';
+import { createProject, newScene, openExport, projectTrace, rejected, traceNames } from './support.js';
+import { expect, test } from './test.js';
 
 /**
  * exporter.md §4, the Draft: the Export dialog's Preview says what the compile will hold and what it will leave out before any file is
@@ -12,11 +12,11 @@ import { createProject, projectTrace, rejected, traceNames, waitForSaved } from 
 /** Two chapters: the first holds two scenes with words, the second holds an empty document and one scene. */
 async function manuscript(page: Page): Promise<void> {
   await newChapter(page, 'Chapter 1');
-  await newDocument(page, 'The Landing', 'The boat came in with the tide. Nobody was on it.');
-  await newDocument(page, 'The Storm', 'The glass fell all night.');
+  await newScene(page, 'The Landing', { text: 'The boat came in with the tide. Nobody was on it.' });
+  await newScene(page, 'The Storm', { text: 'The glass fell all night.' });
   await newChapter(page, 'Chapter 2');
-  await newDocument(page, 'The Call', null);
-  await newDocument(page, 'Morning', 'Light, at last.');
+  await newScene(page, 'The Call');
+  await newScene(page, 'Morning', { text: 'Light, at last.' });
 }
 
 async function newChapter(page: Page, title: string): Promise<void> {
@@ -25,22 +25,6 @@ async function newChapter(page: Page, title: string): Promise<void> {
   await page.keyboard.press('Enter');
 }
 
-async function newDocument(page: Page, title: string, body: string | null): Promise<void> {
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(title);
-  await page.keyboard.press('Enter');
-  if (body !== null) {
-    await page.getByRole('textbox', { name: 'Document text' }).fill(body);
-    await waitForSaved(page);
-  }
-}
-
-async function openDialog(page: Page): Promise<Locator> {
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export' });
-  await expect(dialog).toBeVisible();
-  return dialog;
-}
 
 const preview = (dialog: Locator): Locator => dialog.getByRole('group', { name: 'Preview' });
 const region = (dialog: Locator): Locator => dialog.getByRole('region', { name: 'What will be compiled' });
@@ -50,7 +34,7 @@ test('the Preview lists the chapters and scenes and names an empty document as s
   await manuscript(page);
   const before = await projectTrace(page);
 
-  const dialog = await openDialog(page);
+  const dialog = await openExport(page);
   await dialog.getByRole('radio', { name: /^Markdown \(\.md\)/ }).check();
   const list = region(dialog);
   await expect(list).toContainText('Title page');
@@ -76,7 +60,7 @@ test('the Preview is reachable by the keyboard, and the Compile button stays in 
   await createProject(page, 'Draft Keyboard');
   await manuscript(page);
 
-  const dialog = await openDialog(page);
+  const dialog = await openExport(page);
   const list = region(dialog);
   await list.focus();
   await expect(list).toBeFocused();
@@ -93,7 +77,7 @@ test('changing the format, the scope or the recipe changes the Preview, and its 
   await createProject(page, 'Draft Follows');
   await manuscript(page);
   // The binder's selection is "Morning": the dialog offers it as the part to export.
-  const dialog = await openDialog(page);
+  const dialog = await openExport(page);
   await dialog.getByRole('radio', { name: /^Plain text \(\.txt\)/ }).check();
   await expect(preview(dialog)).toContainText('2 chapters, 3 scenes, 19 words');
 
@@ -118,8 +102,7 @@ test('changing the format, the scope or the recipe changes the Preview, and its 
   await dialog.getByRole('radio', { name: /^Markdown \(\.md\)/ }).check();
   await expect(preview(dialog)).toContainText('2 chapters, 3 scenes, 19 words');
   await expect(preview(dialog)).toContainText('leave out 1 empty document');
-  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Compile', exact: true }).click()]);
-  expect(download.suggestedFilename()).toMatch(/\.md$/);
+  expect((await compileIn(page, dialog)).name).toMatch(/\.md$/);
   const sentence = page.getByRole('status').filter({ hasText: 'Exported' });
   await expect(sentence).toContainText('2 chapters, 3 scenes, 19 words');
   await expect(sentence).toContainText('Skipped 1 empty document');
@@ -128,7 +111,7 @@ test('changing the format, the scope or the recipe changes the Preview, and its 
 test('a media format that passes its gates shows the compile’s counts and says it has no block list', async ({ page }) => {
   await createProject(page, 'Draft Media');
   await manuscript(page);
-  const dialog = await openDialog(page);
+  const dialog = await openExport(page);
   // The coherence report is written for any project, so it passes its gates here and is not built from a block list.
   await dialog.getByRole('radio', { name: /^Coherence report \(\.md\)/ }).check();
   await expect(preview(dialog)).toContainText('The compile will hold the coherence report');
@@ -143,7 +126,7 @@ test('the Proof shows the file the compile writes for a text format, and says a 
   await manuscript(page);
   const before = await projectTrace(page);
 
-  const dialog = await openDialog(page);
+  const dialog = await openExport(page);
   await dialog.getByRole('radio', { name: /^Markdown \(\.md\)/ }).check();
   await dialog.getByRole('radio', { name: /^Proof/ }).check();
   const file = proofRegion(dialog);
@@ -176,8 +159,7 @@ test('the Proof shows the file the compile writes for a text format, and says a 
   await dialog.getByRole('radio', { name: /^Plain text \(\.txt\)/ }).check();
   await expect(proofRegion(dialog)).toContainText('Light, at last.');
   const shown = await proofRegion(dialog).locator('pre').textContent();
-  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Compile', exact: true }).click()]);
-  const path = await download.path();
-  expect(path).not.toBeNull();
-  expect(readFileSync(path, 'utf8')).toBe(shown);
+  const written = await compileIn(page, dialog);
+  expect(written.path).not.toBeNull();
+  expect(written.text()).toBe(shown);
 });

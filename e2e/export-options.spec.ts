@@ -1,39 +1,22 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 
 import { ZIP_ENGINE } from '../packages/store/src/index.js';
 import { VIDEO_TEMPLATE_IDS } from '../packages/video-prompt-pack/src/index.js';
 
-import { binderRow, createProject, waitForSaved } from './support.js';
+import { compileIn, failOnDuplicateKeys, manuscriptWithScene } from './export-support.js';
+import { binderRow, createProject, downloadOf, openExport } from './support.js';
+import { expect, test } from './test.js';
 
-// React warns in the console when two siblings share a key. The dialog's author and character-limit fields were both keyed by the
-// recipe's name ("Manuscript"), and a project could hold one recipe name twice for the picker. Every test here fails on that warning.
-const duplicateKeys = new WeakMap<Page, string[]>();
-test.beforeEach(({ page }) => {
-  const seen: string[] = [];
-  duplicateKeys.set(page, seen);
-  page.on('console', (message) => {
-    if (message.text().includes('Encountered two children with the same key')) seen.push(message.text());
-  });
-});
-test.afterEach(({ page }) => {
-  expect(duplicateKeys.get(page) ?? []).toEqual([]);
-});
+// React warns in the console when two siblings share a key. Every test here fails on that warning.
+failOnDuplicateKeys();
 
 /**
  * exporter.md §2 and §5 with the recipe options: the dialogue table's character limit is a recipe setting, shown for the dialogue table
  * only and kept with the recipe; and a single item compiles with the recipe's title page, as a whole manuscript does.
  */
 
-async function manuscriptWithScene(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The boat came in with the tide. Nobody was on it.');
-  await waitForSaved(page);
-}
 
 test('the dialogue table’s character limit is a recipe setting: shown for that format, kept with the recipe, and set when the dialog opens again', async ({
   page,
@@ -41,8 +24,7 @@ test('the dialogue table’s character limit is a recipe setting: shown for that
   await createProject(page, 'Character Limits');
   await manuscriptWithScene(page);
 
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  let dialog = page.getByRole('dialog', { name: 'Export' });
+  let dialog = await openExport(page);
   // The limit belongs to the dialogue table, so the field is not offered for the Markdown default.
   await expect(dialog.getByLabel('Character limit for each line')).toHaveCount(0);
   await dialog.getByRole('radio', { name: /^Dialogue table \(\.csv\)/ }).check();
@@ -52,8 +34,7 @@ test('the dialogue table’s character limit is a recipe setting: shown for that
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  dialog = page.getByRole('dialog', { name: 'Export' });
+  dialog = await openExport(page);
   await dialog.getByRole('radio', { name: /^Dialogue table \(\.csv\)/ }).check();
   await expect(dialog.getByLabel('Character limit for each line')).toHaveValue('42');
   // The spreadsheet is the same table, so it reads the same limit.
@@ -67,8 +48,7 @@ test('the screenplay PDF’s scene numbers and (MORE)/(CONT’D) are recipe sett
   await createProject(page, 'Screenplay PDF Settings');
   await manuscriptWithScene(page);
 
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  let dialog = page.getByRole('dialog', { name: 'Export' });
+  let dialog = await openExport(page);
   // Both settings belong to the screenplay PDF, so neither is offered for the Markdown default.
   await expect(dialog.getByLabel('Scene numbers')).toHaveCount(0);
   await dialog.getByRole('radio', { name: /^Screenplay PDF \(\.pdf\)/ }).check();
@@ -80,8 +60,7 @@ test('the screenplay PDF’s scene numbers and (MORE)/(CONT’D) are recipe sett
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  dialog = page.getByRole('dialog', { name: 'Export' });
+  dialog = await openExport(page);
   await dialog.getByRole('radio', { name: /^Screenplay PDF \(\.pdf\)/ }).check();
   await expect(dialog.getByLabel('Scene numbers')).toHaveValue('both');
   await expect(dialog.getByRole('checkbox', { name: /\(MORE\) and \(CONT’D\)/ })).not.toBeChecked();
@@ -92,30 +71,22 @@ test('a single item compiles with the recipe’s title page, as the whole manusc
   await manuscriptWithScene(page);
   await binderRow(page, 'The Landing').click();
 
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export' });
+  const dialog = await openExport(page);
   await dialog.getByRole('radio', { name: /^Only “The Landing”/ }).check();
   await dialog.getByRole('radio', { name: /^Plain text/ }).check();
   // The recipe's settings apply to one item too, so the title page is offered and set for it.
   await expect(dialog.getByRole('checkbox', { name: 'Title page' })).toBeEnabled();
   await expect(dialog.getByRole('checkbox', { name: 'Title page' })).toBeChecked();
 
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Compile', exact: true }).click(),
-  ]);
-  const text = readFileSync((await download.path()) ?? '', 'utf8');
+  const text = (await compileIn(page, dialog)).text();
   expect(text, 'the title page names the project').toContain('Part Book');
   expect(text).toContain('The boat came in with the tide.');
 });
 
 /** The app's own bundle of the open project, as bytes. */
 async function exportedBundle(page: Page): Promise<Uint8Array> {
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('button', { name: 'Export bundle', exact: true }).click(),
-  ]);
-  return new Uint8Array(readFileSync((await download.path()) ?? ''));
+  const bundle = await downloadOf(page, () => page.getByRole('button', { name: 'Export bundle', exact: true }).click());
+  return new Uint8Array(bundle.bytes);
 }
 
 /** The bundle as a project that predates recipes holds it: the same bundle with the manifest's `recipes` key taken out. */
@@ -143,17 +114,11 @@ test('a project that predates recipes offers the Manuscript recipe it holds, and
   await page.getByTestId('bundle-input').setInputFiles(await bundleWithoutRecipes(testInfo, bundle));
   await expect(page.getByRole('heading', { name: 'Legacy Book', level: 1 })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export' });
+  const dialog = await openExport(page);
   await expect(dialog.getByRole('combobox', { name: 'Recipe', exact: true })).toHaveValue('Manuscript');
   await dialog.getByRole('radio', { name: /^Plain text/ }).check();
 
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Compile', exact: true }).click(),
-  ]);
-  const text = readFileSync((await download.path()) ?? '', 'utf8');
-  expect(text).toContain('The boat came in with the tide.');
+  expect((await compileIn(page, dialog)).text()).toContain('The boat came in with the tide.');
 });
 
 test('the prompt pack is offered in the Media group with a vendor choice, and a compile that names no vendor is refused in the dialog', async ({
@@ -161,8 +126,7 @@ test('the prompt pack is offered in the Media group with a vendor choice, and a 
 }) => {
   await createProject(page, 'Pack Vendor');
   await manuscriptWithScene(page);
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export' });
+  const dialog = await openExport(page);
   // The vendor is asked for only when the pack is chosen.
   await expect(dialog.getByLabel('Vendor template')).toHaveCount(0);
   await dialog.getByRole('group', { name: 'Media' }).getByRole('radio', { name: /^Prompt pack \(video\)/ }).check();
