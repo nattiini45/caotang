@@ -19,6 +19,9 @@ const TYPE_SIZES: Readonly<Record<number, number>> = { 1: 1, 2: 1, 3: 2, 4: 4, 5
 
 export class Malformed extends Error {}
 
+/** An IFD entry: its tag, where the entry sits, and the byte length of its value. */
+type IfdEntry = { tag: number; at: number; valueBytes: number };
+
 /** A TIFF block, read. The strip's editor (`exif.ts`) extends it. */
 export class Tiff {
   protected readonly little: boolean;
@@ -45,11 +48,10 @@ export class Tiff {
     return this.u32(4);
   }
 
-  /** The entries of the IFD at `offset`: tag, value-or-offset position, and the byte length of the value. */
-  entries(offset: number): { tag: number; at: number; valueBytes: number }[] {
+  entries(offset: number): IfdEntry[] {
     const count = this.u16(offset);
     if (offset + 2 + count * 12 + 4 > this.bytes.length) throw new Malformed('IFD out of range');
-    const out: { tag: number; at: number; valueBytes: number }[] = [];
+    const out: IfdEntry[] = [];
     for (let index = 0; index < count; index += 1) {
       const at = offset + 2 + index * 12;
       const type = this.u16(at + 2);
@@ -59,9 +61,19 @@ export class Tiff {
     return out;
   }
 
+  entry(offset: number, tag: number): IfdEntry | undefined {
+    return this.entries(offset).find((candidate) => candidate.tag === tag);
+  }
+
   pointer(offset: number, tag: number): number | undefined {
-    const entry = this.entries(offset).find((candidate) => candidate.tag === tag);
+    const entry = this.entry(offset, tag);
     return entry === undefined ? undefined : this.u32(entry.at + 8);
+  }
+
+  /** IFD0's Orientation value as stored, or `undefined` when it has none. */
+  orientation(): number | undefined {
+    const entry = this.entry(this.ifd0(), TAG_ORIENTATION);
+    return entry === undefined ? undefined : this.u16(entry.at + 8);
   }
 }
 
@@ -89,10 +101,8 @@ function jpegExif(bytes: Uint8Array): Tiff | undefined {
 
 /** The EXIF Orientation (1–8) a JPEG states, or `undefined`. Exposed for the tests that pin the strip keeps it. */
 export function jpegOrientation(bytes: Uint8Array): number | undefined {
-  const tiff = jpegExif(bytes);
   try {
-    const entry = tiff?.entries(tiff.ifd0()).find((candidate) => candidate.tag === TAG_ORIENTATION);
-    return entry === undefined ? undefined : tiff?.u16(entry.at + 8);
+    return jpegExif(bytes)?.orientation();
   } catch {
     return undefined;
   }
@@ -102,7 +112,7 @@ export function jpegOrientation(bytes: Uint8Array): number | undefined {
 export function jpegHasGps(bytes: Uint8Array): boolean {
   const tiff = jpegExif(bytes);
   try {
-    return tiff !== undefined && tiff.pointer(tiff.ifd0(), TAG_GPS_IFD) !== undefined;
+    return tiff?.pointer(tiff.ifd0(), TAG_GPS_IFD) !== undefined;
   } catch {
     return false;
   }
