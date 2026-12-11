@@ -19,11 +19,11 @@ import { CONTINUITY_TOOL_METADATA } from '../src/tools/continuity-external.js';
 import { COHERENCE_TOOL_METADATA } from '../src/tools/coherence-external.js';
 import { ALL_TOOL_METADATA } from './all-tool-metadata.js';
 import { BRIEF_REPLY_MAX_CHARS } from '../src/tools/ports.js';
-import { callId, checkedHarness, clock, FRIEND, LANDING, makeState, OPENED, refusalOf, run, snapshotOf, STORM, valueOf } from './fixtures.js';
+import { checkedHarness, clock, FRIEND, LANDING, makeState, OPENED, refusalOf, run, snapshotOf, STORM, valueOf } from './fixtures.js';
 import { stagePromptDraft, stagePromptVariant } from '@caotang/video-prompt-pack';
 import { mockGateway } from './agent/gateway.js';
 import { steps, transcript } from './agent/scripts.js';
-import { TAVERN, INK, OTHER_INK, INSTRUCTIONS, project, hostOf, brief, apply, briefOf, sameBytes, stateWithShot, PROMPT_REPLY, synopsisBriefOf, extractionFor, extractionParams, verificationReply, briefCoherence, external, type Brief } from './brief-host.js';
+import { TAVERN, INK, OTHER_INK, INSTRUCTIONS, project, hostOf, brief, apply, sameBytes, stateWithShot, draftPrompt, extractionFor, verificationReply, briefCoherence, verificationPhase, type Brief, type SynopsisBriefData } from './brief-host.js';
 
 describe('the brief ledger', () => {
   it('mints a b_ handle that carries its kind, focus and revision, and holds it for 30 minutes', () => {
@@ -78,7 +78,7 @@ describe('the brief ledger', () => {
 
   it('keeps a digest of the messages, never the messages', () => {
     const { harness, ledger } = hostOf(project());
-    const data = briefOf(brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Open on the ferry.', mode: 'continue' }).data);
+    const data = brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Open on the ferry.', mode: 'continue' });
     const record = ledger.recall(data.briefId, 'scene');
     expect(record.ok && JSON.stringify(record.value)).not.toContain('ferry');
   });
@@ -135,12 +135,9 @@ describe('the registry column', () => {
     const firstLoadRows = rows.filter((name) => !['synopsis.brief','synopsis.apply','prompt.brief','prompt.apply','continuity.brief','continuity.apply','coherence.brief','coherence.apply'].includes(name));
     for (const harness of [app, plain]) {
       for (const name of firstLoadRows) expect(harness.tools().find((tool) => tool.name === name)?.wired, name).toBe(false);
-      expect(harness.tools().find((tool) => tool.name === 'synopsis.brief')).toBeUndefined();
-      expect(harness.tools().find((tool) => tool.name === 'synopsis.apply')).toBeUndefined();
-      expect(harness.tools().find((tool) => tool.name === 'prompt.brief')).toBeUndefined();
-      expect(harness.tools().find((tool) => tool.name === 'prompt.apply')).toBeUndefined();
-      expect(harness.tools().find((tool) => tool.name === 'continuity.brief')).toBeUndefined();
-      expect(harness.tools().find((tool) => tool.name === 'continuity.apply')).toBeUndefined();
+      for (const name of ['synopsis.brief', 'synopsis.apply', 'prompt.brief', 'prompt.apply', 'continuity.brief', 'continuity.apply']) {
+        expect(harness.tools().find((tool) => tool.name === name), name).toBeUndefined();
+      }
     }
   });
 });
@@ -179,7 +176,7 @@ describe('a brief is what the in-app tool sends its model', () => {
   ])('scene.brief, mode %s: the messages are the ones the loop sends', async (_label, params, marker) => {
     const sent = await inApp({ tool: 'scene.draft', params }, marker);
     const { harness } = hostOf(project());
-    const data = briefOf(brief(harness, 'scene.brief', params).data);
+    const data = brief(harness, 'scene.brief', params);
     expect(sameBytes(data.messages)).toEqual(sameBytes(sent));
     expect(textOf(data.messages[0]?.content ?? '').startsWith(sceneRole(params['target_words'] as number | undefined, undefined, (params['mode'] ?? 'draft') as 'draft'))).toBe(true);
   });
@@ -189,7 +186,7 @@ describe('a brief is what the in-app tool sends its model', () => {
     const params = { doc: LANDING, instruction: 'Make it a boat.', mode: 'rewrite_selection', selection };
     const sent = await inApp({ tool: 'scene.draft', params }, 'Make it a boat.');
     const { harness } = hostOf(project());
-    const data = briefOf(brief(harness, 'scene.brief', params).data);
+    const data = brief(harness, 'scene.brief', params);
     expect(sameBytes(data.messages)).toEqual(sameBytes(sent));
     expect(data.applyWith).toEqual({ doc: LANDING, mode: 'rewrite_selection', selection, briefId: data.briefId });
   });
@@ -198,14 +195,14 @@ describe('a brief is what the in-app tool sends its model', () => {
     const params = { doc: TAVERN, instruction: 'A thank-you.', target_lines: 4 };
     const sent = await inApp({ tool: 'dialogue.draft', params }, 'A thank-you.');
     const { harness } = hostOf(project());
-    const data = briefOf(brief(harness, 'dialogue.brief', params).data);
+    const data = brief(harness, 'dialogue.brief', params);
     expect(sameBytes(data.messages)).toEqual(sameBytes(sent));
     expect(textOf(data.messages[0]?.content ?? '').startsWith(dialogueRole(4))).toBe(true);
   });
 
   it('carries CAOTANG.md and the codex as the in-app assembly does, names itself project data, and says what it dropped', () => {
     const { harness } = hostOf(project());
-    const data = briefOf(brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Elena steps ashore.', mode: 'continue' }).data);
+    const data = brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Elena steps ashore.', mode: 'continue' });
     const text = data.messages.map((message) => message.content).join('\n');
     expect(text).toContain(INSTRUCTIONS);
     expect(text).toContain('The keeper.');
@@ -218,17 +215,16 @@ describe('a brief is what the in-app tool sends its model', () => {
     const state = project();
     addDocument(state, { id: 'n_SCRN000001', parentId: 'manuscript', title: 'Harbour', kind: 'screenplay', body: 'INT. HARBOUR - NIGHT\n\nELENA waits.\n', now: OPENED });
     const { harness } = hostOf(state);
-    const data = briefOf(brief(harness, 'scene.brief', { doc: 'Harbour', instruction: 'More.', mode: 'continue' }).data);
+    const data = brief(harness, 'scene.brief', { doc: 'Harbour', instruction: 'More.', mode: 'continue' });
     expect(textOf(data.messages[0]?.content ?? '').startsWith(sceneRole(undefined, 'screenplay', 'continue'))).toBe(true);
     expect(data.messages[0]?.content).toContain('Fountain');
   });
-
 
   it('continuity.brief: the messages are the ones continuity.scan sends', async () => {
     const params = { scope: [LANDING, STORM], aspects: ['timeline'] };
     const sent = await inApp({ tool: 'continuity.scan', params }, 'timeline');
     const { harness } = hostOf(project());
-    const data = briefOf(brief(harness, 'continuity.brief', params).data);
+    const data = brief(harness, 'continuity.brief', params);
     expect(sameBytes(data.messages)).toEqual(sameBytes(sent));
     expect(textOf(data.messages[0]?.content ?? '').startsWith(continuityRole(['timeline']))).toBe(true);
     expect(data.applyWith).toEqual({ scope: [LANDING, STORM], aspects: ['timeline'], briefId: data.briefId });
@@ -262,7 +258,7 @@ describe('a brief is what the in-app tool sends its model', () => {
     const params = { docs: [LANDING, STORM], source: 'both', max_words: 20 };
     const sent = await inAppSynopsis(params, 2);
     const { harness } = hostOf(project());
-    const data = synopsisBriefOf(brief(harness, 'synopsis.brief', params).data);
+    const data = brief<SynopsisBriefData>(harness, 'synopsis.brief', params);
     expect(data.applyTool).toBe('synopsis.apply');
     expect(data.docs.map((doc) => doc.id)).toEqual([LANDING, STORM]);
     expect(data.calls.map((call) => sameBytes(call.messages))).toEqual(sent.map((messages) => sameBytes(messages)));
@@ -274,7 +270,7 @@ describe('a brief is what the in-app tool sends its model', () => {
 
   it('returns the exact messages prompt.draft sends for the same shot, with the reply schema', async () => {
     const { state, harness, shotId } = stateWithShot();
-    const data = briefOf(brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4', instruction: 'Keep it quiet.' }).data) as Brief & { outputSchema?: unknown };
+    const data = brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4', instruction: 'Keep it quiet.' }) as Brief & { outputSchema?: unknown };
     expect(data.applyTool).toBe('prompt.apply');
     const seen: { system: string; user: string }[] = [];
     await stagePromptDraft({ shotIds: [shotId], vendor: 'runway-gen4', instruction: 'Keep it quiet.' }, storyboardOf(state), {
@@ -294,9 +290,8 @@ describe('a brief is what the in-app tool sends its model', () => {
 
   it('returns the exact messages prompt.variant sends, with the alternatives schema and the varied field', async () => {
     const { state, harness, shotId } = stateWithShot();
-    const drafted = briefOf(brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4' }).data);
-    valueOf(apply(harness, 'prompt.apply', { ...drafted.applyWith, reply: PROMPT_REPLY }));
-    const data = briefOf(brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4', variation: 'lighting' }).data) as Brief & { outputSchema?: unknown; field?: string; current?: string; variation?: string };
+    draftPrompt(harness, shotId);
+    const data = brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4', variation: 'lighting' }) as Brief & { outputSchema?: unknown; field?: string; current?: string; variation?: string };
     expect(data.variation).toBe('lighting');
     expect(data.field).toBe('prompt.style');
     expect(data.current).toBe('quiet realism');
@@ -346,7 +341,7 @@ describe('a brief is what the in-app tool sends its model', () => {
     expect(calls).toHaveLength(3);
     expect(given.documents.map((document) => document.prompt)).toEqual(calls.slice(0, 2));
 
-    const extracted = valueOf(external(harness, 'coherence.apply', { ...given.applyWith, extraction: extractionParams }, callId('coherence-byte-extraction'))).data as { batches: { prompt: { system: string; user: string; jsonSchemaHint: unknown } }[] };
+    const extracted = verificationPhase(harness, given.applyWith, 'coherence-byte-extraction');
     expect(extracted.batches[0]?.prompt).toEqual(calls[2]);
   });
 });
@@ -367,7 +362,7 @@ describe('shots.brief and shots.apply', () => {
 
   it('returns the messages shots.derive sends, with the scene and the derive contract', () => {
     const { harness } = hostOf(screenplayState());
-    const data = briefOf(brief(harness, 'shots.brief', { doc: 'Harbour', granularity: 'full-coverage', styleNote: 'handheld and tight' }).data);
+    const data = brief(harness, 'shots.brief', { doc: 'Harbour', granularity: 'full-coverage', styleNote: 'handheld and tight' });
     expect(data.applyTool).toBe('shots.apply');
     expect(data.messages).toEqual([
       { role: 'system', content: deriveRole('full-coverage') },
@@ -380,7 +375,7 @@ describe('shots.brief and shots.apply', () => {
     const state = screenplayState();
     const before = snapshotOf(state);
     const { harness } = hostOf(state);
-    const given = briefOf(brief(harness, 'shots.brief', { doc: 'Harbour' }).data);
+    const given = brief(harness, 'shots.brief', { doc: 'Harbour' });
     const done = valueOf(apply(harness, 'shots.apply', { ...given.applyWith, reply: REPLY }));
     const folder = state.manifest.tree.find((node) => node.type === 'folder' && node.title === 'Harbour — Shots');
     expect(folder).toBeDefined();
@@ -397,7 +392,7 @@ describe('shots.brief and shots.apply', () => {
     const state = screenplayState();
     const before = snapshotOf(state);
     const { harness } = hostOf(state);
-    const given = briefOf(brief(harness, 'shots.brief', { doc: 'Harbour' }).data);
+    const given = brief(harness, 'shots.brief', { doc: 'Harbour' });
     const malformed = refusalOf(apply(harness, 'shots.apply', { ...given.applyWith, reply: 'not json' }));
     expect(malformed.message).toContain('the reply was not JSON');
     const bad = refusalOf(apply(harness, 'shots.apply', { ...given.applyWith, reply: JSON.stringify({ shots: [{ shotSize: 'XXL', action: 'Bad.' }] }) }));
@@ -409,7 +404,7 @@ describe('shots.brief and shots.apply', () => {
     const state = screenplayState();
     addDocument(state, { id: 'n_SCRN000002', parentId: 'manuscript', title: 'Breakwater', kind: 'screenplay', body: BODY, now: OPENED });
     const { harness } = hostOf(state);
-    const given = briefOf(brief(harness, 'shots.brief', { doc: 'Harbour' }).data);
+    const given = brief(harness, 'shots.brief', { doc: 'Harbour' });
     const mismatch = refusalOf(apply(harness, 'shots.apply', { ...given.applyWith, doc: 'Breakwater', reply: REPLY }));
     expect(mismatch.message).toContain('was made for "Harbour", and this call names "Breakwater"');
   });
@@ -417,7 +412,7 @@ describe('shots.brief and shots.apply', () => {
   it('refuses a stale brief by the scene title, and different derive arguments, before anything is written', () => {
     const state = screenplayState();
     const { harness } = hostOf(state);
-    const given = briefOf(brief(harness, 'shots.brief', { doc: 'Harbour' }).data);
+    const given = brief(harness, 'shots.brief', { doc: 'Harbour' });
     const changed = refusalOf(apply(harness, 'shots.apply', { ...given.applyWith, granularity: 'full-coverage', reply: REPLY }));
     expect(changed.message).toContain('different derive arguments');
     const written = valueOf(apply(harness, 'shots.apply', { ...given.applyWith, reply: REPLY }));
@@ -427,7 +422,6 @@ describe('shots.brief and shots.apply', () => {
     expect(stale.message).toContain('"Harbour" has changed since the brief');
   });
 });
-
 
 describe('a brief is refused as scene.draft would be, before it is made', () => {
   it('refuses mode draft over a document that has text, with the words the in-app tool uses', () => {
@@ -466,7 +460,7 @@ describe('scene.apply', () => {
   it('writes the host’s text through the in-app port as one undo group, and undo restores the prior body', () => {
     const { state, harness } = seed();
     const before = snapshotOf(state);
-    const given = briefOf(brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue' }).data);
+    const given = brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue' });
     const done = valueOf(apply(harness, 'scene.apply', { ...given.applyWith, text: '  The tide turned.  ' }));
     expect(getBody(state, LANDING)).toBe('The ferry was late, as always.\n\nThe tide turned.');
     expect(done.summary).toBe('continued "The Landing" (3 words)');
@@ -477,11 +471,11 @@ describe('scene.apply', () => {
 
   it('drafts into an empty document, and rewrites a selected passage', () => {
     const { state, harness } = seed();
-    const empty = briefOf(brief(harness, 'scene.brief', { doc: FRIEND, instruction: 'Introduce him.' }).data);
+    const empty = brief(harness, 'scene.brief', { doc: FRIEND, instruction: 'Introduce him.' });
     valueOf(apply(harness, 'scene.apply', { ...empty.applyWith, text: 'Marek came in from the rain.' }));
     expect(getBody(state, FRIEND)).toBe('Marek came in from the rain.');
     const selection = { from: 4, to: 9, exact: 'ferry', prefix: 'The ', suffix: ' was', capturedRevision: getRevision(state, LANDING) };
-    const rewrite = briefOf(brief(harness, 'scene.brief', { doc: LANDING, instruction: 'A boat.', mode: 'rewrite_selection', selection }).data);
+    const rewrite = brief(harness, 'scene.brief', { doc: LANDING, instruction: 'A boat.', mode: 'rewrite_selection', selection });
     valueOf(apply(harness, 'scene.apply', { ...rewrite.applyWith, text: 'boat' }));
     expect(getBody(state, LANDING)).toBe('The boat was late, as always.');
   });
@@ -493,7 +487,7 @@ describe('scene.apply', () => {
     const before = snapshotOf(state);
     const unknown = refusalOf(apply(harness, 'scene.apply', { doc: LANDING, text: 'x', mode: 'continue', briefId: 'b_0000000000' }));
     expect(unknown.message).toContain('is not one this server holds');
-    const given = briefOf(brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue' }).data);
+    const given = brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue' });
     at += BRIEF_TTL_MS;
     const expired = refusalOf(apply(harness, 'scene.apply', { ...given.applyWith, text: 'x' }));
     expect(expired.message).toContain('expired after 30 minutes');
@@ -503,7 +497,7 @@ describe('scene.apply', () => {
 
   it('refuses a brief whose document changed, by the document’s title, and takes no revision from the caller', () => {
     const { state, harness } = seed();
-    const given = briefOf(brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue' }).data);
+    const given = brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue' });
     valueOf(run(harness, 'notes.append', { doc: LANDING, text: 'unrelated' }));
     // A notes change is not the body: the brief still stands.
     expect(apply(harness, 'scene.apply', { ...given.applyWith, text: 'First.' }).ok).toBe(true);
@@ -518,14 +512,14 @@ describe('scene.apply', () => {
 
   it('refuses a briefId used for another document, another mode, another selection or the other kind', () => {
     const { harness } = seed();
-    const given = briefOf(brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue' }).data);
+    const given = brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue' });
     expect(refusalOf(apply(harness, 'scene.apply', { ...given.applyWith, doc: STORM, text: 'x' })).message).toContain('was made for "The Landing", and this call names "The Storm"');
-    const empty = briefOf(brief(harness, 'scene.brief', { doc: FRIEND, instruction: 'Introduce him.' }).data);
+    const empty = brief(harness, 'scene.brief', { doc: FRIEND, instruction: 'Introduce him.' });
     expect(refusalOf(apply(harness, 'scene.apply', { ...empty.applyWith, mode: 'continue', text: 'x' })).message).toContain('was made for mode draft');
-    const other = briefOf(brief(harness, 'dialogue.brief', { doc: TAVERN, instruction: 'x' }).data);
+    const other = brief(harness, 'dialogue.brief', { doc: TAVERN, instruction: 'x' });
     expect(refusalOf(apply(harness, 'scene.apply', { doc: LANDING, mode: 'continue', text: 'x', briefId: other.briefId })).message).toContain('is a dialogue brief');
     const selection = { from: 4, to: 9, exact: 'ferry', prefix: 'The ', suffix: ' was', capturedRevision: 0 };
-    const rewrite = briefOf(brief(harness, 'scene.brief', { doc: LANDING, instruction: 'A boat.', mode: 'rewrite_selection', selection }).data);
+    const rewrite = brief(harness, 'scene.brief', { doc: LANDING, instruction: 'A boat.', mode: 'rewrite_selection', selection });
     const moved = { ...selection, from: 0, to: 3, exact: 'The', prefix: '', suffix: ' fe' };
     expect(refusalOf(apply(harness, 'scene.apply', { ...rewrite.applyWith, selection: moved, text: 'x' })).message).toContain('another selection');
   });
@@ -533,7 +527,7 @@ describe('scene.apply', () => {
   it('refuses a reply over the in-app output limit, and an empty one, naming the limit, and writes nothing', () => {
     const { state, harness } = seed();
     const before = snapshotOf(state);
-    const given = briefOf(brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue' }).data);
+    const given = brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue' });
     const long = refusalOf(apply(harness, 'scene.apply', { ...given.applyWith, text: 'a'.repeat(16_385) }));
     expect(long.code).toBe('limit-exceeded');
     expect(long.message).toContain('limit 16384');
@@ -546,7 +540,7 @@ describe('scene.apply', () => {
   it('refuses without the host’s confirmation, and for a caller on the external path', () => {
     const { state, harness } = seed();
     const before = snapshotOf(state);
-    const given = briefOf(brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue' }).data);
+    const given = brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue' });
     const params = { ...given.applyWith, text: 'x' };
     expect(refusalOf(run(harness, 'scene.apply', params)).code).toBe('permission-denied');
     expect(refusalOf(harness.external.call({ name: 'scene.apply', callId: 'ext', params }, { turnId: 'ext' })).code).toBe('permission-denied');
@@ -559,7 +553,7 @@ describe('dialogue.apply', () => {
     const state = project();
     const { harness } = hostOf(state);
     const before = snapshotOf(state);
-    const given = briefOf(brief(harness, 'dialogue.brief', { doc: TAVERN, instruction: 'A thank-you.' }).data);
+    const given = brief(harness, 'dialogue.brief', { doc: TAVERN, instruction: 'A thank-you.' });
     expect(given.applyWith).toEqual({ doc: TAVERN, briefId: given.briefId });
     const done = valueOf(apply(harness, 'dialogue.apply', { ...given.applyWith, ink: `${INK}\n` }));
     expect(getBody(state, TAVERN)).toContain('Thanks for the drink.');
@@ -581,7 +575,7 @@ describe('dialogue.apply', () => {
 
     const named = make();
     const { harness } = hostOf(named);
-    const given = briefOf(brief(harness, 'dialogue.brief', { doc: TAVERN, instruction: 'x', fromBeats: ['first'] }).data);
+    const given = brief(harness, 'dialogue.brief', { doc: TAVERN, instruction: 'x', fromBeats: ['first'] });
     expect(given.applyWith).toEqual({ doc: TAVERN, fromBeats: ['first'], briefId: given.briefId });
     valueOf(apply(harness, 'dialogue.apply', { ...given.applyWith, ink: INK }));
     const after = positions(named);
@@ -590,7 +584,7 @@ describe('dialogue.apply', () => {
 
     const bare = make();
     const other = hostOf(bare);
-    const plain = briefOf(brief(other.harness, 'dialogue.brief', { doc: TAVERN, instruction: 'x' }).data);
+    const plain = brief(other.harness, 'dialogue.brief', { doc: TAVERN, instruction: 'x' });
     expect(plain.applyWith).toEqual({ doc: TAVERN, briefId: plain.briefId });
     valueOf(apply(other.harness, 'dialogue.apply', { ...plain.applyWith, ink: INK }));
     const appended = positions(bare);
@@ -601,7 +595,7 @@ describe('dialogue.apply', () => {
     const state = project();
     const { harness } = hostOf(state);
     const before = snapshotOf(state);
-    const given = briefOf(brief(harness, 'dialogue.brief', { doc: TAVERN, instruction: 'x' }).data);
+    const given = brief(harness, 'dialogue.brief', { doc: TAVERN, instruction: 'x' });
     const error = refusalOf(apply(harness, 'dialogue.apply', { ...given.applyWith, ink: ['=== reply ===', '* [Unclosed choice', '-> END'].join('\n') }));
     expect(error.message).toMatch(/compile/i);
     expect(snapshotOf(state)).toBe(before);
@@ -612,8 +606,8 @@ describe('dialogue.apply', () => {
   it('refuses a stale brief when the container changed, naming it by title', () => {
     const state = project();
     const { harness } = hostOf(state);
-    const given = briefOf(brief(harness, 'dialogue.brief', { doc: TAVERN, instruction: 'x' }).data);
-    const second = briefOf(brief(harness, 'dialogue.brief', { doc: TAVERN, instruction: 'y' }).data);
+    const given = brief(harness, 'dialogue.brief', { doc: TAVERN, instruction: 'x' });
+    const second = brief(harness, 'dialogue.brief', { doc: TAVERN, instruction: 'y' });
     valueOf(apply(harness, 'dialogue.apply', { ...second.applyWith, ink: INK }));
     const stale = refusalOf(apply(harness, 'dialogue.apply', { ...given.applyWith, ink: OTHER_INK }));
     expect(stale.code).toBe('revision-conflict');
@@ -632,7 +626,7 @@ describe('the rules of the project hold for a brief and an apply as they hold fo
     const state = project();
     secret(state);
     const { harness } = hostOf(state, () => ({ rules: [{ effect: 'deny', tool: 'scene.draft', scope: { subtree: CHAPTER_HIDDEN }, access: 'read', source: 'project' }] }));
-    const data = briefOf(brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue', include_forward_outline: true }).data);
+    const data = brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue', include_forward_outline: true });
     const text = JSON.stringify(data);
     expect(text).not.toContain('third stone');
     expect(text).not.toContain('The Secret');
@@ -648,7 +642,7 @@ describe('the rules of the project hold for a brief and an apply as they hold fo
     secret(state);
     const rules: RulesProvider = () => ({ rules: [{ effect: 'deny', tool: 'scene.brief', scope: { subtree: CHAPTER_HIDDEN }, access: 'read', source: 'project' }] });
     const { harness } = hostOf(state, rules);
-    expect(JSON.stringify(brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue', include_forward_outline: true }).data)).not.toContain('third stone');
+    expect(JSON.stringify(brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue', include_forward_outline: true }))).not.toContain('third stone');
   });
 
   it('does not name a withheld document when the title of an apply is ambiguous, in the check the server runs before it asks', () => {
@@ -658,7 +652,7 @@ describe('the rules of the project hold for a brief and an apply as they hold fo
     addDocument(state, { id: 'n_TW1N000002', parentId: CHAPTER_HIDDEN, title: 'Twin', body: 'b', now: OPENED });
     const ledger = createBriefLedger({ now: () => clock.now() });
     const { harness } = hostOf(state, () => ({ rules: [{ effect: 'deny', tool: 'scene.draft', scope: { subtree: CHAPTER_HIDDEN }, access: 'read', source: 'project' }] }), ledger);
-    const given = briefOf(brief(harness, 'scene.brief', { doc: 'n_TW1N000001', instruction: 'x', mode: 'continue' }).data);
+    const given = brief(harness, 'scene.brief', { doc: 'n_TW1N000001', instruction: 'x', mode: 'continue' });
     const params = { doc: 'Twin', text: 'x', mode: 'continue', briefId: given.briefId };
     const hidden = harness.withheld('scene.apply');
     expect(hidden.has('n_TW1N000002')).toBe(true);
@@ -672,7 +666,7 @@ describe('the rules of the project hold for a brief and an apply as they hold fo
     secret(state);
     const ledger = createBriefLedger({ now: () => clock.now() });
     const { harness } = hostOf(state, () => ({ rules: [{ effect: 'deny', tool: 'scene.draft', scope: { subtree: CHAPTER_HIDDEN }, access: 'read', source: 'project' }] }), ledger);
-    const given = briefOf(brief(harness, 'scene.brief', { doc: LANDING, instruction: 'x', mode: 'continue' }).data);
+    const given = brief(harness, 'scene.brief', { doc: LANDING, instruction: 'x', mode: 'continue' });
     const hidden = harness.withheld('scene.apply');
     const params = { doc: 'The Secret', text: 'x', mode: 'continue', briefId: given.briefId };
     // The server's check leaves it to the gate; the held check, if reached, refuses without a title.
@@ -700,7 +694,7 @@ describe('the rules of the project hold for a brief and an apply as they hold fo
     expect(hidden.code).toBe('permission-denied');
     expect(JSON.stringify(hidden)).not.toContain('third stone');
     // A write-lock leaves the brief (a read) alone, and refuses the apply.
-    const given = briefOf(brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue' }).data);
+    const given = brief(harness, 'scene.brief', { doc: LANDING, instruction: 'Carry on.', mode: 'continue' });
     const locked = refusalOf(apply(harness, 'scene.apply', { ...given.applyWith, text: 'x' }));
     expect(locked.code).toBe('permission-denied');
     expect(locked.message).toContain('Locked');

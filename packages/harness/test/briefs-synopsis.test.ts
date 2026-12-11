@@ -4,14 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { setBody } from '@caotang/store';
 import { parseSynopsisReply, synopsisBriefRefusal } from '../src/tools/synopsis-external.js';
 import { FRIEND, LANDING, LANDING_BODY, refusalOf, snapshotOf, STORM, valueOf } from './fixtures.js';
-import { project, hostOf, brief, apply, synopsisBriefOf, external } from './brief-host.js';
+import { project, hostOf, brief, apply, external, type SynopsisBriefData } from './brief-host.js';
 
 describe('synopsis.brief and synopsis.apply', () => {
-
   it('accepts a synopsis within 2,000 code points even when emoji take more UTF-16 units', () => {
     const state = project();
     const { harness } = hostOf(state);
-    const given = synopsisBriefOf(brief(harness, 'synopsis.brief', { docs: [LANDING] }).data);
+    const given = brief<SynopsisBriefData>(harness, 'synopsis.brief', { docs: [LANDING] });
     const emoji = Array.from({ length: 50 }, () => '😀'.repeat(21)).join(' ');
     expect([...emoji]).toHaveLength(1099);
     expect(emoji.length).toBeGreaterThan(2000);
@@ -26,7 +25,7 @@ describe('synopsis.brief and synopsis.apply', () => {
     expect(duplicate.code).toBe('invalid-params');
     expect(duplicate.message).toContain('"The Landing" is named twice');
 
-    const given = synopsisBriefOf(brief(harness, 'synopsis.brief', { docs: [LANDING] }).data);
+    const given = brief<SynopsisBriefData>(harness, 'synopsis.brief', { docs: [LANDING] });
     const duplicateApply = refusalOf(apply(harness, 'synopsis.apply', { ...given.applyWith, docs: [LANDING, 'The Landing'], reply: JSON.stringify({ items: [{ docId: LANDING, synopsis: 'One.' }] }) }));
     expect(duplicateApply.message).toContain('"The Landing" is named twice');
   });
@@ -54,7 +53,7 @@ describe('synopsis.brief and synopsis.apply', () => {
 
   it('keeps the document text out of a notes-only brief, and refuses notes-only for a document without notes', () => {
     const { harness } = hostOf(project());
-    const data = synopsisBriefOf(brief(harness, 'synopsis.brief', { docs: [LANDING], source: 'notes' }).data);
+    const data = brief<SynopsisBriefData>(harness, 'synopsis.brief', { docs: [LANDING], source: 'notes' });
     const sent = data.calls[0]?.messages.map((message) => message.content).join('\n') ?? '';
     expect(sent).toContain('Fix pacing in the last three paragraphs.');
     expect(sent).toContain('The text of this document is not sent');
@@ -68,7 +67,7 @@ describe('synopsis.brief and synopsis.apply', () => {
     const state = project();
     const before = snapshotOf(state);
     const { harness } = hostOf(state);
-    const given = synopsisBriefOf(brief(harness, 'synopsis.brief', { docs: [LANDING, STORM], max_words: 20 }).data);
+    const given = brief<SynopsisBriefData>(harness, 'synopsis.brief', { docs: [LANDING, STORM], max_words: 20 });
     const reply = JSON.stringify({ items: [
       { docId: LANDING, synopsis: 'Elena returns home.' },
       { docId: STORM, synopsis: 'The lamp fails in rain.' },
@@ -85,7 +84,7 @@ describe('synopsis.brief and synopsis.apply', () => {
     const state = project();
     const before = snapshotOf(state);
     const { harness } = hostOf(state);
-    const given = synopsisBriefOf(brief(harness, 'synopsis.brief', { docs: [LANDING, STORM] }).data);
+    const given = brief<SynopsisBriefData>(harness, 'synopsis.brief', { docs: [LANDING, STORM] });
     const malformed = refusalOf(apply(harness, 'synopsis.apply', { ...given.applyWith, reply: 'not json' }));
     expect(malformed.message).toContain('not valid JSON');
     const missing = refusalOf(apply(harness, 'synopsis.apply', { ...given.applyWith, reply: JSON.stringify({ items: [{ docId: LANDING, synopsis: 'Only one.' }] }) }));
@@ -131,7 +130,7 @@ describe('synopsis.brief and synopsis.apply', () => {
   it('refuses a synopsis or notes edit since the brief before anything is written', () => {
     const state = project();
     const { harness } = hostOf(state);
-    const given = synopsisBriefOf(brief(harness, 'synopsis.brief', { docs: [LANDING] }).data);
+    const given = brief<SynopsisBriefData>(harness, 'synopsis.brief', { docs: [LANDING] });
     const reply = JSON.stringify({ items: [{ docId: LANDING, synopsis: 'One.' }] });
     const node = state.manifest.tree.find((candidate) => candidate.id === LANDING);
     expect(node).toBeDefined();
@@ -152,7 +151,7 @@ describe('synopsis.brief and synopsis.apply', () => {
   it('refuses a reply when the shared assembly context changed since the brief', () => {
     const state = project();
     const { harness } = hostOf(state);
-    const given = synopsisBriefOf(brief(harness, 'synopsis.brief', { docs: [STORM] }).data);
+    const given = brief<SynopsisBriefData>(harness, 'synopsis.brief', { docs: [STORM] });
     const reply = JSON.stringify({ items: [{ docId: STORM, synopsis: 'Two.' }] });
     setBody(state, LANDING, 'The earlier crossing changed.');
     const stale = refusalOf(apply(harness, 'synopsis.apply', { ...given.applyWith, reply }));
@@ -164,7 +163,7 @@ describe('synopsis.brief and synopsis.apply', () => {
   it('refuses a changed batch shape and a stale document by title before anything is written', () => {
     const state = project();
     const { harness } = hostOf(state);
-    const given = synopsisBriefOf(brief(harness, 'synopsis.brief', { docs: [LANDING, STORM] }).data);
+    const given = brief<SynopsisBriefData>(harness, 'synopsis.brief', { docs: [LANDING, STORM] });
     const reply = JSON.stringify({ items: [
       { docId: LANDING, synopsis: 'One.' },
       { docId: STORM, synopsis: 'Two.' },

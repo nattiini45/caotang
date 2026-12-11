@@ -5,6 +5,7 @@
 
 import { textOf, type ChatMessage, type MessageContent } from '@caotang/gateway';
 import { addDocument, type ProjectState } from '@caotang/store';
+import { expect } from 'vitest';
 import { createBriefLedger, createBriefPorts, createProductHarness, type Harness, type RulesProvider } from '../src/index.js';
 import { withResultChecks } from '../src/testing.js';
 import { createHostModelPorts, hostModelToolEntries } from '../src/tools/host-pair.js';
@@ -37,9 +38,9 @@ export function hostOf(state: ProjectState, rules?: RulesProvider, ledger = crea
   return { harness, ledger };
 }
 
-/** A brief, as an external host asks for it. */
-export function brief(harness: Harness, name: string, params: Record<string, unknown>) {
-  return valueOf(external(harness, name, params));
+/** A brief's data, as an external host asks for it and reads it. */
+export function brief<T = Brief>(harness: Harness, name: string, params: Record<string, unknown>): T {
+  return valueOf(external(harness, name, params)).data as T;
 }
 
 /** A call as an external host makes it, under a fresh callId unless the test names one (a replay reuses its id). */
@@ -62,8 +63,6 @@ export interface Brief {
   readonly expiresAt: string;
 }
 
-export const briefOf = (data: unknown): Brief => data as Brief;
-
 /**
  * The messages with the envelope ids made one. A turn's envelopes carry its own id, and a brief's the fixed one (a host's prompt has no
  * turn); every other byte is the same.
@@ -80,7 +79,6 @@ export interface SynopsisBriefData {
   readonly applyWith: Record<string, unknown>;
   readonly applyTool: string;
 }
-export const synopsisBriefOf = (data: unknown): SynopsisBriefData => data as SynopsisBriefData;
 
 const SCENE = 'n_SCRN000001';
 const BODY = 'INT. HARBOUR - NIGHT\n\nELENA waits.\n\nELENA\nI was gone nine years.\n';
@@ -94,11 +92,23 @@ export function stateWithShot() {
   const state = project();
   addDocument(state, { id: SCENE, parentId: 'manuscript', title: 'Harbour', kind: 'screenplay', body: BODY, now: OPENED });
   const host = hostOf(state);
-  const given = briefOf(brief(host.harness, 'shots.brief', { doc: 'Harbour' }).data);
+  const given = brief(host.harness, 'shots.brief', { doc: 'Harbour' });
   valueOf(apply(host.harness, 'shots.apply', { ...given.applyWith, reply: SHOTS_REPLY }));
   const shot = state.manifest.tree.find((node) => node.type === 'shot');
   if (shot === undefined) throw new Error('fixture made no shot');
   return { state, ...host, shotId: shot.id };
+}
+
+/** A runway-gen4 prompt drafted into the shot through prompt.brief and prompt.apply, as a variant needs one first. */
+export function draftPrompt(harness: Harness, shotId: string, reply = PROMPT_REPLY) {
+  const drafted = brief(harness, 'prompt.brief', { shot: shotId, vendor: 'runway-gen4' });
+  return valueOf(apply(harness, 'prompt.apply', { ...drafted.applyWith, reply }));
+}
+
+/** Holds that the findings inbox has no run and no finding: nothing was recorded. */
+export function expectNothingRecorded(state: ProjectState): void {
+  expect(state.coherence?.runs ?? []).toEqual([]);
+  expect(state.coherence?.findings ?? []).toEqual([]);
 }
 
 /** The coherence pair’s fixture: a full-scope factual review of the two chapters, and the replies a host model gives. */
@@ -129,11 +139,26 @@ export const verificationReply = JSON.stringify({
   }],
 });
 
+type Prompt = { system: string; user: string; jsonSchemaHint: unknown };
+
+/** What an extraction-only coherence.apply returns: the verification prompts, and the arguments to send back with their replies. */
+export type VerificationPhase = {
+  readonly phase: string;
+  readonly outputSchema: unknown;
+  readonly applyWith: Record<string, unknown>;
+  readonly batches: readonly { readonly pairIds: string[]; readonly prompt: Prompt }[];
+};
+
+/** An extraction-only coherence.apply, under the callId `name`. */
+export function verificationPhase(harness: Harness, applyWith: Record<string, unknown>, name: string, extraction: Record<string, string> = extractionParams): VerificationPhase {
+  return valueOf(external(harness, 'coherence.apply', { ...applyWith, extraction }, callId(name))).data as VerificationPhase;
+}
+
 export function briefCoherence(harness: Harness) {
   return valueOf(external(harness, 'coherence.brief', { scope, categories: ['factual'] }, callId('coherence-brief'))).data as {
     briefId: string;
     outputSchema: unknown;
-    documents: { docId: string; prompt: { system: string; user: string; jsonSchemaHint: unknown } }[];
+    documents: { docId: string; prompt: Prompt }[];
     applyWith: Record<string, unknown>;
   };
 }

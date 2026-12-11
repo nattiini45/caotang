@@ -5,11 +5,10 @@ import { addDocument, getBody, getRevision, setBody } from '@caotang/store';
 import { createBriefLedger } from '../src/index.js';
 import { coherenceBriefRefusal } from '../src/tools/coherence-external.js';
 import { callId, clock, ENTRY, LANDING, OPENED, refusalOf, STORM, valueOf } from './fixtures.js';
-import { project, hostOf, apply, extractionParams, verificationReply, briefCoherence, external } from './brief-host.js';
+import { project, hostOf, apply, extractionParams, verificationReply, briefCoherence, external, expectNothingRecorded, verificationPhase } from './brief-host.js';
 
 describe('coherence.brief and coherence.apply', () => {
   const scope = { mode: 'full' as const };
-
 
   it('returns extraction prompts, then verification prompts, and only the complete apply writes derived findings', () => {
     const state = project();
@@ -20,15 +19,14 @@ describe('coherence.brief and coherence.apply', () => {
     expect(given.documents[0]?.prompt.user).toContain('The ferry was late, as always.');
     expect(given.documents[0]?.prompt.system).toContain('factual');
 
-    const extracted = valueOf(external(harness, 'coherence.apply', { ...given.applyWith, extraction: extractionParams }, callId('coherence-extracted'))).data as { phase: string; outputSchema: unknown; applyWith: Record<string, unknown>; batches: { pairIds: string[]; prompt: { system: string; user: string; jsonSchemaHint: unknown } }[] };
+    const extracted = verificationPhase(harness, given.applyWith, 'coherence-extracted');
     expect(extracted.phase).toBe('verification');
     expect(extracted.batches).toHaveLength(1);
     expect(extracted.outputSchema).toEqual(extracted.batches[0]?.prompt.jsonSchemaHint);
     expect(extracted.batches[0]?.pairIds).toEqual(['p1']);
     expect(extracted.batches[0]?.prompt.user).toContain('The ferry was late, as always.');
     expect(extracted.batches[0]?.prompt.user).toContain('The lamp failed.');
-    expect(state.coherence?.runs ?? []).toEqual([]);
-    expect(state.coherence?.findings ?? []).toEqual([]);
+    expectNothingRecorded(state);
 
     const completed = apply(harness, 'coherence.apply', { ...extracted.applyWith, extraction: extractionParams, verification: [verificationReply] });
     const data = valueOf(completed).data as { phase: string; runId: string; findingsUpserted: number; status: string };
@@ -50,13 +48,12 @@ describe('coherence.brief and coherence.apply', () => {
     expect((state.coherence?.reviewState as Record<string, { lastReviewedRevision: number }>)[LANDING]?.lastReviewedRevision).toBe(getRevision(state, LANDING));
   });
 
-
   it('records an empty review only when verification is an explicit empty list', () => {
     const state = project();
     const { harness } = hostOf(state);
     const given = briefCoherence(harness);
     const empty = Object.fromEntries(given.documents.map((document) => [document.docId, JSON.stringify({ spans: [] })]));
-    const prepared = valueOf(external(harness, 'coherence.apply', { ...given.applyWith, extraction: empty }, callId('coherence-empty-prepare'))).data as { phase: string; batches: unknown[]; applyWith: Record<string, unknown> };
+    const prepared = verificationPhase(harness, given.applyWith, 'coherence-empty-prepare', empty);
     expect(prepared).toMatchObject({ phase: 'verification', batches: [] });
     expect(state.coherence?.runs ?? []).toEqual([]);
 
@@ -70,13 +67,12 @@ describe('coherence.brief and coherence.apply', () => {
     const state = project();
     const { harness } = hostOf(state);
     const given = briefCoherence(harness);
-    const prepared = valueOf(external(harness, 'coherence.apply', { ...given.applyWith, extraction: extractionParams }, callId('coherence-incomplete-prepare'))).data as { applyWith: Record<string, unknown> };
+    const prepared = verificationPhase(harness, given.applyWith, 'coherence-incomplete-prepare');
     const incomplete = JSON.stringify({ verdicts: [] });
     const refused = apply(harness, 'coherence.apply', { ...prepared.applyWith, extraction: extractionParams, verification: [incomplete] });
     expect(refused.ok).toBe(false);
     if (!refused.ok) expect(refused.error.message).toContain('judged 0 of 1 pairs');
-    expect(state.coherence?.runs ?? []).toEqual([]);
-    expect(state.coherence?.findings ?? []).toEqual([]);
+    expectNothingRecorded(state);
   });
 
   it('refuses verification prompts over the response cap before returning them', () => {
@@ -100,8 +96,7 @@ describe('coherence.brief and coherence.apply', () => {
     expect(refused.code).toBe('limit-exceeded');
     expect(refused.message).toContain('32,000-token response cap');
     expect(refused.correctiveHint).toContain('narrow the scope');
-    expect(state.coherence?.runs ?? []).toEqual([]);
-    expect(state.coherence?.findings ?? []).toEqual([]);
+    expectNothingRecorded(state);
   });
 
   it('refuses a scope over the twenty-document guard before a brief is minted', () => {
@@ -120,7 +115,7 @@ describe('coherence.brief and coherence.apply', () => {
     const given = briefCoherence(harness);
     const valid = (JSON.parse(verificationReply) as { verdicts: unknown[] }).verdicts[0];
     const padded = JSON.stringify({ verdicts: [valid, ...Array.from({ length: 500 }, () => ({ pairId: 'unknown-pair' }))] });
-    const prepared = valueOf(external(harness, 'coherence.apply', { ...given.applyWith, extraction: extractionParams }, callId('coherence-notes-prepare'))).data as { applyWith: Record<string, unknown> };
+    const prepared = verificationPhase(harness, given.applyWith, 'coherence-notes-prepare');
     const completed = apply(harness, 'coherence.apply', { ...prepared.applyWith, extraction: extractionParams, verification: [padded] });
     expect(completed.ok).toBe(true);
     const notes = state.coherence?.runs[0]?.notes ?? [];
@@ -136,13 +131,12 @@ describe('coherence.brief and coherence.apply', () => {
     const direct = refusalOf(external(harness, 'coherence.apply', { ...given.applyWith, extraction: extractionParams, verification: [verificationReply] }, callId('coherence-unprepared')));
     expect(direct.message).toContain('has not formed verification prompts');
 
-    const prepared = valueOf(external(harness, 'coherence.apply', { ...given.applyWith, extraction: extractionParams }, callId('coherence-binding-prepare'))).data as { applyWith: Record<string, unknown> };
+    const prepared = verificationPhase(harness, given.applyWith, 'coherence-binding-prepare');
     expect(prepared.applyWith['briefId']).not.toBe(given.briefId);
     const substituted = { ...extractionParams, [STORM]: JSON.stringify({ spans: [] }) };
     const wrong = refusalOf(external(harness, 'coherence.apply', { ...prepared.applyWith, extraction: substituted, verification: [verificationReply] }, callId('coherence-wrong-extraction')));
     expect(wrong.message).toContain('another extraction');
-    expect(state.coherence?.runs ?? []).toEqual([]);
-    expect(state.coherence?.findings ?? []).toEqual([]);
+    expectNothingRecorded(state);
   });
 
   it('refuses malformed extraction and verification replies before anything is recorded', () => {
@@ -152,11 +146,10 @@ describe('coherence.brief and coherence.apply', () => {
     const malformed = refusalOf(external(harness, 'coherence.apply', { ...given.applyWith, extraction: { ...extractionParams, [LANDING]: 'not json' } }, callId('coherence-bad-extraction')));
     expect(malformed.message).toContain('the reply is not JSON');
 
-    const prepared = valueOf(external(harness, 'coherence.apply', { ...given.applyWith, extraction: extractionParams }, callId('coherence-malformed-prepare'))).data as { applyWith: Record<string, unknown> };
+    const prepared = verificationPhase(harness, given.applyWith, 'coherence-malformed-prepare');
     const badVerification = refusalOf(external(harness, 'coherence.apply', { ...prepared.applyWith, extraction: extractionParams, verification: ['not json'] }, callId('coherence-bad-verification')));
     expect(badVerification.message).toContain('the reply is not JSON');
-    expect(state.coherence?.runs ?? []).toEqual([]);
-    expect(state.coherence?.findings ?? []).toEqual([]);
+    expectNothingRecorded(state);
   });
 
   it('refuses a malformed scope in ask-rule preflight instead of throwing', () => {
