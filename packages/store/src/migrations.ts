@@ -14,11 +14,8 @@ import { FORMAT_VERSION, type Manifest } from './manifest.js';
 export const FIRST_FORMAT_VERSION = 1;
 
 /**
- * One `v(n) → v(n+1)` step.
- *
- * `run` takes the manifest as plain JSON data and returns the upgraded content.
- * It must not set `formatVersion` — {@link runMigrations} stamps that from `to`.
- * Throwing aborts the open; there is no partial-migration result.
+ * One `v(n) → v(n+1)` step. `run` takes the manifest as plain JSON data and returns the upgraded content; {@link runMigrations}
+ * stamps `formatVersion` from `to`. Throwing aborts the open; there is no partial-migration result.
  */
 export interface Migration {
   /** the version this step upgrades *from* */
@@ -132,12 +129,8 @@ export interface MigrationResult {
 }
 
 /**
- * Run `input` up to `target`, one registered step at a time.
- *
- * Pure: the input is not mutated, and on any failure nothing is returned at all.
- * An input already at or beyond `target` is returned as-is with no steps run —
- * refusing a *newer* manifest is the version gate's job in `validate.ts`, not
- * this function's, so that the two decisions stay in one place.
+ * Run `input` up to `target`, one registered step at a time. Pure: the input is not mutated, and a failure returns nothing. An
+ * input already at or beyond `target` is returned as-is; refusing a newer manifest is the version gate's job (`validate.ts`).
  */
 export function runMigrations(
   registry: MigrationRegistry,

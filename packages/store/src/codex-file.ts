@@ -40,16 +40,9 @@ export interface CodexFrontMatter {
   details?: Record<string, unknown>;
   references?: unknown[];
   relations?: unknown[];
-  /**
-   * codex.md §10 K4: the entry's provenance. The writer always passes it; a file
-   * written before K4 has no key, and the reader reads that absence as `'manual'`
-   * (project-format §2), so the field is optional here only for those files.
-   */
+  /** codex.md §10 K4: the entry's provenance. Optional only for a file written before K4, which reads as `'manual'`. */
   origin?: CodexOrigin;
-  /**
-   * codex.md §10 K4: the citations behind the entry (codex.md §2's `EntrySource`).
-   * Written only when there are some, and absent reads as none.
-   */
+  /** codex.md §10 K4: the citations behind the entry (codex.md §2's `EntrySource`). Written only when there are some. */
   sources?: CodexSource[];
 }
 
@@ -58,18 +51,11 @@ export interface ParsedCodexFile {
   frontMatter: CodexFrontMatter & { origin: CodexOrigin; sources: CodexSource[] };
   /** The entry description — the AI-facing payload, Markdown, verbatim. */
   description: string;
-  /**
-   * One line per value a closed enum changed on the way in, worded as the manifest
-   * path words the same coercion (codex.md §2). Empty for a clean file. The codec
-   * has no notice channel, so the load that reads the file raises these.
-   */
+  /** One line per value changed or dropped on the way in (codex.md §2), which the load raises as notices. Empty for a clean file. */
   coercions: string[];
 }
 
-/**
- * codex.md §3's key order, then codex.md §10 K4's two provenance keys. The front
- * matter is a fixed-order contract like the manifest's.
- */
+/** codex.md §3's fixed key order, with codex.md §10 K4's two provenance keys. */
 const KEY_ORDER = [
   'id',
   'name',
@@ -209,9 +195,7 @@ function parseSources(raw: string | null | undefined, coercions: string[]): Code
       coercions.push(`${where} is not an object; citation dropped`);
       return;
     }
-    const candidate = item;
-    const docId = candidate['docId'];
-    const quote = candidate['quote'];
+    const { docId, quote } = item;
     if (typeof docId !== 'string' || docId === '') {
       coercions.push(`${where} needs a docId; citation dropped`);
       return;
@@ -220,14 +204,14 @@ function parseSources(raw: string | null | undefined, coercions: string[]): Code
       coercions.push(`${where} needs a quote; citation dropped`);
       return;
     }
-    const problem = citationOffsetProblem(candidate);
+    const problem = citationOffsetProblem(item);
     if (problem !== undefined) {
       coercions.push(`${where} ${problem}; citation dropped`);
       return;
     }
     // Built field by field, so an unknown key is not carried and an absent optional stays absent; citationOffsetProblem typed the rest.
     const citation: CodexSource = { docId, quote };
-    const { from, to, extractedAt } = candidate;
+    const { from, to, extractedAt } = item;
     if (from !== undefined) citation.from = from as number;
     if (to !== undefined) citation.to = to as number;
     if (extractedAt !== undefined) citation.extractedAt = extractedAt as string;
@@ -254,14 +238,16 @@ export function formatCodexFrontMatter(fm: CodexFrontMatter): string {
     attachments: emitFlowSequence(fm.attachments),
     keywords: emitFlowSequence(fm.keywords),
   };
+  // A JSON value in one double-quoted scalar, since the shared front-matter subset has no nesting.
+  const quotedJson = (value: unknown): string => JSON.stringify(JSON.stringify(value));
   // Sources only when there are some, so a manual entry with no citations keeps the file it had before K4.
   if (fm.origin !== undefined) values.origin = emitScalar(fm.origin);
-  if (fm.sources !== undefined && fm.sources.length > 0) values.sources = JSON.stringify(JSON.stringify(fm.sources));
+  if (fm.sources !== undefined && fm.sources.length > 0) values.sources = quotedJson(fm.sources);
   if (fm.visualRefs !== undefined && fm.visualRefs.length > 0) values.visualRefs = emitFlowSequence(fm.visualRefs);
-  if (fm.citation !== undefined && Object.keys(fm.citation).length > 0) values.citation = JSON.stringify(JSON.stringify(fm.citation));
-  if (fm.details !== undefined) values.details = JSON.stringify(JSON.stringify(fm.details));
-  if (fm.references !== undefined && fm.references.length > 0) values.references = JSON.stringify(JSON.stringify(fm.references));
-  if (fm.relations !== undefined && fm.relations.length > 0) values.relations = JSON.stringify(JSON.stringify(fm.relations));
+  if (fm.citation !== undefined && Object.keys(fm.citation).length > 0) values.citation = quotedJson(fm.citation);
+  if (fm.details !== undefined) values.details = quotedJson(fm.details);
+  if (fm.references !== undefined && fm.references.length > 0) values.references = quotedJson(fm.references);
+  if (fm.relations !== undefined && fm.relations.length > 0) values.relations = quotedJson(fm.relations);
   const lines = KEY_ORDER.flatMap((key) => {
     const value = values[key];
     return value === undefined ? [] : [`${key}: ${value}`];

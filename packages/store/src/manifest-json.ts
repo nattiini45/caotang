@@ -1,20 +1,11 @@
 /**
  * Manifest serializer — [project-format.md §2](docs/architecture/project-format.md).
  *
- * §2 is normative about layout, not just about content: pretty-printed JSON,
- * 2-space indent, keys in a fixed order, and one array element per line for
- * `tree[]`. That exists so that a rename, a reorder, or an agent edit produces
- * a one-line git diff instead of a reformatted file — the whole point of the
- * opaque-id design. So this is a hand-written emitter, not `JSON.stringify`:
- * `JSON.stringify` cannot express the fixed key order or the one-element-per-
- * line rule, and a post-hoc formatter would fight every future writer.
+ * §2 fixes the layout, not just the content: 2-space indent, a fixed key order and one `tree[]` element per line, so a rename or
+ * an agent edit is a one-line git diff. `JSON.stringify` cannot express that, so this is a hand-written emitter.
  *
- * Only the schema is emitted. Unknown fields found on load are deliberately
- * dropped here — §6: "unknown fields on load are preserved in memory and
- * dropped on next save, with a one-time notice."
- *
- * The writer does not migrate. Production can write either supported version,
- * marking a v1 artifact v2 only if it emits codex data a v1-only build would lose.
+ * Only the schema is emitted: unknown fields found on load are dropped here (§6). The writer does not migrate; it raises the
+ * version only as far as the codex data it writes needs (`requiredManifestVersion`).
  */
 
 import type { HookCheck, ProjectHook, ProjectMacro } from '@caotang/bus';
@@ -44,13 +35,7 @@ import {
 
 const INDENT = '  ';
 
-/**
- * How a value that cannot be written is named in the error that says so.
- *
- * A refused write has to be *actionable*: the caller has to be able to say
- * which field was missing, and the field's name is in the message — the value
- * is only there so a wrong *type* can be told from a missing one.
- */
+/** How a value that cannot be written is named in the refusal, so a wrong type can be told from a missing field. */
 function describeValue(value: unknown): string {
   if (value === undefined) return 'nothing';
   if (value === null) return 'null';
@@ -60,16 +45,8 @@ function describeValue(value: unknown): string {
 }
 
 /**
- * A JSON string for a field the writer must have.
- *
- * `JSON.stringify(undefined)` is `undefined`, and the emitter pasted it into
- * the file as the bare word `undefined` — which is not JSON, so the manifest a
- * save had just written could not be parsed by the next open. A field that
- * cannot be encoded is a **refusal**, not a warning: the write fails before
- * anything reaches the disk, and the error names the field.
- *
- * `field` is the field's name in the manifest, so the error can say which one
- * is missing rather than only that something is.
+ * A JSON string for a field the writer must have. A value that cannot be encoded is a refusal naming the field, before anything
+ * reaches the disk: written, it would be the bare word `undefined`, which the next open cannot parse.
  */
 function str(value: string, field: string): string {
   if (typeof value !== 'string') {
@@ -85,10 +62,7 @@ function strOrNull(value: string | null, field: string): string {
 function scalar(value: string | number | boolean | null, field: string): string {
   if (value === null) return 'null';
   if (typeof value === 'number') {
-    // `String()` writes a non-finite number bare (`from: NaN`), which is not
-    // JSON and fails the next load, so the write is refused and the field is
-    // named. The load drops the values that could get here (validate.ts), and
-    // this is the second guard.
+    // `String()` writes a non-finite number bare (`from: NaN`), which fails the next load; the load drops these first.
     if (!Number.isFinite(value)) {
       throw new Error(`cannot write "${field}": ${String(value)} is not a JSON number`);
     }
@@ -102,22 +76,9 @@ function scalar(value: string | number | boolean | null, field: string): string 
 }
 
 /**
- * A JSON value for a saved-filter criterion or a node's media metadata.
- *
- * A filter criterion's value is a string, a number, a boolean, null or a list
- * of strings (binder-filters §2's criteria, and validate.ts `isCriterionValue`
- * — the load drops a filter whose criterion the writer could not write back);
- * a node's `shot`/`dialogue` metadata goes through here as the object it is
- * (project-format.md §2's media note). Either way the value is written as the
- * JSON it is, bare, so the file reads as JSON rather than as a quoted list.
- *
- * The whole value is checked, not only its top: a number has to be finite and
- * a BigInt cannot appear at all, because `JSON.stringify` writes NaN and
- * Infinity as `null` — a save that silently changes the value — and throws an
- * unnamed `TypeError` for a BigInt. A node's media metadata is an object, so a
- * check of the top alone would never see what is inside it. Both are refusals
- * here, naming the field, so the write either tells the truth or does not
- * happen.
+ * A value written as the JSON it is: a saved-filter criterion, a node's media metadata, a codex detail. The whole value is checked
+ * (json-value.ts), because `JSON.stringify` silently writes NaN as `null` and throws an unnamed `TypeError` for a BigInt; either
+ * is a refusal here that names the field.
  */
 function criterion(value: unknown, field: string): string {
   const problem = jsonValueProblem(value);
@@ -165,6 +126,11 @@ function oneLine(pairs: readonly [string, string][]): string {
   return `{ ${pairs.map(([k, v]) => `${key(k)}: ${v}`).join(', ')} }`;
 }
 
+/** {@link oneLine}, or `{}` when there is nothing to write. */
+function inlineOrEmpty(pairs: readonly [string, string][]): string {
+  return pairs.length === 0 ? '{}' : oneLine(pairs);
+}
+
 function term(t: VocabularyTerm): string {
   return oneLine([
     ['id', str(t.id, 'vocabulary.id')],
@@ -174,12 +140,8 @@ function term(t: VocabularyTerm): string {
 }
 
 /**
- * The node fields the serializer writes only when they are present, with the writer for each.
- *
- * One record of what a node can carry: the serializer writes from this table, and the load's gate
- * (`test/read-refusal.test.ts`) builds its fixture from it, so a field added to a node cannot be
- * written without the gate seeing it too — the two halves cannot drift apart into a field the
- * writer writes and the load does not know.
+ * The node fields the serializer writes only when they are present, with the writer for each. The load's gate
+ * (`test/read-refusal.test.ts`) builds its fixture from this table, so a field the writer gains is one the gate sees.
  */
 export const OPTIONAL_NODE_FIELDS: readonly OptionalNodeField[] = (
   [
@@ -224,13 +186,8 @@ function node(n: TreeNode): string {
     ['synopsis', str(n.synopsis, 'node.synopsis')],
     ['notes', str(n.notes, 'node.notes')],
   ];
-  // The fields that are written only when they are present (project-format.md §2's media note, and the additive
-  // timestamps): a project with no media nodes and no timestamps round-trips with no new key. A shot's and a
-  // container's metadata is held as an object the storyboard and dialogue engines read, so it is written as one line of
-  // JSON: one node, one line, as the tree rule asks, and the key order is the one the engine gave it.
-  //
-  // The table is the writer's own record of them, so the load's gate can build its fixture from it and a field added to
-  // a node cannot be written without the gate seeing it too.
+  // Written only when present (project-format.md §2's media note), so a project without them round-trips with no new key. Media
+  // metadata is one line of JSON in the key order the engine gave it: one node, one line.
   for (const field of OPTIONAL_NODE_FIELDS) {
     const value = field.value(n);
     if (value === undefined) continue;
@@ -240,18 +197,12 @@ function node(n: TreeNode): string {
 }
 
 function source(source: CodexEntry['sources'][number]): string {
-  // codex.md §2's EntrySource, in its own key order. The optional fields are written
-  // when present and only then, so a citation with none of them is unchanged.
+  // codex.md §2's EntrySource, in its own key order; the optional fields only when present.
   const fields: [string, string][] = [
     ['docId', str(source.docId, 'source.docId')],
     ['quote', str(source.quote, 'source.quote')],
   ];
-  // The offsets go through `scalar`, whose number branch refuses a non-finite
-  // value rather than writing it bare (`from: NaN` is not JSON and fails the
-  // next load). The loader drops a citation with such an offset (validate.ts),
-  // so this is the second guard: a value that somehow got past the first
-  // refuses the save, and a serializer refusal leaves `caotang.json` itself
-  // unwritten, so the file stays parseable either way.
+  // `scalar` refuses a non-finite offset; the loader drops such a citation first.
   if (source.from !== undefined) fields.push(['from', scalar(source.from, 'source.from')]);
   if (source.to !== undefined) fields.push(['to', scalar(source.to, 'source.to')]);
   if (source.extractedAt !== undefined) fields.push(['extractedAt', str(source.extractedAt, 'source.extractedAt')]);
@@ -278,9 +229,7 @@ function codexEntry(c: CodexEntry): string {
     ['origin', str(c.origin, 'codex.origin')],
     ['sources', objectArray(c.sources.map(source), 2)],
   ];
-  // An entry restored by the §5.4 rebuild has no recorded timestamps, because
-  // codex.md §3's redundancy file does not carry them. Omitted rather than
-  // invented — same rule as the additive tree-node timestamps above.
+  // A §5.4-rebuilt entry has no timestamps (the redundancy file carries none): omitted, not invented.
   if (c.createdAt !== undefined) pairs.push(['createdAt', str(c.createdAt, 'codex.createdAt')]);
   if (c.updatedAt !== undefined) pairs.push(['updatedAt', str(c.updatedAt, 'codex.updatedAt')]);
   if (c.details !== undefined) pairs.push(['details', criterion(c.details, 'codex.details')]);
@@ -289,10 +238,7 @@ function codexEntry(c: CodexEntry): string {
   return oneLine(pairs);
 }
 
-/**
- * binder-filters §2. `root` is written only when the filter is scoped, so an unscoped filter round-trips with no new key.
- * The bug this replaces dropped the root on every save.
- */
+/** binder-filters §2. `root` is written only when the filter is scoped, so an unscoped filter round-trips with no new key. */
 function savedFilter(f: SavedFilter): string {
   const pairs: [string, string][] = [
     ['id', str(f.id, 'filter.id')],
@@ -307,10 +253,7 @@ function savedFilter(f: SavedFilter): string {
   return oneLine(pairs);
 }
 
-/**
- * goals-progress §2.2. `deadline` and `archived` are written only when present, so an open-ended goal carries no
- * empty key. A goal of the pre-spec shape is no longer written at all.
- */
+/** goals-progress §2.2. `deadline` and `archived` are written only when present, so an open-ended goal carries no empty key. */
 function projectGoal(g: ProjectGoal): string {
   const pairs: [string, string][] = [
     ['id', str(g.id, 'goal.id')],
@@ -464,16 +407,13 @@ function agentBlock(agent: NonNullable<Manifest['agent']>): string {
   return objectBlock(members, 1);
 }
 
-/** Best-effort inline rendering for a free-form map (saved-filter criteria). */
+/** A free-form map (saved-filter criteria) on one line. */
 function inlineObject(value: Record<string, unknown>): string {
-  const parts = Object.entries(value).map(([k, v]) => `${key(k)}: ${criterion(v, `filter.criteria.${k}`)}`);
-  if (parts.length === 0) return '{}';
-  return `{ ${parts.join(', ')} }`;
+  return inlineOrEmpty(Object.entries(value).map(([k, v]): [string, string] => [k, criterion(v, `filter.criteria.${k}`)]));
 }
 
 function projectIdentity(p: ProjectIdentity): string {
-  // The EPUB floor (epub-metadata.md) is written only when present, in the order it
-  // is specified, so a project that never set one round-trips with no new key.
+  // The EPUB floor (epub-metadata.md) only when present, in its specified order.
   const members = [
     member('id', str(p.id, 'project.id')),
     member('name', str(p.name, 'project.name')),
@@ -489,8 +429,7 @@ function projectIdentity(p: ProjectIdentity): string {
 
 /** `{ "uuid": …, "isbn": … }` on one line, the isbn only when set (epub-metadata.md). */
 function projectIdentifier(id: NonNullable<ProjectIdentity['identifier']>): string {
-  // `isbn: null` is written as null, not omitted: it is the one value a writer sets to
-  // say "no ISBN yet", and dropping the key would make the save say something else.
+  // `isbn: null` is the writer's "no ISBN yet", so it is written, not omitted.
   const fields: [string, string][] = [['uuid', str(id.uuid, 'project.identifier.uuid')]];
   if (id.isbn !== undefined) fields.push(['isbn', strOrNull(id.isbn, 'project.identifier.isbn')]);
   return oneLine(fields);
@@ -504,8 +443,7 @@ function exportRecipe(r: ExportRecipe): string {
     ['format', str(r.format, 'recipe.format')],
   ];
   if (r.templateId !== undefined) fields.push(['templateId', str(r.templateId, 'recipe.templateId')]);
-  // The options object is written only when the recipe has one, and only the keys it sets, so a recipe saved
-  // without options round-trips with no new key (the same rule as the additive node timestamps above).
+  // Only when the recipe has options, and only the keys it sets.
   if (r.options !== undefined) fields.push(['options', recipeOptions(r.options)]);
   return oneLine(fields);
 }
@@ -521,7 +459,7 @@ function recipeOptions(o: NonNullable<ExportRecipe['options']>): string {
     if (value === undefined || !ok(value)) continue;
     pairs.push([name, typeof value === 'string' ? str(value, `recipe.options.${name}`) : String(value)]);
   }
-  return pairs.length === 0 ? '{}' : oneLine(pairs);
+  return inlineOrEmpty(pairs);
 }
 
 /**
@@ -556,13 +494,8 @@ function derived(d: Derived): string {
 }
 
 /**
- * Serialize a manifest to its canonical `caotang.json` text.
- *
- * `wordCounts` keys are sorted so that a reorg — which changes no id and no
- * count — produces a byte-identical manifest, keeping the §8 acceptance test's
- * "diff is empty" honest.
- *
- * Throws `MigrationError` if the manifest is too new or still needs a migration.
+ * Serialize a manifest to its canonical `caotang.json` text. `wordCounts` keys are sorted, so a reorg writes a byte-identical
+ * manifest (§8). Throws `MigrationError` if the manifest is too new or still needs a migration.
  */
 export function serializeManifest(
   manifest: Manifest,
@@ -597,8 +530,8 @@ export function serializeManifest(
     member('derived', derived(manifest.derived)),
   ];
 
-  // Additive arrays are written only when present (the picture registry's only when it holds an entry, pictures.md §2.1): absence is a valid v1 state
-  // and a load→write cycle must not invent entries the author never made.
+  // Additive arrays only when present (the picture registry's only when it holds an entry, pictures.md §2.1): a load→write cycle
+  // must not invent entries the author never made.
   if (manifest.codex !== undefined) members.push(member('codex', objectArray(manifest.codex.map(codexEntry), 1)));
   if (manifest.codexDetailFields !== undefined && manifest.codexDetailFields.length > 0) {
     const fields = manifest.codexDetailFields.map(({ type, key: fieldKey, label, kind }) => oneLine([
