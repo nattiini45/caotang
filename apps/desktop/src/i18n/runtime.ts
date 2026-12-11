@@ -26,9 +26,6 @@
  * the English messages into the fallback base and, when another language is active, loads that language's
  * chunk catalogue; the returned promise gates the chunk's first render. Every later activation loads every
  * registered chunk's catalogue before it activates, so a failed chunk load leaves the locale untouched too.
- *
- * **One witness.** I3 converts exactly one rendered string, the Home screen's Settings button
- * (`components/Home.tsx`), to prove the transform and exercise the catalogue. I5 converts the rest.
  */
 
 import { i18n, type Messages } from '@lingui/core';

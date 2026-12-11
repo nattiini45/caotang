@@ -24,6 +24,7 @@
 import { i18n, type Messages } from '@lingui/core';
 import { t } from '@lingui/core/macro';
 import { directionOf, resolveUiLocale } from '@caotang/i18n';
+import { messageOf } from '@caotang/ids';
 
 import { catalogueTags, sameLanguageSetting } from './catalogues.js';
 import { setUiLocaleTag, systemLanguages } from './format-locale.js';
@@ -91,15 +92,9 @@ export function createLanguageController(options: LanguageControllerOptions): La
     const request = ++serial;
 
     let tag: string;
-    try {
-      tag = options.resolve(next);
-    } catch {
-      if (request !== serial) return { status: 'superseded' };
-      return { status: 'failed', message: options.messages.loadFailed() };
-    }
-
     let messages: Messages;
     try {
+      tag = options.resolve(next);
       messages = await options.load(tag);
     } catch {
       if (request !== serial) return { status: 'superseded' };
@@ -120,7 +115,7 @@ export function createLanguageController(options: LanguageControllerOptions): La
       try {
         failure = await persist(next);
       } catch (error) {
-        failure = error instanceof Error ? error.message : String(error);
+        failure = messageOf(error);
       }
       // A later switch owns the status line now; this one must not overwrite its message.
       if (request !== serial) return { status: 'superseded' };

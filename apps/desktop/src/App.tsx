@@ -18,6 +18,7 @@ import { nativeTrayHidden, publishNativeState, readNativeTimeZone, subscribeNati
 import { languageRevision, subscribeLanguage } from './i18n/language.js';
 import { openDemoSample, openFolder, type Opened } from './app/lifecycle.js';
 import type { HostedProjectSource } from './app/studio-host.js';
+import { messageOf } from '@caotang/ids';
 import type { RuntimeStore } from '@caotang/store';
 import { hostedProject, hostedProjectRevision, subscribeHostedProject } from './app/studio-host.js';
 import { forgetHostedTarget, hostedTargetFor } from './app/hosted-target.js';
@@ -163,7 +164,7 @@ export function App(): ReactNode {
       setNotice(t`Caotang needs an answer to open this folder, so it is not reopened here. Open it from the projects list.`);
     }).catch((error: unknown) => {
       if (token !== serial.current) return;
-      setNotice(t`The project folder could not be reopened: ${{ error: error instanceof Error ? error.message : String(error) }}`);
+      setNotice(t`The project folder could not be reopened: ${{ error: messageOf(error) }}`);
     });
   };
 
@@ -180,12 +181,8 @@ export function App(): ReactNode {
    */
   const closeSession = (leaving: ProjectSession): void => {
     void leaving.closeSafely().catch((error: unknown) => {
-      const errorText = error instanceof Error ? error.message : String(error);
-      setNotice(t`The writing session could not be recorded: ${{ error: errorText }}`);
-    }).finally(() => {
-      hostedTargetFor(leaving.projectId)?.detach();
-      forgetHostedTarget(leaving.projectId);
-    });
+      setNotice(t`The writing session could not be recorded: ${{ error: messageOf(error) }}`);
+    }).finally(() => releaseHostedTarget(leaving.projectId));
   };
 
   /**
@@ -202,10 +199,7 @@ export function App(): ReactNode {
         show({ session, notices: [], droppedFields: [], copiedFrom: null });
         setStartIntent({ intent, serial: serial.current });
       },
-      (error: unknown) => {
-        const errorText = error instanceof Error ? error.message : String(error);
-        setNotice(t`The sample could not be opened: ${{ error: errorText }}`);
-      },
+      (error: unknown) => setNotice(t`The sample could not be opened: ${{ error: messageOf(error) }}`),
     ).finally(() => demo.settled());
   };
 
@@ -219,15 +213,13 @@ export function App(): ReactNode {
     if (boot.kind !== 'ready') return;
     const source = hostedProject();
     if (source === null) {
-      // The host took the project away: the serial cancels an open still on its way, and a session opened from one is closed.
-      // The serial cancels an open still on its way whether or not one has been shown yet, and a session opened from one is
-      // closed. The project's target stops following this browser's saves, so nothing reaches the account after the lock.
+      // The host took the project away: the serial cancels an open still on its way whether or not one has been shown yet, and a
+      // session opened from one is closed. Its target stops following this browser's saves, so nothing reaches the account after the lock.
       const shown = hostedOpen.current;
       hostedOpen.current = null;
       serial.current += 1;
       if (shown === null) return;
-      hostedTargetFor(shown)?.detach();
-      forgetHostedTarget(shown);
+      releaseHostedTarget(shown);
       goHome();
       return;
     }
@@ -284,7 +276,13 @@ export function App(): ReactNode {
 
 /** The sentence a hosted opening that failed is said with: one place, so its translator comment stays one place too. */
 function couldNotOpen(error: unknown): string {
-  return t`The project could not be opened: ${{ error: error instanceof Error ? error.message : String(error) }}`;
+  return t`The project could not be opened: ${{ error: messageOf(error) }}`;
+}
+
+/** A hosted project's target stops following this browser's saves. */
+function releaseHostedTarget(projectId: string): void {
+  hostedTargetFor(projectId)?.detach();
+  forgetHostedTarget(projectId);
 }
 
 /**

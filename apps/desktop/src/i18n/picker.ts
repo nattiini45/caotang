@@ -78,33 +78,22 @@ export function gateFor(
   return { listed: exposed || (wasListed && completion >= 55), preview: true };
 }
 
+/** One row, named in its own language. */
+function choice(tag: string, fields: Pick<LanguageChoice, 'completion' | 'preview' | 'pseudo'>, setting: string = tag): LanguageChoice {
+  return { setting, tag, nativeName: nativeNameOf(tag), ...fields };
+}
+
 /** The rows the Appearance picker shows, System first. */
 export function languageChoices(options: LanguageChoiceOptions): readonly LanguageChoice[] {
   const catalogues = options.catalogues ?? INTERFACE_CATALOGUES;
   const shipped = catalogues.filter((entry) => !entry.pseudo).map((entry) => entry.tag);
   const systemTag = resolveUiLocale('system', options.navigatorLanguages, shipped);
-  const choices: LanguageChoice[] = [
-    {
-      setting: 'system',
-      tag: systemTag,
-      nativeName: nativeNameOf(systemTag),
-      completion: null,
-      preview: false,
-      pseudo: false,
-    },
-  ];
+  const choices: LanguageChoice[] = [choice(systemTag, { completion: null, preview: false, pseudo: false }, 'system')];
 
   for (const entry of catalogues) {
     if (entry.pseudo) {
       if (!options.exposeDeveloperLanguages && options.setting !== entry.tag) continue;
-      choices.push({
-        setting: entry.tag,
-        tag: entry.tag,
-        nativeName: nativeNameOf(entry.tag),
-        completion: null,
-        preview: false,
-        pseudo: true,
-      });
+      choices.push(choice(entry.tag, { completion: null, preview: false, pseudo: true }));
       continue;
     }
 
@@ -113,14 +102,7 @@ export function languageChoices(options: LanguageChoiceOptions): readonly Langua
     const completion = source ? 100 : (options.stats.locales[entry.tag]?.completion ?? 0);
     const gate = gateFor(completion, options.exposeDeveloperLanguages, options.previouslyListed?.includes(entry.tag) === true);
     if (!gate.listed && options.setting !== entry.tag) continue;
-    choices.push({
-      setting: entry.tag,
-      tag: entry.tag,
-      nativeName: nativeNameOf(entry.tag),
-      completion: source ? null : completion,
-      preview: gate.preview,
-      pseudo: false,
-    });
+    choices.push(choice(entry.tag, { completion: source ? null : completion, preview: gate.preview, pseudo: false }));
   }
   return choices;
 }

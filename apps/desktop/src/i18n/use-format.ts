@@ -11,7 +11,7 @@ import { useSyncExternalStore } from 'react';
 import { collatorFor, dateTimeFormat, displayNames, listFormat, numberFormat, relativeTimeFormat } from '@caotang/i18n';
 
 import { formatterLocale } from './format-locale.js';
-import { TIME_OF_DAY } from './locale.js';
+import { TIME_OF_DAY, USD_PRICE } from './locale.js';
 import { languageRevision, subscribeLanguage } from './language.js';
 
 /** The formatter calls the shell needs, bound to one locale. */
@@ -29,9 +29,6 @@ export interface Format {
   /** The collator for UI terms (§4.3). */
   readonly collator: () => Intl.Collator;
 }
-
-/** A provider price in US dollars, as `locale.ts`'s `formatUsdPrice` formats it. */
-const USD_PRICE: Intl.NumberFormatOptions = { style: 'currency', currency: 'USD', minimumFractionDigits: 0, maximumFractionDigits: 6 };
 
 /** The formatters for a locale, without the React binding: a test or a model can call this directly. */
 export function formatAt(locale: string): Format {
