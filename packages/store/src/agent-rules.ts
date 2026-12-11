@@ -62,6 +62,18 @@ function scopeOf(raw: unknown): RuleScope | undefined {
   return undefined;
 }
 
+/** What a rule's fields are checked for, in order, with the words that drop it: the first failing check names the rule's problem. */
+const RULE_CHECKS: ReadonlyArray<readonly [(item: Record<string, unknown>, scope: RuleScope | undefined, options: ParseRulesOptions) => boolean, string]> = [
+  [({ effect }) => typeof effect === 'string' && (RULE_EFFECTS as readonly string[]).includes(effect), 'expected an effect of deny, ask or allow; dropped'],
+  [({ tool }) => typeof tool === 'string' && tool.trim() !== '' && tool.length <= RULE_TOOL_MAX, 'expected a tool name or pattern; dropped'],
+  [({ access }) => access === undefined || (typeof access === 'string' && (RULE_ACCESSES as readonly string[]).includes(access)), 'expected an access of read, write or any; dropped'],
+  [(item, scope) => item['scope'] === undefined || scope !== undefined, 'expected a scope of one subtree id or one title path; dropped'],
+  [
+    (_, scope, options) => scope === undefined || options.toolOnly !== true,
+    "rules in the app's settings apply to tools only, since a binder id belongs to one project; dropped. Use the binder menu to restrict a folder",
+  ],
+];
+
 /**
  * Reads a list of rules, tolerantly: a rule that cannot be read is dropped with a warning and never blocks a load. A dropped
  * rule is a restriction lost, so each warning says which rule it was. An `allow` rule is dropped unless the caller reads trusted Settings storage.
@@ -91,18 +103,7 @@ export function parseRules(raw: unknown, options: ParseRulesOptions = {}): Parse
       continue;
     }
     const scope = item['scope'] === undefined ? undefined : scopeOf(item['scope']);
-    const problem =
-      typeof effect !== 'string' || !(RULE_EFFECTS as readonly string[]).includes(effect)
-        ? 'expected an effect of deny, ask or allow; dropped'
-        : typeof tool !== 'string' || tool.trim() === '' || tool.length > RULE_TOOL_MAX
-          ? 'expected a tool name or pattern; dropped'
-          : access !== undefined && !(typeof access === 'string' && (RULE_ACCESSES as readonly string[]).includes(access))
-            ? 'expected an access of read, write or any; dropped'
-            : item['scope'] !== undefined && scope === undefined
-              ? 'expected a scope of one subtree id or one title path; dropped'
-              : scope !== undefined && options.toolOnly === true
-                ? "rules in the app's settings apply to tools only, since a binder id belongs to one project; dropped. Use the binder menu to restrict a folder"
-                : undefined;
+    const problem = RULE_CHECKS.find(([holds]) => !holds(item, scope, options))?.[1];
     if (problem !== undefined) {
       warnings.push(`${where}: ${problem}`);
       lost += 1;

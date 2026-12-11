@@ -26,12 +26,14 @@ export interface CodexCoercion<T> {
   readonly coerced: boolean;
 }
 
+/** A member of `values` as it is, or `fallback`, coerced. */
+function coerceEnum<T extends string>(values: readonly T[], fallback: T, raw: unknown): CodexCoercion<T> {
+  return values.includes(raw as T) ? { value: raw as T, coerced: false } : { value: fallback, coerced: true };
+}
+
 /** codex.md §2: an unknown `includePolicy` becomes `'detected'`, never `'manual'`, which only a human attaching it by hand earns. */
 export function coerceIncludePolicy(raw: unknown): CodexCoercion<CodexIncludePolicy> {
-  if (typeof raw === 'string' && (CODEX_INCLUDE_POLICIES as readonly string[]).includes(raw)) {
-    return { value: raw as CodexIncludePolicy, coerced: false };
-  }
-  return { value: 'detected', coerced: true };
+  return coerceEnum(CODEX_INCLUDE_POLICIES, 'detected', raw);
 }
 
 /**
@@ -39,10 +41,7 @@ export function coerceIncludePolicy(raw: unknown): CodexCoercion<CodexIncludePol
  * origin is `'manual'` (project-format §2), a stated default that is not this function's business.
  */
 export function coerceOrigin(raw: unknown): CodexCoercion<CodexOrigin> {
-  if (typeof raw === 'string' && (CODEX_ORIGINS as readonly string[]).includes(raw)) {
-    return { value: raw as CodexOrigin, coerced: false };
-  }
-  return { value: 'agent', coerced: true };
+  return coerceEnum(CODEX_ORIGINS, 'agent', raw);
 }
 
 /**
