@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { costOf, estimateTokens, localDayKey, UsageLedger, RequestLog, REQUEST_LOG_CAP } from '../src/index.js';
-import { addEndpoint, collect, delta, finish, flush, harness, openSse, ScriptedFetch, sseResponse, START, userMessage, jsonResponse } from './helpers.js';
+import { collect, delta, finish, flush, harness, openSse, sseResponse, START, userMessage, jsonResponse, endpointHarness, stopResponse } from './helpers.js';
 
 it('publishes a stable revision for records and atomic restores, without keeping detached readers', () => {
   const ledger = new UsageLedger();
@@ -66,12 +66,10 @@ describe('usage ledger — day rows (§6)', () => {
   });
 
   it('counts every retry as a request, and only the successful attempt’s usage as tokens', async () => {
-    const net = new ScriptedFetch().push(
+    const h = await endpointHarness([
       () => jsonResponse(500, 'boom'),
       () => sseResponse([delta('ok'), finish('stop', { prompt_tokens: 9, completion_tokens: 3 }), '[DONE]']),
-    );
-    const h = harness({ net });
-    await addEndpoint(h);
+    ]);
 
     const run = collect(h.gateway.complete(userMessage('x')));
     await flush();
@@ -83,8 +81,7 @@ describe('usage ledger — day rows (§6)', () => {
   });
 
   it('counts a request that failed with no usage using a labelled prompt estimate', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => jsonResponse(401, 'no')) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => jsonResponse(401, 'no')]);
 
     await collect(h.gateway.complete(userMessage('x')));
     expect(h.gateway.ledger.dayRows()[0]).toMatchObject({ promptTokens: 1, completionTokens: 0, requests: 1, estimatedRequests: 1 });
@@ -92,8 +89,7 @@ describe('usage ledger — day rows (§6)', () => {
 
   it('counts the delivered part of a stream the consumer abandons, as an estimate', async () => {
     const body = openSse();
-    const h = harness({ net: new ScriptedFetch().push(() => body.response) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => body.response]);
 
     const iterator = h.gateway.complete(userMessage('x'))[Symbol.asyncIterator]();
     const started = iterator.next();
@@ -251,11 +247,10 @@ describe('usage ledger — the snapshot', () => {
 
   it('keeps the price from the start of a call when a profile changes before the response', async () => {
     const body = openSse();
-    const h = harness({ net: new ScriptedFetch().push(() => body.response) });
-    const p = await addEndpoint(h, { pricePer1k: { prompt: 1, completion: 2 } });
+    const h = await endpointHarness([() => body.response], { profile: { pricePer1k: { prompt: 1, completion: 2 } } });
     const run = collect(h.gateway.complete({ ...userMessage('abcd'), turnId: 't' }));
     await flush();
-    await h.profiles.update(p.id, { pricePer1k: { prompt: 9, completion: 9 } });
+    await h.profiles.update(h.profile.id, { pricePer1k: { prompt: 9, completion: 9 } });
     body.event(finish('stop', { prompt_tokens: 1000, completion_tokens: 100 }));
     body.event('[DONE]');
     body.close();
@@ -264,14 +259,12 @@ describe('usage ledger — the snapshot', () => {
   });
 
   it('uses the same provider-listing price as modelLimits when the profile has no price', async () => {
-    const net = new ScriptedFetch().push(
+    const h = await endpointHarness([
       () => jsonResponse(200, { data: [{ id: 'model-x', pricing: { prompt: '0.000001', completion: '0.000002' } }] }),
       () => sseResponse([finish('stop', { prompt_tokens: 1000, completion_tokens: 100 }), '[DONE]']),
-    );
-    const h = harness({ net });
-    const p = await addEndpoint(h);
-    await h.gateway.listModels(p.id);
-    const price = h.gateway.modelLimits(p.id).pricePer1k;
+    ]);
+    await h.gateway.listModels(h.profile.id);
+    const price = h.gateway.modelLimits(h.profile.id).pricePer1k;
     await collect(h.gateway.complete({ ...userMessage('x'), turnId: 't' }));
     expect(price).toEqual({ prompt: 0.001, completion: 0.002 });
     expect(h.gateway.ledger.turnTotals('t').costUsd).toBe(costOf({ promptTokens: 1000, completionTokens: 100 }, price));
@@ -297,9 +290,7 @@ describe('usage ledger — the snapshot', () => {
 
 describe('request log (§4)', () => {
   it('records a failed attempt and its retry, then the success, in order with their attempt numbers', async () => {
-    const net = new ScriptedFetch().push(() => jsonResponse(500, 'boom'), () => sseResponse([finish('stop'), '[DONE]']));
-    const h = harness({ net });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => jsonResponse(500, 'boom'), stopResponse]);
 
     const run = collect(h.gateway.complete(userMessage('x')));
     await flush();

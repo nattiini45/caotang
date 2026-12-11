@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { PRESETS } from '../src/index.js';
-import { addEndpoint, collect, harness, ScriptedFetch, sseResponse } from './helpers.js';
+import { addEndpoint, collect, harness, ScriptedFetch, sseResponse, endpointHarness } from './helpers.js';
 
 const stop = { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] };
 const messageStop = [
@@ -164,8 +164,7 @@ describe('modelLimits with a thinking level', () => {
   });
 
   it('adds nothing for a profile whose model has no capability row', async () => {
-    const h = harness();
-    const profile = await addEndpoint(h);
-    expect(h.gateway.modelLimits(profile.id, undefined, 'high')).not.toHaveProperty('thinkingTokens');
+    const h = await endpointHarness();
+    expect(h.gateway.modelLimits(h.profile.id, undefined, 'high')).not.toHaveProperty('thinkingTokens');
   });
 });

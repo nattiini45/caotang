@@ -15,7 +15,7 @@ import type { AdapterContext, ProviderAdapter, StreamPiece } from '../src/adapte
 import { resolveRoute } from '../src/presets/index.js';
 import { createSseParser } from '../src/sse.js';
 import type { ChatMessage, ChatRequest, ModelCaps, ToolDef, Usage } from '../src/types.js';
-import { addEndpoint, bodyInput, collect, harness, sseResponse } from './helpers.js';
+import { bodyInput, collect, sseResponse, endpointHarness } from './helpers.js';
 
 const LONG = 'Stable system text for the planner. '.repeat(200);
 const PROJECT = 'Title: Harbor Notes. '.repeat(120);
@@ -189,8 +189,7 @@ describe('the gateway: policy, rows that do not cache, and the forecast terms', 
     sseResponse([{ choices: [{ index: 0, delta: { content: 'ok' }, finish_reason: 'stop' }] }, '[DONE]']);
 
   it('sends a body byte-identical to an unsplit request on a row with no cache field (a generic endpoint)', async () => {
-    const h = harness();
-    await addEndpoint(h);
+    const h = await endpointHarness();
     h.net.push(ok, ok);
     const split = plannerRequest({ tools: undefined });
     const joined: ChatRequest = { messages: split.messages.map((m) => ({ role: m.role, content: m.content })) };
@@ -204,24 +203,22 @@ describe('the gateway: policy, rows that do not cache, and the forecast terms', 
   it('places breakpoints on an Anthropic profile with no setting, and none when a request turns caching off', async () => {
     const anthropic = () =>
       sseResponse([{ type: 'message_start', message: { usage: { input_tokens: 1, output_tokens: 1 } } }, { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 1 } }, { type: 'message_stop' }]);
-    const h = harness();
-    const profile = await addEndpoint(h, { preset: 'anthropic', baseUrl: undefined, defaultModel: 'claude-sonnet-5-5' });
+    const h = await endpointHarness([], { profile: { preset: 'anthropic', baseUrl: undefined, defaultModel: 'claude-sonnet-5-5' } });
     h.net.push(anthropic, anthropic);
-    await collect(h.gateway.complete({ ...plannerRequest(), profileId: profile.id }));
-    await collect(h.gateway.complete({ ...plannerRequest(), profileId: profile.id, cache: { mode: 'off' } }));
+    await collect(h.gateway.complete({ ...plannerRequest(), profileId: h.profile.id }));
+    await collect(h.gateway.complete({ ...plannerRequest(), profileId: h.profile.id, cache: { mode: 'off' } }));
     const [cached, plain] = [h.net.bodyOf(0), h.net.bodyOf(1)];
     expect(controls(cached)).toHaveLength(4);
     expect(controls(cached).every((control) => JSON.stringify(control) === '{"type":"ephemeral"}')).toBe(true);
     expect(controls(plain)).toEqual([]);
-    expect(h.gateway.modelLimits(profile.id).cache).toEqual({ readMultiplier: 0.05, writeMultiplier: 1.25, minTokens: 512 });
-    expect(h.gateway.modelLimits(profile.id, undefined, undefined, { cache: { mode: 'off' } }).cache).toBeUndefined();
+    expect(h.gateway.modelLimits(h.profile.id).cache).toEqual({ readMultiplier: 0.05, writeMultiplier: 1.25, minTokens: 512 });
+    expect(h.gateway.modelLimits(h.profile.id, undefined, undefined, { cache: { mode: 'off' } }).cache).toBeUndefined();
   });
 
   it('a request may turn caching off for itself, and an hour-long lifetime a request asks for is priced at twice the prompt', async () => {
-    const h = harness();
-    const profile = await addEndpoint(h, { preset: 'anthropic', baseUrl: undefined, defaultModel: 'claude-sonnet-5-5' });
-    expect(h.gateway.modelLimits(profile.id).cache?.writeMultiplier).toBe(1.25);
-    expect(h.gateway.modelLimits(profile.id, undefined, undefined, { cache: { mode: 'auto', ttl: '1h' } }).cache?.writeMultiplier).toBe(2);
+    const h = await endpointHarness([], { profile: { preset: 'anthropic', baseUrl: undefined, defaultModel: 'claude-sonnet-5-5' } });
+    expect(h.gateway.modelLimits(h.profile.id).cache?.writeMultiplier).toBe(1.25);
+    expect(h.gateway.modelLimits(h.profile.id, undefined, undefined, { cache: { mode: 'auto', ttl: '1h' } }).cache?.writeMultiplier).toBe(2);
     h.net.push(() => sseResponse([{ type: 'message_stop' }]));
     await collect(h.gateway.complete({ ...plannerRequest(), cache: { mode: 'off' } }));
     expect(String(h.net.calls[0]?.init.body)).not.toContain('cache_control');

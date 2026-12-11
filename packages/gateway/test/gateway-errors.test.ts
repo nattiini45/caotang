@@ -7,12 +7,11 @@ import { describe, expect, it } from 'vitest';
 import { createManualClock, DEFAULT_RETRY, DEFAULT_TIMEOUTS, ProviderError, RequestLog } from '../src/index.js';
 import { streamChat, type CallSpec, type TransportDeps } from '../src/transport.js';
 import {
-  addEndpoint,
   collect,
   delta,
+  endpointHarness,
   finish,
   flush,
-  harness,
   KEY,
   openSse,
   ScriptedFetch,
@@ -20,7 +19,9 @@ import {
   START,
   userMessage,
   type Harness,
+  type HarnessOptions,
   jsonResponse,
+  type Responder,
 } from './helpers.js';
 
 /** The OpenAI chunk shape for one tool-call fragment. */
@@ -50,6 +51,17 @@ function track<T>(promise: Promise<T>): { done: () => boolean; result: Promise<T
   });
   return { done: () => finished, result };
 }
+
+/** An endpoint harness whose network answers with `responders`, and one call to it under way. */
+async function calling(responders: readonly Responder[], options: HarnessOptions = {}) {
+  const h = await endpointHarness(responders, options);
+  const run = track(collect(h.gateway.complete(userMessage('x'))));
+  await flush();
+  return { h, net: h.net, run };
+}
+
+/** The OpenAI stream that answers `ok` and stops. */
+const okResponse = (): Response => sseResponse([delta('ok'), finish('stop'), '[DONE]']);
 
 describe('the §4 error table, without retry', () => {
   const overflow =
@@ -86,11 +98,8 @@ describe('the §4 error table, without retry', () => {
       'a.example reported an error: upstream timed out',
     ],
   ] as const)('raises %s', async (_label, respond, kind, message) => {
-    const net = new ScriptedFetch().push(respond);
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const { error } = await collect(h.gateway.complete(userMessage('x')));
+    const { net, run } = await calling([respond]);
+    const { error } = await run.result;
     expect(error).toBeInstanceOf(ProviderError);
     expect((error as ProviderError).kind).toBe(kind);
     expect((error as ProviderError).message).toBe(message);
@@ -98,25 +107,20 @@ describe('the §4 error table, without retry', () => {
   });
 
   it('raises auth on 403 too', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => jsonResponse(403, 'forbidden')) });
-    await addEndpoint(h);
-    expect(((await collect(h.gateway.complete(userMessage('x')))).error as ProviderError).kind).toBe('auth');
+    const { run } = await calling([() => jsonResponse(403, 'forbidden')]);
+    expect(((await run.result).error as ProviderError).kind).toBe('auth');
   });
 
   it('falls back to the local estimate when a context error does not state the sizes', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => jsonResponse(400, 'context window exceeded')) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => jsonResponse(400, 'context window exceeded')]);
     const { error } = await collect(h.gateway.complete(userMessage('x'.repeat(4_000))));
     expect((error as ProviderError).kind).toBe('context_length');
     expect((error as ProviderError).message).toMatch(/Prompt ≈ 1000 tokens exceeds model window \(unknown\)/);
   });
 
   it('raises provider with the status and a bounded excerpt for any other 4xx, without retry', async () => {
-    const net = new ScriptedFetch().push(() => jsonResponse(422, 'x'.repeat(2_000)));
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const { error } = await collect(h.gateway.complete(userMessage('x')));
+    const { net, run } = await calling([() => jsonResponse(422, 'x'.repeat(2_000))]);
+    const { error } = await run.result;
     const err = error as ProviderError;
     expect(err.kind).toBe('provider');
     expect(err.status).toBe(422);
@@ -129,12 +133,7 @@ describe('the §4 error table, without retry', () => {
     ['a plain JSON completion that ignored stream: true', 'application/json', JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'a whole answer' } }] })],
     ['a proxy’s HTML page', 'text/html', '<html><body>Sign in to continue</body></html>'],
   ])('raises protocol once, with no retry, on a 200 that is %s', async (_label, contentType, body) => {
-    const net = new ScriptedFetch().push(() => new Response(body, { status: 200, headers: { 'content-type': contentType } }));
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const { net, run } = await calling([() => new Response(body, { status: 200, headers: { 'content-type': contentType } })]);
     expect(run.done()).toBe(true);
 
     const { error } = await run.result;
@@ -144,12 +143,7 @@ describe('the §4 error table, without retry', () => {
   });
 
   it('bounds the protocol excerpt to 300 characters of the body that arrived', async () => {
-    const net = new ScriptedFetch().push(() => new Response('x'.repeat(5_000), { status: 200, headers: { 'content-type': 'text/plain' } }));
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const { net, run } = await calling([() => new Response('x'.repeat(5_000), { status: 200, headers: { 'content-type': 'text/plain' } })]);
     expect(run.done()).toBe(true);
     const { error } = await run.result;
     expect((error as ProviderError).kind).toBe('protocol');
@@ -158,12 +152,7 @@ describe('the §4 error table, without retry', () => {
   });
 
   it('says the body was empty when a 200 arrives with nothing in it', async () => {
-    const net = new ScriptedFetch().push(() => new Response('', { status: 200, headers: { 'content-type': 'text/event-stream' } }));
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const { net, run } = await calling([() => new Response('', { status: 200, headers: { 'content-type': 'text/event-stream' } })]);
     expect(run.done()).toBe(true);
     const { error } = await run.result;
     expect((error as ProviderError).kind).toBe('protocol');
@@ -173,14 +162,11 @@ describe('the §4 error table, without retry', () => {
 
   it('raises protocol when the stream ends mid-event after output has been delivered', async () => {
     const body = openSse();
-    const h = harness({ net: new ScriptedFetch().push(() => body.response) });
-    await addEndpoint(h);
-    const run = collect(h.gateway.complete(userMessage('x')));
-    await flush();
+    const { run } = await calling([() => body.response]);
     body.event(delta('part'));
     body.raw('data: {"choices":[{"del');
     body.close();
-    const { chunks, error } = await run;
+    const { chunks, error } = await run.result;
     expect(chunks.map((c) => c.delta)).toEqual(['part']);
     expect((error as ProviderError).kind).toBe('protocol');
   });
@@ -188,16 +174,7 @@ describe('the §4 error table, without retry', () => {
 
 describe('retry (§4): 5xx, 429, and transport failures', () => {
   it('retries a 5xx with 1s then 4s backoff, and succeeds on the third attempt', async () => {
-    const net = new ScriptedFetch().push(
-      () => jsonResponse(500, 'boom'),
-      () => jsonResponse(502, 'bad gateway'),
-      () => sseResponse([delta('ok'), finish('stop'), '[DONE]']),
-    );
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const { h, net, run } = await calling([() => jsonResponse(500, 'boom'), () => jsonResponse(502, 'bad gateway'), okResponse]);
     expect(net.calls).toHaveLength(1);
 
     await step(h, 999);
@@ -216,12 +193,7 @@ describe('retry (§4): 5xx, 429, and transport failures', () => {
   });
 
   it('gives up after two retries with the provider error, naming the status', async () => {
-    const net = new ScriptedFetch().push(() => jsonResponse(500, 'one'), () => jsonResponse(500, 'two'), () => jsonResponse(500, 'three'));
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const { h, net, run } = await calling([() => jsonResponse(500, 'one'), () => jsonResponse(500, 'two'), () => jsonResponse(500, 'three')]);
     await step(h, 1_000);
     await step(h, 4_000);
     const { error } = await run.result;
@@ -233,15 +205,7 @@ describe('retry (§4): 5xx, 429, and transport failures', () => {
   });
 
   it('honours Retry-After exactly, in place of the backoff', async () => {
-    const net = new ScriptedFetch().push(
-      () => jsonResponse(429, { error: 'slow down' }, { 'retry-after': '7' }),
-      () => sseResponse([delta('ok'), finish('stop'), '[DONE]']),
-    );
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const { h, net, run } = await calling([() => jsonResponse(429, { error: 'slow down' }, { 'retry-after': '7' }), okResponse]);
     await step(h, 6_999);
     expect(net.calls).toHaveLength(1);
     await step(h, 1);
@@ -252,16 +216,7 @@ describe('retry (§4): 5xx, 429, and transport failures', () => {
   });
 
   it('raises rate_limit after the retries are spent on 429s without a Retry-After', async () => {
-    const net = new ScriptedFetch().push(
-      () => jsonResponse(429, 'slow'),
-      () => jsonResponse(429, 'slow'),
-      () => jsonResponse(429, 'slow'),
-    );
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const { h, net, run } = await calling([() => jsonResponse(429, 'slow'), () => jsonResponse(429, 'slow'), () => jsonResponse(429, 'slow')]);
     await step(h, 1_000);
     await step(h, 4_000);
     const { error } = await run.result;
@@ -270,28 +225,18 @@ describe('retry (§4): 5xx, 429, and transport failures', () => {
   });
 
   it('does not wait out a Retry-After that would overrun the five-minute budget, and fails at once', async () => {
-    const net = new ScriptedFetch().push(() => jsonResponse(429, 'slow', { 'retry-after': '600' }));
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const { error } = await collect(h.gateway.complete(userMessage('x')));
+    const { net, run } = await calling([() => jsonResponse(429, 'slow', { 'retry-after': '600' })]);
+    const { error } = await run.result;
     expect((error as ProviderError).kind).toBe('rate_limit');
     expect((error as ProviderError).retryAfterMs).toBe(600_000);
     expect(net.calls).toHaveLength(1);
   });
 
   it('retries a transport failure before any output, because the caller has seen nothing', async () => {
-    const net = new ScriptedFetch().push(
-      () => {
-        throw new TypeError('fetch failed');
-      },
-      () => sseResponse([delta('ok'), finish('stop'), '[DONE]']),
-    );
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const failed: Responder = () => {
+      throw new TypeError('fetch failed');
+    };
+    const { h, net, run } = await calling([failed, okResponse]);
     expect(net.calls).toHaveLength(1);
     await step(h, 1_000);
     const { chunks, error } = await run.result;
@@ -301,12 +246,7 @@ describe('retry (§4): 5xx, 429, and transport failures', () => {
 
   it('retries a stream that drops before its first token', async () => {
     const first = openSse();
-    const net = new ScriptedFetch().push(() => first.response, () => sseResponse([delta('ok'), finish('stop'), '[DONE]']));
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const { h, run } = await calling([() => first.response, okResponse]);
     first.fail(new Error('socket reset'));
     await flush();
     await step(h, 1_000);
@@ -317,15 +257,10 @@ describe('retry (§4): 5xx, 429, and transport failures', () => {
 
   it('starts a retried stream with a fresh parser, so a dropped tool call is not stitched onto the retry', async () => {
     const body = openSse();
-    const net = new ScriptedFetch().push(
+    const { h, net, run } = await calling([
       () => body.response,
       () => sseResponse([toolCall('binder.create', '{"title":"A new scene"}'), finish('tool_calls'), '[DONE]']),
-    );
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    ]);
     // The first attempt carries half a tool call and then the connection drops.
     body.event(toolCall('binder.create', '{"title":"A'));
     body.close();
@@ -341,12 +276,7 @@ describe('retry (§4): 5xx, 429, and transport failures', () => {
 
   it('never retries once a token has reached the caller, and reports the drop as a network error', async () => {
     const body = openSse();
-    const net = new ScriptedFetch().push(() => body.response);
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const { net, run } = await calling([() => body.response]);
     body.event(delta('partial answer'));
     await flush();
     body.fail(new Error('connection reset'));
@@ -359,14 +289,10 @@ describe('retry (§4): 5xx, 429, and transport failures', () => {
 
   it('reports a stream that closes with no finish and no [DONE] as a network error once output has flowed', async () => {
     const body = openSse();
-    const h = harness({ net: new ScriptedFetch().push(() => body.response) });
-    await addEndpoint(h);
-
-    const run = collect(h.gateway.complete(userMessage('x')));
-    await flush();
+    const { run } = await calling([() => body.response]);
     body.event(delta('cut short'));
     body.close();
-    const { chunks, error } = await run;
+    const { chunks, error } = await run.result;
     expect(chunks.map((c) => c.delta)).toEqual(['cut short']);
     expect((error as ProviderError).kind).toBe('network');
     expect((error as ProviderError).detail).toBe('the stream ended before the response finished');
@@ -375,12 +301,7 @@ describe('retry (§4): 5xx, 429, and transport failures', () => {
 
 describe('timeouts (§4): connect 10s, first token 30s, idle 60s, total 5 min', () => {
   it('fails the connect at 10 seconds when no response headers arrive', async () => {
-    const net = new ScriptedFetch().push(() => new Promise<Response>(() => undefined));
-    const h = harness({ net, retry: { maxRetries: 0 } });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const { h, run } = await calling([() => new Promise<Response>(() => undefined)], { retry: { maxRetries: 0 } });
     await step(h, 9_999);
     expect(run.done()).toBe(false);
     await step(h, 1);
@@ -399,9 +320,11 @@ describe('timeouts (§4): connect 10s, first token 30s, idle 60s, total 5 min', 
         cancelled = true;
       },
     });
-    const net = new ScriptedFetch().push(() => new Response(body, { status: 200, headers: { 'content-type': 'application/json' } }));
-    const h = harness({ net, timeouts: { totalMs: 1_000 }, retry: { maxRetries: 0 } });
-    const profile = await addEndpoint(h);
+    const h = await endpointHarness([() => new Response(body, { status: 200, headers: { 'content-type': 'application/json' } })], {
+      timeouts: { totalMs: 1_000 },
+      retry: { maxRetries: 0 },
+    });
+    const { net, profile } = h;
 
     const run = track(h.gateway.listModels(profile.id).catch((e: unknown) => e));
     await flush();
@@ -419,12 +342,7 @@ describe('timeouts (§4): connect 10s, first token 30s, idle 60s, total 5 min', 
 
   it('fails the first token at 30 seconds from the start of the attempt, not 30 after headers', async () => {
     const body = openSse();
-    const net = new ScriptedFetch().push(() => body.response);
-    const h = harness({ net, retry: { maxRetries: 0 } });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const { h, run } = await calling([() => body.response], { retry: { maxRetries: 0 } });
     await step(h, 10_000);
     expect(run.done()).toBe(false);
     await step(h, 19_999);
@@ -436,12 +354,7 @@ describe('timeouts (§4): connect 10s, first token 30s, idle 60s, total 5 min', 
 
   it('fails an idle stream 60 seconds after its last chunk, and keeps what it delivered', async () => {
     const body = openSse();
-    const net = new ScriptedFetch().push(() => body.response);
-    const h = harness({ net, retry: { maxRetries: 0 } });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const { h, run } = await calling([() => body.response], { retry: { maxRetries: 0 } });
     body.event(delta('a'));
     await flush();
     await step(h, 59_999);
@@ -454,12 +367,7 @@ describe('timeouts (§4): connect 10s, first token 30s, idle 60s, total 5 min', 
 
   it('does not time out a reasoning model that streams its thinking for longer than 30 seconds before any content', async () => {
     const body = openSse();
-    const net = new ScriptedFetch().push(() => body.response);
-    const h = harness({ net, retry: { maxRetries: 0 } });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const { h, run } = await calling([() => body.response], { retry: { maxRetries: 0 } });
     // Reasoning events every 20 seconds: past the 30-second first-token window, inside the 60-second idle window.
     for (let i = 0; i < 4; i += 1) {
       body.event({ choices: [{ delta: { reasoning: 'thinking' }, finish_reason: null }] });
@@ -476,12 +384,7 @@ describe('timeouts (§4): connect 10s, first token 30s, idle 60s, total 5 min', 
 
   it('keeps a live stream alive past the first token, and caps the whole request at five minutes', async () => {
     const body = openSse();
-    const net = new ScriptedFetch().push(() => body.response);
-    const h = harness({ net, retry: { maxRetries: 0 } });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const { h, net, run } = await calling([() => body.response], { retry: { maxRetries: 0 } });
     for (let i = 0; i < 6; i += 1) {
       body.event(delta(`w${i} `));
       await flush();
@@ -494,15 +397,7 @@ describe('timeouts (§4): connect 10s, first token 30s, idle 60s, total 5 min', 
   });
 
   it('gives each retry its own connect window, so a slow first attempt does not starve the second', async () => {
-    const net = new ScriptedFetch().push(
-      () => new Promise<Response>(() => undefined),
-      () => sseResponse([delta('ok'), finish('stop'), '[DONE]']),
-    );
-    const h = harness({ net });
-    await addEndpoint(h);
-
-    const run = track(collect(h.gateway.complete(userMessage('x'))));
-    await flush();
+    const { h, net, run } = await calling([() => new Promise<Response>(() => undefined), okResponse]);
     await step(h, 10_000);
     expect(net.calls).toHaveLength(1);
     await step(h, 1_000);
@@ -515,11 +410,8 @@ describe('timeouts (§4): connect 10s, first token 30s, idle 60s, total 5 min', 
 
 describe('the key never reaches the caller through an error (§4 key-leak)', () => {
   it('scrubs the key when a provider echoes it back in an error body', async () => {
-    const net = new ScriptedFetch().push(() => jsonResponse(500, { error: `Incorrect API key provided: ${KEY}` }));
-    const h = harness({ net, retry: { maxRetries: 0 } });
-    await addEndpoint(h);
-
-    const { error } = await collect(h.gateway.complete(userMessage('x')));
+    const { run } = await calling([() => jsonResponse(500, { error: `Incorrect API key provided: ${KEY}` })], { retry: { maxRetries: 0 } });
+    const { error } = await run.result;
     const err = error as ProviderError;
     expect(err.message).not.toContain(KEY);
     expect(err.detail).not.toContain(KEY);

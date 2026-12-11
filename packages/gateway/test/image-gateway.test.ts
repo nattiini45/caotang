@@ -16,7 +16,7 @@ import {
   type ChatRequest,
 } from '../src/index.js';
 import { createMockProvider } from '../src/mock/index.js';
-import { addEndpoint, collect, delta, deltasOf, finish, harness, KEY, ScriptedFetch, sseResponse, type Harness } from './helpers.js';
+import { addEndpoint, collect, delta, deltasOf, finish, harness, KEY, ScriptedFetch, sseResponse, type Harness, endpointHarness } from './helpers.js';
 import { MARKER_BASE64, base64, imagePart, marked, pngBytes, sha256Of } from './image-fixtures.js';
 
 const PIXELS = marked(1024, 1024);
@@ -37,8 +37,7 @@ const OK = [delta('A lighthouse at dusk.'), finish('stop')];
 
 describe('the vision gate', () => {
   it('refuses an image for a model whose capability row has no vision, in words with the remedy', async () => {
-    const h = harness();
-    await addEndpoint(h);
+    const h = await endpointHarness();
     const { error, chunks } = await collect(h.gateway.complete(withImage()));
     expect(error).toBeInstanceOf(EgressDeniedError);
     const message = (error as Error).message;
@@ -48,8 +47,7 @@ describe('the vision gate', () => {
   });
 
   it('sends nothing and opens no key when it refuses', async () => {
-    const h = harness();
-    await addEndpoint(h);
+    const h = await endpointHarness();
     const reveal = vi.spyOn(h.keys, 'revealPayload');
     const { error } = await collect(h.gateway.complete(withImage()));
     expect(error).toBeInstanceOf(EgressDeniedError);
@@ -61,8 +59,7 @@ describe('the vision gate', () => {
   });
 
   it('shows the writer neither the key, the bytes, nor their base64 form in the refusal', async () => {
-    const h = harness();
-    await addEndpoint(h);
+    const h = await endpointHarness();
     const { error } = await collect(h.gateway.complete(withImage()));
     const surfaces = JSON.stringify({ message: (error as Error).message, stack: (error as Error).stack });
     expect(surfaces).not.toContain(KEY);
@@ -101,8 +98,7 @@ describe('the vision gate', () => {
   });
 
   it('lets a request with no image through a model that has no vision', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse(OK)) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => sseResponse(OK)]);
     const { error, chunks } = await collect(h.gateway.complete({ messages: [{ role: 'user', content: [{ type: 'text', text: 'parts, no image' }] }] }));
     expect(error).toBeUndefined();
     expect(deltasOf(chunks)).toBe('A lighthouse at dusk.');
