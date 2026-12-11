@@ -13,8 +13,7 @@
  * ghost that wrote into the focus history and happened to leave the text alone.
  */
 import { describe, expect, it, vi } from 'vitest';
-import { createAutosave } from '@caotang/store';
-import { acceptingWriter, mountInto, focusDom, ghostDom, ghostRegion, selectDom, textNodeWith, tiptapOf, typeAtStart } from './tiptap-harness.js';
+import { fakeTimersEach, focusDom, ghostDom, ghostRegion, mountInto, mountStored, selectDom, textNodeWith, tiptapOf, typeAtStart } from './tiptap-harness.js';
 
 const PLAIN = '# Title\n\nSome _emphasis_ and **strong** text.\n';
 
@@ -33,19 +32,13 @@ describe('append and clear (§8)', () => {
     expect(ghostDom(host).textContent).toBe('');
   });
 
-  it('a newline in a streamed delta starts a paragraph, so streamed blocks read as blocks', async () => {
+  it.each([
+    { title: 'a newline in a streamed delta starts a paragraph, so streamed blocks read as blocks', deltas: ['One.\n\nTwo.'], paragraphs: ['One.', '', 'Two.'] },
+    { title: 'a delta split across appends joins back into one paragraph', deltas: ['Hel', 'lo'], paragraphs: ['Hello'] },
+  ])('$title', async ({ deltas, paragraphs }) => {
     const { host, instance } = await mountInto(PLAIN);
-    instance.ghost.append('One.\n\nTwo.');
-    const paragraphs = Array.from(ghostDom(host).querySelectorAll('p')).map((p) => p.textContent);
-    expect(paragraphs).toEqual(['One.', '', 'Two.']);
-  });
-
-  it('a delta split across appends joins back into one paragraph', async () => {
-    const { host, instance } = await mountInto(PLAIN);
-    instance.ghost.append('Hel');
-    instance.ghost.append('lo');
-    const paragraphs = Array.from(ghostDom(host).querySelectorAll('p')).map((p) => p.textContent);
-    expect(paragraphs).toEqual(['Hello']);
+    for (const delta of deltas) instance.ghost.append(delta);
+    expect(Array.from(ghostDom(host).querySelectorAll('p')).map((p) => p.textContent)).toEqual(paragraphs);
   });
 });
 
@@ -66,25 +59,16 @@ describe('Apply, Retry and Discard (§8)', () => {
     expect(onApply).not.toHaveBeenCalled();
   });
 
-  it('retry clears the ghost first, then calls onRetry, and leaves the document untouched', async () => {
+  it.each([
+    { action: 'retry', callback: 'onRetry', streamed: 'Stale.' },
+    { action: 'discard', callback: 'onDiscard', streamed: 'Unwanted.' },
+  ] as const)('$action clears the ghost first, then calls $callback, and leaves the document untouched', async ({ action, callback, streamed }) => {
     const seen: string[] = [];
     const { instance } = await mountInto(PLAIN, {
-      ghost: { onRetry: () => seen.push(`ghost:${instance.ghost.text()}`) },
+      ghost: { [callback]: () => seen.push(`ghost:${instance.ghost.text()}`) },
     });
-    instance.ghost.append('Stale.');
-    instance.ghost.retry();
-    expect(seen).toEqual(['ghost:']);
-    expect(instance.ghost.text()).toBe('');
-    expect(instance.getContent()).toBe(PLAIN);
-  });
-
-  it('discard clears the ghost first, then calls onDiscard', async () => {
-    const seen: string[] = [];
-    const { instance } = await mountInto(PLAIN, {
-      ghost: { onDiscard: () => seen.push(`ghost:${instance.ghost.text()}`) },
-    });
-    instance.ghost.append('Unwanted.');
-    instance.ghost.discard();
+    instance.ghost.append(streamed);
+    instance.ghost[action]();
     expect(seen).toEqual(['ghost:']);
     expect(instance.ghost.text()).toBe('');
     expect(instance.getContent()).toBe(PLAIN);
@@ -92,6 +76,8 @@ describe('Apply, Retry and Discard (§8)', () => {
 });
 
 describe('the ghost is in neither undo lane (§7, §8)', () => {
+  fakeTimersEach();
+
   it('every transaction that changes the ghost carries the lane meta, so none reaches a history stack', async () => {
     const { host, instance } = await mountInto(PLAIN);
     const ghostEditor = tiptapOf(ghostDom(host));
@@ -106,47 +92,34 @@ describe('the ghost is in neither undo lane (§7, §8)', () => {
   });
 
   it('a user undo neither reverts nor touches the ghost, and the ghost adds nothing to the focus history', async () => {
-    vi.useFakeTimers();
-    try {
-      const { host, instance } = await mountInto('Hello.\n');
-      typeAtStart(instance, 'Mine ');
-      instance.ghost.append('Streamed.');
-      expect(instance.undo()).toBe(true);
-      expect(instance.getContent()).toBe('Hello.\n');
-      expect(instance.ghost.text()).toBe('Streamed.');
-      expect(ghostDom(host).textContent).toBe('Streamed.');
-      // The ghost's appends are not in the focus history, so only the user's edit was there.
-      expect(instance.undo()).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+    const { host, instance } = await mountInto('Hello.\n');
+    typeAtStart(instance, 'Mine ');
+    instance.ghost.append('Streamed.');
+    expect(instance.undo()).toBe(true);
+    expect(instance.getContent()).toBe('Hello.\n');
+    expect(instance.ghost.text()).toBe('Streamed.');
+    expect(ghostDom(host).textContent).toBe('Streamed.');
+    // The ghost's appends are not in the focus history, so only the user's edit was there.
+    expect(instance.undo()).toBe(false);
   });
 
   it('a ghost append is not a change to the document: onChange and the autosave stay silent', async () => {
-    vi.useFakeTimers();
-    const write = acceptingWriter();
-    const autosave = createAutosave({ projectId: 'project-1', source: 'write', write });
-    try {
-      const onChange = vi.fn();
-      const { instance } = await mountInto(PLAIN, { revision: 3, onChange, autosave });
-      instance.ghost.append('Not saved.');
-      instance.ghost.clear();
-      vi.advanceTimersByTime(10_000);
-      expect(onChange).not.toHaveBeenCalled();
-      expect(write).not.toHaveBeenCalled();
-      expect(autosave.status('doc-under-test').dirty).toBe(false);
-    } finally {
-      autosave.dispose();
-      vi.useRealTimers();
-    }
+    const onChange = vi.fn();
+    const { instance, autosave, write } = await mountStored(PLAIN, { revision: 3, onChange });
+    instance.ghost.append('Not saved.');
+    instance.ghost.clear();
+    vi.advanceTimersByTime(10_000);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
+    expect(autosave.status('doc-under-test').dirty).toBe(false);
   });
 });
 
 describe('the ghost shares the focus document’s schema (§8)', () => {
   it('builds the same node and mark names, in the same order, as the focus document', async () => {
-    const { host, instance } = await mountInto(PLAIN);
+    const { host, instance, editor } = await mountInto(PLAIN);
     instance.ghost.append('x');
-    const focus = tiptapOf(focusDom(host)).schema;
+    const focus = editor.schema;
     const ghost = tiptapOf(ghostDom(host)).schema;
     expect(Object.keys(ghost.nodes)).toEqual(Object.keys(focus.nodes));
     expect(Object.keys(ghost.marks)).toEqual(Object.keys(focus.marks));
