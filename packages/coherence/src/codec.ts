@@ -88,6 +88,9 @@ const FINDING_KEYS = [
   'evidence', 'reasoning', 'modelMeta', 'createdAt', 'updatedAt', 'dismissedReason', 'note', 'supersededBy',
   'redetections', 'createdByRunId', 'touchedAt',
 ] as const;
+const RUN_KEYS = [
+  'id', 'at', 'kind', 'checkIds', 'scope', 'findingsUpserted', 'tokens', 'model', 'status', 'notes',
+] as const;
 const KNOWLEDGE_LINK_KEYS = ['entryId', 'factId'] as const;
 const KNOWLEDGE_KEYS = ['id', 'text', 'ruleId', 'entryId', 'createdAt', 'updatedAt'] as const;
 const THREAD_KEYS = ['id', 'payoff', 'note'] as const;
@@ -150,8 +153,11 @@ function maybe(key: string, test: (value: unknown) => boolean, reason: string): 
   return { key, read: kept(test, reason), optional: true };
 }
 
-/** Reads an item field by field, in order: the first field that fails is the item's reason. Unlisted keys are not kept. */
-function readFields<T>(raw: unknown, what: string, fields: readonly Field[]): Read<T> {
+/**
+ * Reads an item field by field, in order: the first field that fails is the item's reason. Unlisted keys are not kept.
+ * The item's keys come in `keyOrder` when one is given, and in field order otherwise.
+ */
+function readFields<T>(raw: unknown, what: string, fields: readonly Field[], keyOrder?: readonly string[]): Read<T> {
   if (!isRecord(raw)) return bad(`${what} is not an object`);
   const out: Obj = {};
   for (const { key, read, optional } of fields) {
@@ -160,7 +166,7 @@ function readFields<T>(raw: unknown, what: string, fields: readonly Field[]): Re
     if (!value.ok) return bad(value.reason);
     if (value.value !== undefined) out[key] = value.value;
   }
-  return good(out as T);
+  return good((keyOrder === undefined ? out : pick(out, keyOrder)) as T);
 }
 
 const EVIDENCE_ORDER = 'evidence offsets are not ordered non-negative integers';
@@ -265,17 +271,6 @@ const FINDING_FIELDS: readonly Field[] = [
   need('factGroup', isNonEmptyString, 'finding.factGroup is empty'),
   need('message', isString, 'finding.message is not a string'),
   {
-    key: 'evidence',
-    read: (value, raw) => {
-      const evidence = readEvidenceList(value, 2);
-      // §3: an llm finding carries one or two passages (a continuity finding can cite one; a review verdict cites its pair). Codex-level and deterministic ones may carry fewer.
-      if (evidence.ok && raw.class === 'llm' && evidence.value.length === 0) return bad('an llm finding must carry one or two passages');
-      return evidence;
-    },
-  },
-  need('createdAt', isIso, 'finding timestamps are not ISO-8601'),
-  need('updatedAt', isIso, 'finding timestamps are not ISO-8601'),
-  {
     key: 'messageRef',
     optional: true,
     // I7 tolerance: a ref this version cannot read is ignored, never a reason to lose the finding and
@@ -286,8 +281,19 @@ const FINDING_FIELDS: readonly Field[] = [
     },
   },
   maybe('expected', isString, 'finding.expected is not a string'),
+  {
+    key: 'evidence',
+    read: (value, raw) => {
+      const evidence = readEvidenceList(value, 2);
+      // §3: an llm finding carries one or two passages (a continuity finding can cite one; a review verdict cites its pair). Codex-level and deterministic ones may carry fewer.
+      if (evidence.ok && raw.class === 'llm' && evidence.value.length === 0) return bad('an llm finding must carry one or two passages');
+      return evidence;
+    },
+  },
   maybe('reasoning', isString, 'finding.reasoning is not a string'),
   { key: 'modelMeta', optional: true, read: readModelMeta },
+  need('createdAt', isIso, 'finding timestamps are not ISO-8601'),
+  need('updatedAt', isIso, 'finding timestamps are not ISO-8601'),
   {
     key: 'dismissedReason',
     read: (value, raw) => {
@@ -301,9 +307,15 @@ const FINDING_FIELDS: readonly Field[] = [
   maybe('createdByRunId', isIdOf('r'), 'finding.createdByRunId is not an r_ id'),
   maybe('touchedAt', isIso, 'finding.touchedAt is not ISO-8601'),
 ];
+/** The key order a read finding holds: the required fields, then the optional ones. */
+const FINDING_READ_ORDER = [
+  'id', 'runId', 'class', 'checkId', 'type', 'severity', 'status', 'factGroup', 'message', 'evidence', 'createdAt',
+  'updatedAt', 'messageRef', 'expected', 'reasoning', 'modelMeta', 'dismissedReason', 'note', 'supersededBy',
+  'redetections', 'createdByRunId', 'touchedAt',
+] as const;
 
 export function readFinding(raw: unknown): Read<Finding> {
-  return readFields(raw, 'finding', FINDING_FIELDS);
+  return readFields(raw, 'finding', FINDING_FIELDS, FINDING_READ_ORDER);
 }
 
 /** The scopes a run can record (coherence.md §6.2): one document, what changed, the whole manuscript. */
@@ -335,7 +347,6 @@ const RUN_FIELDS: readonly Field[] = [
   maybe('model', isString, 'run.model is not a string'),
   maybe('notes', isStringArray, 'run.notes is not a list of strings'),
 ];
-const RUN_KEYS = RUN_FIELDS.map((field) => field.key);
 
 export function readRun(raw: unknown): Read<CoherenceRun> {
   return readFields(raw, 'run', RUN_FIELDS);
@@ -359,14 +370,14 @@ export function readWorldRule(raw: unknown): Read<WorldRule> {
 const KNOWLEDGE_FIELDS: readonly Field[] = [
   need('id', isIdOf('k'), 'knowledge.id is not a k_ id'),
   need('text', isTextWithin(KNOWLEDGE_TEXT_LIMIT), `knowledge.text is empty or longer than ${KNOWLEDGE_TEXT_LIMIT} characters`),
-  need('createdAt', isIso, 'knowledge timestamps are not ISO-8601'),
-  need('updatedAt', isIso, 'knowledge timestamps are not ISO-8601'),
   maybe('ruleId', isNonEmptyString, 'knowledge.ruleId is not a string'),
   maybe('entryId', isNonEmptyString, 'knowledge.entryId is not a string'),
+  need('createdAt', isIso, 'knowledge timestamps are not ISO-8601'),
+  need('updatedAt', isIso, 'knowledge timestamps are not ISO-8601'),
 ];
 
 export function readKnowledgeFact(raw: unknown): Read<KnowledgeFact> {
-  return readFields(raw, 'knowledge fact', KNOWLEDGE_FIELDS);
+  return readFields(raw, 'knowledge fact', KNOWLEDGE_FIELDS, ['id', 'text', 'createdAt', 'updatedAt', 'ruleId', 'entryId']);
 }
 
 export function readReviewState(raw: unknown): Read<ReviewStateEntry> {

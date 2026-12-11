@@ -324,6 +324,30 @@ describe('coherence.json codec', () => {
     expect(outcome.notices.map((n) => n.code)).toEqual(['dropped-scene-meta']);
   });
 
+  it('writes a run’s keys in the §4.1 order, and reads a finding’s keys in one fixed order', () => {
+    const text = serializeCoherenceFile({ ...emptyCoherenceFile(), runs: [run({ tokens: { promptTokens: 1, completionTokens: 2 }, model: 'fake-1' })] });
+    expect(Object.keys(JSON.parse(text).runs[0])).toEqual(['id', 'at', 'kind', 'checkIds', 'scope', 'findingsUpserted', 'tokens', 'model', 'status', 'notes']);
+    expect(Object.keys(roundTrip(populated()).file.findings[1] ?? {})).toEqual([
+      'id', 'runId', 'class', 'checkId', 'type', 'severity', 'status', 'factGroup', 'message', 'evidence', 'createdAt', 'updatedAt',
+      'expected', 'reasoning', 'modelMeta', 'dismissedReason',
+    ]);
+  });
+
+  it('names the first broken field of a finding or a fact, in the order the fields are checked', () => {
+    const outcome = parsedOk(rawFile({
+      findings: [
+        { ...finding(), expected: 7, evidence: 'none', reasoning: 7, createdAt: 'yesterday' },
+        { ...finding({ id: 'f_BBBBBBBBBB' }), reasoning: 7, createdAt: 'yesterday' },
+      ],
+      knowledge: [{ id: 'k_SECRET0001', text: 'Mara is the heir', ruleId: '', createdAt: 'yesterday', updatedAt: NOW.toISOString() }],
+    }));
+    expect(outcome.notices.map((n) => n.message)).toEqual([
+      'A finding in coherence.json could not be read (finding.expected is not a string) and was dropped.',
+      'A finding in coherence.json could not be read (finding.reasoning is not a string) and was dropped.',
+      'A knowledge fact ("Mara is the heir") could not be read (knowledge.ruleId is not a string) and was dropped.',
+    ]);
+  });
+
   it('keeps the first of two findings that share an id', () => {
     const outcome = parsedOk(rawFile({ findings: [finding(), finding({ message: 'second copy' })] }));
     expect(outcome.file.findings.map((f) => f.message)).toEqual([finding().message]);
