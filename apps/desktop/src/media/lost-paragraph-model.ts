@@ -22,6 +22,13 @@ function paragraphOf(link: AnyLink): ParagraphTarget | null {
   return target.kind === 'paragraph' && typeof target.nodeId === 'string' ? target : null;
 }
 
+/** A link's note, or `null` when it has none or it is blank. */
+const noteOf = (link: AnyLink): string | null => (typeof link.note === 'string' && link.note !== '' ? link.note : null);
+
+const goneText = (): string => t`That placement is no longer in the project, so nothing was changed.`;
+
+const notLostText = (): string => t`That picture has not lost its paragraph, so nothing was changed.`;
+
 export interface LostParagraph {
   readonly linkId: string;
   readonly assetId: string;
@@ -43,7 +50,7 @@ export function lostParagraphsOf(links: readonly AnyLink[], nodeId: string): Los
       assetId: link.assetId,
       nodeId,
       quote: typeof exact === 'string' && exact !== '' ? exact : null,
-      note: typeof link.note === 'string' && link.note !== '' ? link.note : null,
+      note: noteOf(link),
     });
   }
   return lost;
@@ -62,17 +69,15 @@ export type DocumentLevelPlan =
  */
 export function documentLevelPlanOf(links: readonly AnyLink[], linkId: string): DocumentLevelPlan {
   const link = links.find((candidate) => candidate.id === linkId);
-  if (link === undefined) return { kind: 'refused', text: t`That placement is no longer in the project, so nothing was changed.` };
+  if (link === undefined) return { kind: 'refused', text: goneText() };
   const target = paragraphOf(link);
-  if (target === null || target.orphaned !== true) {
-    return { kind: 'refused', text: t`That picture has not lost its paragraph, so nothing was changed.` };
-  }
+  if (target === null || target.orphaned !== true) return { kind: 'refused', text: notLostText() };
   const nodeId = target.nodeId as string;
   const twin = links.find((candidate) => candidate.id !== link.id && candidate.assetId === link.assetId && candidate.target.kind === 'node' && (candidate.target as { nodeId?: unknown }).nodeId === nodeId);
   if (twin !== undefined) return { kind: 'merge', assetId: link.assetId, nodeId };
   // A paragraph placement is a plain reference or the page a transcription was read from; a card belongs to a binder item, so it is neither.
   const role = link.role === 'source' ? 'source' : 'reference';
-  return { kind: 'move', assetId: link.assetId, nodeId, role, note: typeof link.note === 'string' && link.note !== '' ? link.note : null };
+  return { kind: 'move', assetId: link.assetId, nodeId, role, note: noteOf(link) };
 }
 
 /** The selection the editor published (editor-selection.ts), as *Re-pin* and *Attach to this paragraph* read it. */
@@ -104,11 +109,9 @@ export type RepinPlan =
  */
 export function repinPlanOf(links: readonly AnyLink[], linkId: string, caret: RepinCaret | null, node: { readonly id: string; readonly type: string }): RepinPlan {
   const link = links.find((candidate) => candidate.id === linkId);
-  if (link === undefined) return { kind: 'refused', text: t`That placement is no longer in the project, so nothing was changed.` };
+  if (link === undefined) return { kind: 'refused', text: goneText() };
   const target = paragraphOf(link);
-  if (target === null || (target.orphaned !== true && (target as { moved?: unknown }).moved !== true)) {
-    return { kind: 'refused', text: t`That picture has not lost its paragraph, so nothing was changed.` };
-  }
+  if (target === null || (target.orphaned !== true && (target as { moved?: unknown }).moved !== true)) return { kind: 'refused', text: notLostText() };
   if (target.nodeId !== node.id) return { kind: 'refused', text: t`That placement belongs to another document, so nothing was changed.` };
   const blocked = repinBlockedText(caret, node);
   if (blocked !== null || caret === null) return { kind: 'refused', text: blocked ?? '' };
