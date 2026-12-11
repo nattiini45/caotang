@@ -43,7 +43,8 @@ import { TargetQuickSet } from '../../TargetQuickSet.js';
 import { overlayBand } from '../../shared.js';
 import type { ShellRegions } from '../regions.js';
 import { SceneFindings } from './scene-findings.js';
-import { SCENE_INFO_ID, durationMs, entranceOf, morphFrom, placePopover, type Box, type Placement } from './scene-info-model.js';
+import { currentMotion } from './morph.js';
+import { SCENE_INFO_ID, entranceOf, morphFrom, placePopover, type Box, type Placement } from './scene-info-model.js';
 import {
   closeSceneInfo,
   openSceneInfo,
@@ -102,10 +103,6 @@ function applyPlacement(element: HTMLElement, placement: Placement | null): void
   element.dataset['side'] = placement.side;
 }
 
-function reducedMotionFade(element: HTMLElement): number {
-  return durationMs(getComputedStyle(element).getPropertyValue('--dur-fade')) || 120;
-}
-
 function SceneInfoPanel({
   regions,
   docked,
@@ -147,14 +144,15 @@ function SceneInfoPanel({
     const element = panel.current;
     if (element === null) return;
     const anchor = boxOf(sceneInfoOpener());
-    const openMs = durationMs(getComputedStyle(element).getPropertyValue('--dur-3'));
+    const motion = currentMotion(element);
+    const openMs = motion.open;
     const kind = entranceOf(openMs, anchor !== null);
     element.dataset['entrance'] = kind;
     if (typeof element.animate !== 'function') return;
     const fade = (): void => {
-      element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: reducedMotionFade(element), easing: 'ease-out' });
+      element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: motion.fade || 120, easing: 'ease-out' });
     };
-    const easing = getComputedStyle(element).getPropertyValue('--ease-spring').trim() || 'ease-out';
+    const easing = motion.spring;
     // The narrow sheet rises from the bottom edge (§13); under reduced motion it fades in place.
     if (sheet) {
       element.dataset['entrance'] = openMs === 0 ? 'fade' : 'rise';

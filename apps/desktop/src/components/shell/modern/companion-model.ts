@@ -64,6 +64,3 @@ export function morphFrames(from: Box, to: Box): readonly [MorphFrame, MorphFram
     { transform: 'none', transformOrigin: '0 0', opacity: 1 },
   ];
 }
-
-/** A CSS time token's value in ms, as every motion token is read. */
-export { parseDuration as durationMs } from './morph.js';
