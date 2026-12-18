@@ -5,18 +5,19 @@ import { tabStopMachine, TabStop, type TabStopState, type TabStopEvent } from '.
 import { persistenceMachine, type PersistenceState, type PersistenceEvent } from '../src/app/persistence-model.js';
 import { pendingEntryMachine, type PendingEntryState, type PendingEntryEvent } from '../src/app/pending-entry.js';
 import { PendingJournal, readPending, pendingKey, type PendingSource } from '../src/app/pending-journal.js';
-import { readUnsentEntries, restoreStep, unsentKey, writeUnsentEntry, type UnsentStorage } from '../src/app/unsent-copy.js';
-
-function storage(): UnsentStorage {
-  const rows = new Map<string, string>();
-  return {
-    get length() { return rows.size; }, key: (index) => [...rows.keys()][index] ?? null,
-    getItem: (key) => rows.get(key) ?? null,
-    setItem: (key, text) => { rows.set(key, text); }, removeItem: (key) => { rows.delete(key); },
-  };
-}
+import { readUnsentEntries, restoreStep, unsentKey, writeUnsentEntry } from '../src/app/unsent-copy.js';
+import { memoryStorage as storage } from './support/env.js';
 
 const entry = { docId: 'scene', body: 'The latest words.', baseRevision: 3, at: '2026-11-09T10:00:00.000Z' };
+
+/** One scene the store holds at revision 3 as 'Older', whose session body is `body()`. */
+function sceneSource(body: () => string): PendingSource {
+  return {
+    docIds: () => ['scene'], bodyOf: body,
+    stored: () => ({ body: 'Older', revision: 3 }), pendingBodyOf: () => null,
+    dirtyDocIds: () => [], stopped: () => false,
+  };
+}
 
 describe('the stopped-tab machines', () => {
   it('exhaustively agrees with every transition table', () => {
@@ -74,12 +75,7 @@ describe('the stopped-tab machines', () => {
 
   it('keeps the journal after a refused copy, then clears it when the stop keeps the words', () => {
     const kept = storage();
-    const source: PendingSource = {
-      docIds: () => ['scene'], bodyOf: () => entry.body,
-      stored: () => ({ body: 'Older', revision: 3 }), pendingBodyOf: () => null,
-      dirtyDocIds: () => [], stopped: () => false,
-    };
-    const journal = new PendingJournal(kept, 'project', source, () => entry.at);
+    const journal = new PendingJournal(kept, 'project', sceneSource(() => entry.body), () => entry.at);
     journal.keep();
     expect(JSON.parse(kept.getItem(pendingKey('project'))!)).toEqual([entry]);
     journal.clearForStop(false);
@@ -98,12 +94,7 @@ describe('the stopped-tab machines', () => {
   it('drops earlier held words when the writer returns to the stored body before saving', () => {
     const kept = storage();
     let body = entry.body;
-    const source: PendingSource = {
-      docIds: () => ['scene'], bodyOf: () => body,
-      stored: () => ({ body: 'Older', revision: 3 }), pendingBodyOf: () => null,
-      dirtyDocIds: () => [], stopped: () => false,
-    };
-    const journal = new PendingJournal(kept, 'project', source, () => entry.at);
+    const journal = new PendingJournal(kept, 'project', sceneSource(() => body), () => entry.at);
     journal.keep();
     expect(readPending(kept, 'project')).toEqual([entry]);
     body = 'Older';

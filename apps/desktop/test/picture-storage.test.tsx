@@ -4,11 +4,7 @@
  * DOM, so the steps run against a stand-in session and the dialogs are read from their rendered markup.
  */
 import { crc32, deflateSync } from 'node:zlib';
-import type { ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { CommandError, ExecutionOutcome, Result } from '@caotang/bus';
 import type { PictureBytes } from '@caotang/pictures';
@@ -16,7 +12,6 @@ import { createEmptyManifest, createProjectState, type ProjectState } from '@cao
 
 import { explain } from '../src/components/actions.js';
 import type { Report, StatusMessage } from '../src/components/shared.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
 import { isUsableThumbnail, makeThumbnail, THUMB_EDGE } from '../src/app/picture-thumbs.js';
 import { RelinkConfirm, RelinkNotice, SweepConfirm, WorkingCopyConfirm, beginSweep, confirmRelink, confirmSweep, confirmWorkingCopies } from '../src/media/PictureStorage.js';
 import { entriesOf } from '../src/media/picture-board-model.js';
@@ -27,19 +22,12 @@ import {
   workingCopyChoiceOf,
   workingCopyLabel,
 } from '../src/media/picture-storage-model.js';
+import { renderMarkup as markup, words } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
 
 const NOW = new Date('2026-10-09T09:00:00.000Z');
 
-beforeEach(() => activateEnglish());
-
-function markup(node: ReactNode): string {
-  return renderToStaticMarkup(<I18nProvider i18n={i18n}>{node}</I18nProvider>);
-}
-
-/** The visible words of a markup string, without the isolate marks writer text carries. */
-function words(html: string): string {
-  return html.replace(/<[^>]+>/g, ' ').replace(/[\u2066-\u2069]/g, '').replace(/\s+/g, ' ');
-}
+setupEnglish();
 
 /* ------------------------------------------------------------------ *
  * Stand-ins

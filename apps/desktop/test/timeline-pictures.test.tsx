@@ -3,10 +3,8 @@
  * checkbox, remove and stale behaviour as every other row, and counts as "picture pin" in the apply's breakdown. The tray is read from
  * its rendered markup, with the rows the model builds and the batch the bus projects.
  */
-import { renderToStaticMarkup } from 'react-dom/server';
 import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { emptyCoherenceFile, type CoherenceFile } from '@caotang/coherence';
 import type { ReadAssetLink, ReadAssetRecord } from '@caotang/pictures';
@@ -19,13 +17,14 @@ import type { TrayState } from '../src/app/timeline-tray.js';
 import { TimelineTray, describeRow } from '../src/components/timeline/TimelineTray.js';
 import { createTimelineLabels } from '../src/components/timeline/timeline-labels.js';
 import type { Proposals } from '../src/components/timeline/use-proposals.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
+import { renderMarkup } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
 
 const NOW = new Date('2026-10-01T09:00:00.000Z');
 const SCENE = 'n_SCENE00001';
 const LINK = 'l_0000000001';
 
-beforeEach(() => activateEnglish());
+setupEnglish();
 
 function project(): ProjectState {
   const state = createProjectState(createEmptyManifest('Pins', NOW), { now: NOW });
@@ -48,10 +47,8 @@ function render(state: ProjectState, set: ProposalSet, announce = vi.fn()): stri
   const analysis = { built, delta: undefined };
   const proposals = { tray, all: analysis, selected: analysis, whatIfMs: undefined } as unknown as Proposals;
   const session = { state } as unknown as ProjectSession;
-  return renderToStaticMarkup(
-    <I18nProvider i18n={i18n}>
-      <TimelineTray session={session} proposals={proposals} model={model} lens={dayLens} labels={labels} language={undefined} povName={(id) => id} offscreen={0} onShowOffscreen={() => undefined} announce={announce} onApplied={() => undefined} />
-    </I18nProvider>,
+  return renderMarkup(
+    <TimelineTray session={session} proposals={proposals} model={model} lens={dayLens} labels={labels} language={undefined} povName={(id) => id} offscreen={0} onShowOffscreen={() => undefined} announce={announce} onApplied={() => undefined} />,
   );
 }
 

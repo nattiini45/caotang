@@ -82,6 +82,21 @@ function shown(): string {
   return document.body.textContent ?? '';
 }
 
+/** A desktop window's header, which the hosted project puts its recovery warning and actions in; the case runs with it mounted. */
+async function inDesktopHeader(warning: string, run: (mount: HTMLElement) => Promise<void>): Promise<void> {
+  const mount = document.createElement('header');
+  document.body.append(mount);
+  setHostedProject({
+    projectId: 'p_lighthouse', origin: 'https://account.example', key: {} as CryptoKey, device: 'desktop',
+    desktopRecovery: { mount, onProjects: vi.fn(), warning, send: 'Send them to your account', exportBundle: 'Export bundle', exportFailed: 'The bundle could not be exported.' },
+  });
+  try {
+    await run(mount);
+  } finally {
+    mount.remove();
+  }
+}
+
 /** The button labelled `label`, which is how the writer reaches every answer here. */
 function button(label: string): HTMLButtonElement {
   const found = [...document.body.querySelectorAll('button')].find((one) => one.textContent?.trim() === label);
@@ -114,17 +129,11 @@ it('says the words are only in this tab when the queue could not be written, and
 });
 
 it('puts one window warning and both recovery actions in the desktop header instead of the workspace', async () => {
-  const mount = document.createElement('header');
-  document.body.append(mount);
   const exportCopy = vi.fn<() => Promise<boolean>>().mockResolvedValue(true);
   const warning = 'Keep this window open until you send the changes or export a copy.';
   const one = target([unavailable, accepted], [], false);
-  setHostedProject({
-    projectId: 'p_lighthouse', origin: 'https://account.example', key: {} as CryptoKey, device: 'desktop',
-    desktopRecovery: { mount, onProjects: vi.fn(), warning, send: 'Send them to your account', exportBundle: 'Export bundle', exportFailed: 'The bundle could not be exported.' },
-  });
   vi.spyOn(one, 'exportCopy').mockImplementation(exportCopy);
-  try {
+  await inDesktopHeader(warning, async (mount) => {
     await one.rememberOpened(state, {});
     installHostedTarget(one);
     await view.render(<>
@@ -142,21 +151,12 @@ it('puts one window warning and both recovery actions in the desktop header inst
     expect(exportCopy).toHaveBeenCalledOnce();
     await act(async () => button('Send them to your account').click());
     expect(sends).toEqual([false, true]);
-  } finally {
-    mount.remove();
-  }
+  });
 });
 
 it('asks again instead of offering to send a postponed desktop conflict', async () => {
-  const mount = document.createElement('header');
-  document.body.append(mount);
   const one = target([conflict], [], false);
-  setHostedProject({
-    projectId: 'p_lighthouse', origin: 'https://account.example', key: {} as CryptoKey, device: 'desktop',
-    desktopRecovery: { mount, onProjects: vi.fn(), warning: 'Keep this window open.', send: 'Send them to your account',
-      exportBundle: 'Export bundle', exportFailed: 'The bundle could not be exported.' },
-  });
-  try {
+  await inDesktopHeader('Keep this window open.', async (mount) => {
     await render(one);
     await act(async () => one.save(state));
     await act(async () => button('Leave it for now').click());
@@ -165,9 +165,7 @@ it('asks again instead of offering to send a postponed desktop conflict', async 
     await act(async () => button('Ask me again').click());
     expect(shown()).toContain('Another device saved these first');
     expect(sends).toEqual([false]);
-  } finally {
-    mount.remove();
-  }
+  });
 });
 
 it('names the documents another device changed by their titles, never by their file names', async () => {

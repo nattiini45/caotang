@@ -53,16 +53,16 @@ const STORE_MACRO_REVIEWS = 'macro-reviews';
 const STORE_SCOPED_RULES = 'scoped-rules';
 
 /**
- * When each recurring task of a project last ran on this machine, and its history (task-runs.ts), keyed `<projectId>:<taskId>`. Kept
- * here and never in a project, a bundle or an export: what a writer has already seen is the writer's, not the folder's.
- */
-/**
  * The installed extensions, keyed by the extension's name (extensions.md §3): the pin, the toggle, the skills and suggested
  * servers the bundle carried, and when it was installed. Kept here and never in a project, a bundle or an export — an
  * extension belongs to the writer's installation, and a shared project cannot ship its own approval.
  */
 const STORE_EXTENSIONS = 'extensions';
 
+/**
+ * When each recurring task of a project last ran on this machine, and its history (task-runs.ts), keyed `<projectId>:<taskId>`. Kept
+ * here and never in a project, a bundle or an export: what a writer has already seen is the writer's, not the folder's.
+ */
 const STORE_TASK_RUNS = 'task-runs';
 
 /**
@@ -70,6 +70,22 @@ const STORE_TASK_RUNS = 'task-runs';
  * never in a project, a bundle or an export: a shared project cannot ship permission to spend a writer's key.
  */
 const STORE_TASK_CONSENTS = 'task-consents';
+
+/**
+ * Every store of the database, keyed by `key`; the ones a project's rows are read from carry a `byProject` index. An upgrade makes each
+ * store only when it is missing, so it only ever adds stores and the records already kept are untouched.
+ */
+const STORES: readonly { readonly name: string; readonly byProject?: true }[] = [
+  { name: STORE_KV },
+  { name: STORE_HISTORY },
+  { name: STORE_HISTORY_META },
+  { name: STORE_SKILL_REVIEWS, byProject: true },
+  { name: STORE_MACRO_REVIEWS, byProject: true },
+  { name: STORE_EXTENSIONS },
+  { name: STORE_SCOPED_RULES },
+  { name: STORE_TASK_RUNS, byProject: true },
+  { name: STORE_TASK_CONSENTS, byProject: true },
+];
 
 /** The record keys. One value per key, so a save replaces a whole record at once. */
 export const APP_KEYS = {
@@ -103,41 +119,34 @@ export interface HistoryDb {
   list(): Promise<readonly HistoryMeta[]>;
 }
 
-/** One review: the writer read the skill `name` of project `projectId` as it was when its pin was `pin`, at `reviewedAt` (ISO-8601). */
-export interface SkillReviewRecord {
+/**
+ * One review (skill-reviews.ts, macro-reviews.ts): the writer read the skill or macro `name` of project `projectId` as it was when its pin
+ * was `pin`, at `reviewedAt` (ISO-8601).
+ */
+export interface PinReviewRecord {
   readonly key: string;
   readonly projectId: string;
   readonly name: string;
   readonly pin: string;
   readonly reviewedAt: string;
+}
+
+export type SkillReviewRecord = PinReviewRecord;
+export type MacroReviewRecord = PinReviewRecord;
+
+/** Rows a project keeps in one store of this database, keyed `<projectId>:<name>` and read per project through the store's `byProject` index. */
+export interface ProjectRowDb<Row> {
+  /** Every row kept for a project. */
+  list(projectId: string): Promise<readonly Row[]>;
+  put(row: Row): Promise<void>;
+  /** Removes the rows kept under these keys. */
+  delete(keys: readonly string[]): Promise<void>;
 }
 
 /** The writer's skill reviews, in the database's `skill-reviews` store. */
-export interface SkillReviewDb {
-  /** Every review kept for a project. */
-  list(projectId: string): Promise<readonly SkillReviewRecord[]>;
-  put(record: SkillReviewRecord): Promise<void>;
-  /** Removes the reviews kept under these keys. */
-  delete(keys: readonly string[]): Promise<void>;
-}
-
-/** One review: the writer read the macro `name` of project `projectId` as it was when its pin was `pin`, at `reviewedAt` (ISO-8601). */
-export interface MacroReviewRecord {
-  readonly key: string;
-  readonly projectId: string;
-  readonly name: string;
-  readonly pin: string;
-  readonly reviewedAt: string;
-}
-
+export type SkillReviewDb = ProjectRowDb<SkillReviewRecord>;
 /** The writer's macro reviews, in the database's `macro-reviews` store. */
-export interface MacroReviewDb {
-  /** Every review kept for a project. */
-  list(projectId: string): Promise<readonly MacroReviewRecord[]>;
-  put(record: MacroReviewRecord): Promise<void>;
-  /** Removes the reviews kept under these keys. */
-  delete(keys: readonly string[]): Promise<void>;
-}
+export type MacroReviewDb = ProjectRowDb<MacroReviewRecord>;
 
 /** One project's scoped allow rules, held whole: every rule is an `allow` with a `{ subtree: nodeId }` scope (scoped-rules.ts). */
 export interface ScopedRulesRecord {
@@ -164,13 +173,7 @@ export interface TaskRunRow {
 }
 
 /** The recurring tasks' run history, in the database's `task-runs` store. */
-export interface TaskRunDb {
-  /** Every task's history kept for a project. */
-  list(projectId: string): Promise<readonly TaskRunRow[]>;
-  put(row: TaskRunRow): Promise<void>;
-  /** Removes the histories kept under these keys. */
-  delete(keys: readonly string[]): Promise<void>;
-}
+export type TaskRunDb = ProjectRowDb<TaskRunRow>;
 
 /** The installed extensions, in the database's `extensions` store (extensions.md §3). App-scoped: keyed by the extension's name, no project. */
 export interface ExtensionDb {
@@ -192,13 +195,7 @@ export interface TaskConsentRow {
 }
 
 /** The recurring tasks' self-start consents, in the database's `task-consents` store. */
-export interface TaskConsentDb {
-  /** Every consent kept for a project. */
-  list(projectId: string): Promise<readonly TaskConsentRow[]>;
-  put(row: TaskConsentRow): Promise<void>;
-  /** Removes the consents kept under these keys. */
-  delete(keys: readonly string[]): Promise<void>;
-}
+export type TaskConsentDb = ProjectRowDb<TaskConsentRow>;
 
 /** One record of the `kv` store, as `AppDb.list` returns it. */
 export interface KvRow<T = unknown> {
@@ -234,26 +231,42 @@ export interface AppDb {
   close(): void;
 }
 
-/** Runs one IDB request inside its own transaction and resolves with its result once the transaction commits. */
-function requestOf<T>(request: IDBRequest<T>, tx: IDBTransaction): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    let result: T | undefined;
-    request.onsuccess = () => {
-      result = request.result;
-    };
-    tx.oncomplete = () => resolve(result as T);
-    tx.onerror = () => reject(tx.error ?? new Error('The app database transaction failed.'));
-    tx.onabort = () => reject(tx.error ?? new Error('The app database transaction was aborted.'));
-  });
-}
-
-/** Resolves once the transaction has committed, for a transaction that makes several requests. */
+/** Resolves once the transaction has committed, and rejects when it fails or is aborted. */
 function committed(tx: IDBTransaction): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error ?? new Error('The app database transaction failed.'));
     tx.onabort = () => reject(tx.error ?? new Error('The app database transaction was aborted.'));
   });
+}
+
+/** Runs one read in a transaction of its own and resolves with its result once the transaction commits. */
+async function readOne<T>(db: IDBDatabase, store: string, request: (objects: IDBObjectStore) => IDBRequest): Promise<T> {
+  const tx = db.transaction(store, 'readonly');
+  const pending = request(tx.objectStore(store));
+  await committed(tx);
+  return pending.result as T;
+}
+
+/** Makes the changes in one transaction over `stores`, and resolves once it commits. */
+async function writeAll(db: IDBDatabase, stores: string | string[], change: (tx: IDBTransaction) => void): Promise<void> {
+  const tx = db.transaction(stores, 'readwrite');
+  change(tx);
+  await committed(tx);
+}
+
+/** One store of rows a project keeps, read through its `byProject` index. */
+function projectRows<Row>(db: IDBDatabase, store: string): ProjectRowDb<Row> {
+  return {
+    list: (projectId) => readOne(db, store, (objects) => objects.index('byProject').getAll(projectId)),
+    put: (row) => writeAll(db, store, (tx) => tx.objectStore(store).put(row)),
+    async delete(keys) {
+      if (keys.length === 0) return;
+      await writeAll(db, store, (tx) => {
+        for (const key of keys) tx.objectStore(store).delete(key);
+      });
+    },
+  };
 }
 
 /**
@@ -266,23 +279,10 @@ export function openAppDb(factory: IDBFactory, name: string = scopedStoreName(AP
     const request = factory.open(name, APP_DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
-      // Each store is made only when it is missing, so an upgrade from version 1 keeps the `kv` records and adds the journals.
-      if (!db.objectStoreNames.contains(STORE_KV)) db.createObjectStore(STORE_KV, { keyPath: 'key' });
-      if (!db.objectStoreNames.contains(STORE_HISTORY)) db.createObjectStore(STORE_HISTORY, { keyPath: 'key' });
-      if (!db.objectStoreNames.contains(STORE_HISTORY_META)) db.createObjectStore(STORE_HISTORY_META, { keyPath: 'key' });
-      if (!db.objectStoreNames.contains(STORE_SKILL_REVIEWS)) {
-        db.createObjectStore(STORE_SKILL_REVIEWS, { keyPath: 'key' }).createIndex('byProject', 'projectId');
-      }
-      if (!db.objectStoreNames.contains(STORE_MACRO_REVIEWS)) {
-        db.createObjectStore(STORE_MACRO_REVIEWS, { keyPath: 'key' }).createIndex('byProject', 'projectId');
-      }
-      if (!db.objectStoreNames.contains(STORE_EXTENSIONS)) db.createObjectStore(STORE_EXTENSIONS, { keyPath: 'key' });
-      if (!db.objectStoreNames.contains(STORE_SCOPED_RULES)) db.createObjectStore(STORE_SCOPED_RULES, { keyPath: 'key' });
-      if (!db.objectStoreNames.contains(STORE_TASK_RUNS)) {
-        db.createObjectStore(STORE_TASK_RUNS, { keyPath: 'key' }).createIndex('byProject', 'projectId');
-      }
-      if (!db.objectStoreNames.contains(STORE_TASK_CONSENTS)) {
-        db.createObjectStore(STORE_TASK_CONSENTS, { keyPath: 'key' }).createIndex('byProject', 'projectId');
+      for (const store of STORES) {
+        if (db.objectStoreNames.contains(store.name)) continue;
+        const created = db.createObjectStore(store.name, { keyPath: 'key' });
+        if (store.byProject === true) created.createIndex('byProject', 'projectId');
       }
       // The home conversation reuses the store package's session/run rows, in this app database rather than the project
       // runtime database. Project rows are never written: nothing here is a project.
@@ -291,160 +291,65 @@ export function openAppDb(factory: IDBFactory, name: string = scopedStoreName(AP
     request.onsuccess = () => {
       const db = request.result;
       const runtime: RuntimeStore = { db, name: db.name, close: () => undefined };
+      const journals = [STORE_HISTORY, STORE_HISTORY_META];
       resolve({
         runtime,
         async get<T>(key: string): Promise<T | undefined> {
-          const tx = db.transaction(STORE_KV, 'readonly');
-          const row = await requestOf(tx.objectStore(STORE_KV).get(key) as IDBRequest<{ key: string; value: T } | undefined>, tx);
+          const row = await readOne<{ key: string; value: T } | undefined>(db, STORE_KV, (objects) => objects.get(key));
           return row?.value;
         },
-        async put(key: string, value: unknown): Promise<void> {
-          const tx = db.transaction(STORE_KV, 'readwrite');
-          await requestOf(tx.objectStore(STORE_KV).put({ key, value }) as IDBRequest<IDBValidKey>, tx);
-        },
+        put: (key, value) => writeAll(db, STORE_KV, (tx) => tx.objectStore(STORE_KV).put({ key, value })),
         async list<T>(prefix: string): Promise<readonly KvRow<T>[]> {
-          const tx = db.transaction(STORE_KV, 'readonly');
           // A key range narrows the read where the host has one; the filter below keeps the answer exact where it does not.
           const range = typeof IDBKeyRange === 'undefined' ? undefined : IDBKeyRange.bound(prefix, `${prefix}￿`);
-          const rows = await requestOf(tx.objectStore(STORE_KV).getAll(range) as IDBRequest<KvRow<T>[]>, tx);
+          const rows = await readOne<KvRow<T>[]>(db, STORE_KV, (objects) => objects.getAll(range));
           return rows.filter((row) => row.key.startsWith(prefix)).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
         },
-        async delete(key: string): Promise<void> {
-          const tx = db.transaction(STORE_KV, 'readwrite');
-          await requestOf(tx.objectStore(STORE_KV).delete(key) as IDBRequest<undefined>, tx);
-        },
+        delete: (key) => writeAll(db, STORE_KV, (tx) => tx.objectStore(STORE_KV).delete(key)),
         history: {
           async get(key: string): Promise<HistoryRecord | undefined> {
-            const tx = db.transaction([STORE_HISTORY, STORE_HISTORY_META], 'readonly');
+            const tx = db.transaction(journals, 'readonly');
             const journal = tx.objectStore(STORE_HISTORY).get(key) as IDBRequest<{ key: string; journal: unknown } | undefined>;
             const meta = tx.objectStore(STORE_HISTORY_META).get(key) as IDBRequest<HistoryMeta | undefined>;
             await committed(tx);
             if (journal.result === undefined || meta.result === undefined) return undefined;
             return { ...meta.result, journal: journal.result.journal };
           },
-          async put(record: HistoryRecord): Promise<void> {
-            const tx = db.transaction([STORE_HISTORY, STORE_HISTORY_META], 'readwrite');
-            const { journal, ...meta } = record;
-            tx.objectStore(STORE_HISTORY).put({ key: record.key, journal });
+          put: ({ journal, ...meta }) => writeAll(db, journals, (tx) => {
+            tx.objectStore(STORE_HISTORY).put({ key: meta.key, journal });
             tx.objectStore(STORE_HISTORY_META).put(meta);
-            await committed(tx);
-          },
+          }),
           async delete(keys: readonly string[]): Promise<void> {
             if (keys.length === 0) return;
-            const tx = db.transaction([STORE_HISTORY, STORE_HISTORY_META], 'readwrite');
-            for (const key of keys) {
-              tx.objectStore(STORE_HISTORY).delete(key);
-              tx.objectStore(STORE_HISTORY_META).delete(key);
-            }
-            await committed(tx);
+            await writeAll(db, journals, (tx) => {
+              for (const key of keys) {
+                tx.objectStore(STORE_HISTORY).delete(key);
+                tx.objectStore(STORE_HISTORY_META).delete(key);
+              }
+            });
           },
-          async list(): Promise<readonly HistoryMeta[]> {
-            const tx = db.transaction(STORE_HISTORY_META, 'readonly');
-            return requestOf(tx.objectStore(STORE_HISTORY_META).getAll() as IDBRequest<HistoryMeta[]>, tx);
-          },
+          list: () => readOne(db, STORE_HISTORY_META, (objects) => objects.getAll()),
         },
-        reviews: {
-          async list(projectId: string): Promise<readonly SkillReviewRecord[]> {
-            const tx = db.transaction(STORE_SKILL_REVIEWS, 'readonly');
-            return requestOf(tx.objectStore(STORE_SKILL_REVIEWS).index('byProject').getAll(projectId) as IDBRequest<SkillReviewRecord[]>, tx);
-          },
-          async put(record: SkillReviewRecord): Promise<void> {
-            const tx = db.transaction(STORE_SKILL_REVIEWS, 'readwrite');
-            tx.objectStore(STORE_SKILL_REVIEWS).put(record);
-            await committed(tx);
-          },
-          async delete(keys: readonly string[]): Promise<void> {
-            if (keys.length === 0) return;
-            const tx = db.transaction(STORE_SKILL_REVIEWS, 'readwrite');
-            for (const key of keys) tx.objectStore(STORE_SKILL_REVIEWS).delete(key);
-            await committed(tx);
-          },
-        },
-        macroReviews: {
-          async list(projectId: string): Promise<readonly MacroReviewRecord[]> {
-            const tx = db.transaction(STORE_MACRO_REVIEWS, 'readonly');
-            return requestOf(tx.objectStore(STORE_MACRO_REVIEWS).index('byProject').getAll(projectId) as IDBRequest<MacroReviewRecord[]>, tx);
-          },
-          async put(record: MacroReviewRecord): Promise<void> {
-            const tx = db.transaction(STORE_MACRO_REVIEWS, 'readwrite');
-            tx.objectStore(STORE_MACRO_REVIEWS).put(record);
-            await committed(tx);
-          },
-          async delete(keys: readonly string[]): Promise<void> {
-            if (keys.length === 0) return;
-            const tx = db.transaction(STORE_MACRO_REVIEWS, 'readwrite');
-            for (const key of keys) tx.objectStore(STORE_MACRO_REVIEWS).delete(key);
-            await committed(tx);
-          },
-        },
+        reviews: projectRows(db, STORE_SKILL_REVIEWS),
+        macroReviews: projectRows(db, STORE_MACRO_REVIEWS),
         extensions: {
           async list<T>(): Promise<readonly T[]> {
-            const tx = db.transaction(STORE_EXTENSIONS, 'readonly');
-            const rows = await requestOf(tx.objectStore(STORE_EXTENSIONS).getAll() as IDBRequest<{ key: string; value: T }[]>, tx);
+            const rows = await readOne<{ key: string; value: T }[]>(db, STORE_EXTENSIONS, (objects) => objects.getAll());
             return rows.map((row) => row.value);
           },
-          async put(name: string, value: unknown): Promise<void> {
-            const tx = db.transaction(STORE_EXTENSIONS, 'readwrite');
-            tx.objectStore(STORE_EXTENSIONS).put({ key: name, value });
-            await committed(tx);
-          },
-          async delete(name: string): Promise<void> {
-            const tx = db.transaction(STORE_EXTENSIONS, 'readwrite');
-            tx.objectStore(STORE_EXTENSIONS).delete(name);
-            await committed(tx);
-          },
+          put: (name, value) => writeAll(db, STORE_EXTENSIONS, (tx) => tx.objectStore(STORE_EXTENSIONS).put({ key: name, value })),
+          delete: (name) => writeAll(db, STORE_EXTENSIONS, (tx) => tx.objectStore(STORE_EXTENSIONS).delete(name)),
         },
         scopedRules: {
           async get(projectId: string): Promise<readonly unknown[] | undefined> {
-            const tx = db.transaction(STORE_SCOPED_RULES, 'readonly');
-            const row = await requestOf(tx.objectStore(STORE_SCOPED_RULES).get(projectId) as IDBRequest<ScopedRulesRecord | undefined>, tx);
+            const row = await readOne<ScopedRulesRecord | undefined>(db, STORE_SCOPED_RULES, (objects) => objects.get(projectId));
             return row?.rules;
           },
-          async put(record: ScopedRulesRecord): Promise<void> {
-            const tx = db.transaction(STORE_SCOPED_RULES, 'readwrite');
-            tx.objectStore(STORE_SCOPED_RULES).put(record);
-            await committed(tx);
-          },
-          async delete(projectId: string): Promise<void> {
-            const tx = db.transaction(STORE_SCOPED_RULES, 'readwrite');
-            tx.objectStore(STORE_SCOPED_RULES).delete(projectId);
-            await committed(tx);
-          },
+          put: (record) => writeAll(db, STORE_SCOPED_RULES, (tx) => tx.objectStore(STORE_SCOPED_RULES).put(record)),
+          delete: (projectId) => writeAll(db, STORE_SCOPED_RULES, (tx) => tx.objectStore(STORE_SCOPED_RULES).delete(projectId)),
         },
-        taskRuns: {
-          async list(projectId: string): Promise<readonly TaskRunRow[]> {
-            const tx = db.transaction(STORE_TASK_RUNS, 'readonly');
-            return requestOf(tx.objectStore(STORE_TASK_RUNS).index('byProject').getAll(projectId) as IDBRequest<TaskRunRow[]>, tx);
-          },
-          async put(row: TaskRunRow): Promise<void> {
-            const tx = db.transaction(STORE_TASK_RUNS, 'readwrite');
-            tx.objectStore(STORE_TASK_RUNS).put(row);
-            await committed(tx);
-          },
-          async delete(keys: readonly string[]): Promise<void> {
-            if (keys.length === 0) return;
-            const tx = db.transaction(STORE_TASK_RUNS, 'readwrite');
-            for (const key of keys) tx.objectStore(STORE_TASK_RUNS).delete(key);
-            await committed(tx);
-          },
-        },
-        taskConsents: {
-          async list(projectId: string): Promise<readonly TaskConsentRow[]> {
-            const tx = db.transaction(STORE_TASK_CONSENTS, 'readonly');
-            return requestOf(tx.objectStore(STORE_TASK_CONSENTS).index('byProject').getAll(projectId) as IDBRequest<TaskConsentRow[]>, tx);
-          },
-          async put(row: TaskConsentRow): Promise<void> {
-            const tx = db.transaction(STORE_TASK_CONSENTS, 'readwrite');
-            tx.objectStore(STORE_TASK_CONSENTS).put(row);
-            await committed(tx);
-          },
-          async delete(keys: readonly string[]): Promise<void> {
-            if (keys.length === 0) return;
-            const tx = db.transaction(STORE_TASK_CONSENTS, 'readwrite');
-            for (const key of keys) tx.objectStore(STORE_TASK_CONSENTS).delete(key);
-            await committed(tx);
-          },
-        },
+        taskRuns: projectRows(db, STORE_TASK_RUNS),
+        taskConsents: projectRows(db, STORE_TASK_CONSENTS),
         close(): void {
           db.close();
         },

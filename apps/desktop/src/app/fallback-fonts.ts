@@ -22,147 +22,83 @@
  * contact sheet's title, page label or a number chip holds text outside Latin script; without it that text is the Regular with a stroke.
  */
 
-import { checkFontBytes, withCommon, type CommonFontLoader, type ComicLetteringFontLoader, type FontLoader } from '@caotang/pdf-fonts';
+import { checkFontBytes, withCommon, type ComicLetteringFace, type CommonFontLoader, type ComicLetteringFontLoader, type FontLoader } from '@caotang/pdf-fonts';
 import type { IndicFontLoaders } from '@caotang/exporter';
 
-/**
- * The font file at a URL. A body that does not start as a font file does (an HTML page from a dev server's fallback, a service
- * worker or a proxy, answered with 200) is refused here with what was served, rather than reaching fontkit as a parse error.
- */
-async function fetchBytes(url: string): Promise<Uint8Array> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`${url} answered ${response.status}`);
-  return checkFontBytes(new Uint8Array(await response.arrayBuffer()), url);
-}
+/** A `?url` import: Vite emits the file as an asset and the module's default export is its URL. */
+type UrlModule = () => Promise<{ readonly default: string }>;
 
-export const loadCjkFontOverHttp: CommonFontLoader = withCommon(
-  async () => {
-    const { default: url } = await import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Regular.woff?url');
-    return fetchBytes(url);
-  },
-  async () => {
-    const { default: url } = await import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Regular-common.woff?url');
-    return fetchBytes(url);
-  },
-);
-
-export const loadCjkBoldFontOverHttp: CommonFontLoader = withCommon(
-  async () => {
-    const { default: url } = await import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Bold.woff?url');
-    return fetchBytes(url);
-  },
-  async () => {
-    const { default: url } = await import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Bold-common.woff?url');
-    return fetchBytes(url);
-  },
-);
-
-export const loadEmojiFontOverHttp: CommonFontLoader = withCommon(
-  async () => {
-    const { default: url } = await import('@caotang/font-noto-emoji/NotoEmoji-Regular.woff?url');
-    return fetchBytes(url);
-  },
-  async () => {
-    const { default: url } = await import('@caotang/font-noto-emoji/NotoEmoji-Regular-common.woff?url');
-    return fetchBytes(url);
-  },
-);
-
-/** The colour emoji file at a URL, whole. `ColourEmoji.open` checks its length and SHA-256, so a page served in its place is refused there. */
+/** The bytes at a URL, refused when the server did not answer with the file. */
 async function fetchAsset(url: string): Promise<Uint8Array> {
   const response = await fetch(url);
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
   return new Uint8Array(await response.arrayBuffer());
 }
 
+/**
+ * The loader of the font file a `?url` import names. A body that does not start as a font file does (an HTML page from a dev server's
+ * fallback, a service worker or a proxy, answered with 200) is refused here with what was served, rather than reaching fontkit as a parse error.
+ */
+function fontAt(url: UrlModule): FontLoader {
+  return async () => {
+    const { default: href } = await url();
+    return checkFontBytes(await fetchAsset(href), href);
+  };
+}
+
+export const loadCjkFontOverHttp: CommonFontLoader = withCommon(
+  fontAt(() => import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Regular.woff?url')),
+  fontAt(() => import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Regular-common.woff?url')),
+);
+
+export const loadCjkBoldFontOverHttp: CommonFontLoader = withCommon(
+  fontAt(() => import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Bold.woff?url')),
+  fontAt(() => import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Bold-common.woff?url')),
+);
+
+export const loadEmojiFontOverHttp: CommonFontLoader = withCommon(
+  fontAt(() => import('@caotang/font-noto-emoji/NotoEmoji-Regular.woff?url')),
+  fontAt(() => import('@caotang/font-noto-emoji/NotoEmoji-Regular-common.woff?url')),
+);
+
+/** The colour emoji file, whole. `ColourEmoji.open` checks its length and SHA-256, so a page served in its place is refused there. */
 export const loadColourEmojiOverHttp: FontLoader = async () => {
   const { default: url } = await import('@caotang/font-noto-color-emoji/NotoColorEmoji.bin?url');
   return fetchAsset(url);
 };
 
-export const loadArabicFontOverHttp: FontLoader = async () => {
-  const { default: url } = await import('@caotang/font-noto-arabic/NotoSansArabic-Regular.ttf?url');
-  return fetchBytes(url);
-};
+export const loadArabicFontOverHttp: FontLoader = fontAt(() => import('@caotang/font-noto-arabic/NotoSansArabic-Regular.ttf?url'));
 
-export const loadHebrewFontOverHttp: FontLoader = async () => {
-  const { default: url } = await import('@caotang/font-noto-hebrew/NotoSansHebrew-Regular.ttf?url');
-  return fetchBytes(url);
-};
+export const loadHebrewFontOverHttp: FontLoader = fontAt(() => import('@caotang/font-noto-hebrew/NotoSansHebrew-Regular.ttf?url'));
 
 /**
- * The Indic fonts, one file each from its `@caotang/font-noto-*` package. Each import is dynamic and sits inside its case,
+ * The Indic fonts, one file each from its `@caotang/font-noto-*` package. Each import is dynamic and sits inside its loader,
  * so a PDF fetches only the scripts its text holds, and nothing is fetched before a file is exported.
  */
 export const loadIndicFontsOverHttp: IndicFontLoaders = {
-  devanagari: async () => {
-    const { default: url } = await import('@caotang/font-noto-devanagari/NotoSansDevanagari-Regular.ttf?url');
-    return fetchBytes(url);
-  },
-  bengali: async () => {
-    const { default: url } = await import('@caotang/font-noto-bengali/NotoSansBengali-Regular.ttf?url');
-    return fetchBytes(url);
-  },
-  gurmukhi: async () => {
-    const { default: url } = await import('@caotang/font-noto-gurmukhi/NotoSansGurmukhi-Regular.ttf?url');
-    return fetchBytes(url);
-  },
-  gujarati: async () => {
-    const { default: url } = await import('@caotang/font-noto-gujarati/NotoSansGujarati-Regular.ttf?url');
-    return fetchBytes(url);
-  },
-  oriya: async () => {
-    const { default: url } = await import('@caotang/font-noto-oriya/NotoSansOriya-Regular.ttf?url');
-    return fetchBytes(url);
-  },
-  tamil: async () => {
-    const { default: url } = await import('@caotang/font-noto-tamil/NotoSansTamil-Regular.ttf?url');
-    return fetchBytes(url);
-  },
-  telugu: async () => {
-    const { default: url } = await import('@caotang/font-noto-telugu/NotoSansTelugu-Regular.ttf?url');
-    return fetchBytes(url);
-  },
-  kannada: async () => {
-    const { default: url } = await import('@caotang/font-noto-kannada/NotoSansKannada-Regular.ttf?url');
-    return fetchBytes(url);
-  },
-  malayalam: async () => {
-    const { default: url } = await import('@caotang/font-noto-malayalam/NotoSansMalayalam-Regular.ttf?url');
-    return fetchBytes(url);
-  },
-  sinhala: async () => {
-    const { default: url } = await import('@caotang/font-noto-sinhala/NotoSansSinhala-Regular.ttf?url');
-    return fetchBytes(url);
-  },
+  devanagari: fontAt(() => import('@caotang/font-noto-devanagari/NotoSansDevanagari-Regular.ttf?url')),
+  bengali: fontAt(() => import('@caotang/font-noto-bengali/NotoSansBengali-Regular.ttf?url')),
+  gurmukhi: fontAt(() => import('@caotang/font-noto-gurmukhi/NotoSansGurmukhi-Regular.ttf?url')),
+  gujarati: fontAt(() => import('@caotang/font-noto-gujarati/NotoSansGujarati-Regular.ttf?url')),
+  oriya: fontAt(() => import('@caotang/font-noto-oriya/NotoSansOriya-Regular.ttf?url')),
+  tamil: fontAt(() => import('@caotang/font-noto-tamil/NotoSansTamil-Regular.ttf?url')),
+  telugu: fontAt(() => import('@caotang/font-noto-telugu/NotoSansTelugu-Regular.ttf?url')),
+  kannada: fontAt(() => import('@caotang/font-noto-kannada/NotoSansKannada-Regular.ttf?url')),
+  malayalam: fontAt(() => import('@caotang/font-noto-malayalam/NotoSansMalayalam-Regular.ttf?url')),
+  sinhala: fontAt(() => import('@caotang/font-noto-sinhala/NotoSansSinhala-Regular.ttf?url')),
 };
 
 /**
  * The comic PDF's lettering faces, one file each from `@caotang/font-comic-lettering` (Comic Neue for balloons and captions, Bangers for sound
- * effects). The face is the key the lettering model names, and each import is dynamic and sits inside its case, so a comic PDF fetches only the
+ * effects). The face is the key the lettering model names, and each import is dynamic and sits inside its loader, so a comic PDF fetches only the
  * faces its pages set, and nothing is fetched before a comic is exported.
  */
-export const loadComicLetteringFontOverHttp: ComicLetteringFontLoader = async (face) => {
-  switch (face) {
-    case 'regular': {
-      const { default: url } = await import('@caotang/font-comic-lettering/ComicNeue-Regular.woff?url');
-      return fetchBytes(url);
-    }
-    case 'italic': {
-      const { default: url } = await import('@caotang/font-comic-lettering/ComicNeue-Italic.woff?url');
-      return fetchBytes(url);
-    }
-    case 'bold': {
-      const { default: url } = await import('@caotang/font-comic-lettering/ComicNeue-Bold.woff?url');
-      return fetchBytes(url);
-    }
-    case 'bold-italic': {
-      const { default: url } = await import('@caotang/font-comic-lettering/ComicNeue-BoldItalic.woff?url');
-      return fetchBytes(url);
-    }
-    case 'sfx': {
-      const { default: url } = await import('@caotang/font-comic-lettering/Bangers-Regular.woff?url');
-      return fetchBytes(url);
-    }
-  }
+const COMIC_LETTERING: Readonly<Record<ComicLetteringFace, FontLoader>> = {
+  regular: fontAt(() => import('@caotang/font-comic-lettering/ComicNeue-Regular.woff?url')),
+  italic: fontAt(() => import('@caotang/font-comic-lettering/ComicNeue-Italic.woff?url')),
+  bold: fontAt(() => import('@caotang/font-comic-lettering/ComicNeue-Bold.woff?url')),
+  'bold-italic': fontAt(() => import('@caotang/font-comic-lettering/ComicNeue-BoldItalic.woff?url')),
+  sfx: fontAt(() => import('@caotang/font-comic-lettering/Bangers-Regular.woff?url')),
 };
+
+export const loadComicLetteringFontOverHttp: ComicLetteringFontLoader = (face) => COMIC_LETTERING[face]();

@@ -1,15 +1,18 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { MemoryIndexedDb, addDocument, addNode, openRuntimeStore, writeProjectState, type ProjectState } from '@caotang/store';
+import { afterEach, expect, it, vi } from 'vitest';
+import { addDocument, addNode, type ProjectState, type RuntimeStore } from '@caotang/store';
 import { emptyCoherenceFile, planReview, type CoherenceFile, type ScanComputeOutcome } from '@caotang/coherence';
 import { computeScanWorker, type ScanWorkerInput } from '@caotang/harness';
 import { buildState } from '../../../packages/coherence/test/fixtures.js';
-import { ProjectSession } from '../src/app/session.js';
+import type { ProjectSession } from '../src/app/session.js';
 import { shadowOf } from '../src/app/persistence-plan.js';
 import type { HarnessWorkerHandle } from '../src/workers/harness-worker-port.js';
+import { deferred } from './support/async.js';
+import { setupNodeDom } from './support/env.js';
+import { openSession } from './support/session.js';
 
 function fakeWorker() {
-  let markStarted = (): void => {};
-  const started = new Promise<void>((resolve) => { markStarted = resolve; });
+  const scanStarted = deferred();
+  const started = scanStarted.promise;
   let resolveScan: (outcome: ScanComputeOutcome) => void = () => {};
   let rejectScan: (error: Error) => void = () => {};
   let input: ScanWorkerInput | undefined;
@@ -20,7 +23,7 @@ function fakeWorker() {
       return new Promise<ScanComputeOutcome>((resolve, reject) => {
         resolveScan = resolve;
         rejectScan = reject;
-        markStarted();
+        scanStarted.resolve();
         if (signal?.aborted === true) { reject(new Error('The background preparation was cancelled.')); return; }
         signal?.addEventListener('abort', () => reject(new Error('The background preparation was cancelled.')), { once: true });
       });
@@ -36,26 +39,20 @@ function fakeWorker() {
   };
 }
 
-const open: { session: ProjectSession; store: Awaited<ReturnType<typeof openRuntimeStore>> }[] = [];
+const open: { session: ProjectSession; store: RuntimeStore }[] = [];
 
-beforeEach(() => {
-  vi.stubGlobal('document', new EventTarget());
-  vi.stubGlobal('window', new EventTarget());
-});
+setupNodeDom();
 
 afterEach(async () => {
   for (const { session, store } of open.splice(0)) {
     await session.close();
     store.close();
   }
-  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
 async function setup(state: ProjectState = buildState({ scenes: [{ id: 'n_SCENE00001', title: 'Scene', body: 'The ferry arrived.' }] })) {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  await writeProjectState(store, state);
-  const session = new ProjectSession({ store, state, projectId: state.manifest.project.id, shadow: shadowOf(state) });
+  const { session, store } = await openSession(state, { written: true, shadow: shadowOf(state) });
   session.attachCoherence({ file: emptyCoherenceFile(), writable: true, notices: [] }, { save: async () => {}, attachFolder: async () => {} });
   const worker = fakeWorker();
   vi.spyOn(session, 'harnessWorker').mockReturnValue(worker.handle);

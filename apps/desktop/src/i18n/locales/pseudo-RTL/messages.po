@@ -977,7 +977,7 @@ msgid "{count, plural, one {# item} other {# items}}"
 msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-undo.ts
 msgid "{count, plural, one {# later change was already taken back.} other {# later changes were already taken back.}}"
 msgstr ""
 
@@ -3514,7 +3514,7 @@ msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-undo.ts
 msgid "a change could not be taken back"
 msgstr ""
 
@@ -3967,17 +3967,17 @@ msgstr ""
 msgid "A required value is missing in row {line}."
 msgstr ""
 
+#. Interpolated values: error is why the findings file could not be saved.
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
 #: apps/desktop/src/app/recurring-tasks.ts
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-coherence.ts
 msgid "A review is running. Wait for it to finish before scanning."
 msgstr ""
 
+#. Interpolated values: error is why the findings file could not be saved.
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
 #: apps/desktop/src/app/recurring-tasks.ts
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-coherence.ts
 msgid "A scan is already running. Wait for it to finish, or cancel it."
 msgstr ""
 
@@ -6128,8 +6128,7 @@ msgstr ""
 msgid "Change the element of the line the caret is on ({menuShortcut}). {chords} chooses one directly."
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-exports.ts
 msgid "change the hook in Settings › Hooks, or choose Compile anyway for this export"
 msgstr ""
 
@@ -7016,8 +7015,8 @@ msgstr ""
 msgid "harness.progress.exportCompile.content"
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#. Interpolated values: error is why the project's images could not be listed.
+#: apps/desktop/src/app/session-pictures.ts
 msgid "compile again in a moment, when the listing has finished"
 msgstr ""
 
@@ -11701,8 +11700,8 @@ msgstr ""
 msgid "Make document-level"
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#. Interpolated values: error is why the project's images could not be listed.
+#: apps/desktop/src/app/session-pictures.ts
 msgid "make sure the project folder can be read, then compile again"
 msgstr ""
 
@@ -12617,9 +12616,8 @@ msgstr ""
 msgid "No findings file is open for this project, so there is nothing to review into."
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#. Interpolated values: error is why the findings file could not be saved.
+#: apps/desktop/src/app/session-coherence.ts
 msgid "No findings file is open for this project."
 msgstr ""
 
@@ -14071,7 +14069,7 @@ msgid "Part"
 msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-undo.ts
 msgid "Part of that change was taken back too."
 msgstr ""
 
@@ -14081,7 +14079,7 @@ msgid "Part of the manuscript exported"
 msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-undo.ts
 msgid "Part of the step was taken back too."
 msgstr ""
 
@@ -17741,7 +17739,7 @@ msgid "Some changes have not reached the project folder, so the project stays op
 msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-undo.ts
 msgid "Some changes were taken back in this tab, but they could not be saved. Keep this tab open and retry the failed save before restoring again."
 msgstr ""
 
@@ -17771,13 +17769,12 @@ msgstr ""
 msgid "Some of this turn’s project changes were taken back."
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
 #: apps/desktop/src/app/session.ts
 msgid "Some of your typing could not be saved yet, so no working copy was stored and nothing was changed. Try again once it is saved."
 msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-undo.ts
 msgid "Some of your typing could not be saved yet, so nothing was restored and your edits are as they were. Try again once it is saved."
 msgstr ""
 
@@ -18681,7 +18678,7 @@ msgid "That change could not be resolved. Ctrl+Z still undoes what you did here,
 msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-undo.ts
 msgid "That change has already been undone, so there is nothing to take back."
 msgstr ""
 
@@ -18983,8 +18980,7 @@ msgstr ""
 msgid "the aspect ratio is one of the ratios in the list"
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-core.ts
 #: apps/desktop/src/workers/harness-worker-port.ts
 msgid "The background preparation was cancelled."
 msgstr ""
@@ -19571,8 +19567,8 @@ msgstr ""
 msgid "The file the compile will write"
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#. Interpolated values: error is why the findings file could not be saved.
+#: apps/desktop/src/app/session-coherence.ts
 msgid "The findings changed while this scan ran. Run the scan again to see the current result."
 msgstr ""
 
@@ -19581,8 +19577,8 @@ msgstr ""
 msgid "The findings file could not be read from this browser: {error}. The findings are shown empty, and nothing is saved over the stored file until the project is opened again."
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#. Interpolated values: error is why the findings file could not be saved.
+#: apps/desktop/src/app/session-coherence.ts
 msgid "The findings file is read-only. Reopen the project with a readable findings file before restoring a run."
 msgstr ""
 
@@ -19731,13 +19727,13 @@ msgstr ""
 msgid "The image was removed from this shot."
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#. Interpolated values: error is why the project's images could not be listed.
+#: apps/desktop/src/app/session-pictures.ts
 msgid "the images of this project are still being listed, so no export was written"
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#. Interpolated values: error is why the project's images could not be listed.
+#: apps/desktop/src/app/session-pictures.ts
 msgid "the images of this project could not be listed ({error}), so no export was written"
 msgstr ""
 
@@ -19772,8 +19768,8 @@ msgstr ""
 msgid "The Ink compiler could not be loaded"
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#. Interpolated values: error is why the findings file could not be saved.
+#: apps/desktop/src/app/session-coherence.ts
 msgid "The Ink compiler is still loading, so the dialogue checks cannot run yet. Run the scan again in a moment."
 msgstr ""
 
@@ -20264,12 +20260,12 @@ msgid "The project changed while its restore point was being saved. Try the requ
 msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-undo.ts
 msgid "The project changed while restoring. Your newer changes were kept. Review the restore again."
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#. Interpolated values: error is why the findings file could not be saved.
+#: apps/desktop/src/app/session-coherence.ts
 msgid "The project changed while this scan ran. Run the scan again to see the current result."
 msgstr ""
 
@@ -20277,9 +20273,8 @@ msgstr ""
 msgid "The project changed. Review the restore again."
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#. Interpolated values: error is why the findings file could not be saved.
+#: apps/desktop/src/app/session-coherence.ts
 msgid "The project closed before the scan finished. Your findings are unchanged."
 msgstr ""
 
@@ -20289,7 +20284,7 @@ msgid "The project could not be opened: {error}"
 msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-undo.ts
 msgid "The project could not be saved, so nothing was restored. Keep this tab open and retry the failed save before restoring again."
 msgstr ""
 
@@ -20416,8 +20411,8 @@ msgstr ""
 msgid "The queued model review plan"
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#. Interpolated values: error is why the findings file could not be saved.
+#: apps/desktop/src/app/session-coherence.ts
 msgid "The read rules changed while this scan ran. Run the scan again to see the current result."
 msgstr ""
 
@@ -20503,17 +20498,17 @@ msgid "The restore point is missing a document revision."
 msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-undo.ts
 msgid "The restore stopped part way, because a later change could not be taken back: {reason}.{later}{some} Changes made before that one were not touched."
 msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-undo.ts
 msgid "The restore stopped part way, because the change could not be taken back: {reason}. Your later edits were not touched."
 msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-undo.ts
 msgid "The restore stopped part way, because the step could not be taken back: {reason}.{later}{some} Nothing before the step was touched."
 msgstr ""
 
@@ -20617,8 +20612,8 @@ msgstr ""
 msgid "The saved prompt for {vendor} changed, so the text you had typed for it was replaced by the saved prompt."
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#. Interpolated values: error is why the findings file could not be saved.
+#: apps/desktop/src/app/session-coherence.ts
 msgid "The scan could not run in the background. Nothing was written. Try again, or reopen the project in a browser with worker support."
 msgstr ""
 
@@ -20633,10 +20628,8 @@ msgid "The scan in progress"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#. Interpolated values: error is why the findings file could not be saved.
+#: apps/desktop/src/app/session-coherence.ts
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "The scan was cancelled. Your findings are unchanged."
 msgstr ""
@@ -22558,7 +22551,7 @@ msgid "Undo the later changes first"
 msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-undo.ts
 msgid "Undo the later changes first. Taking back this one now could also take back text written after it."
 msgstr ""
 
@@ -23646,14 +23639,14 @@ msgstr ""
 msgid "gateway.localDenied"
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#. Interpolated values: error is why the findings file could not be saved.
+#: apps/desktop/src/app/session-coherence.ts
 msgid "Your findings could not be saved in this browser: {error}"
 msgstr ""
 
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#. Interpolated values: error is why the findings file could not be saved.
+#. Interpolated values: error is why the findings file could not be saved.
+#: apps/desktop/src/app/session-coherence.ts
 msgid "Your findings could not be saved to the folder: {error}"
 msgstr ""
 
@@ -23715,12 +23708,12 @@ msgid "Your tasks could not be saved to the folder: {reason}"
 msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-undo.ts
 msgid "your typing"
 msgstr ""
 
 #. Session restore messages. Interpolated values: reason is why a restore stopped.
-#: apps/desktop/src/app/session.ts
+#: apps/desktop/src/app/session-undo.ts
 msgid "your typing in “{title}”"
 msgstr ""
 

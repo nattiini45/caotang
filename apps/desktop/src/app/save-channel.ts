@@ -1,4 +1,5 @@
 import { assertNever, defineMachine, type MachineTable } from '@caotang/machine';
+import { messageOf } from '@caotang/ids';
 
 export type SaveChannelState =
   | { readonly kind: 'idle'; readonly failure: null }
@@ -54,7 +55,7 @@ export class SaveChannel {
       try {
         failure = await write();
       } catch (error) {
-        failure = error instanceof Error ? error.message : String(error);
+        failure = messageOf(error);
       }
       this.send({ type: 'settle', failure });
       return failure;

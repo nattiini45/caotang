@@ -8,7 +8,6 @@ import { msg, plural, t } from '@lingui/core/macro';
 import {
   DISMISSAL_REASONS,
   STORY_PARTS,
-  TIMELINE_MODES,
   effectiveStoryPart,
   findingTypeLabel,
   locateQuote,
@@ -24,11 +23,11 @@ import {
 } from '@caotang/coherence';
 import { dateTimeFormat, isolate, numberFormat, type MessageRef } from '@caotang/i18n';
 import { captureTextAnchor } from '@caotang/storyboard';
-import { getBody, getRevision, type CodexEntry, type ProjectState } from '@caotang/store';
+import { getBody, getRevision, type CodexEntry, type ProjectState, type TreeNode } from '@caotang/store';
 
 import { formatterLocale } from '../i18n/format-locale.js';
 import { renderRef, titleValues } from '../i18n/render-ref.js';
-import { childrenOf } from './binder-model.js';
+import { childrenOf, nodeById } from './binder-model.js';
 import { containersOf } from './coherence-facts.js';
 import { findingFixInstruction, findingFixIntent } from './model-prompts.js';
 import { namesCollator } from '../i18n/locale.js';
@@ -112,8 +111,43 @@ const REASON_LABELS: Readonly<Record<(typeof DISMISSAL_REASONS)[number]['id'], M
   'false-positive': msg`False positive`,
 };
 
+/** The model review's categories in words; a category this build does not name is shown as its id with spaces. */
+const MODEL_CATEGORY_LABELS: Readonly<Record<string, MessageDescriptor>> = {
+  'timeline-plot': msg`Model: timeline plot`,
+  characterization: msg`Model: characterization`,
+  'world-building': msg`Model: world building`,
+  factual: msg`Model: factual`,
+  'narrative-style': msg`Model: narrative style`,
+};
+
+/** The timeline modes by name; no declaration reads as linear, and a mode this build does not name is shown as its id. */
+const MODE_LABELS: Readonly<Record<string, MessageDescriptor>> = {
+  linear: msg`Linear (the default)`,
+  flashback: msg`Flashback`,
+  'flash-forward': msg`Flash forward`,
+  parallel: msg`Parallel`,
+  frame: msg`Frame`,
+  dream: msg`Dream`,
+  mythic: msg`Mythic`,
+  backstory: msg`Backstory`,
+  simultaneous: msg`Simultaneous`,
+  circular: msg`Circular`,
+  'time-skip': msg`Time skip`,
+};
+
+const STORY_PART_LABELS: Readonly<Record<EffectiveStoryPart, MessageDescriptor>> = {
+  prologue: msg`Prologue`,
+  epilogue: msg`Epilogue`,
+  main: msg`Main story`,
+};
+
+/** The label a table holds for `key`, or `undefined` when it holds none (a key from a newer build, or an inherited name). */
+function labelIn(labels: Readonly<Record<string, MessageDescriptor>>, key: string): string | undefined {
+  return Object.hasOwn(labels, key) ? i18n._(labels[key] as MessageDescriptor) : undefined;
+}
+
 /** The status filter the tab offers. `open` is the default: a dismissed or fixed finding is history until someone asks for it. */
-export type FindingFilter = 'open' | 'dismissed' | 'fixed' | 'all';
+export type FindingFilter = FindingStatus | 'all';
 
 export const FILTER_LABELS: Readonly<Record<FindingFilter, string>> = {
   get open() { return t`Open`; },
@@ -205,7 +239,7 @@ export function primaryQuoteOf<Quote extends { readonly docId: string; readonly 
 
 /** Whether a node is a scene the agent drafts (`scene.draft`'s own target): a document, in prose or in Fountain. */
 export function isDraftableScene(state: ProjectState, docId: string): boolean {
-  return state.manifest.tree.find((node) => node.id === docId)?.type === 'document';
+  return nodeById(state, docId)?.type === 'document';
 }
 
 /**
@@ -231,7 +265,7 @@ export interface SeveritySection {
 
 /** The title of a document, or a plain fallback when the document is gone (a dangling quote is shown, never hidden). */
 export function docTitleOf(state: ProjectState, docId: string): string {
-  return state.manifest.tree.find((node) => node.id === docId)?.title ?? t`a document that is no longer in the project`;
+  return nodeById(state, docId)?.title ?? t`a document that is no longer in the project`;
 }
 
 /**
@@ -259,7 +293,7 @@ export function openFindingsOfScene(state: ProjectState, file: CoherenceFile | u
 
 /** The findings the filter keeps, grouped by severity in the order the sections give. Empty sections are dropped. */
 export function severitySections(state: ProjectState, file: CoherenceFile | undefined, filter: FindingFilter): SeveritySection[] {
-  const findings = file === undefined ? [] : file.findings.filter((finding) => filter === 'all' || finding.status === statusOf(filter));
+  const findings = file === undefined ? [] : file.findings.filter((finding) => filter === 'all' || finding.status === filter);
   const order = binderOrderOf(state);
   const views = findings.map((finding) => viewOf(state, order, finding));
   return SEVERITY_SECTIONS.map((section) => {
@@ -288,17 +322,12 @@ export function groupsByFact(findings: readonly FindingView[], severity: Finding
   }));
 }
 
-function statusOf(filter: Exclude<FindingFilter, 'all'>): FindingStatus {
-  return filter === 'fixed' ? 'fixed' : filter;
-}
-
 function viewOf(state: ProjectState, order: ReadonlyMap<string, number>, finding: Finding): FindingView {
   const primary = primaryQuoteOf(order, finding.evidence);
-  const typeMessage = Object.hasOwn(TYPE_LABELS, finding.type) ? TYPE_LABELS[finding.type] : undefined;
   return {
     id: finding.id,
     type: finding.type,
-    typeLabel: typeMessage === undefined ? findingTypeLabel(finding.type) : i18n._(typeMessage),
+    typeLabel: labelIn(TYPE_LABELS, finding.type) ?? findingTypeLabel(finding.type),
     severity: finding.severity,
     status: finding.status,
     message: finding.message,
@@ -400,14 +429,7 @@ function runViewOf(run: CoherenceRun, docTitle: (docId: string) => string, local
 export function checkLabelForRun(id: string): string {
   if (id.startsWith('llm:')) {
     const category = id.slice('llm:'.length);
-    switch (category) {
-      case 'timeline-plot': return t`Model: timeline plot`;
-      case 'characterization': return t`Model: characterization`;
-      case 'world-building': return t`Model: world building`;
-      case 'factual': return t`Model: factual`;
-      case 'narrative-style': return t`Model: narrative style`;
-      default: return t`Model: ${{ category: isolate(category.replace(/-/g, ' ')) }}`;
-    }
+    return labelIn(MODEL_CATEGORY_LABELS, category) ?? t`Model: ${{ category: isolate(category.replace(/-/g, ' ')) }}`;
   }
   return Object.hasOwn(CHECK_LABELS, id) ? checkLabelOf(id as DeterministicCheckId) : id;
 }
@@ -525,35 +547,30 @@ export function povCandidates(entries: readonly CodexEntry[], projectLanguage?: 
   });
 }
 
-/** The timeline modes the Inspector offers, by name. */
-export const MODE_OPTIONS: readonly string[] = TIMELINE_MODES;
-
 /** A readable name for a timeline mode, for the picker. */
 export function modeLabel(mode: string | undefined): string {
-  switch (mode) {
-    case undefined:
-    case 'linear': return t`Linear (the default)`;
-    case 'flashback': return t`Flashback`;
-    case 'flash-forward': return t`Flash forward`;
-    case 'parallel': return t`Parallel`;
-    case 'frame': return t`Frame`;
-    case 'dream': return t`Dream`;
-    case 'mythic': return t`Mythic`;
-    case 'backstory': return t`Backstory`;
-    case 'simultaneous': return t`Simultaneous`;
-    case 'circular': return t`Circular`;
-    case 'time-skip': return t`Time skip`;
-    default: return mode.replace(/-/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
-  }
+  const named = mode ?? 'linear';
+  return labelIn(MODE_LABELS, named) ?? named.replace(/-/g, ' ').replace(/^./, (letter) => letter.toUpperCase());
 }
 
 /** A story part as the writer reads it: Prologue, Epilogue, or Main story (coherence.md §5.2.2). */
 export function storyPartLabel(part: EffectiveStoryPart): string {
-  switch (part) {
-    case 'prologue': return t`Prologue`;
-    case 'epilogue': return t`Epilogue`;
-    default: return t`Main story`;
+  return i18n._(STORY_PART_LABELS[part]);
+}
+
+/** The folders above a node, nearest first, up to the first parent the tree does not hold; a cycle in the tree ends the walk. */
+function foldersAbove(state: ProjectState, nodeId: string): TreeNode[] {
+  const above: TreeNode[] = [];
+  const seen = new Set<string>([nodeId]);
+  let parentId = nodeById(state, nodeId)?.parentId ?? null;
+  while (parentId !== null && !seen.has(parentId)) {
+    seen.add(parentId);
+    const parent = nodeById(state, parentId);
+    if (parent === undefined) break;
+    above.push(parent);
+    parentId = parent.parentId;
   }
+  return above;
 }
 
 /**
@@ -562,17 +579,7 @@ export function storyPartLabel(part: EffectiveStoryPart): string {
  */
 export function inheritedStoryPartOf(state: ProjectState, file: CoherenceFile | undefined, nodeId: string): EffectiveStoryPart {
   // The folders above the node, nearest last, as `effectiveStoryPart` reads them; the node's own declaration is left out.
-  const byId = new Map(state.manifest.tree.map((node) => [node.id, node] as const));
-  const ancestors: (SceneMeta | undefined)[] = [];
-  const seen = new Set<string>([nodeId]);
-  let parentId = byId.get(nodeId)?.parentId ?? null;
-  while (parentId !== null && !seen.has(parentId)) {
-    seen.add(parentId);
-    const parent = byId.get(parentId);
-    if (parent === undefined) break;
-    ancestors.unshift(file?.sceneMeta[parent.id]);
-    parentId = parent.parentId;
-  }
+  const ancestors = foldersAbove(state, nodeId).reverse().map((parent) => file?.sceneMeta[parent.id]);
   return effectiveStoryPart(undefined, ancestors);
 }
 
@@ -593,17 +600,10 @@ export function inheritedStoryPart(
   file: CoherenceFile | undefined,
   nodeId: string,
 ): { readonly part: EffectiveStoryPart; readonly folderTitle: string } | undefined {
-  const byId = new Map(state.manifest.tree.map((node) => [node.id, node] as const));
-  const seen = new Set<string>([nodeId]);
-  let parentId = byId.get(nodeId)?.parentId ?? null;
-  while (parentId !== null && !seen.has(parentId)) {
-    seen.add(parentId);
-    const parent = byId.get(parentId);
-    if (parent === undefined) return undefined;
+  for (const parent of foldersAbove(state, nodeId)) {
     const meta = parent.type === 'folder' ? file?.sceneMeta[parent.id] : undefined;
     const part: EffectiveStoryPart | undefined = meta?.storyPart ?? (meta?.mainStory === true ? 'main' : undefined);
     if (part !== undefined) return { part, folderTitle: parent.title || parent.id };
-    parentId = parent.parentId;
   }
   return undefined;
 }
@@ -634,7 +634,7 @@ export function fixPlanFor(state: ProjectState, file: CoherenceFile | undefined,
   if (evidence === undefined) return t`This finding quotes no passage, so there is no text to fix. Fix it in the codex or the scene notes.`;
   // The same predicate the Fix button is gated on (`fixable`), so a fix that reaches this function without the button is refused too.
   if (!isDraftableScene(state, evidence.docId)) {
-    return state.manifest.tree.find((node) => node.id === evidence.docId)?.type === 'dialogue'
+    return nodeById(state, evidence.docId)?.type === 'dialogue'
       ? t`Fix with agent drafts prose and screenplay scenes, not dialogue. Edit this passage in the dialogue’s Ink text.`
       : t`Fix with agent drafts prose and screenplay scenes. Edit this passage by hand.`;
   }
@@ -645,7 +645,7 @@ export function fixPlanFor(state: ProjectState, file: CoherenceFile | undefined,
   }
   const anchor = captureTextAnchor(body, located.from, located.to, getRevision(state, evidence.docId));
   if (anchor === undefined) return t`The passage is too long to rewrite in one step. Select the part to change in the editor, then ask the agent for it.`;
-  const title = state.manifest.tree.find((node) => node.id === evidence.docId)?.title ?? evidence.docId;
+  const title = nodeById(state, evidence.docId)?.title ?? evidence.docId;
   return {
     intent: findingFixIntent(title),
     plan: {

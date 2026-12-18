@@ -364,8 +364,8 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(render).toContain("boldFallback = new CjkEmbedding(lib, pdf, face, 'bold');");
     // The app fetches the Bold through a dynamic `?url` import inside its loader, so the first load is unchanged.
     const fonts = read('apps/desktop/src/app/fallback-fonts.ts');
-    expect(fonts).toContain("await import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Bold.woff?url')");
-    expect(fonts).toContain("await import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Bold-common.woff?url')");
+    expect(fonts).toContain("fontAt(() => import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Bold.woff?url'))");
+    expect(fonts).toContain("fontAt(() => import('@caotang/font-noto-cjk/NotoSansMonoCJKsc-Bold-common.woff?url'))");
     expect(read('apps/desktop/src/app/lazy-exporter.ts')).toContain('loadBoldFallbackFont: loadCjkBoldFontOverHttp,');
     // The docs no longer say the Bold is not built.
     expect(read('docs/architecture/storyboard.md')).not.toMatch(/real Bold weight of Noto Sans Mono CJK SC is not built/);
