@@ -29,8 +29,12 @@ import { replaceList, undoList, type ListUndo } from './picture-registry.js';
 import { getRevision, nodeById, setBody, type ProjectState } from './state.js';
 
 /**
- * The §5.1 checkpoint snapshot a body write is about to invalidate. Returned to a sink rather than written, because the
- * bus is synchronous (A2) and an IndexedDB transaction is not.
+ * The §5.1 checkpoint snapshot a body write is about to invalidate.
+ *
+ * Returned rather than written, because §3's bus is synchronous (A2) and an
+ * IndexedDB transaction is not — see the note on `captureBody` at the call site.
+ * What the applies do with it is the shape; what §5.1's retention ladder does
+ * with the rows it becomes is that change's.
  */
 export interface BodySnapshot {
   readonly projectId: string;
@@ -42,9 +46,20 @@ export interface BodySnapshot {
 }
 
 /**
- * Where a captured snapshot goes (§5.1 rule 7: the runtime store, never the artifact). The apply ignores the returned
- * promise on purpose: the in-memory artifact is what makes the group reversible, and a caller that needs durability
- * awaits it itself.
+ * Where a captured snapshot goes.
+ *
+ * A function rather than a direct `writeBodySnapshot` call because of A2: the
+ * applies are synchronous, so they cannot await a transaction, and §5.1 rule 7
+ * puts the snapshot in IndexedDB. A seam is the only shape that satisfies both,
+ * and it is the same seam `Autosave`'s `DocumentWriter` is — the caller that owns
+ * the runtime store supplies the binding.
+ *
+ * The return value is the write's promise, and the apply **ignores it on
+ * purpose**: the in-memory restore artifact is what makes the group reversible
+ * (§5), and it is already captured by the time this is called. A caller that
+ * needs durability before continuing awaits it. `synchronousSnapshotSink` is the
+ * binding for a caller with no runtime store, and it exists so the "no store"
+ * case is a stated choice rather than an accident.
  */
 export type SnapshotSink = (snapshot: BodySnapshot) => Promise<void> | void;
 
@@ -55,16 +70,29 @@ export const synchronousSnapshotSink: SnapshotSink = () => {};
  * What a body write must be undoable back to. `computedAt` is not recomputed by the restore (`setBody` sets it to now),
  * so it is captured; `had` lets a document that had no count before the write come back with none.
  */
+// §5's `compensable` family — capture a restore artifact, do not reconstruct.
+/**
+ * What a body write must be undoable *back to*, in full.
+ *
+ * `computedAt` is the field that makes this capture necessary — see the note
+ * at `captureBody`. `had` is the part that is easy to leave out and cannot be
+ * derived: a document the write gave its *first* count has nothing to restore
+ * *to*, and an undo that assigned `captured.count` (0, because there was no
+ * count) would leave the map carrying an entry for a state the project was
+ * never in. So absence is captured as absence.
+ */
 interface BodyCapture {
   readonly before: string;
   readonly revision: number;
   /** The document's count before this write; meaningful only when `had`. */
   readonly count: number;
+  /** Whether the document had an entry at all. */
   readonly had: boolean;
+  /** §2's `computedAt` before this write — restored verbatim. */
   readonly computedAt: string;
-  /** Absent stays absent. */
+  /** §2's `ruleVersion` before this write; absent stays absent. */
   readonly ruleVersion: number | undefined;
-  /** The document node's `updatedAt` before this write; absent stays absent. */
+  /** The document's node `updatedAt` before this write, restored verbatim (absent stays absent). */
   readonly updatedAt: string | undefined;
 }
 
@@ -87,6 +115,31 @@ export function bodyApplies({ clock, sink, anchors, undoRetention }: BodyApplyOp
    * only rises (project-format §4). The sink cannot fail the dispatch, because the write has already landed by the time
    * its promise could reject; losing the durable row is a retention loss, not an unrecoverable write.
    */
+  /**
+   * The body snapshot every `compensable` text write captures.
+   *
+   * **Captured before the write, never after.** §5 is explicit that the artifact
+   * is the body *"before any text mutation"*, and the two orders differ in exactly
+   * the case that matters: capture-after restores the *new* body, which is a
+   * restore that changes nothing and is indistinguishable from a working undo.
+   * That is the failure a `compensable` command cannot have — the registration
+   * refusal exists so a command does not report a guarantee it cannot honour, and
+   * a snapshot taken one line too late honours the letter of it and none of the
+   * substance.
+   *
+   * **The revision is recorded, never restored.** The snapshot carries the revision
+   * the body had, and it is part of the snapshot's key, so the same body cannot be
+   * captured twice at the same revision: §5.1 rule 4 as a constraint rather than a
+   * check. The undo does not move the counter back to it. `setBody` bumps the
+   * counter on the restore as well, so the counter only rises (project-format §4),
+   * and §6's comparison cannot match a number a document had before newer text.
+   *
+   * **The sink call cannot fail this dispatch.** It is fire-and-forget by
+   * necessity (A2), and propagating a sink failure would abandon a write that has
+   * already landed. A throw or a rejection is caught: the in-memory artifact is
+   * what §5 requires, and losing the durable row is a retention loss the ladder
+   * can rebuild, not an unrecoverable write.
+   */
   function captureBody(state: ProjectState, docId: string, command: CommandName): BodyCapture {
     const record = state.documents.get(docId);
     // `getBody` answers '' for a missing document, and a '' snapshot would restore an empty body over a real one.
@@ -98,6 +151,21 @@ export function bodyApplies({ clock, sink, anchors, undoRetention }: BodyApplyOp
     } catch {
       // A sink failure must not undo a write that already happened.
     }
+    // The `derived` entry the write is about to move. Captured because
+    // `computedAt` — unlike the count — is NOT recomputed by the restore: it is
+    // a field with no derivation, and `setBody` sets it to *now*. So a restore
+    // that re-asserted only the body would leave the manifest claiming a
+    // recompute that happened at the undo's instant, which is the `updatedAt`
+    // defect in a new place. Measured: removing this restore is caught by
+    // `exit-gate.test.ts`'s "snapshotOf(state) === before", whose sole differing
+    // field was `computedAt`.
+    // **The count itself is not what this capture is for.** Measured, by
+    // mutation: deleting the `wordCounts` restore below fails **zero** tests,
+    // because the restore's own `setBody(state, docId, captured.before)` already
+    // recomputes the count from the restored body. It is kept, with `had`,
+    // because it is the one branch that has no other explanation: a document
+    // that had *no* entry before the write would otherwise come back from the
+    // undo carrying one, and `had` is what lets absence be restored as absence.
     const derived = state.manifest.derived;
     return {
       before,
@@ -114,7 +182,11 @@ export function bodyApplies({ clock, sink, anchors, undoRetention }: BodyApplyOp
     // The captured body can spell an inline picture (§6.6.1 root 4): an open undo group retains what it names.
     undoRetention?.note(context.commandId, assetIdsInText(captured.before), 'a body capture');
     context.undo.compensate(`restore the body of "${nodeTitle(state, docId)}"`, () => {
-      // A write like any other: `setBody` bumps the revision and it stays bumped.
+      // The restore is a write like any other, so `setBody` bumps the revision
+      // and it stays bumped. The captured revision is NOT re-asserted: an undo
+      // that moved the counter back would let a plan made against the text the
+      // undo removed match a number the document reaches again over newer text
+      // (project-format §4: every mutation bumps the counter, and §6 compares it).
       setBody(state, docId, captured.before);
       const derived = state.manifest.derived;
       if (captured.had) derived.wordCounts[docId] = captured.count;
@@ -122,8 +194,11 @@ export function bodyApplies({ clock, sink, anchors, undoRetention }: BodyApplyOp
       derived.computedAt = captured.computedAt;
       if (captured.ruleVersion === undefined) delete derived.ruleVersion;
       else derived.ruleVersion = captured.ruleVersion;
+      // The node's stamp is the body write's own change to the node, so the undo puts back the one it replaced.
       const node = nodeById(state, docId);
       if (node !== undefined) node.updatedAt = captured.updatedAt;
+      // §2.3: the prior paragraph links were captured independently of the snapshot sink, so the same
+      // undo restores them directly — the mapped anchors of the write go back to the captured ones.
       if (linkUndo !== undefined) undoList(state, linkUndo);
     });
   }
@@ -168,6 +243,9 @@ export function bodyApplies({ clock, sink, anchors, undoRetention }: BodyApplyOp
     const title = nodeTitle(state, docId);
     const captured = writeBody(state, docId, command, context, makeNext);
     const { agent, own } = words(title);
+    // §8: notes are a node field, so the node is what changed. The digest is the
+    // command's own, because a replacement and an append write the same field and
+    // only the sentence tells them apart in the log.
     context.report({ affected: [{ nodeId: docId, title }], summary: agentWriteSummary(context, agent, own) });
     return captured;
   }
@@ -185,6 +263,21 @@ export function bodyApplies({ clock, sink, anchors, undoRetention }: BodyApplyOp
     };
   };
 
+  /**
+   * `editor.insert` / `editor.replaceRange` — the two §4 "internal composition"
+   * primitives.
+   *
+   * Both splice the body rather than replacing it, and both compute the splice
+   * from the body **the dispatch observed**, not from offsets validated against a
+   * body it no longer has. Validate already bounded `offset` and `range` against
+   * the loaded body (§2's invariant: a command that passed validation cannot
+   * fail mid-apply), so these are not re-checked — a re-check would be a second
+   * implementation of the same rule, and the corpus's standing argument is that
+   * two implementations of one rule is how a format drifts.
+   *
+   * `editor.insert` is `agentRisk: 'never'` and inheritable; that is §4's gate,
+   * evaluated before the apply and untouched by any of this.
+   */
   const editorInsert: ProjectApply<EditorInsertParams> = (state, params, context) => {
     bodyWrite(
       state,

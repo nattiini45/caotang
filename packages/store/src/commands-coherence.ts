@@ -44,7 +44,7 @@ import type { CoherenceFindingState, CoherenceRunState, CoherenceState } from '.
 import { declarationChangeWords, dismissalWordsOf, runWordsOf } from './coherence-words.js';
 import { nodeById, type ProjectState } from './state.js';
 
-/** The held file an apply changes. `validate` refused a project with none (coherence.md §3), so a missing one is a defect. */
+/** The held file a discard changes. `validate` refused a project with none, so a missing one here is a defect. */
 function heldFile(state: ProjectState): CoherenceState {
   if (state.coherence === undefined) throw new Error('no coherence file is open for this project');
   return state.coherence;
@@ -179,8 +179,8 @@ function factWords(fact: Pick<KnowledgeFactRecord, 'text'>): string {
 }
 
 /**
- * What a scene-declaration patch is checked against: the codex entries, the knowledge facts, the documents a dependency
- * may name and the dialogue containers a scene may be compared with — the same lists `coherenceSetSceneMeta`'s validate reads.
+ * What a scene-declaration patch is checked against: the codex entries by id and name, the
+ * documents a dependency may name, and the dialogue containers a scene may be compared with. The same two lists `coherenceSetSceneMeta`'s validate reads.
  */
 function sceneMetaContextOf(state: ProjectState): {
   entries: { id: string; name: string; type: string }[];
@@ -203,7 +203,10 @@ function quotedTitles(titles: readonly string[]): string {
   return titles.map((title) => `“${title}”`).join(' and ');
 }
 
-/** What the agent did to a finding, in the writer's words: the scenes it quotes by title, never a finding id. */
+/**
+ * What the agent did to a finding, in the writer's words: the scenes it quotes by title, and no finding id, which the writer never
+ * sees. An agent cannot dismiss (the gate hard-refuses it), so the dismissal wording is only for completeness.
+ */
 function agentFindingWords(status: string, titles: readonly string[]): string {
   const where = titles.length > 0 ? ` in ${quotedTitles(titles)}` : '';
   if (status === 'open') return `the agent reopened a finding${where}`;
@@ -212,8 +215,8 @@ function agentFindingWords(status: string, titles: readonly string[]): string {
 }
 
 /**
- * The writer's own change to a finding (coherence.md §8): the finding's message, and for a dismissal the reason in the
- * picker's words. A finding with no message is named by the scenes it quotes.
+ * The writer's own change to a finding, in words (coherence.md §8): the finding's message, and for a dismissal the reason
+ * in the picker's words. A finding with no message is named by the scenes it quotes, as the agent's wording names it.
  */
 function findingChangeWords(finding: CoherenceFindingState, status: string, reason: string | undefined, titles: readonly string[]): string {
   const message = finding.message?.trim() ?? '';
@@ -229,12 +232,19 @@ function findingChangeWords(finding: CoherenceFindingState, status: string, reas
 }
 
 function findingApplies(clock: CommandClock, restore: RestoreTable): ApplyMap {
+  // -------------------------------------------------------------------------
+  // The coherence file's two mutations (coherence.md §7.1). The rules are the bus's
+  // (coherence.ts), the same ones `validate` ran, so an apply reached through the pipeline
+  // is one whose patch or transition was already accepted. Both are `inverse`: the undo is
+  // the command that restores the values this one changed, issued as a user gesture.
+  // -------------------------------------------------------------------------
   const setSceneMeta: ProjectApply<CoherenceSetSceneMetaParams> = (state, params, context) => {
     const file = heldFile(state);
     const current = file.sceneMeta[params.docId];
     const before = current === undefined ? undefined : structuredClone(current);
     const result = applySceneMetaPatch(params.docId, current, params.patch, sceneMetaContextOf(state));
     if (!result.ok) {
+      // `validate` ran this rule against this record, so a refusal here is a defect in the descriptor.
       throw new Error(`coherence.setSceneMeta reached its apply with a patch validate refused: ${result.error}`);
     }
     if (isEmptySceneMeta(result.meta)) delete file.sceneMeta[params.docId];
@@ -246,6 +256,10 @@ function findingApplies(clock: CommandClock, restore: RestoreTable): ApplyMap {
         clock,
       ),
     );
+    // title for the whole dispatch.
+    // The title is read before the write, for the same reason §8's rule is
+    // "human titles": the row is about this document, and a document has one
+    // title for the whole dispatch.
     const title = nodeTitle(state, params.docId);
     const changed = Object.keys(params.patch);
     context.report({
@@ -273,8 +287,8 @@ function findingApplies(clock: CommandClock, restore: RestoreTable): ApplyMap {
     finding.status = params.status;
     if (params.status === 'dismissed' && params.reason !== undefined) finding.dismissedReason = params.reason;
     else delete finding.dismissedReason;
-    // The lifecycle's rule (coherence/lifecycle.ts): a fix keeps its note unless one is given; a dismissal or a re-open
-    // takes the note it is given, and clears it when none is.
+    // The lifecycle's own rule (coherence/lifecycle.ts): a fix keeps the note it had unless one is
+    // given; a dismissal or a re-open takes the note it is given, and clears it when none is.
     if (note !== undefined) finding.note = note;
     else if (params.status !== 'fixed') delete finding.note;
     finding.updatedAt = stamp;
