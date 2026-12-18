@@ -7,6 +7,8 @@
  * browser's own scroll origin would undo it. The controls around it follow the interface instead.
  *
  * Nothing here writes to the project. Selecting a cell marks it on the timeline only; Enter opens the scene.
+ *
+ * The stage and the detail panel, the viewport window and the image save live in their own modules beside this one.
  */
 /* lingui-set comment="The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts." */
 
@@ -25,9 +27,6 @@ import {
   ROW_PX,
   badgeOf,
   blockBoxes,
-  boxStyle,
-  mediaQuery,
-  drawWindow,
   foldsBetween,
   gridOf,
   initialViewState,
@@ -51,33 +50,29 @@ import {
   type TimelineFocusRequest,
   type TimelineOverlays,
   type TimelineViewState,
-  type Viewport,
 } from '../../app/timeline-model.js';
 import { dayFrames, type GhostContext } from '../../app/timeline-edit-model.js';
 import { declaredOf, type PinRow } from '../../app/timeline-proposals.js';
-import { picturePins, pictureIndex, pinBandPx, portraitOf } from '../../app/timeline-pictures.js';
-import { isModern } from '../../app/interface.js';
-import { accessibleText } from '../../i18n/accessible-text.js';
-import { UserText } from '../../i18n/UserText.js';
-import { TimelineMedia } from './TimelineMedia.js';
-import { LanePortrait, PictureLightbox, ScenePictures, type OpenedPicture } from './TimelinePictures.js';
+import { picturePins, pictureIndex, pinBandPx } from '../../app/timeline-pictures.js';
 import { povCandidates } from '../../app/findings-model.js';
 import type { ProjectSession } from '../../app/session.js';
-import { saveTimelineImage } from '../../app/timeline-image.js';
 import { EmptyState, useSession } from '../shared.js';
 import { Agenda, type AgendaEdit } from './Agenda.js';
 import { CalendarDialog } from './CalendarDialog.js';
-import { SceneChanges } from './SceneChanges.js';
 import { TimelineControls } from './TimelineControls.js';
+import { TimelineDetail } from './TimelineDetail.js';
 import { TimelineShelf } from './TimelineShelf.js';
+import { TimelineStage } from './TimelineStage.js';
 import { TimelineTray } from './TimelineTray.js';
-import { BlockChip, PinMarker, SceneChip, type ChipContext } from './TimelineChips.js';
-import { TimelineDrawing } from './TimelineDrawing.js';
+import { type ChipContext } from './TimelineChips.js';
+import { PictureLightbox, type OpenedPicture } from './TimelinePictures.js';
 import { createDayLensMessages, createTimelineLabels, useLabelCatalogue } from './timeline-labels.js';
-import { BAND_PX, ghostsOf, placePins, proposedBy as proposedByOf, sameRect, shifted, type DrawFrame } from './timeline-geometry.js';
+import { BAND_PX, ghostsOf, placePins, proposedBy as proposedByOf, shifted, type DrawFrame } from './timeline-geometry.js';
 import { timelineEdits } from './timeline-edits.js';
 import { useProposals } from './use-proposals.js';
 import { useTimelineDrag } from './use-timeline-drag.js';
+import { useTimelineImage } from './use-timeline-image.js';
+import { usePrefersAgenda, useTimelineWindow } from './use-timeline-layout.js';
 import { toggled, useTimelineKeys } from './use-timeline-keys.js';
 
 import './timeline.css';
@@ -95,26 +90,8 @@ export interface TimelineViewProps {
   readonly onFocusHandled: () => void;
 }
 
-const SCROLL_STEP = 320;
-/** What is drawn before the scroller has been measured. */
-const FIRST_VIEWPORT: Viewport = { x: 0, y: 0, w: 1200, h: 600 };
 /** The room kept around a box scrolled into view. */
 const REVEAL_MARGIN = { x: GUTTER_PX + 24, y: 24 };
-
-/** Modern opens on the Agenda below 960 px too (the narrow layout, #361): a phone's width has no room for the canvas. */
-function usePrefersAgenda(): boolean {
-  // NARROW_QUERY (app/narrow-model.ts), written out so this chunk does not pull that module in.
-  const query = mediaQuery(['forced-colors', 'active'], ['prefers-reduced-motion', 'reduce'], ...(isModern() ? [['max-width', '959px'] as const] : []));
-  const [prefers, setPrefers] = useState(() => typeof window.matchMedia === 'function' && window.matchMedia(query).matches);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const list = window.matchMedia(query);
-    const onChange = (): void => setPrefers(list.matches);
-    list.addEventListener('change', onChange);
-    return () => list.removeEventListener('change', onChange);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  return prefers;
-}
 
 const AXIS_NAME: Readonly<Record<TimelineAxis, () => string>> = {
   story: () => t`story time`,
@@ -225,31 +202,13 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
   const rootRef = useRef<HTMLElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const dragGhost = useRef<HTMLDivElement | null>(null);
-  const viewportRef = useRef<Viewport>(FIRST_VIEWPORT);
-  const [win, setWin] = useState<Rect>(() => drawWindow(FIRST_VIEWPORT, SCROLL_STEP));
   const pendingFocus = useRef<string | null>(null);
   const anchorRef = useRef<{ readingIndex: number; offsetX: number; offsetY: number } | null>(null);
 
   const announce = useCallback((text: string): void => {
     setAnnouncement((previous) => (previous === text ? `${text}\u200b` : text));
   }, []);
-
-  const syncViewport = useCallback((): void => {
-    const el = scrollRef.current;
-    if (el === null) return;
-    const next: Viewport = { x: el.scrollLeft, y: el.scrollTop, w: el.clientWidth, h: el.clientHeight };
-    viewportRef.current = next;
-    const wanted = drawWindow(next, SCROLL_STEP);
-    setWin((previous) => (sameRect(previous, wanted) ? previous : wanted));
-  }, []);
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (el === null || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(syncViewport);
-    observer.observe(el);
-    syncViewport();
-    return () => observer.disconnect();
-  }, [syncViewport, agenda]);
+  const { viewportRef, win, syncViewport } = useTimelineWindow(scrollRef, agenda);
 
   const structure = `${view.axis}|${view.zoom}|${view.groupBy}|${scopeId ?? ''}|${direction}|${agenda}`;
   // A change of axis, zoom, group or scope puts the scene the writer was on back where it was; with none, the view starts at the
@@ -316,7 +275,7 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
     const el = scrollRef.current;
     const target = el === null ? undefined : scrollToReveal(box, viewportRef.current, REVEAL_MARGIN);
     if (el !== null && target !== undefined) el.scrollTo({ left: target.x ?? el.scrollLeft, top: target.y ?? el.scrollTop });
-  }, []);
+  }, [viewportRef]);
 
   const goTo = useCallback(
     (key: string, from?: string): void => {
@@ -531,17 +490,7 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
   };
 
   /* ----- Save image (§8): a browser-only PNG; the file is never written to the project ----- */
-  const [imageSave, setImageSave] = useState<'idle' | 'saving' | { readonly error: string }>('idle');
-  const saveImage = (): void => {
-    if (imageSave === 'saving') return;
-    setImageSave('saving');
-    void saveTimelineImage({ state: session.state, scopeId }).then((outcome) => {
-      setImageSave(outcome.ok ? 'idle' : { error: outcome.message });
-      if (!outcome.ok) return;
-      const name = outcome.filename;
-      announce(t`Saved the timeline image as “${{ name }}”.`);
-    });
-  };
+  const { imageSave, saveImage } = useTimelineImage(session, scopeId, announce);
 
   /* ----- render ----- */
   const skipToAgenda = (): void => {
@@ -634,115 +583,57 @@ export function TimelineView({ session, onOpenDocument, onOpenFindings, focusReq
               <Trans>No scene has a day yet. Give a scene a day in the Inspector, or ask the agent to propose days from the text. Until then the scenes wait on the shelf below, or switch to reading order.</Trans>
             </p>
           ) : null}
-          <div className="tl-stage">
-            <div className="tl-scroll" dir="ltr" ref={scrollRef} onScroll={syncViewport} onPointerDown={drag.onScrollPointerDown} data-testid="timeline-scroll">
-              <div className="tl-canvas" style={{ inlineSize: canvasW, blockSize: canvasH }}>
-                <TimelineDrawing
-                  frame={frame}
-                  sceneLevel={sceneLevel}
-                  canvasW={canvasW}
-                  canvasH={canvasH}
-                  contentH={contentH}
-                  labels={labels}
-                  language={language}
-                  ghosts={ghostsDrawn}
-                  highlight={highlight}
-                  onOpenFindings={onOpenFindings}
-                />
-                {pinsDrawn.length === 0 ? null : (
-                  <div role="group" className="tl-pins" aria-label={t`Pictures pinned to a day`} data-testid="timeline-pins">
-                    {pinsDrawn.map((entry) => (
-                      <PinMarker key={entry.pin.linkId} entry={entry} proposed={pinRowOf.get(entry.pin.linkId)} marked={keys.markedPins.has(entry.pin.linkId)} ctx={chipContext} keys={keys} />
-                    ))}
-                  </div>
-                )}
-                <div role="grid" aria-label={gridLabel} aria-rowcount={grid.rows.length} className="tl-grid" onKeyDown={keys.onGridKeyDown} data-testid="timeline-grid">
-                  {visibleLaneBoxes.map((lane) => {
-                    const label = blocks !== undefined ? labels.lane.all : (laneLabel.get(lane.id) ?? '');
-                    const chips = chipsByLane.get(lane.id) ?? [];
-                    return (
-                      <div
-                        key={lane.id}
-                        role="row"
-                        aria-rowindex={rowIndexOf.get(lane.id)}
-                        className="tl-row"
-                        data-lane={lane.id}
-                        style={{ transform: `translateY(${lane.box.y}px)`, inlineSize: canvasW, blockSize: lane.box.h }}
-                      >
-                        <div role="rowheader" className="tl-rowhead">
-                          {laneCharacter.has(lane.id) && blocks === undefined ? (
-                            <LanePortrait session={session} version={assetsVersion} record={portraitOf(session.state, laneCharacter.get(lane.id) as string)} name={label} />
-                          ) : null}
-                          <UserText value={label} lang={language} />
-                        </div>
-                        {chips.map((entry) => {
-                          const item = itemByKey.get(entry.key);
-                          if (item !== undefined) return <SceneChip key={entry.key} entry={entry} laneY={lane.box.y} ctx={chipContext} item={item} />;
-                          const block = blockById.get(entry.key);
-                          return block === undefined ? null :<BlockChip key={entry.key} entry={entry} laneY={lane.box.y} ctx={chipContext} block={block} />;
-                        })}
-                      </div>
-                    );
-                  })}
-                </div>
-                {ghostsDrawn.map((ghost) => (
-                  <div
-                    key={ghost.id}
-                    className={`tl-ghost${ghost.suggestion ? ' is-suggestion' : ''}`}
-                    aria-hidden="true"
-                    data-row={ghost.rowId}
-                    style={boxStyle(ghost.box.x, ghost.box.y, ghost.box.w, ghost.box.h)}
-                  >
-                    <span className="tl-pnum">{ghost.number}</span>
-                  </div>
-                ))}
-                <div className="tl-drag-ghost" aria-hidden="true" hidden ref={dragGhost} data-testid="timeline-drag-ghost" />
-              </div>
-            </div>
-          </div>
-          <div className="tl-detail" role="group" aria-label={t`The focused scene`} data-testid="timeline-detail">
-            {detailItem !== undefined ? (
-              <>
-                <p className="tl-detail-text">{accessibleText(detailItem.a11yLabel)}</p>
-                <button type="button" className="button" onClick={() => onOpenDocument(detailItem.nodeId)}>
-                  <Trans>Open scene</Trans>
-                </button>
-                {detailItem.findings.length > 0 ? (
-                  <button type="button" className="button" onClick={() => openFindingsFor(detailItem)}>
-                    <Trans>Open in Findings</Trans>
-                  </button>
-                ) : null}
-                <TimelineMedia model={model} nodeId={detailItem.nodeId} language={language} onOpen={onOpenDocument} />
-                <ScenePictures session={session} version={assetsVersion} pictures={pictures.of(detailItem.nodeId)} onOpen={setLightbox} />
-              </>
-            ) : detailBlock !== undefined ? (
-              <>
-                <p className="tl-detail-text">{accessibleText(detailBlock.label)}</p>
-                <button type="button" className="button" onClick={() => zoomInto(detailBlock.nodeId)}>
-                  <Trans>Zoom into this</Trans>
-                </button>
-              </>
-            ) : (
-              <>
-                <p className="tl-detail-text muted">
-                  <Trans>Arrow keys move between scenes. Enter opens a scene, Space marks it, and F opens its findings. Alt and the arrow keys propose a new day.</Trans>
-                </p>
-                <TimelineMedia model={model} nodeId={undefined} language={language} onOpen={onOpenDocument} />
-              </>
-            )}
-            <SceneChanges
-              session={session}
-              proposals={proposals}
-              model={model}
-              lens={lens}
-              labels={labels}
-              language={language}
-              item={detailItem}
-              marked={selected}
-              announce={announce}
-              request={keys.placeRequest}
-            />
-          </div>
+          <TimelineStage
+            session={session}
+            assetsVersion={assetsVersion}
+            language={language}
+            labels={labels}
+            scrollRef={scrollRef}
+            syncViewport={syncViewport}
+            dragGhost={dragGhost}
+            drag={drag}
+            keys={keys}
+            frame={frame}
+            sceneLevel={sceneLevel}
+            blocks={blocks !== undefined}
+            canvasW={canvasW}
+            canvasH={canvasH}
+            contentH={contentH}
+            ghostsDrawn={ghostsDrawn}
+            highlight={highlight}
+            onOpenFindings={onOpenFindings}
+            pinsDrawn={pinsDrawn}
+            pinRowOf={pinRowOf}
+            gridLabel={gridLabel}
+            gridRows={grid.rows.length}
+            gridRowsById={visibleLaneBoxes}
+            laneLabel={laneLabel}
+            chipsByLane={chipsByLane}
+            rowIndexOf={rowIndexOf}
+            laneCharacter={laneCharacter}
+            itemByKey={itemByKey}
+            blockById={blockById}
+            chipContext={chipContext}
+          />
+          <TimelineDetail
+            session={session}
+            assetsVersion={assetsVersion}
+            language={language}
+            model={model}
+            lens={lens}
+            labels={labels}
+            item={detailItem}
+            block={detailBlock}
+            pictures={pictures}
+            proposals={proposals}
+            marked={selected}
+            announce={announce}
+            onOpenDocument={onOpenDocument}
+            onOpenItemFindings={openFindingsFor}
+            onZoomInto={zoomInto}
+            onLightbox={setLightbox}
+            placeRequest={keys.placeRequest}
+          />
           <TimelineShelf
             model={model}
             labels={labels}

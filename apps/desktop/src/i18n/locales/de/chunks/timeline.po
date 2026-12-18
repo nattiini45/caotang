@@ -290,7 +290,7 @@ msgid "AR"
 msgstr "AR"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineDetail.tsx
 msgid "Arrow keys move between scenes. Enter opens a scene, Space marks it, and F opens its findings. Alt and the arrow keys propose a new day."
 msgstr "Die Pfeiltasten wechseln zwischen Szenen. Eingabe öffnet eine Szene, die Leertaste markiert sie, und F öffnet ihre Feststellungen. Alt und die Pfeiltasten schlagen einen neuen Tag vor."
 
@@ -901,7 +901,7 @@ msgid "Open findings"
 msgstr "Feststellungen öffnen"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineDetail.tsx
 msgid "Open in Findings"
 msgstr "In Feststellungen öffnen"
 
@@ -911,7 +911,7 @@ msgid "Open in Findings: {openCount, plural, one {# open finding} other {# open 
 msgstr "In Feststellungen öffnen: {openCount, plural, one {# offene Feststellung} other {# offene Feststellungen}} in dieser Szene"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineDetail.tsx
 msgid "Open scene"
 msgstr "Szene öffnen"
 
@@ -946,7 +946,7 @@ msgid "Part"
 msgstr "Teil"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineStage.tsx
 msgid "Pictures pinned to a day"
 msgstr "Bilder an einen Handlungstag geheftet"
 
@@ -1081,7 +1081,7 @@ msgid "Save image"
 msgstr "Bild speichern"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/use-timeline-image.ts
 msgid "Saved the timeline image as “{name}”."
 msgstr "Zeitachsenbild als „{name}“ gespeichert."
 
@@ -1240,7 +1240,7 @@ msgid "The binder does not allow the scene there."
 msgstr "Der Binder lässt die Szene dort nicht zu."
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineDetail.tsx
 msgid "The focused scene"
 msgstr "Die fokussierte Szene"
 
@@ -1460,6 +1460,6 @@ msgid "Zoom"
 msgstr "Zoom"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineDetail.tsx
 msgid "Zoom into this"
 msgstr "Hineinzoomen"
