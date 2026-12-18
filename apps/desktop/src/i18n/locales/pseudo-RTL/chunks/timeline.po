@@ -223,7 +223,7 @@ msgid "{totalAll, plural, one {Apply # change} other {Apply # changes}}"
 msgstr ""
 
 #. The value is the maximum number of proposed timeline changes in one batch.
-#: apps/desktop/src/app/timeline-proposals.ts
+#: apps/desktop/src/app/timeline-proposals/build.ts
 msgid "a batch takes at most {TIMELINE_OPS_MAX} changes"
 msgstr ""
 
@@ -891,7 +891,7 @@ msgstr ""
 msgid "Nothing is written to the project until you apply. Applying is one step, and Undo takes it back."
 msgstr ""
 
-#: apps/desktop/src/app/timeline-proposals.ts
+#: apps/desktop/src/app/timeline-proposals/build.ts
 msgid "one of its scenes has no day now"
 msgstr ""
 
@@ -1244,7 +1244,7 @@ msgstr ""
 msgid "The focused scene"
 msgstr ""
 
-#: apps/desktop/src/app/timeline-proposals.ts
+#: apps/desktop/src/app/timeline-proposals/build.ts
 msgid "the picture is no longer placed there"
 msgstr ""
 
@@ -1268,11 +1268,11 @@ msgstr ""
 msgid "The scene is already there."
 msgstr ""
 
-#: apps/desktop/src/app/timeline-proposals.ts
+#: apps/desktop/src/app/timeline-proposals/build.ts
 msgid "the scene is no longer in the binder"
 msgstr ""
 
-#: apps/desktop/src/app/timeline-proposals.ts
+#: apps/desktop/src/app/timeline-proposals/build.ts
 msgid "the scene it was placed after is not there any more"
 msgstr ""
 
