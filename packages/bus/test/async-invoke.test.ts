@@ -24,7 +24,10 @@ import {
 } from '../src/index.js';
 import { createTestBus, expectRefusal, okValue } from '../src/testing.js';
 
-/** A stand-in external call: validates to its effective risk, applies asynchronously, and reports one row. */
+/**
+ * A stand-in external call: validates to its effective risk, applies asynchronously, and reports one row. It is declared
+ * `asyncApply`, as `mcp.invoke` is, so the synchronous bus refuses it before its apply runs.
+ */
 const descriptor: CommandDescriptor<unknown> = {
   mutates: 'none',
   agentRisk: 'write-confirm',
@@ -152,7 +155,8 @@ describe('executeAsync — the apply is awaited, and every other step is the syn
   });
 
   it('refuses an asynchronous command through execute() before its apply runs, and names executeAsync (A2, extensibility §6)', async () => {
-    // The apply reaches the transport before its first await, the way `mcp.invoke`'s does.
+    // The apply reaches the transport before its first await, the way `mcp.invoke`'s does. Had execute() admitted it,
+    // the external call would have gone out with no row, no undo entry and no record.
     let transportCalls = 0;
     const reaching = async (_state: unknown, params: unknown, context: { report: (report: { affected: []; summary: string }) => void }) => {
       transportCalls += 1;
