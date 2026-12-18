@@ -50,10 +50,11 @@ import {
 } from '@caotang/coherence';
 import type { ProjectState, TreeNode } from '@caotang/store';
 
-import { failure, refusal } from '../errors.js';
+import { failure, invalidParams, refusal } from '../errors.js';
 import { capOf } from '../metadata.js';
 import { fitsCap } from '../tokens.js';
-import type { AsyncToolPort, CallParams, PortContext, PortToolName, ToolPort, ToolValue } from '../types.js';
+import type { AsyncToolPort, CallParams, PortContext, PortToolName, ToolPort } from '../types.js';
+import { readAnswer } from './result.js';
 
 /**
  * What the app tells the coherence tools about its own settings and data, read at each call so a change in Settings applies to
@@ -188,11 +189,6 @@ export function omittedGroupsNote(omitted: number, total: number, where = 'The f
   return omitted === 0 ? [] : [`${omitted} of the ${total} finding groups are left out of this answer to keep it within its cap. ${where}`];
 }
 
-/** A coherence answer: its data, its summary and its notes, with nothing in the bus's affected list. */
-export function coherenceAnswer(data: Record<string, unknown>, summary: string, notes: readonly string[]): ToolValue {
-  return { data, summary, affected: [], ...(notes.length === 0 ? {} : { notes }) };
-}
-
 /**
  * The appender side-effect of coherence.md §7 tools 15 and 16: the run and its findings join the held file. The change is held state
  * the bus does not see, so it is reported as an effect and the answer is cached by callId. Then the turn report's row (§9).
@@ -216,7 +212,7 @@ export function coherencePorts(clock: () => number, source: CoherenceSource = {}
     const approvedLargeScope = context.permission?.confirmed === true || context.permission?.approvedPlan === true;
     // The checks the writer has on (Settings › Coherence), and the checks the model named among them (coherence.md §5.1).
     const runnable = runnableChecks(params['checks'], source.checks?.());
-    if (isRefusal(runnable)) return failure(refusal('invalid-params', runnable.message, { target: 'coherence.scan' }));
+    if (isRefusal(runnable)) return failure(invalidParams(runnable.message, undefined, 'coherence.scan'));
     const file = heldFile(context.state);
     const scope = params['scope'] as ScopeSpec | undefined;
     const projectedScope = scope?.mode === 'full' || scope?.mode === 'changed' || (scope?.mode === 'doc' && Array.isArray(scope.docIds)) ? scope : undefined;
@@ -246,13 +242,13 @@ export function coherencePorts(clock: () => number, source: CoherenceSource = {}
         : [`These checks are turned off in Settings, so this scan did not run them: ${runnable.skipped.join(', ')}.`]),
       ...omittedGroupsNote(fitted.omitted, outcome.data.groups.length, 'The run and every finding are recorded in full, and the findings inbox shows them.'),
     ];
-    return ok(coherenceAnswer({ ...fitted.data }, outcome.summary, notes));
+    return ok(readAnswer({ ...fitted.data }, outcome.summary, notes));
   };
 
   const setStatus: ToolPort = (params, context) => {
     const outcome = setFindingStatusTool(params, { state: context.state, file: heldFile(context.state), now: new Date(clock()), detector: countIn });
     if (!outcome.ok) return failure(refusalOf(outcome, 'coherence.setFindingStatus'));
-    if (outcome.data.alreadyFixed) return ok(coherenceAnswer({ ...outcome.data }, outcome.summary, []));
+    if (outcome.data.alreadyFixed) return ok(readAnswer({ ...outcome.data }, outcome.summary));
     // The engine has accepted the change, so the bus command makes it, under the tool's grant.
     const note = typeof params['note'] === 'string' ? params['note'] : undefined;
     const dispatched = context.dispatchInherited('coherence.setFindingStatus', {
@@ -310,16 +306,13 @@ export function coherenceAsyncPorts(clock: () => number, source: CoherenceSource
     const plan = context.proposal as ReviewPlan | undefined;
     if (plan === undefined || !Array.isArray(plan.documents)) {
       return failure(
-        refusal('invalid-params', 'coherence.review has no plan to run: the agent plans it before its card is shown, and none was staged for this call', {
-          correctiveHint: 'plan the review again, and wait for the writer to approve the card',
-          target: 'coherence.review',
-        }),
+        invalidParams('coherence.review has no plan to run: the agent plans it before its card is shown, and none was staged for this call', 'plan the review again, and wait for the writer to approve the card', 'coherence.review'),
       );
     }
     const model = source.model?.();
     const excluded = excludedBy(context.withheld);
     if (model === undefined) {
-      return failure(refusal('invalid-params', 'No provider is active, so the review cannot run. Add a provider in Settings, then run the review again.', { target: 'coherence.review' }));
+      return failure(invalidParams('No provider is active, so the review cannot run. Add a provider in Settings, then run the review again.', undefined, 'coherence.review'));
     }
     // The model awaits take a while, and a scan or a fix made meanwhile replaces the held file. The run is written into the file
     // as it stands when the model has answered (`currentFile`), so that change is kept and not overwritten by this copy.
@@ -337,7 +330,7 @@ export function coherenceAsyncPorts(clock: () => number, source: CoherenceSource
     holdRun(context, result);
     const fitted = fitGroups(result.data, capOf('coherence.review'));
     const notes = [...result.data.notes, ...omittedGroupsNote(fitted.omitted, result.data.groups.length)];
-    return ok(coherenceAnswer({ ...fitted.data }, result.summary, notes));
+    return ok(readAnswer({ ...fitted.data }, result.summary, notes));
   };
   return { 'coherence.review': review };
 }

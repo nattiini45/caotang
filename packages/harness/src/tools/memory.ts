@@ -17,6 +17,7 @@ import { capOf } from '../metadata.js';
 import { param, type ObjectSpec } from '../schema.js';
 import { fitsCap } from '../tokens.js';
 import type { CallParams, PreparedCall, PrepareContext } from '../types.js';
+import { readAnswer, readOnly } from './result.js';
 
 export const memoryReadParams: ObjectSpec = param.object(
   'The memory note to read, or nothing to list what the project keeps.',
@@ -51,7 +52,7 @@ export function prepareMemoryRead(params: CallParams, context: PrepareContext): 
       origin: note.origin,
       digest: textDigest(note.body),
     };
-    return ok({ commands: [], finish: () => ok({ data, summary: `read the memory note “${note.title}”`, affected: [] }) });
+    return ok(readOnly(readAnswer(data, `read the memory note “${note.title}”`)));
   }
 
   const instructions = files.instructions;
@@ -77,14 +78,5 @@ export function prepareMemoryRead(params: CallParams, context: PrepareContext): 
     while (rows.length > 0 && !fitsCap(data, cap)) rows.pop();
     notes.push(`The list is longer than the ${cap}-token cap, so it stops at ${rows.length} notes. Read one by its slug.`);
   }
-  return ok({
-    commands: [],
-    finish: () =>
-      ok({
-        data,
-        summary: `listed ${files.memory.length} memory ${files.memory.length === 1 ? 'note' : 'notes'}`,
-        affected: [],
-        ...(notes.length === 0 ? {} : { notes }),
-      }),
-  });
+  return ok(readOnly(readAnswer(data, `listed ${files.memory.length} memory ${files.memory.length === 1 ? 'note' : 'notes'}`, notes)));
 }

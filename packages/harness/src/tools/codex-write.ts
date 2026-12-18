@@ -24,11 +24,9 @@
  */
 
 import {
-  CODEX_ALIAS_CHARS_MAX,
   CODEX_ALIASES_MAX,
   CODEX_DESCRIPTION_MAX,
   CODEX_DETAIL_DIFF_PREFIX,
-  CODEX_EXCLUDE_CHARS_MAX,
   CODEX_EXCLUDE_MAX,
   CODEX_NAME_MAX,
   CODEX_REFERENCE_FIELDS,
@@ -43,19 +41,17 @@ import {
 } from '@caotang/bus';
 import { CODEX_INCLUDE_POLICIES, type ProjectState } from '@caotang/store';
 
-import { failure, invalidParams, limitExceeded, notFound, refusal } from '../errors.js';
+import { failure, invalidParams, limitExceeded, notFound } from '../errors.js';
 import { capOf } from '../metadata.js';
 import { param, type ObjectSpec } from '../schema.js';
 import { fitsCap } from '../tokens.js';
 import type { CallParams, CommandDone, PreparedCall, PreparedCommand, PrepareContext, ToolValue } from '../types.js';
 import { codePointLength, firstCodePoints, isRecord } from '../util.js';
 import { batchRefusal, checkCommand, policyFlags } from './common.js';
+import { CODEX_BATCH_HINT, CODEX_ENTRIES_MAX, aliasItem, definedFields, excludeItem, mapUpsertFailures, omittedDiffsNote, previewText } from './codex-batch.js';
 
-/** codex.md §7: at most 20 entries per call. */
-const CODEX_BATCH_MAX = 20;
 /** codex.md §2: a description is at most 2000 characters. Enforced here as a refusal with a proposal. */
 const DESCRIPTION_MAX = CODEX_DESCRIPTION_MAX;
-const PREVIEW_CHARS = 200;
 
 const CREATE_KEYS = ['action', 'name', 'aliases', 'type', 'description', 'includePolicy', 'caseSensitive', 'exclude', 'attachTo', 'detachFrom', 'visualRefs', 'details', 'referenceEdits'];
 
@@ -75,7 +71,7 @@ export const codexWriteParams: ObjectSpec = param.object(
           }),
           aliases: param.list(
             `Other names the entry is found by, at most ${CODEX_ALIASES_MAX}.`,
-            param.string('One alias.', { nonBlank: true, maxLength: CODEX_ALIAS_CHARS_MAX }),
+            aliasItem,
             { maxItems: CODEX_ALIASES_MAX },
           ),
           type: param.string('Built-in or project-defined entry type.', { nonBlank: true }),
@@ -100,7 +96,7 @@ export const codexWriteParams: ObjectSpec = param.object(
           ),
           exclude: param.list(
             `Phrases in which matches are ignored, at most ${CODEX_EXCLUDE_MAX}.`,
-            param.string('One excluded phrase.', { nonBlank: true, maxLength: CODEX_EXCLUDE_CHARS_MAX }),
+            excludeItem,
             { maxItems: CODEX_EXCLUDE_MAX },
           ),
           attachTo: param.list('Binder node ids to attach the entry to.', param.string('One node id.', { nonBlank: true })),
@@ -113,7 +109,7 @@ export const codexWriteParams: ObjectSpec = param.object(
         },
         ['action'],
       ),
-      { minItems: 1, maxItems: CODEX_BATCH_MAX },
+      { minItems: 1, maxItems: CODEX_ENTRIES_MAX },
     ),
   },
   ['entries'],
@@ -125,16 +121,6 @@ interface Proposal {
   readonly length: number;
   readonly limit: number;
   readonly proposedDescription: string;
-}
-
-function preview(text: string): string {
-  return codePointLength(text) > PREVIEW_CHARS ? `${firstCodePoints(text, PREVIEW_CHARS)}…` : text;
-}
-
-function definedFields(entry: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const key of keys) if (entry[key] !== undefined) out[key] = entry[key];
-  return out;
 }
 
 /**
@@ -332,7 +318,7 @@ export function prepareCodexWrite(params: CallParams, context: PrepareContext): 
   }
 
   if (failures.length > 0) {
-    const batch = batchRefusal(failures, entries.length, 'fix every listed entry and resend the whole batch — nothing was written');
+    const batch = batchRefusal(failures, entries.length, CODEX_BATCH_HINT);
     return failure({
       ...batch,
       details: { ...batch.details, ...(proposals.length === 0 ? {} : { proposals }) },
@@ -344,20 +330,7 @@ export function prepareCodexWrite(params: CallParams, context: PrepareContext): 
     const upsert = { entries: upsertOps };
     const checked = checkCommand(context, 'codex.upsert', upsert);
     if (!checked.ok) {
-      const inner = checked.error.details?.['failures'];
-      const mapped = Array.isArray(inner)
-        ? (inner as { target: string; code: CommandError['code']; message: string; correctiveHint?: string }[]).map((failureRow) => {
-            const position = Number(/^entries\[(\d+)\]/.exec(failureRow.target)?.[1] ?? 0);
-            const input = upsertInput[position] ?? position;
-            return {
-              target: `entries[${input}]`,
-              error: refusal(failureRow.code, failureRow.message, {
-                ...(failureRow.correctiveHint === undefined ? {} : { correctiveHint: failureRow.correctiveHint }),
-              }),
-            };
-          })
-        : [{ target: 'entries', error: checked.error }];
-      return failure(batchRefusal(mapped, entries.length, 'fix every listed entry and resend the whole batch — nothing was written')) as Result<
+      return failure(batchRefusal(mapUpsertFailures(checked.error, upsertInput), entries.length, CODEX_BATCH_HINT)) as Result<
         PreparedCall,
         CommandError
       >;
@@ -371,7 +344,7 @@ export function prepareCodexWrite(params: CallParams, context: PrepareContext): 
         batchRefusal(
           [{ target: `entries[${attach.index}]`, error: checked.error }],
           entries.length,
-          'fix every listed entry and resend the whole batch — nothing was written',
+          CODEX_BATCH_HINT,
         ),
       ) as Result<PreparedCall, CommandError>;
     }
@@ -405,13 +378,13 @@ function shortenDiff(diff: Record<string, unknown>): Record<string, unknown> {
   const changes = Array.isArray(diff['changes'])
     ? (diff['changes'] as { field: string; from: string; to: string }[]).map((change) => ({
         ...change,
-        from: preview(change.from),
-        to: preview(change.to),
+        from: previewText(change.from),
+        to: previewText(change.to),
       }))
     : undefined;
   return {
     ...diff,
-    ...(typeof diff['description'] === 'string' ? { description: preview(diff['description']) } : {}),
+    ...(typeof diff['description'] === 'string' ? { description: previewText(diff['description']) } : {}),
     ...(changes === undefined ? {} : { changes }),
   };
 }
@@ -442,6 +415,6 @@ function finishCodexWrite(done: readonly CommandDone[], diffs: readonly Record<s
     ...(undoGroupId === undefined ? {} : { undoGroupId }),
     ...(omitted === 0
       ? {}
-      : { notes: [`${omitted} of the ${shown.length} entry diffs are left out of this response to keep it within its cap. The plan card and the activity log hold them in full.`] }),
+      : { notes: [omittedDiffsNote(omitted, shown.length)] }),
   });
 }

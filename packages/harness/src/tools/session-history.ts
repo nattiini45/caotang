@@ -1,4 +1,3 @@
-import { ok } from '@caotang/bus';
 import { MEMORY_WITHHELD_OUTCOME, memoryReadable, nonceFor, spotlight } from '@caotang/context';
 
 import { failure, invalidParams } from '../errors.js';
@@ -6,6 +5,7 @@ import { param, type ObjectSpec } from '../schema.js';
 import { estimateTokens, fitsCap } from '../tokens.js';
 import type { ToolPort } from '../types.js';
 import { firstCodePoints, isRecord } from '../util.js';
+import { readAnswer } from './result.js';
 
 export const SESSION_HISTORY_CAP = 4_000;
 
@@ -100,5 +100,5 @@ export const sessionHistoryPort: ToolPort = (params, context) => {
   if (turns.length === 0 && cursor + 1 < history.length) {
     return failure(invalidParams('A turn’s history record is too large for the history response cap. No turn was skipped.', 'export the session to inspect that turn', 'before'));
   }
-  return ok({ data: { turns, total: history.length, nextBefore, truncated: clipped || nextBefore !== null }, summary: `read ${turns.length} earlier turns in this role’s conversation`, affected: [] });
+  return { ok: true, value: readAnswer({ turns, total: history.length, nextBefore, truncated: clipped || nextBefore !== null }, `read ${turns.length} earlier turns in this role’s conversation`) };
 };

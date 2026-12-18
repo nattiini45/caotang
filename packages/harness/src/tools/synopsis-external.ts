@@ -11,7 +11,7 @@ import { synopsisRole, truncateWords, type SynopsisProposal } from '../agent/dra
 import { synopsisInstruction, synopsisSourceView } from '../agent/synopsis.js';
 import { stripJsonCodeFence } from '../agent/json-fence.js';
 import { createContextPort } from '../agent/context.js';
-import { failure, refusal } from '../errors.js';
+import { failure, invalidParams } from '../errors.js';
 import { DOCUMENT, resolveNode, withoutWithheld } from '../resolve.js';
 import { docList } from '../targets.js';
 import { synopsisFillResult, briefBaseParts, briefMessage, ref, strings, type SpecAgrees, type ToolResults } from '../results.js';
@@ -160,7 +160,7 @@ function synopsisBriefPort({ ledger }: BriefPortOptions): ToolPort {
     const { source, maxWords } = synopsisShape(params);
     const bare = source === 'notes' ? nodes.find((node) => node.notes.trim() === '') : undefined;
     if (bare !== undefined) {
-      return failure(refusal('invalid-params', `${bare.title} has no notes, and source "notes" drafts from the notes alone: use source "text" or "both" for it.`, { target: 'params.source' }));
+      return failure(invalidParams(`${bare.title} has no notes, and source "notes" drafts from the notes alone: use source "text" or "both" for it.`, undefined, 'params.source'));
     }
     const calls = assembleSynopsisCalls(state, nodes, params, withheld);
     const revisions = Object.fromEntries(nodes.map((node) => [node.id, getRevision(state, node.id)]));
@@ -202,7 +202,7 @@ function synopsisDocs(state: ProjectState, params: CallParams, withheld: Readonl
     if (!node.ok) failures.push({ target, error: withoutWithheld(node.error, withheld) });
     else if (withheld.has(node.value.id)) return failure(offLimits(target));
     else if (nodes.some((candidate) => candidate.id === node.value.id)) {
-      failures.push({ target, error: refusal('invalid-params', `"${node.value.title}" is named twice in the synopsis batch`, { correctiveHint: 'name each document once', target }) });
+      failures.push({ target, error: invalidParams(`"${node.value.title}" is named twice in the synopsis batch`, 'name each document once', target) });
     } else nodes.push(node.value);
   }
   if (failures.length > 0) return failure(batchRefusal(failures, refs.length, 'fix every listed document and resend the call — nothing was written'));
@@ -229,18 +229,18 @@ function synopsisApplyInput(ledger: BriefLedger, params: CallParams, state: Proj
   }
   if (typeof params['reply'] !== 'string') return failure(needsReply('synopsis.apply', REPLY_HINT));
   const parsed = parseSynopsisReply(params['reply'].trim(), synopsisShape(params).maxWords);
-  if (!parsed.ok) return failure(refusal('invalid-params', parsed.error, { correctiveHint: REPLY_HINT, target: 'params.reply' }));
+  if (!parsed.ok) return failure(invalidParams(parsed.error, REPLY_HINT, 'params.reply'));
   const named = parsed.value.items.map((item) => item.docId);
   if (new Set(named).size < named.length) {
-    return failure(refusal('invalid-params', 'the synopsis reply names a document twice, so nothing was written', { correctiveHint: 'send exactly one items row for each document id in the brief', target: 'params.reply' }));
+    return failure(invalidParams('the synopsis reply names a document twice, so nothing was written', 'send exactly one items row for each document id in the brief', 'params.reply'));
   }
   const extra = named.filter((docId) => !ids.includes(docId));
   if (extra.length > 0) {
-    return failure(refusal('invalid-params', `the synopsis reply names ${extra.length === 1 ? 'a document' : 'documents'} outside the brief, so nothing was written`, { correctiveHint: 'use only the document ids in the brief', target: 'params.reply' }));
+    return failure(invalidParams(`the synopsis reply names ${extra.length === 1 ? 'a document' : 'documents'} outside the brief, so nothing was written`, 'use only the document ids in the brief', 'params.reply'));
   }
   const missing = nodes.filter((node) => !named.includes(node.id));
   if (missing.length > 0) {
-    return failure(refusal('invalid-params', `no synopsis was drafted for ${missing.map((node) => `"${node.title}"`).join(', ')}, so nothing was written`, { correctiveHint: 'draft exactly one synopsis for every document id in the brief', target: 'params.reply' }));
+    return failure(invalidParams(`no synopsis was drafted for ${missing.map((node) => `"${node.title}"`).join(', ')}, so nothing was written`, 'draft exactly one synopsis for every document id in the brief', 'params.reply'));
   }
   return ok({ ids, proposal: parsed.value });
 }

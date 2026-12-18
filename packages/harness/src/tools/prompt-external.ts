@@ -29,7 +29,7 @@ import {
 
 import { promptDraftPort } from '../agent/ports.js';
 import { storyboardOf } from '../agent/storyboard-model.js';
-import { failure, refusal } from '../errors.js';
+import { failure, invalidParams, refusal } from '../errors.js';
 import { promptDraftResult, briefBaseParts, briefMessage } from '../results.js';
 import { param, type ObjectSpec } from '../schema.js';
 import type { ToolTargets } from '../targets.js';
@@ -134,7 +134,7 @@ function prepareOne(state: ProjectState, params: CallParams, withheld: ReadonlyS
   };
   const shot = shotById(board, shotId);
   if (shot === undefined) {
-    return failure(refusal('invalid-params', `No storyboard shot has the id ${shotId}. Name shots by the ids in their storyboard folder.`, { target: 'params.shot' }));
+    return failure(invalidParams(`No storyboard shot has the id ${shotId}. Name shots by the ids in their storyboard folder.`, undefined, 'params.shot'));
   }
   if (withheld.has(shot.id)) return failure(offLimits('params.shot'));
   const vendor = String(params['vendor'] ?? '');
@@ -142,10 +142,10 @@ function prepareOne(state: ProjectState, params: CallParams, withheld: ReadonlyS
   const variationName = typeof params['variation'] === 'string' ? params['variation'] : undefined;
   const variation = VARIATIONS.find((candidate) => candidate === variationName);
   if (variationName !== undefined && variation === undefined) {
-    return failure(refusal('invalid-params', `The variation must be one of ${VARIATIONS.join(', ')}.`, { target: 'params.variation' }));
+    return failure(invalidParams(`The variation must be one of ${VARIATIONS.join(', ')}.`, undefined, 'params.variation'));
   }
   if (variation !== undefined && instruction !== undefined) {
-    return failure(refusal('invalid-params', 'A variant brief takes variation, not instruction, so nothing was written', { correctiveHint: 'ask for a prompt draft without variation, or a variant without instruction', target: 'params.instruction' }));
+    return failure(invalidParams('A variant brief takes variation, not instruction, so nothing was written', 'ask for a prompt draft without variation, or a variant without instruction', 'params.instruction'));
   }
   const number = shotNumbers(board).get(shot.id) ?? 0;
   const base = { shot: { id: shot.id, number, title: state.manifest.tree.find((node) => node.id === shot.id)?.title ?? `shot ${number}` }, base: JSON.stringify(shot.vendorRefs ?? []), board };
@@ -160,7 +160,7 @@ function prepareOne(state: ProjectState, params: CallParams, withheld: ReadonlyS
       return candidate === undefined ? undefined : vendorRefOf(candidate, vendor);
     };
     const prepared = preparePromptDraftShot({ request, storyboard: board, shot, shotNumber: number, promptOf });
-    if (!prepared.ok) return failure(refusal('invalid-params', prepared.refusal.message, { target: 'params.shot' }));
+    if (!prepared.ok) return failure(invalidParams(prepared.refusal.message, undefined, 'params.shot'));
     return ok({ kind: 'draft', ...base, prepared: prepared.prepared, ...(instruction === undefined ? {} : { instruction }), messages: messagesOf(prepared.prepared) });
   } catch (error) {
     return failure(errorOf(error, variation === undefined ? 'params.vendor' : 'params.variation'));
@@ -247,7 +247,7 @@ function checkedVariantProposal(proposal: PromptDraftProposal, prepared: Prepare
     return item.issues.filter((issue) => issue.severity === 'error' && !before.has(identityOf(issue))).map((issue) => issue.message);
   });
   if (errors.length > 0) {
-    return failure(refusal('invalid-params', `prompt.variant reply is not usable: ${errors.join(' ')}`, { correctiveHint: 'pick or revise an alternative the vendor template accepts, then call prompt.apply again', target: 'params.pick' }));
+    return failure(invalidParams(`prompt.variant reply is not usable: ${errors.join(' ')}`, 'pick or revise an alternative the vendor template accepts, then call prompt.apply again', 'params.pick'));
   }
   return ok(proposal);
 }
@@ -256,11 +256,11 @@ function proposalFor(prepared: Prepared, params: CallParams): Result<PromptDraft
   if (typeof params['reply'] !== 'string') return failure(needsReply('prompt.apply', 'send the JSON object the brief asks for'));
   if (prepared.kind === 'draft') {
     if (params['pick'] !== undefined) {
-      return failure(refusal('invalid-params', 'A draft apply takes no pick; only a variant apply does, so nothing was written', { correctiveHint: 'remove pick, or ask for a variant brief with variation', target: 'params.pick' }));
+      return failure(invalidParams('A draft apply takes no pick; only a variant apply does, so nothing was written', 'remove pick, or ask for a variant brief with variation', 'params.pick'));
     }
     const finished = finishPromptDraftShot(prepared.prepared, params['reply'].trim());
     if (!finished.ok) {
-      return failure(refusal('invalid-params', finished.refusal.message, { correctiveHint: 'send the JSON object the brief asks for, with text fields only', target: 'params.reply' }));
+      return failure(invalidParams(finished.refusal.message, 'send the JSON object the brief asks for, with text fields only', 'params.reply'));
     }
     return ok({
       vendor: prepared.prepared.template.id,
@@ -274,7 +274,7 @@ function proposalFor(prepared: Prepared, params: CallParams): Result<PromptDraft
   }
   const pick = params['pick'];
   if (typeof pick !== 'string' || pick.trim() === '') {
-    return failure(refusal('invalid-params', 'A variant apply needs pick, the exact alternative text to write, so nothing was written', { correctiveHint: 'copy one of the reply’s three alternatives into pick exactly', target: 'params.pick' }));
+    return failure(invalidParams('A variant apply needs pick, the exact alternative text to write, so nothing was written', 'copy one of the reply’s three alternatives into pick exactly', 'params.pick'));
   }
   const { variant } = prepared;
   let finished;
@@ -351,7 +351,7 @@ const shotTarget = (access: 'reads' | 'both'): ToolTargets => (params) => {
 function vendorRefusal(params: CallParams): CommandError | undefined {
   const vendor = params['vendor'];
   if (typeof vendor !== 'string' || templateById(vendor) !== undefined) return undefined;
-  return refusal('invalid-params', `"${vendor}" is not an installed vendor template. The installed templates are ${VIDEO_TEMPLATE_IDS.join(', ')}.`, { target: 'params.vendor' });
+  return invalidParams(`"${vendor}" is not an installed vendor template. The installed templates are ${VIDEO_TEMPLATE_IDS.join(', ')}.`, undefined, 'params.vendor');
 }
 
 export const PROMPT_PAIR = defineHostPair({

@@ -34,10 +34,8 @@
  */
 
 import {
-  CODEX_ALIAS_CHARS_MAX,
   CODEX_ALIASES_MAX,
   CODEX_DESCRIPTION_MAX,
-  CODEX_EXCLUDE_CHARS_MAX,
   CODEX_EXCLUDE_MAX,
   CODEX_NAME_MAX,
   CODEX_SOURCE_QUOTE_MAX,
@@ -49,19 +47,18 @@ import { atWordBoundary, caseFold, canonical, compileCodex, countMentions, type 
 import { CODEX_INCLUDE_POLICIES, CODEX_TYPES, type CodexEntry, type ProjectState } from '@caotang/store';
 
 import { importScanSentence, scanImport } from '../agent/untrusted.js';
-import { failure, invalidParams, notFound, refusal } from '../errors.js';
+import { failure, invalidParams, notFound } from '../errors.js';
 import { capOf } from '../metadata.js';
 import { param, type ObjectSpec } from '../schema.js';
 import { fitsCap } from '../tokens.js';
 import type { CallParams, CommandDone, PreparedCall, PreparedCommand, PrepareContext, ToolValue } from '../types.js';
-import { codePointLength, firstCodePoints, isRecord } from '../util.js';
+import { isRecord } from '../util.js';
 import { batchRefusal, checkCommand, policyFlags } from './common.js';
+import { CODEX_BATCH_HINT, CODEX_ENTRIES_MAX, aliasItem, definedFields, excludeItem, mapUpsertFailures, omittedDiffsNote, previewText } from './codex-batch.js';
+import { writeAnswer } from './result.js';
 
-/** codex.md §7's batch ceiling, as codex.write holds it. */
-const CODEX_IMPORT_MAX = 20;
 /** codex.md §2's citation limit, read from the bus so the two cannot drift. */
 const QUOTE_MAX = CODEX_SOURCE_QUOTE_MAX;
-const PREVIEW_CHARS = 200;
 
 export const codexImportParams: ObjectSpec = param.object(
   'The codex entries to import, as one batch. Each is created as the writer’s own canon and attached to the document it cites.',
@@ -77,7 +74,7 @@ export const codexImportParams: ObjectSpec = param.object(
           }),
           aliases: param.list(
             `Other names the entry is found by, at most ${CODEX_ALIASES_MAX}. None may equal another entry's name or alias.`,
-            param.string('One alias.', { nonBlank: true, maxLength: CODEX_ALIAS_CHARS_MAX }),
+            aliasItem,
             { maxItems: CODEX_ALIASES_MAX },
           ),
           type: param.choice('The entry type.', [...CODEX_TYPES]),
@@ -86,7 +83,7 @@ export const codexImportParams: ObjectSpec = param.object(
           caseSensitive: param.boolean('Whether the name and aliases match case-sensitively.'),
           exclude: param.list(
             `Phrases in which matches are ignored, at most ${CODEX_EXCLUDE_MAX}.`,
-            param.string('One excluded phrase.', { nonBlank: true, maxLength: CODEX_EXCLUDE_CHARS_MAX }),
+            excludeItem,
             { maxItems: CODEX_EXCLUDE_MAX },
           ),
           attachTo: param.list(
@@ -97,7 +94,7 @@ export const codexImportParams: ObjectSpec = param.object(
         },
         ['name', 'attachTo'],
       ),
-      { minItems: 1, maxItems: CODEX_IMPORT_MAX },
+      { minItems: 1, maxItems: CODEX_ENTRIES_MAX },
     ),
   },
   ['entries'],
@@ -124,16 +121,6 @@ function existingTerms(state: ProjectState): Map<string, Holder> {
     }
   }
   return terms;
-}
-
-function definedFields(entry: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const key of keys) if (entry[key] !== undefined) out[key] = entry[key];
-  return out;
-}
-
-function preview(text: string): string {
-  return codePointLength(text) > PREVIEW_CHARS ? `${firstCodePoints(text, PREVIEW_CHARS)}…` : text;
 }
 
 /** A half-open span of UTF-16 units, `[from, to)`. */
@@ -329,7 +316,7 @@ export function prepareCodexImport(params: CallParams, context: PrepareContext):
   }
 
   if (failures.length > 0) {
-    return failure(batchRefusal(failures, entries.length, 'fix every listed entry and resend the whole batch — nothing was written')) as Result<
+    return failure(batchRefusal(failures, entries.length, CODEX_BATCH_HINT)) as Result<
       PreparedCall,
       CommandError
     >;
@@ -339,18 +326,7 @@ export function prepareCodexImport(params: CallParams, context: PrepareContext):
   const checked = checkCommand(context, 'codex.upsert', upsert);
   if (!checked.ok) {
     // The bus's per-op failures name the position in `ops`; map each back to the caller's entry.
-    const inner = checked.error.details?.['failures'];
-    const mapped = Array.isArray(inner)
-      ? (inner as { target: string; code: CommandError['code']; message: string; correctiveHint?: string }[]).map((row) => {
-          const position = Number(/^entries\[(\d+)\]/.exec(row.target)?.[1] ?? 0);
-          const input = opInput[position] ?? position;
-          return {
-            target: `entries[${input}]`,
-            error: refusal(row.code, row.message, { ...(row.correctiveHint === undefined ? {} : { correctiveHint: row.correctiveHint }) }),
-          };
-        })
-      : [{ target: 'entries', error: checked.error }];
-    return failure(batchRefusal(mapped, entries.length, 'fix every listed entry and resend the whole batch — nothing was written')) as Result<
+    return failure(batchRefusal(mapUpsertFailures(checked.error, opInput), entries.length, CODEX_BATCH_HINT)) as Result<
       PreparedCall,
       CommandError
     >;
@@ -381,8 +357,8 @@ function shortenImportDiff(card: Record<string, unknown>): Record<string, unknow
   const citation = card['citation'] as { readonly quote: string } & Record<string, unknown>;
   return {
     ...card,
-    ...(typeof card['description'] === 'string' ? { description: preview(card['description']) } : {}),
-    citation: { ...citation, quote: preview(citation.quote) },
+    ...(typeof card['description'] === 'string' ? { description: previewText(card['description']) } : {}),
+    citation: { ...citation, quote: previewText(citation.quote) },
   };
 }
 
@@ -392,7 +368,6 @@ function finishCodexImport(done: readonly CommandDone[], cards: readonly Record<
   const created = isRecord(result) && Array.isArray(result['created'])
     ? (result['created'] as unknown[]).filter((id): id is string => typeof id === 'string')
     : [];
-  const undoGroupId = upsert?.outcome.undoGroupId;
   // A batch of twenty long citations can still exceed the response cap, so diffs are kept only while
   // they fit, and the number left out is stated. The plan card carried them in full.
   const shown = cards.map(shortenImportDiff);
@@ -401,25 +376,20 @@ function finishCodexImport(done: readonly CommandDone[], cards: readonly Record<
   while (kept > 0 && !fitsCap({ created, diffs: shown.slice(0, kept) }, cap)) kept -= 1;
   const omitted = shown.length - kept;
   const scanSentence = importScanSentence('The imported entries', scan);
-  return ok({
-    data: {
-      created,
-      attached: created.length,
-      origin: 'import',
-      diffs: shown.slice(0, kept),
-      ...(omitted === 0 ? {} : { diffsOmitted: omitted }),
-      ...(scan.total === 0 ? {} : { scan }),
-    },
-    summary: `imported ${created.length} codex ${created.length === 1 ? 'entry' : 'entries'} as the writer's own canon, each citing its document`,
-    affected: upsert?.outcome.affected ?? [],
-    ...(undoGroupId === undefined ? {} : { undoGroupId }),
-    ...(omitted === 0 && scanSentence === undefined
-      ? {}
-      : {
-          notes: [
-            ...(omitted === 0 ? [] : [`${omitted} of the ${shown.length} entry diffs are left out of this response to keep it within its cap. The plan card and the activity log hold them in full.`]),
-            ...(scanSentence === undefined ? [] : [scanSentence]),
-          ],
-        }),
-  });
+  const notes = [...(omitted === 0 ? [] : [omittedDiffsNote(omitted, shown.length)]), ...(scanSentence === undefined ? [] : [scanSentence])];
+  return ok(
+    writeAnswer(
+      upsert?.outcome,
+      {
+        created,
+        attached: created.length,
+        origin: 'import',
+        diffs: shown.slice(0, kept),
+        ...(omitted === 0 ? {} : { diffsOmitted: omitted }),
+        ...(scan.total === 0 ? {} : { scan }),
+      },
+      `imported ${created.length} codex ${created.length === 1 ? 'entry' : 'entries'} as the writer's own canon, each citing its document`,
+      notes,
+    ),
+  );
 }
