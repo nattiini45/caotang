@@ -200,7 +200,7 @@ const TARGET_SCHEMAS: Readonly<Record<AssetTarget['kind'], Schema>> = {
 const checkTarget: Check = (value, strict) => {
   if (!isObject(value) || typeof value['kind'] !== 'string') return invalid('must be an object with a kind');
   const kind = value['kind'];
-  if (!isOneOf(ASSET_TARGET_KINDS, kind)) return strict ? invalid(`has an unknown kind; use ${ASSET_TARGET_KINDS.join(', ')}`) : undefined;
+  if (!isOneOf(ASSET_TARGET_KINDS, kind)) return strict ? invalid('kind is not a field of this record') : undefined;
   return checkAgainst(TARGET_SCHEMAS[kind], value, strict);
 };
 

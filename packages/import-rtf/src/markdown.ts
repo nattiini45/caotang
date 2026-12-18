@@ -139,12 +139,3 @@ export function plainOf(runs: readonly Run[]): string {
   return out;
 }
 
-/**
- * A link target a book may carry: `http`, `https` or `mailto`, or a reference with no scheme. The rule is the editor's paste rule
- * (`isSafeLinkTarget` in packages/editor/src/tiptap/paste.ts), repeated here because this package may not depend on the editor.
- */
-export function isSafeLinkTarget(href: string): boolean {
-  const target = href.replace(/[\t\n\r]/g, '').trim();
-  if (/^(https?:|mailto:)/i.test(target)) return true;
-  return !/^[a-z][a-z0-9+.-]*:/i.test(target);
-}

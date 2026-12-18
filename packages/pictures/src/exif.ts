@@ -19,6 +19,11 @@
 /** What the strip took out, in words the import's report can use. */
 export type StrippedPart = 'location' | 'maker notes' | 'serial numbers' | 'unreadable metadata';
 
+/** A container whose chunk layout cannot be walked safely (a WebP chunk length outside the file): the picture is refused. */
+export class MalformedMetadata extends Error {
+  override readonly name = 'MalformedMetadata';
+}
+
 export interface StripResult {
   readonly bytes: Uint8Array;
   readonly removed: readonly StrippedPart[];
@@ -192,9 +197,10 @@ function stripWebp(input: Uint8Array): StripResult {
   while (at + 8 <= bytes.length) {
     const type = latin1(bytes.subarray(at, at + 4));
     const length = u32(bytes, at + 4, true);
+    if (length > bytes.length - at - 8) throw new MalformedMetadata('chunk length runs past the end of the file');
     const end = Math.min(bytes.length, at + 8 + length + (length % 2));
     const chunk = bytes.subarray(at, end);
-    const data = bytes.subarray(at + 8, Math.min(bytes.length, at + 8 + length));
+    const data = bytes.subarray(at + 8, at + 8 + length);
     if (type === 'VP8X') vp8xFlagsAt = at + 8;
     if (type === 'EXIF') {
       if (out.scrub(data) !== undefined) out.parts.push(chunk);

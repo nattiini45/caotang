@@ -20,7 +20,7 @@
  */
 
 import { isLargePhoto, pixelSize, type PixelSize } from './dimensions.js';
-import { stripPrivateMetadata, type StrippedPart } from './exif.js';
+import { MalformedMetadata, stripPrivateMetadata, type StrippedPart } from './exif.js';
 import { IMAGE_FORMATS, isHeif, isSvg, sniffImage, unsupportedFormatName, type ImageFormat } from './files.js';
 import { sha256Hex } from './hash.js';
 import { LARGE_PHOTO_BYTES, PICTURE_MAX_BYTES, PICTURE_MAX_PIXELS, WORKING_COPY_EDGE, megabytes } from './limits.js';
@@ -55,7 +55,7 @@ export interface PreparedPicture {
   readonly convertedFromHeic?: true;
 }
 
-export type PictureRefusalCode = 'empty' | 'format' | 'svg' | 'heic' | 'too-large' | 'too-many-pixels';
+export type PictureRefusalCode = 'empty' | 'format' | 'svg' | 'heic' | 'too-large' | 'too-many-pixels' | 'malformed-metadata';
 
 export interface PictureRefusal {
   readonly code: PictureRefusalCode;
@@ -135,7 +135,13 @@ export async function preparePicture(
   }
 
   // 4. The metadata strip, lossless.
-  const strip = stripPrivateMetadata(bytes, format);
+  let strip: ReturnType<typeof stripPrivateMetadata>;
+  try {
+    strip = stripPrivateMetadata(bytes, format);
+  } catch (error) {
+    if (!(error instanceof MalformedMetadata)) throw error;
+    return refuse('malformed-metadata', `${what} is a WebP whose ${error.message}`, 'export the picture again from the program that made it');
+  }
   bytes = strip.bytes;
 
   // 5. The hash of the bytes as stored.

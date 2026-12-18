@@ -4,6 +4,7 @@
  * one; every one not kept whole is a loss keyed to the snapshot.
  */
 
+import { dirOf } from '@caotang/import-core';
 import type { ImportArchive } from '@caotang/import-read/zip';
 import { attrOf, childText, children } from './binder.js';
 import { BODY_CHARS, cap, readRtfFile, readXmlRoot, wordsIn, type Collected } from './files.js';
@@ -17,8 +18,7 @@ interface SnapshotMeta {
 }
 
 export function projectPath(scrivx: string, tail: string): string {
-  const slash = scrivx.lastIndexOf('/');
-  const root = slash < 0 ? '' : scrivx.slice(0, slash);
+  const root = dirOf(scrivx);
   return root === '' ? tail : `${root}/${tail}`;
 }
 

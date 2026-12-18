@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { applyEffort, effectiveOutput, levelForBudget, nominalThinkingTokens } from '../src/adapters/effort.js';
+import { applyEffort, effortWireValue, effectiveOutput, levelForBudget, nominalThinkingTokens } from '../src/adapters/effort.js';
 import type { EffortStyle } from '../src/adapters/types.js';
 import { anthropicMessagesAdapter } from '../src/adapters/anthropic-messages.js';
 import { openaiChatAdapter } from '../src/adapters/openai-chat.js';
@@ -182,6 +182,16 @@ describe('applyEffort per style and xhigh', () => {
 
   it('writes the settled budget over the level’s nominal one', () => {
     expect(written('enable_thinking+budget', 'high', {}, 5_000)).toEqual({ enable_thinking: true, thinking_budget: 5_000 });
+  });
+
+  it('ignores a prototype-named style without throwing or writing a field', () => {
+    for (const style of ['__proto__', 'constructor', 'toString']) {
+      const body: Record<string, unknown> = {};
+      expect(() => applyEffort(body, style, 'high', { effortLevels: ALL })).not.toThrow();
+      expect(body).toEqual({});
+      expect(() => effortWireValue('high', { effortLevels: ALL }, style)).not.toThrow();
+      expect(effortWireValue('high', { effortLevels: ALL }, style)).toBe('high');
+    }
   });
 });
 

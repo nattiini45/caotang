@@ -4,6 +4,8 @@
  * text goes into runs, and paragraph ends turn the runs into blocks.
  */
 
+import { isSafeLinkTarget } from '@caotang/import-core';
+
 import { DEFAULT_CODE_PAGE, OEM_CHARSET, SYMBOL_CHARSET, codePageOfCharset, decodeCodePage } from './codepage.js';
 import {
   childOf,
@@ -22,7 +24,7 @@ import {
 } from './group.js';
 import { DESTINATIONS, openDestination } from './destinations.js';
 import { ListTable } from './lists.js';
-import { NO_MARKS, escapeLineStarts, isSafeLinkTarget, plainOf, renderRuns, type Marks, type Run } from './markdown.js';
+import { NO_MARKS, escapeLineStarts, plainOf, renderRuns, type Marks, type Run } from './markdown.js';
 import type { ImportBlock, ImportComment, ImportDocument, ImportFootnote, ImportMetadata, LossCode, LossWarning, Signals } from './model.js';
 import { Pictures, hexValue, pictHex, pictPush, type PlacedImage, type Pict } from './pict.js';
 import type { RtfErrorCode, RtfImport, RtfLimits, RtfLink, RtfReadOptions } from './rtf.js';
