@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, createProject, waitForSaved, chooseInterfaceLanguage} from './support.js';
+import { chapterWithScenes, declareDay, scanManuscript } from './scene-declarations.js';
+import { chooseInterfaceLanguage } from './support.js';
 
 /**
  * The I7 acceptance demonstration (i18n.md §3.2, §6.2, §8.3): a deterministic timeline finding is
@@ -15,41 +16,13 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-async function openDeclarations(page: Page): Promise<void> {
-  const meta = page.getByTestId('scene-meta');
-  if ((await meta.getAttribute('open')) === null) await meta.locator('summary').click();
-}
-
 /** The two declared scenes and a scan, as `findings.spec.ts` builds them: one timeline drift finding. */
 async function scannedDrift(page: Page): Promise<void> {
-  await createProject(page, 'Finding Language');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  for (const scene of ['Opening', 'Prologue']) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-    await page.keyboard.press('Enter');
-    await expect(binderTitle(page, scene)).toBeVisible();
-  }
+  await chapterWithScenes(page, 'Finding Language', ['Opening', 'Prologue']);
+  await declareDay(page, 'Opening', '5', 'The ferry was late, as always.');
+  await declareDay(page, 'Prologue', '1', 'Long before, the island sank.');
 
-  const surface = page.getByRole('textbox', { name: 'Document text' });
-  await binderTitle(page, 'Opening').click();
-  await openDeclarations(page);
-  await page.getByRole('spinbutton', { name: 'Day offset' }).fill('5');
-  await page.getByRole('spinbutton', { name: 'Day offset' }).press('Enter');
-  await surface.click();
-  await page.keyboard.type('The ferry was late, as always.');
-  await waitForSaved(page);
-
-  await binderTitle(page, 'Prologue').click();
-  await openDeclarations(page);
-  await page.getByRole('spinbutton', { name: 'Day offset' }).fill('1');
-  await page.getByRole('spinbutton', { name: 'Day offset' }).press('Enter');
-  await surface.click();
-  await page.keyboard.type('Long before, the island sank.');
-  await waitForSaved(page);
-
-  await page.getByRole('tab', { name: 'Findings' }).click();
-  await page.getByRole('button', { name: 'Scan the manuscript' }).click();
+  await scanManuscript(page);
   await expect(page.locator('.finding-message').first()).toContainText('comes before');
 }
 

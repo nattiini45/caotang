@@ -2,8 +2,9 @@ import { expect, test } from '@playwright/test';
 
 import { DEMO_CHOICES } from '../apps/desktop/src/app/demo.js';
 
+import { agent } from './agent-page.js';
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { binderTitle, createProject, projectTrace, waitForSaved } from './support.js';
+import { binderTitle, createProject, openSample, projectTrace, projectWithScene, reopenProject } from './support.js';
 
 /**
  * The inspector (ui-modules §4.3, §4.1). With nothing selected it offers the three demo intents, and each starts an agent turn with
@@ -40,11 +41,9 @@ test('notes with an agent divider open as a read view, where the divider is a se
 }) => {
   await fakeEndpoint(page, planThenAnswer(NOTE_PLAN, 'The note is in.'));
   await useFakeEndpoint(page);
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await openSample(page, { goto: false });
 
-  await page.getByRole('combobox', { name: 'Intent' }).fill('Add a note to The Landing.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await agent(page).send('Add a note to The Landing.');
   // A note is written by an auto-approved step, so the turn applies without a plan card, and it carries a checkpoint.
   await expect(page.getByTestId('checkpoint')).toBeVisible();
   expect(await projectTrace(page)).toContain('notes.append');
@@ -64,18 +63,10 @@ test('the demo draft in a project with no scene called The Friend says no draft 
   page,
 }) => {
   test.setTimeout(90_000);
-  await createProject(page, 'No Friend Here');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The ferry was late.');
-  await waitForSaved(page);
+  await projectWithScene(page, 'No Friend Here', 'The Landing', 'The ferry was late.');
 
   // A reload leaves nothing selected, so the inspector offers the demo intents again.
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'No Friend Here' }).getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await reopenProject(page, 'No Friend Here');
   await page.getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: 'Draft the opening scene', exact: true }).click();
 
   // The turn's report says what happened: the draft was refused before any card, and nothing was drafted.
@@ -91,18 +82,10 @@ test('the demo synopses in a project with no scenes called The Landing or The St
   page,
 }) => {
   test.setTimeout(90_000);
-  await createProject(page, 'No Landing Here');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Other scene');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The quay was empty.');
-  await waitForSaved(page);
+  await projectWithScene(page, 'No Landing Here', 'Other scene', 'The quay was empty.');
 
   // A reload leaves nothing selected, so the inspector offers the demo intents again.
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'No Landing Here' }).getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await reopenProject(page, 'No Landing Here');
   await page.getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: 'Fill in the synopses', exact: true }).click();
 
   await expect(page.locator('.agent-report-text')).toContainText('No synopses were written, so nothing changed.');

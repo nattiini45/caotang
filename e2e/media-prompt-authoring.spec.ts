@@ -6,40 +6,21 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, createProject, firstChapter } from './support.js';
+import { PNG, reopenFirstShot, storyboardWithShot } from './storyboard-support.js';
 
 const PROJECT = 'Shot Prompts';
 
-/** Makes a node from the context menu of the row it goes under, and keeps its default title. */
-async function makeUnder(page: Page, under: string, item: string): Promise<void> {
-  // The media entries are on chapters, so "under the manuscript" is its first chapter, made when there is none.
-  const parent = under === 'Manuscript' ? await firstChapter(page) : under;
-  await binderTitle(page, parent).click({ button: 'right' });
-  await page.getByRole('menu', { name: `Actions for ${parent}` }).getByRole('menuitem', { name: item }).click();
-  await page.keyboard.press('Escape');
-}
-
-/** Reloads the page and opens the project from the projects list. */
-async function reopen(page: Page): Promise<void> {
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: PROJECT }).getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
-
-/** A storyboard with one shot, whose fields are open. */
-async function openShotFields(page: Page): Promise<void> {
-  await createProject(page, PROJECT);
-  await makeUnder(page, 'Manuscript', 'New storyboard here');
-  await makeUnder(page, 'Storyboard', 'New shot here');
-  await page.getByRole('article', { name: 'Shot 1: New shot' }).getByRole('button', { name: 'Edit the fields of shot 1' }).click();
-}
-
-test('a shot’s prompt is written in its fields, a check names what is missing, and the check links to that field', async ({ page }) => {
-  await openShotFields(page);
+/** Writes the camera and the subject of the shot's prompt and saves it; the status line then says `saved`. */
+async function savePrompt(page: Page, saved = 'Saved the prompt for'): Promise<void> {
   await page.getByLabel('Prompt: camera').fill('Slow dolly-in');
   await page.getByLabel('Prompt: subject').fill('Elena');
   await page.getByRole('button', { name: 'Save prompt' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved the prompt for' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: saved })).toBeVisible();
+}
+
+test('a shot’s prompt is written in its fields, a check names what is missing, and the check links to that field', async ({ page }) => {
+  await storyboardWithShot(page, PROJECT);
+  await savePrompt(page);
 
   // The checks are the engine's rows for this shot: the target model needs a duration before its export is written.
   const checks = page.getByRole('list', { name: /^Checks for / });
@@ -47,20 +28,15 @@ test('a shot’s prompt is written in its fields, a check names what is missing,
   await checks.getByRole('button', { name: 'Go to the field' }).first().click();
   await expect(page.getByLabel('Clip length, seconds')).toBeFocused();
 
-  await reopen(page);
-  await binderTitle(page, 'Storyboard').click();
-  await page.getByRole('article', { name: 'Shot 1: New shot' }).getByRole('button', { name: 'Edit the fields of shot 1' }).click();
+  await reopenFirstShot(page, PROJECT);
   await expect(page.getByLabel('Prompt: camera')).toHaveValue('Slow dolly-in');
   await expect(page.getByLabel('Prompt: subject')).toHaveValue('Elena');
 });
 
 test('a shot’s unsaved action survives a save of its prompt, which is another section of the same shot', async ({ page }) => {
-  await openShotFields(page);
+  await storyboardWithShot(page, PROJECT);
   await page.getByLabel('Action', { exact: true }).fill('Elena walks down the quay.');
-  await page.getByLabel('Prompt: camera').fill('Slow dolly-in');
-  await page.getByLabel('Prompt: subject').fill('Elena');
-  await page.getByRole('button', { name: 'Save prompt' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved the prompt for' })).toBeVisible();
+  await savePrompt(page);
 
   // The prompt save changes the shot's stored value, but not its action, so the writer's text in the Action box is kept. The box is
   // found by its role and name: a label's text stops matching once the box has text in it.
@@ -68,11 +44,8 @@ test('a shot’s unsaved action survives a save of its prompt, which is another 
 });
 
 test('a check on the Prompt pack tab links back to its field on the board', async ({ page }) => {
-  await openShotFields(page);
-  await page.getByLabel('Prompt: camera').fill('Slow dolly-in');
-  await page.getByLabel('Prompt: subject').fill('Elena');
-  await page.getByRole('button', { name: 'Save prompt' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved the prompt for' })).toBeVisible();
+  await storyboardWithShot(page, PROJECT);
+  await savePrompt(page);
 
   await page.getByRole('radio', { name: 'Prompt pack', exact: true }).click();
   // The shot's checks are in its row of the pack, and each one that names a field links back to it on the board.
@@ -83,22 +56,14 @@ test('a check on the Prompt pack tab links back to its field on the board', asyn
   await expect(page.getByLabel('Clip length, seconds')).toBeFocused();
 });
 
-/** A 1×1 PNG, the smallest picture the store will take. */
-const PNG = Buffer.from(
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
-  'base64',
-);
 
 // The pending window itself (the listing not yet back after the board remounts) is checked by shownListingOf's unit tests in
 // e2e/unit/media-storyboard-board.spec.ts; this test sees only the settled picker.
 test('after a pack link into a shot whose picture is in the project, the picker names the stored file', async ({ page }) => {
-  await openShotFields(page);
+  await storyboardWithShot(page, PROJECT);
   await page.getByLabel('Choose an image file for shot 1').setInputFiles({ name: 'frame.png', mimeType: 'image/png', buffer: PNG });
   await expect(page.getByRole('article', { name: 'Shot 1: New shot' }).locator('img')).toBeVisible();
-  await page.getByLabel('Prompt: camera').fill('Slow dolly-in');
-  await page.getByLabel('Prompt: subject').fill('Elena');
-  await page.getByRole('button', { name: 'Save prompt' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved the prompt for' })).toBeVisible();
+  await savePrompt(page);
 
   await page.getByRole('radio', { name: 'Prompt pack', exact: true }).click();
   await page.locator('li.pp-shot').getByRole('button', { name: 'Fix on the board' }).first().click();
@@ -110,7 +75,7 @@ test('after a pack link into a shot whose picture is in the project, the picker 
 });
 
 test('the text typed for one vendor is kept when the writer switches to another vendor and back, and a save for the other vendor keeps it too', async ({ page }) => {
-  await openShotFields(page);
+  await storyboardWithShot(page, PROJECT);
   const vendor = page.getByLabel('Vendor for this prompt');
   await page.getByLabel('Prompt: camera').fill('Slow dolly-in on the harbour');
   // Switching vendor takes the writer to Veo 3.1, which holds no prompt yet, so its camera is empty.
@@ -131,11 +96,8 @@ test('the text typed for one vendor is kept when the writer switches to another 
 });
 
 test('an undo of a saved prompt takes the stored values in place of the unsaved text, and says so', async ({ page }) => {
-  await openShotFields(page);
-  await page.getByLabel('Prompt: camera').fill('Slow dolly-in');
-  await page.getByLabel('Prompt: subject').fill('Elena');
-  await page.getByRole('button', { name: 'Save prompt' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved the prompt for Runway Gen-4' })).toBeVisible();
+  await storyboardWithShot(page, PROJECT);
+  await savePrompt(page, 'Saved the prompt for Runway Gen-4');
 
   // The writer types on, unsaved, and the save is then undone: the stored prompt is gone, so the text the writer had typed is replaced.
   await page.getByLabel('Prompt: camera').fill('Slow dolly-in on the harbour');
@@ -145,7 +107,7 @@ test('an undo of a saved prompt takes the stored values in place of the unsaved 
 });
 
 test('the picture controls and the reference Remove button are named with their visible words, so a voice control finds them (WCAG 2.5.3)', async ({ page }) => {
-  await openShotFields(page);
+  await storyboardWithShot(page, PROJECT);
   await expect(page.getByLabel('Choose an image file for shot 1')).toBeAttached();
   await expect(page.getByRole('combobox', { name: 'Or use an image already in the project for shot 1' })).toBeVisible();
 

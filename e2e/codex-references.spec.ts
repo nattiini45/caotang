@@ -1,13 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
-import { createProject, waitForSaved } from './support.js';
-
-function browserStoreAt(page: Page, version: number): Promise<string> {
-  return page.evaluate((target) => new Promise<string>((resolve) => {
-    const request = (globalThis as unknown as { indexedDB: IDBFactory }).indexedDB.open('caotang', target);
-    request.onsuccess = () => { request.result.close(); resolve('open'); };
-    request.onerror = () => resolve(request.error?.name ?? 'unknown');
-  }), version);
-}
+import { expect, test } from '@playwright/test';
+import { browserStoreAt, newEntry } from './codex-support.js';
+import { createProject, reopenProject, waitForSaved } from './support.js';
 
 test('external research references survive reopening and can be edited and removed', async ({ page }) => {
   test.setTimeout(60_000);
@@ -16,10 +9,7 @@ test('external research references survive reopening and can be edited and remov
   await createProject(page, 'Tide Research');
   const codex = page.getByRole('tab', { name: 'Codex' });
   await codex.click();
-  await page.getByRole('button', { name: 'New entry' }).click();
-  const name = page.getByRole('textbox', { name: 'Name', exact: true });
-  await name.fill('Fenn');
-  await name.press('Enter');
+  await newEntry(page, 'Fenn');
   await waitForSaved(page);
   expect(await browserStoreAt(page, 6)).toBe('open');
   const references = page.getByRole('region', { name: 'External references' });
@@ -35,8 +25,7 @@ test('external research references survive reopening and can be edited and remov
   await waitForSaved(page);
   expect(await browserStoreAt(page, 7)).toBe('VersionError');
 
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'Tide Research' }).getByRole('button', { name: 'Open' }).click();
+  await reopenProject(page, 'Tide Research');
   await codex.click();
   await page.getByRole('button', { name: /^Fenn/ }).click();
   await expect(references).toContainText('Gull Press');

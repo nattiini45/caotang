@@ -8,41 +8,32 @@
  * one. Nothing here needs a provider.
  */
 
-import { writeFileSync } from 'node:fs';
+import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
-import { expect, test, type Page } from '@playwright/test';
+import { captureParagraphAnchor } from '../packages/pictures/src/index.js';
+import { addDocument } from '../packages/store/src/index.js';
 
-import { captureParagraphAnchor, type ReadAssetRecord } from '../packages/pictures/src/index.js';
-import { addDocument, createEmptyManifest, createProjectState, exportProjectZip } from '../packages/store/src/index.js';
-
-import { RED, registry, solidPng } from './pictures-support.js';
-import { binderTitle, countOf, createProject, firstChapter, selectionOf, waitForEditorReady, waitForSaved } from './support.js';
+import { choosePictures, openBundle, pictureProject, pictureRecord, RED, registry, storageKept, writeBundle } from './pictures-support.js';
+import {
+  binderTitle,
+  countOf,
+  createProject,
+  downloadOf,
+  firstChapter,
+  idbGet,
+  idbPut,
+  projectIdOf,
+  reopenProject,
+  selectionOf,
+  undoGroupsOf,
+  waitForEditorReady,
+  waitForSaved,
+} from './support.js';
 
 const MIB = 1024 * 1024;
 const DAY = 24 * 60 * 60 * 1000;
 const CHAPTER = 'n_7K2QX9M4A1';
 const BODY = 'The ferry was late.\n\nThe keeper waited on the jetty.';
-
-/** The browser has not promised to keep this site's storage. */
-async function browserKeepsNothing(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const storage = (globalThis as unknown as { navigator: { storage?: object } }).navigator.storage;
-    if (storage === undefined) return;
-    const proto = Object.getPrototypeOf(storage) as Record<string, unknown>;
-    proto['persisted'] = async () => false;
-    proto['persist'] = async () => false;
-  });
-}
-
-/** The browser has promised, so only the bundle reminder can speak. */
-async function browserKeepsEverything(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    const storage = (globalThis as unknown as { navigator: { storage?: object } }).navigator.storage;
-    if (storage === undefined) return;
-    const proto = Object.getPrototypeOf(storage) as Record<string, unknown>;
-    proto['persisted'] = async () => true;
-  });
-}
 
 async function withoutFolderAccess(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -59,110 +50,67 @@ interface Pack {
 
 /** A project with a chapter, pictures of the sizes asked for, and placements that lost their paragraph, packed as a bundle. */
 async function bundleOf(pack: Pack, path: string): Promise<void> {
-  const now = new Date('2026-10-01T09:00:00.000Z');
-  const state = createProjectState(createEmptyManifest(pack.name, now, { locale: 'en-US' }), { now });
-  addDocument(state, { parentId: 'manuscript', title: 'Chapter 1', body: BODY, now, id: CHAPTER });
-  const records: ReadAssetRecord[] = pack.pictures.map((picture) => ({
-    id: picture.id,
-    file: `${picture.id}.png`,
-    mime: 'image/png',
-    sha256: picture.id.slice(2).toLowerCase().padEnd(64, '0'),
-    bytes: picture.bytes,
-    width: 8,
-    height: 6,
-    caption: picture.caption,
-    createdAt: now.toISOString(),
-  }));
-  state.manifest.assets = records;
   const anchor = captureParagraphAnchor(BODY, BODY.indexOf('The keeper'), 1);
   if (anchor === undefined) throw new Error('no paragraph to capture');
-  state.manifest.assetLinks = (pack.orphans ?? []).map((orphan, index) => ({
-    id: orphan.linkId,
-    assetId: orphan.assetId,
-    target: { kind: 'paragraph' as const, nodeId: CHAPTER, anchor, orphaned: true as const },
-    role: 'reference' as const,
-    order: 10 * (index + 1),
-    ...(orphan.note === undefined ? {} : { note: orphan.note }),
-  }));
-  const bundle = await exportProjectZip(state, {
-    now,
-    assets: Object.fromEntries(records.map((record) => [`assets/${record.file}`, Uint8Array.from(solidPng([200, 30, 30]))])),
-  });
-  writeFileSync(path, bundle.bytes);
+  const records = pack.pictures.map((picture) => pictureRecord(picture.id, picture.caption, picture.bytes));
+  await writeBundle(pictureProject(pack.name, records, (state, now) => {
+    addDocument(state, { parentId: 'manuscript', title: 'Chapter 1', body: BODY, now, id: CHAPTER });
+    state.manifest.assetLinks = (pack.orphans ?? []).map((orphan, index) => ({
+      id: orphan.linkId,
+      assetId: orphan.assetId,
+      target: { kind: 'paragraph' as const, nodeId: CHAPTER, anchor, orphaned: true as const },
+      role: 'reference' as const,
+      order: 10 * (index + 1),
+      ...(orphan.note === undefined ? {} : { note: orphan.note }),
+    }));
+  }), path);
 }
 
-async function openBundle(page: Page, path: string, name: string): Promise<void> {
-  await page.goto('/');
-  await page.getByTestId('bundle-input').setInputFiles(path);
-  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
-}
-
-async function reopen(page: Page, name: string): Promise<void> {
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+/** Packs `pack` into the test's output folder as `file` and opens it. */
+async function openPack(page: Page, testInfo: TestInfo, pack: Pack, file: string): Promise<void> {
+  const path = testInfo.outputPath(file);
+  await bundleOf(pack, path);
+  await openBundle(page, path, pack.name);
 }
 
 type Answer = { evictionDismissedAtBytes?: number; bundleRemindedAt?: number; bundleReminderOff?: boolean };
 
+/** The app database's key for the open project's picture notices. */
+async function noticesKey(page: Page): Promise<string> {
+  return `picture-notices:${await projectIdOf(page)}`;
+}
+
 /** What the app database keeps for the open project's picture notices. */
 async function answered(page: Page): Promise<Answer | null> {
-  return page.evaluate(
-    () =>
-      new Promise<Answer | null>((resolve, reject) => {
-        const id = (globalThis as unknown as { __caotang?: { projectId(): string | null } }).__caotang?.projectId();
-        const open = indexedDB.open('caotang-app');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const request = db.transaction('kv', 'readonly').objectStore('kv').get(`picture-notices:${id}`);
-          request.onsuccess = () => {
-            db.close();
-            const row = request.result as { value?: Answer | null } | undefined;
-            resolve(row?.value ?? null);
-          };
-          request.onerror = () => reject(request.error);
-        };
-      }),
-  );
+  return (await idbGet<{ value?: Answer | null }>(page, 'caotang-app', 'kv', await noticesKey(page)))?.value ?? null;
 }
 
 /** Replaces what the app database keeps for the open project's picture notices. */
 async function setAnswer(page: Page, answer: Answer): Promise<void> {
-  await page.evaluate(
-    (value) =>
-      new Promise<void>((resolve, reject) => {
-        const id = (globalThis as unknown as { __caotang?: { projectId(): string | null } }).__caotang?.projectId();
-        const open = indexedDB.open('caotang-app');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const tx = db.transaction('kv', 'readwrite');
-          tx.objectStore('kv').put({ key: `picture-notices:${id}`, value });
-          tx.oncomplete = () => {
-            db.close();
-            resolve();
-          };
-          tx.onerror = () => reject(tx.error);
-        };
-      }),
-    answer,
-  );
+  await idbPut(page, 'caotang-app', 'kv', { key: await noticesKey(page), value: answer });
 }
 
 /** The toolbar's Undo, which takes back the newest undo group, and waits for the group to be gone. */
 async function undoNewest(page: Page): Promise<void> {
-  const groups = () => page.evaluate(() => (globalThis as unknown as { __caotang?: { undoGroups(): number } }).__caotang?.undoGroups() ?? 0);
-  const before = await groups();
+  const before = await undoGroupsOf(page);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
-  await expect.poll(groups).toBe(before - 1);
+  await expect.poll(() => undoGroupsOf(page)).toBe(before - 1);
 }
+
+/** Imports the red picture from the Pictures board, and waits for the registry to hold it. */
+async function importRed(page: Page): Promise<void> {
+  await choosePictures(page, [RED]);
+  await expect.poll(async () => (await registry(page)).records.length).toBe(1);
+}
+
 const banner = (page: Page) => page.getByTestId('storage-banner');
 const reminder = (page: Page) => page.getByTestId('bundle-reminder');
+const lostOf = (page: Page) => page.locator('.inspector').getByTestId('lost-paragraphs');
+const exportBundle = (page: Page) => page.getByRole('button', { name: 'Export bundle', exact: true });
 
 test.describe('the picture-aware eviction banner', () => {
   test('replaces the general banner once the project has pictures, and a dismissal lasts for the project across a reload', async ({ page, browserName }) => {
-    await browserKeepsNothing(page);
+    await storageKept(page, false);
     await createProject(page, 'Evict Book');
 
     // No pictures yet: the general banner, as before.
@@ -170,9 +118,7 @@ test.describe('the picture-aware eviction banner', () => {
     await expect(banner(page)).not.toHaveAttribute('data-variant', 'pictures');
     await expect(banner(page)).toContainText('Your words are kept in this browser');
 
-    await page.getByRole('radio', { name: 'Pictures', exact: true }).click();
-    await page.getByTestId('pictures-file-input').setInputFiles([RED]);
-    await expect.poll(async () => (await registry(page)).records.length).toBe(1);
+    await importRed(page);
 
     await expect(banner(page)).toHaveAttribute('data-variant', 'pictures');
     await expect(banner(page)).toContainText('Pictures are stored only in this browser');
@@ -193,35 +139,33 @@ test.describe('the picture-aware eviction banner', () => {
     expect(kept?.evictionDismissedAtBytes).toBe((await registry(page)).records[0]?.bytes);
 
     // A new visit: the picture banner was answered for this project, and the general one does not take its place.
-    await reopen(page, 'Evict Book');
+    await reopenProject(page, 'Evict Book');
     await expect(banner(page)).toHaveCount(0);
   });
 
   test('comes back once the pictures weigh twice what they did when it was dismissed, and not before', async ({ page }) => {
-    await browserKeepsNothing(page);
+    await storageKept(page, false);
     await createProject(page, 'Double Book');
-    await page.getByRole('radio', { name: 'Pictures', exact: true }).click();
-    await page.getByTestId('pictures-file-input').setInputFiles([RED]);
-    await expect.poll(async () => (await registry(page)).records.length).toBe(1);
+    await importRed(page);
     await waitForSaved(page);
     const bytes = (await registry(page)).records[0]?.bytes ?? 0;
     expect(bytes).toBeGreaterThan(0);
 
     // Dismissed when they weighed just over half of what they weigh now: less than double, so it stays away.
     await setAnswer(page, { evictionDismissedAtBytes: Math.floor(bytes / 2) + 1 });
-    await reopen(page, 'Double Book');
+    await reopenProject(page, 'Double Book');
     await expect(banner(page)).toHaveCount(0);
 
     // Dismissed when they weighed half as much: now doubled, so it returns.
     await setAnswer(page, { evictionDismissedAtBytes: Math.floor(bytes / 2) });
-    await reopen(page, 'Double Book');
+    await reopenProject(page, 'Double Book');
     await expect(banner(page)).toHaveAttribute('data-variant', 'pictures');
   });
 });
 
 test.describe('the bundle reminder', () => {
   test('waits for 50 MB of pictures, is quiet for a month once dismissed, returns after it, and is off for good with one click', async ({ page }, testInfo) => {
-    await browserKeepsEverything(page);
+    await storageKept(page, true, false);
     await withoutFolderAccess(page);
     const small = testInfo.outputPath('small.caotang');
     const large = testInfo.outputPath('large.caotang');
@@ -246,45 +190,41 @@ test.describe('the bundle reminder', () => {
     expect(dismissed?.bundleReminderOff).toBeUndefined();
 
     // Quiet across a reload, for a month.
-    await reopen(page, 'Large Book');
+    await reopenProject(page, 'Large Book');
     await expect(reminder(page)).toHaveCount(0);
     const when = dismissed?.bundleRemindedAt ?? 0;
     await page.clock.setFixedTime(new Date(when + 29 * DAY));
-    await reopen(page, 'Large Book');
+    await reopenProject(page, 'Large Book');
     await expect(reminder(page)).toHaveCount(0);
 
     // A month later it is back, and one click turns it off for good.
     await page.clock.setFixedTime(new Date(when + 31 * DAY));
-    await reopen(page, 'Large Book');
+    await reopenProject(page, 'Large Book');
     await expect(reminder(page)).toBeVisible();
     await reminder(page).getByRole('button', { name: 'Turn this reminder off' }).click();
     await expect(reminder(page)).toHaveCount(0);
     expect((await answered(page))?.bundleReminderOff).toBe(true);
     await page.clock.setFixedTime(new Date(when + 400 * DAY));
-    await reopen(page, 'Large Book');
+    await reopenProject(page, 'Large Book');
     await expect(reminder(page)).toHaveCount(0);
   });
 
   test('exports a bundle from the reminder and then stays quiet for a month', async ({ page }, testInfo) => {
-    await browserKeepsEverything(page);
+    await storageKept(page, true, false);
     await withoutFolderAccess(page);
-    const large = testInfo.outputPath('large.caotang');
-    await bundleOf({ name: 'Export Book', pictures: [{ id: 'a_AAAAAAAAAA', caption: 'Lamp', bytes: 60 * MIB }] }, large);
-    await openBundle(page, large, 'Export Book');
+    await openPack(page, testInfo, { name: 'Export Book', pictures: [{ id: 'a_AAAAAAAAAA', caption: 'Lamp', bytes: 60 * MIB }] }, 'large.caotang');
     await expect(reminder(page)).toBeVisible();
 
-    const [download] = await Promise.all([page.waitForEvent('download'), reminder(page).getByRole('button', { name: 'Export a bundle' }).click()]);
-    expect(download.suggestedFilename()).toMatch(/\.caotang$/);
+    const { name } = await downloadOf(page, () => reminder(page).getByRole('button', { name: 'Export a bundle' }).click());
+    expect(name).toMatch(/\.caotang$/);
     await expect(reminder(page)).toHaveCount(0);
     expect(typeof (await answered(page))?.bundleRemindedAt).toBe('number');
   });
 
   test('is not shown where the browser can save to a folder', async ({ page }, testInfo) => {
     test.skip(test.info().project.name !== 'chromium', 'Folder access is a Chromium feature.');
-    await browserKeepsEverything(page);
-    const large = testInfo.outputPath('large.caotang');
-    await bundleOf({ name: 'Folder Book', pictures: [{ id: 'a_AAAAAAAAAA', caption: 'Lamp', bytes: 90 * MIB }] }, large);
-    await openBundle(page, large, 'Folder Book');
+    await storageKept(page, true, false);
+    await openPack(page, testInfo, { name: 'Folder Book', pictures: [{ id: 'a_AAAAAAAAAA', caption: 'Lamp', bytes: 90 * MIB }] }, 'large.caotang');
     await expect(binderTitle(page, 'Chapter 1')).toBeVisible();
     await expect(reminder(page)).toHaveCount(0);
   });
@@ -298,12 +238,10 @@ test.describe('Make document-level', () => {
   });
 
   test('moves a picture that lost its paragraph onto the whole item, with its note, and one Undo puts it back', async ({ page }, testInfo) => {
-    const path = testInfo.outputPath('lost.caotang');
-    await bundleOf(pack('Lost Book'), path);
-    await openBundle(page, path, 'Lost Book');
+    await openPack(page, testInfo, pack('Lost Book'), 'lost.caotang');
     await binderTitle(page, 'Chapter 1').click();
 
-    const lost = page.locator('.inspector').getByTestId('lost-paragraphs');
+    const lost = lostOf(page);
     await expect(lost).toBeVisible();
     await expect(lost.getByRole('heading', { name: 'Lost their paragraph' })).toBeVisible();
     await expect(lost).toContainText('The jetty');
@@ -326,16 +264,14 @@ test.describe('Make document-level', () => {
 
     await undoNewest(page);
     await binderTitle(page, 'Chapter 1').click();
-    await expect(page.locator('.inspector').getByTestId('lost-paragraphs')).toBeVisible();
+    await expect(lostOf(page)).toBeVisible();
     const back = (await registry(page)).links;
     expect(back).toHaveLength(1);
     expect(back[0]).toMatchObject({ kind: 'paragraph', note: 'Arrival' });
   });
 
   test('is offered on the board for the same placement, and the button goes once it is done', async ({ page }, testInfo) => {
-    const path = testInfo.outputPath('lost-board.caotang');
-    await bundleOf(pack('Board Lost Book'), path);
-    await openBundle(page, path, 'Board Lost Book');
+    await openPack(page, testInfo, pack('Board Lost Book'), 'lost-board.caotang');
     await page.getByRole('radio', { name: 'Pictures', exact: true }).click();
     const board = page.locator('section.pb-board');
     await board.getByRole('button', { name: 'Details of The jetty' }).click();
@@ -361,15 +297,13 @@ test.describe('Re-pin', () => {
       { linkId: 'l_2AAAAAAAAA', assetId: 'a_BBBBBBBBBB' },
     ],
   });
-  const repinOf = (page: Page, title: string) => page.locator('.inspector').getByTestId('lost-paragraphs').getByRole('button', { name: `Re-pin ${title} to the selected paragraph` });
+  const repinOf = (page: Page, title: string) => lostOf(page).getByRole('button', { name: `Re-pin ${title} to the selected paragraph` });
 
   test('is unavailable until the editor has a range selected, and refusing changes nothing', async ({ page }, testInfo) => {
-    const path = testInfo.outputPath('repin-none.caotang');
-    await bundleOf(pack('Repin None Book'), path);
-    await openBundle(page, path, 'Repin None Book');
+    await openPack(page, testInfo, pack('Repin None Book'), 'repin-none.caotang');
     await binderTitle(page, 'Chapter 1').click();
 
-    const lost = page.locator('.inspector').getByTestId('lost-paragraphs');
+    const lost = lostOf(page);
     await expect(lost).toBeVisible();
     await expect(repinOf(page, 'The jetty')).toBeDisabled();
     await expect(repinOf(page, 'The chart')).toBeDisabled();
@@ -382,16 +316,14 @@ test.describe('Re-pin', () => {
 
     expect(await countOf(page, 'asset.repin')).toBe(0);
     await expect(lost.locator('li')).toHaveCount(2);
-    expect(await page.evaluate(() => (globalThis as unknown as { __caotang?: { undoGroups(): number } }).__caotang?.undoGroups() ?? 0)).toBe(0);
+    expect(await undoGroupsOf(page)).toBe(0);
   });
 
   test('pins one lost picture to the selected paragraph, leaves the others lost, and one Undo puts it back', async ({ page }, testInfo) => {
-    const path = testInfo.outputPath('repin.caotang');
-    await bundleOf(pack('Repin Book'), path);
-    await openBundle(page, path, 'Repin Book');
+    await openPack(page, testInfo, pack('Repin Book'), 'repin.caotang');
     await binderTitle(page, 'Chapter 1').click();
 
-    const lost = page.locator('.inspector').getByTestId('lost-paragraphs');
+    const lost = lostOf(page);
     await expect(lost.locator('li')).toHaveCount(2);
 
     const editor = page.getByRole('textbox', { name: 'Document text' });
@@ -435,16 +367,14 @@ test.describe('the sweep before Export bundle', () => {
   async function strandAFile(page: Page, name: string): Promise<void> {
     await createProject(page, name);
     await firstChapter(page);
-    await page.getByRole('radio', { name: 'Pictures', exact: true }).click();
-    await page.getByTestId('pictures-file-input').setInputFiles([RED]);
-    await expect.poll(async () => (await registry(page)).records.length).toBe(1);
+    await importRed(page);
     const board = page.locator('section.pb-board');
     await board.getByRole('button', { name: 'Details of red.png' }).click();
     await board.locator('aside.pb-details').getByRole('button', { name: 'Delete picture…' }).click();
     await page.getByRole('dialog', { name: 'Delete red.png?' }).getByRole('button', { name: 'Delete picture' }).click();
     await expect.poll(async () => (await registry(page)).records.length).toBe(0);
     await waitForSaved(page);
-    await reopen(page, name);
+    await reopenProject(page, name);
   }
 
   test('offers the exact unused files first, exports without removing on request, and removes only on the second choice', async ({ page }) => {
@@ -453,7 +383,7 @@ test.describe('the sweep before Export bundle', () => {
     // Cancel: nothing is downloaded and nothing is removed.
     let downloads = 0;
     page.on('download', () => (downloads += 1));
-    await page.getByRole('button', { name: 'Export bundle', exact: true }).click();
+    await exportBundle(page).click();
     const offer = page.getByRole('dialog', { name: 'Remove 1 unused file before exporting?' });
     await expect(offer).toBeVisible();
     await expect(offer.getByTestId('export-sweep-candidates').getByRole('listitem')).toHaveCount(1);
@@ -464,31 +394,29 @@ test.describe('the sweep before Export bundle', () => {
     expect(downloads).toBe(0);
 
     // Export without removing: the bundle is made, and the file is still offered next time.
-    await page.getByRole('button', { name: 'Export bundle', exact: true }).click();
-    const [plain] = await Promise.all([page.waitForEvent('download'), offer.getByRole('button', { name: 'Export without removing' }).click()]);
-    expect(plain.suggestedFilename()).toMatch(/\.caotang$/);
+    await exportBundle(page).click();
+    const plain = await downloadOf(page, () => offer.getByRole('button', { name: 'Export without removing' }).click());
+    expect(plain.name).toMatch(/\.caotang$/);
     await expect(page.locator('.status-line')).toContainText('Exported');
-    await page.getByRole('button', { name: 'Export bundle', exact: true }).click();
+    await exportBundle(page).click();
     await expect(offer).toBeVisible();
 
     // Remove them, then export: the sweep runs first, the status line says so, and the file is gone for the next export.
-    const [swept] = await Promise.all([page.waitForEvent('download'), offer.getByRole('button', { name: 'Remove them, then export' }).click()]);
-    expect(swept.suggestedFilename()).toMatch(/\.caotang$/);
+    const swept = await downloadOf(page, () => offer.getByRole('button', { name: 'Remove them, then export' }).click());
+    expect(swept.name).toMatch(/\.caotang$/);
     await expect(page.locator('.status-line')).toContainText('Removed 1 unused file.');
     expect(await countOf(page, 'asset.sweep')).toBe(1);
-    const [again] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export bundle', exact: true }).click()]);
-    expect(again.suggestedFilename()).toMatch(/\.caotang$/);
+    const again = await downloadOf(page, () => exportBundle(page).click());
+    expect(again.name).toMatch(/\.caotang$/);
     await expect(offer).toBeHidden();
   });
 
   test('goes straight to the export when no file is unused', async ({ page }) => {
     await createProject(page, 'No Sweep Book');
     await firstChapter(page);
-    await page.getByRole('radio', { name: 'Pictures', exact: true }).click();
-    await page.getByTestId('pictures-file-input').setInputFiles([RED]);
-    await expect.poll(async () => (await registry(page)).records.length).toBe(1);
-    const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export bundle', exact: true }).click()]);
-    expect(download.suggestedFilename()).toMatch(/\.caotang$/);
+    await importRed(page);
+    const { name } = await downloadOf(page, () => exportBundle(page).click());
+    expect(name).toMatch(/\.caotang$/);
     await expect(page.getByRole('dialog', { name: /unused file/ })).toHaveCount(0);
     expect(await countOf(page, 'asset.sweep')).toBe(0);
   });
