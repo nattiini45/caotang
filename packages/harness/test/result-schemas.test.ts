@@ -206,7 +206,7 @@ describe('production does not re-validate native results', () => {
     const importers = files
       .filter((file) => /from '(?:\.\.?\/)+testing\.js'/.test(readFileSync(file, 'utf8')))
       .map((file) => file.slice(root.length + 1).replace(/\\/g, '/'));
-    expect(importers).toEqual(['agent/eval.ts']);
+    expect(importers).toEqual(['agent/eval/runner.ts']);
     const callers = files
       .filter((file) => readFileSync(file, 'utf8').includes('validateArguments('))
       .map((file) => file.slice(root.length + 1).replace(/\\/g, '/'));
