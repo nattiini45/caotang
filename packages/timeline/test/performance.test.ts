@@ -159,7 +159,7 @@ describe('the 2,000-scene, 12-lane fixture', { timeout: 120_000 }, () => {
   });
 
   it('rejects replacing the part index with a repeated scene search', async () => {
-    const file = new URL('../src/build.ts', import.meta.url);
+    const file = new URL('../src/build-scene.ts', import.meta.url);
     const original = readFileSync(file, 'utf8');
     const quadratic = original.replace('parts.get(node.id)', 'Array.from(parts).find(([id]) => id === node.id)?.[1]');
     expect(quadratic).not.toBe(original);

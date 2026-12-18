@@ -31,7 +31,9 @@ export type Zoom = StoryZoom | NarrativeZoom;
 /** What a zoom shows as blocks: scenes as they are, one block per chapter folder, or one per act folder. */
 export type SemanticLevel = 'scene' | 'chapter' | 'act';
 
-export type Medium = 'prose' | 'screenplay' | 'dialogue' | 'storyboard' | 'comic';
+/** The media, in the order `stats.mediums` lists them. */
+export const MEDIUM_ORDER = ['prose', 'screenplay', 'dialogue', 'storyboard', 'comic'] as const;
+export type Medium = (typeof MEDIUM_ORDER)[number];
 export type ItemKind = 'scene' | 'folder-band' | 'picture' | 'shot-strip' | 'page-strip';
 
 /** What an item's `measure` counts. Only `words` and `pages` size a scene; the others measure a medium's own nodes. */
@@ -46,9 +48,6 @@ export const WORDS_PER_UNIT: Readonly<Record<MeasureUnit, number>> = { words: 1,
 
 /** Above this many characters in scope the subway overlay starts off (§3.9). */
 export const PRESENCE_DEFAULT_LIMIT = 30;
-
-/** The order `stats.mediums` lists the media in. */
-export const MEDIUM_ORDER: readonly Medium[] = ['prose', 'screenplay', 'dialogue', 'storyboard', 'comic'];
 
 /** What a dialogue container's Ink says about its shape, read from the parse and never stored. */
 export interface BranchFacts {
