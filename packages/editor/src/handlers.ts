@@ -3,9 +3,28 @@
  * the exact and degrade type lists, `LossWarning`, the stringify options a save runs, and the
  * serialize handlers. The parse handlers are in `parse-handlers.ts`.
  *
- * The factories build from `children`, so the two mdast types that carry `value` instead —
- * `inlineCode` and `code` — are hand-written in both directions: `fromPmMark('inlineCode')`
- * writes `` `` `` for `` `code` ``, because remark-stringify reads `node.value`.
+ * §3.3 classifies *every* mdast type. This module holds the shared data and the
+ * **serialize** side; `parse-handlers.ts` holds the **parse** side. The product and
+ * the audit keep **separate** tables — the audit registers the
+ * exact class only so its measured diff would be a diff against the *library*,
+ * and a degrade handler written there would replace the behaviour under test
+ * with Caotang's intent, which measures nothing. The gap between the two tables
+ * is what makes the audit's 59-construct result table evidence about the
+ * product rather than a description of it, so `test/degrade.test.ts` asserts the
+ * gap exists in both directions.
+ *
+ * ## The one shape the exported factories cannot express — in BOTH directions
+ *
+ * `toPmNode` / `toPmMark` build from `state.all(node)` (i.e. `children`), and
+ * `fromPmNode` / `fromPmMark` emit `children`. The two mdast types that carry
+ * **`value`** instead of `children` — `inlineCode` and `code` — therefore
+ * cannot be expressed with any of the four factories. Measured consequence on
+ * the serialize side: a table built with `fromPmMark('inlineCode')` produces
+ * `` `` `` for the input `` `code` `` — the content is silently lost, because
+ * remark-stringify reads `node.value`, finds it absent, and emits an empty
+ * span. Both leaves are hand-written below. This is a property of the
+ * library's API surface, not a Caotang workaround; `test/pipeline.test.ts` pins
+ * it in this package too, on the two constructs it applies to.
  */
 import type { Node as PmNode } from '@tiptap/pm/model';
 import type { Heading, Nodes } from 'mdast';
@@ -15,8 +34,16 @@ import type { SourceProvenance } from './source-provenance.js';
 import { footnoteIdentifier } from './footnotes.js';
 
 /**
- * §3.3's `LossWarning`. `position` is written only when the source node had one; the library's
- * `offset` is dropped, because §3.3's shape is line and column.
+ * §3.3's `LossWarning`, verbatim — all five fields, and 0.1.5 emits no warning
+ * of any kind, so every field here is Caotang-side.
+ *
+ * `position` is optional **because mdast's own `position` is optional** (a
+ * synthesised node has none), and it is written only when the source node
+ * carried a start: the two are the same fact, and a warning claiming a line
+ * number the source did not have would be a warning about a location rather
+ * than about a loss. The library's own `Position` also carries an `offset`,
+ * which is dropped here — §3.3's shape is line and column, and an offset is
+ * measured against a body projection the caller may not have.
  */
 export interface LossWarning {
   code: 'unsupported-node' | 'lossy-attribute' | 'lossy-structure';
@@ -26,10 +53,40 @@ export interface LossWarning {
 }
 
 /**
- * §3.3's degrade rows this product implements, a subset of §3.3's (`test/degrade.test.ts`
- * asserts that against the spec). `listItem`, `emphasis`, `strong` and `delete` warn but are not
- * here: the type is exact and only an attribute (a task item's `checked`) or a nesting is lost,
- * and `dialect.ts` reads this list as its skip set.
+ * §3.3's degrade rows this product implements, as data — the shape the parity
+ * guard compares against the audit's table.
+ *
+ * It is a **subset** of §3.3's degrade rows, and deliberately so. Two of §3.3's
+ * degrade rows are absent by a *different* reason than `listItem`, and the
+ * difference is load-bearing:
+ *
+ * - `linkReference` **was** absent. 0.1.5 resolves a
+ *   `linkReference` through its own default without throwing, so it is not one of
+ *   the load-fatal constructs and nothing forced it to be written — but §3.3's row
+ *   declares `lossy-attribute` for it, and the 08:0x decision settled the case. A
+ *   handler that emits no warning where §3.3 declares one is not a smaller
+ *   degrade, it is an undeclared one. It is registered here now, and
+ *   `test/degrade.test.ts` asserts the subset relationship against §3.3 itself,
+ *   so this list cannot quietly become a second spec.
+ * - `listItem` is **not** a degrade type and is not here, even though it carries a
+ *   warning. §3.3's exact-content row says a `listItem` is lossless, and for a
+ *   plain list item it is: the *content* survives. What a GFM task item loses is
+ *   the `checked` attribute, which §3.1's `list_item` has no attr slot for, and
+ *   §3.3 carries a separate row for that (`listItem` (GFM task item) →
+ *   `lossy-attribute`) rather than contradicting the exact-content row above it.
+ *   The type is exact; the attribute is lost; the warning says so.
+ * - `emphasis` / `strong` / `delete` are **not** degrade types and are not here,
+ *   for the same reason under a **condition** rather than a type. §3.3's
+ *   merged-inline-run row classifies them degrade, but only when one is nested
+ *   inside another of the same mark — a single `_x_` is exact, and §3.3's
+ *   exact-content row above still holds for it. **A per-type list cannot express
+ *   "degrade only when nested in yourself", so putting these three in here would
+ *   be worse than leaving them out twice over**: it would register no handler
+ *   (§3.3's rows are per-type, and these three keep their exact-class factories),
+ *   and `dialect.ts` reads this list as the *skip* set for its channel, so the
+ *   emphasis blocks would go unreported for re-spelling as well. The condition is
+ *   checked by `warnMergedInlineRuns` instead, and `test/degrade.test.ts` asserts
+ *   the subset relationship in the direction that would catch it drifting.
  */
 export const DEGRADE_MDAST_TYPES = [
   'html',
@@ -40,11 +97,31 @@ export const DEGRADE_MDAST_TYPES = [
 ] as const;
 
 /**
- * How many top-level blocks an mdast node compiles into, read back from the handlers: a table is
- * one paragraph per row, a definition is consumed by its references, everything else is one block
- * (footnote definitions too, once the load has moved them to the end). The dialect sniffer pairs
- * the parse tree's blocks with the document's by this count, and refuses a document whose counts
- * do not add up.
+ * How many **top-level blocks** an mdast node compiles into — the one fact about
+ * this table that the dialect sniffer cannot see for itself.
+ *
+ * The sniffer compares the *parse tree*'s blocks with the *compiled document*'s
+ * blocks, and the two are not the same list: a degrade can turn one mdast block
+ * into several compiled blocks or into none. Pairing the two by index alone is
+ * what made a table shift every later block's comparison by the number of its
+ * rows — a shift that is invisible, because the notice it produced was about a
+ * block that had not changed at all.
+ *
+ * **The rule is this table's own behaviour, read back:**
+ *
+ * - `table` → §3.3's row-per-paragraph degrade. `rowAsParagraph` answers with a
+ *   single paragraph per row, so the span is the row count.
+ * - `footnoteDefinition` → one `footnote_definition` block (#270). The load moves
+ *   every definition to the end of the tree before the compile
+ *   (`canonicalizeFootnoteTree`), so the parse tree and the document stay in step.
+ * - `definition` → the URL an `imageReference` resolves against, consumed by the
+ *   reference rather than represented in the document: no compiled block at all.
+ * - everything else → one block, which is what the exact-class handlers produce.
+ *
+ * `test/dialect.test.ts` asserts the rule against the corpus: a document whose
+ * blocks do not add up to the compiled document's blocks is a document this
+ * table has not been taught about, and the sniffer refuses it rather than
+ * comparing misaligned pairs.
  */
 export const compiledBlockSpan = (node: Nodes): number => {
   switch (node.type) {
@@ -58,8 +135,15 @@ export const compiledBlockSpan = (node: Nodes): number => {
 };
 
 /**
- * §5 step 2's stringify options as §5 writes them. Two are not legal inputs — the library takes
- * the single character for `rule` and `fence` and expands it — so the test asserts they throw.
+ * §5 step 2's stringify options — **as §5 writes them**.
+ *
+ * Kept verbatim, and asserted to throw, because two of the five values are not
+ * legal inputs. `mdast-util-to-markdown` takes a single *character* for
+ * `rule` (`*`, `-`, `_`) and for `fence` (`` ` ``, `~`) and expands it to the
+ * three-character form itself: `rule: '*'` already serializes to `***`, and
+ * `fence: '`'` already serializes to ` ``` `. Passing the *output* spelling
+ * `'***'` / `'```'` throws. See `CANONICAL_STRINGIFY_OPTIONS` below for the
+ * values the pipeline actually runs, and §2's findings F1.
  */
 export const SPEC_STRINGIFY_OPTIONS = {
   bullet: '-',
@@ -70,13 +154,43 @@ export const SPEC_STRINGIFY_OPTIONS = {
   listItemIndent: 'one',
 } as const;
 
-/** §5's options as the library accepts them: the three-character rule and fence reduced to one. */
+/**
+ * The options the pipeline runs: §5's *intent* — output spellings `-`, ` ``` `,
+ * `***` — expressed as the single characters the library accepts.
+ *
+ * Every value is §5's own, with the three-character rule/fence spellings
+ * reduced to the one character remark expands them from. `bullet`,
+ * `emphasis`, `strong` and `listItemIndent` are already single tokens and are
+ * byte-for-byte §5's..
+ */
 export const CANONICAL_STRINGIFY_OPTIONS = { ...SPEC_STRINGIFY_OPTIONS, rule: '*', fence: '`' } as const;
 
 /**
- * §3.3's `break` row's spelling. `mdast-util-to-markdown@2.1.3`'s `hardBreak` always writes a
- * backslash break and has no option to change it. The handler carries its own line ending,
- * because the paragraph join adds none between a text node and a `break`.
+ * §3.3's `break` row's spelling, as the two characters remark-stringify wants.
+ *
+ * The library cannot produce it. `mdast-util-to-markdown@2.1.3`'s `hardBreak`
+ * returns the two-character string `"\\\n"` unconditionally, and this version has
+ * **no** `hardBreakEscape` option to change it — so without an override every line
+ * break Caotang writes came out as a backslash break, and the Tiptap preflight recorded
+ * that spelling as the canonical dialect rather than as a divergence (§2.1's
+ * result table, `hard-break-two-space` → *"byte-normalized to the canonical
+ * dialect spelling"*). Measured: a two-space input came back as a backslash, and
+ * a backslash input came back as a backslash, so the preflight's two rows were
+ * the same row seen from both sides.
+ *
+ * The handler carries its own line ending for the same reason the default does:
+ * the paragraph `join` does not add one between a text node and a `break` —
+ * measured, returning the two spaces alone produced `line one  line two`, a
+ * single run-on line. The override is one line because
+ * `mdast-util-to-markdown` **merges** `options.handlers` into its defaults rather
+ * than replacing them (`configure.js`, `case 'handlers': map(…)` → `Object.assign`),
+ * so it adds the §3.3 spelling without touching the other **19** of the library's
+ * **20** default handlers. Measured: `Object.keys(defaultHandlers)`
+ * on 2.1.3 returns 20 — `blockquote, break, code, definition, emphasis, hardBreak,
+ * heading, html, image, imageReference, inlineCode, link, linkReference, list, listItem,
+ * paragraph, root, strong, text, thematicBreak`. The merge itself was also confirmed
+ * end-to-end rather than by grep: with only `break` overridden, a heading, a break and
+ * a list all still serialize (`"## H\n\none  \ntwo\n\n* item\n"`).
  */
 export const TWO_SPACE_HARD_BREAK = '  \n';
 
@@ -148,10 +262,35 @@ const writeImage = (node: { url: string; title?: string | null; alt?: string | n
 const image = Object.assign(writeImage, { peek: (): string => '!' });
 
 /**
- * The options a save runs, defined once: §5's values plus the handler overrides. The save and the
- * dialect sniffer must render with this one object, or the sniffer reports a canonical two-space
- * break as foreign; a source guard in `test/dialect.test.ts` holds both call sites to it.
- * `mdast-util-to-markdown` merges `handlers` into its defaults, so the other handlers stay.
+ * **The options a save actually runs**, and the single definition of them.
+ *
+ * `CANONICAL_STRINGIFY_OPTIONS` is §5's five values; this adds the one handler
+ * override §3.3's `break` row requires. It lives here, beside the options, and
+ * not in `pipeline.ts` because **two modules have to render with it and they must
+ * not be able to disagree**: the save, and §5's dialect sniffer, which compares a
+ * block's source spelling against what a save would write. A sniffer using the
+ * five bare options while the save uses these reports a two-space line break as
+ * foreign — measured, a *canonical* document produces one notice while its bytes
+ * never change. A notice is a statement about this
+ * product's dialect, so a second chain with different options is not a
+ * simplification, it is a false positive waiting for a reader to act on.
+ *
+ * **What holds the coupling, measured — and it is not a test that reads either
+ * call site.** `test/dialect.test.ts` asserts the *contents* of this object (that
+ * it carries §5's five values and §3.3's `break` override), which every chain
+ * passes whether it is handed this object or another one with the same values.
+ * The disagreement itself is caught by four behavioural tests: pointing the sniffer's chain at the five bare
+ * `CANONICAL_STRINGIFY_OPTIONS` fails **2** (§5's line-break test and the §13
+ * sweep), and pointing the *save*'s chain at them fails **4** (those two plus
+ * `pipeline.test.ts`'s two hard-break tests).
+ *
+ * **What is *not* held is the identity, and it cannot be: a copy with identical
+ * contents leaves all 187 tests green** (measured — `{ ...SAVE_STRINGIFY_OPTIONS }`),
+ * because a copy cannot disagree, which is the only disagreement this object
+ * exists to prevent. So the reachability half — both call sites naming this one
+ * constant rather than a second copy of its values — is a source guard in
+ * `test/dialect.test.ts`, since it is a claim about the source that no behavioural
+ * test can see.
  */
 export const SAVE_STRINGIFY_OPTIONS = {
   ...CANONICAL_STRINGIFY_OPTIONS,
@@ -160,8 +299,11 @@ export const SAVE_STRINGIFY_OPTIONS = {
 } as const;
 
 /**
- * The exact-class mdast types §3.3 maps. `test/pipeline.test.ts` reads §3.3's exact-class rows out
- * of the spec, asserts this is that set, and that every name is registered in both tables.
+ * The exact-class mdast types §3.3 maps, as data. `test/pipeline.test.ts`
+ * reads §3.3's exact-class rows **out of the spec** and asserts this list is
+ * exactly that set, and that every name here is registered in both handler
+ * tables — so a type added to §3.3 and forgotten here is a red test rather
+ * than a silent degrade.
  */
 export const EXACT_CLASS_MDAST_TYPES = [
   'paragraph',
@@ -184,14 +326,18 @@ export const EXACT_CLASS_MDAST_TYPES = [
 ] as const;
 
 /**
- * Serialize handlers, keyed on §3.1/§3.2's PM names. The list factories pin `spread: false` and
- * `list_item` takes no options; `dialect.ts`'s `cause` values name both facts, and
- * `test/dialect.test.ts` reads them here.
+ * Serialize handlers, keyed on the same §3.1/§3.2 PM names.
+ *
+ * Takes no schema, unlike `createParseHandlers` — the serialize side never
+ * constructs a node, it only reads one, so a `schema` parameter here would be
+ * an unused argument pretending to be a dependency.
  */
 export const createSerializeHandlers = (provenance?: SourceProvenance) => ({
   paragraph: fromPmNode('paragraph'),
   heading: fromPmNode('heading', (node) => ({
-    // remark-parse only produces depths 1–6 from a `#`×N run.
+    // mdast types `depth` as the literal union 1–6; §3.1's `level` attr is a
+    // plain number. The cast is at the boundary between the two, not a blanket
+    // `any`, and remark-parse only ever produces 1–6 from a `#`×N run.
     depth: node.attrs.level as Heading['depth'],
   })),
   blockquote: fromPmNode('blockquote'),
@@ -213,7 +359,9 @@ export const createSerializeHandlers = (provenance?: SourceProvenance) => ({
     provenance,
   ),
 
-  // The two `value`-carrying leaves, on the way out.
+  // The two `value`-carrying leaves again, on the way out. `fromPmMark` and
+  // `fromPmNode` both emit `children`, which remark-stringify does not read for
+  // these two types — it reads `value`.
   code_block: (node: { textContent: string; attrs: Record<string, unknown> }) => ({
     type: 'code' as const,
     value: node.textContent,
@@ -224,13 +372,15 @@ export const createSerializeHandlers = (provenance?: SourceProvenance) => ({
     value: children.map((child) => child.value ?? '').join(''),
   }),
 
-  // Footnotes (#270). A reference is a leaf, so it carries no children.
+  // --- footnotes (#270). The identifier is the label's case-folded key, as
+  // remark-parse writes it. A reference is a leaf, so it carries no children.
   footnote_reference: (node: { attrs: Record<string, unknown> }) => ({
     type: 'footnoteReference' as const,
     identifier: footnoteIdentifier(node.attrs.label as string),
     label: node.attrs.label as string,
   }),
-  // A note that is one empty paragraph is written `[^n]:`, the spelling an empty definition loads from.
+  // A note that is one empty paragraph is written `[^n]:`, the spelling an empty
+  // definition loads from, so an empty note round-trips byte for byte.
   footnote_definition: (node: PmNode, _parent: unknown, state: { all: (node: PmNode) => unknown[] }) => ({
     type: 'footnoteDefinition' as const,
     identifier: footnoteIdentifier(node.attrs.label as string),

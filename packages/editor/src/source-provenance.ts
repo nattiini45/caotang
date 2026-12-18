@@ -1,14 +1,32 @@
 /**
- * Source provenance: the Markdown syntax the schema cannot hold (a link definition, a reference-style image or link), kept from the
- * load's mdast so a save writes it back while it is still what the document says.
+ * Source provenance: the Markdown syntax the editor's schema cannot hold, kept so a save writes it back.
  *
- * - The map is one JSON value on the document node (`doc.attrs.provenance`): not syntax, not part of any text or offset. A reference
- *   is tied to its place by an id in `image.attrs.prov` or the `link` mark's `prov`, assigned in document order. A definition has no
- *   node: its position is a boundary between top-level blocks, moved by `mapProvenance`.
- * - Raw text is reused only while the node still says what the parse captured (an image's `src`, `alt`, `title`; a link run's text,
- *   `href`, `title`) and the named definition keeps its target; anything else saves as a direct image or link.
- * - Not kept: a reference whose text carries marks or an image, or that spans lines (it expands, and the load says so). A definition
- *   nested in a quote or a list is kept, and a save writes it at the top level.
+ * The schema has no node for a link definition and no way to say that an image or a link came from a reference (`![alt][logo]`,
+ * `[text][ref]`, `[docs]`). Expanding them on load and writing direct links on save changed every such body the writer touched, and
+ * dropped a definition nothing referenced. So the load keeps, from the same mdast parse, the raw spelling of each reference and each
+ * definition, and a save emits them again while they are still what the document says.
+ *
+ * ## Where it lives
+ *
+ * - The map is one JSON value on the document node (`doc.attrs.provenance`), editor and history state only: it is not syntax, not a
+ *   sidecar, and not part of any visible text or offset. JSON, history and journal round trips carry it because they carry node attrs.
+ * - A reference is tied to its place by an id in `image.attrs.prov` or in the `link` mark's `prov`. The ids are assigned in document
+ *   order by the parse, so a re-parse of the same body gives the same ids.
+ * - A definition has no node. Its position is a ProseMirror boundary between two top-level blocks, which the transaction mapping moves
+ *   with the text around it (`mapProvenance`); a save snaps it to a block boundary.
+ *
+ * ## When raw text is reused
+ *
+ * Only when the node still says what the parse captured: an image's `src`, `alt` and `title`; a link run's text, `href` and `title`;
+ * and the definition the reference names still exists with the same target. Anything else is dirty, and a dirty span is written as an
+ * ordinary direct image or link, so a stale spelling is never written over an edit. A placement edit therefore converts only that
+ * placement. Its definition stays, and so do the other references that share it.
+ *
+ * ## What is not kept
+ *
+ * A reference whose text carries marks or an image (`[*a* b][x]`), a reference that spans lines, and a definition nested in a quote
+ * or a list keep the earlier behaviour: the reference expands and the load says so. A nested definition is kept, and a save writes it
+ * at the top level.
  */
 import { Fragment, Mark } from '@tiptap/pm/model';
 import type { Node as PmNode } from '@tiptap/pm/model';

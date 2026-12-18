@@ -31,7 +31,8 @@
  *   editor one can appear (a note deleted while its marker stays), and the document
  *   then gains an empty definition for it, so the marker survives the save.
  *
- * One planner serves both representations, so the mdast rule and the editor rule cannot drift.
+ * The planner below is shared by both representations, so the mdast rule and the
+ * editor rule cannot drift apart.
  */
 import type { Node as PmNode, Schema } from '@tiptap/pm/model';
 import { Fragment } from '@tiptap/pm/model';
@@ -159,8 +160,9 @@ const refsIn = (node: Nodes, out: string[]): string[] => {
 };
 
 /**
- * Moves every `footnoteDefinition` below the root's own children into `out`, in document order,
- * and drops a container the removal leaves empty (a block quote that held only a definition).
+ * Removes every `footnoteDefinition` below the root's own children, in document
+ * order, and drops a container the removal leaves empty (a block quote that held only
+ * a definition). The removed definitions go into `out`.
  */
 const hoistNested = (parent: Parent, out: FootnoteDefinition[], isRoot: boolean): void => {
   const kept: Nodes[] = [];
