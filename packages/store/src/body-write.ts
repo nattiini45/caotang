@@ -1,10 +1,19 @@
 /**
- * The old/new body-write boundary — [pictures.md §2.3](docs/architecture/pictures.md): every body mutation and recovery
- * maps the document's paragraph links across the write, so one undo restores body and links together.
+ * The old/new body-write boundary — [pictures.md §2.3](docs/architecture/pictures.md)'s "one body-write
+ * boundary, not the current `captureBody`".
  *
- * The store cannot import `@caotang/editor`, so the resolver is a port (`ProjectCommandOptions.anchors`): it maps one
- * document's links and reports `orphaned` and `moved` outcomes, never a silently dropped link. The default is the pure
- * `@caotang/pictures` implementation.
+ * `captureBody` in `commands.ts` is a snapshot sink: it sees the old body and its revision, and the new
+ * body is not available there. This module is the boundary every body mutation and recovery goes
+ * through: it carries `{docId, oldBody, newBody, revision, priorLinks}`, maps the document's paragraph
+ * links across the write through the injected `AnchorPort`, and captures the prior links independently
+ * of the snapshot sink so one undo restores body and links together.
+ *
+ * The store cannot import `@caotang/editor`, so the resolver is a port (`ProjectCommandOptions.anchors`,
+ * the `ShotCommandPort` pattern): one operation taking the document id, the old body, the new body, the
+ * revision and **that document's** links, returning the mapped links plus explicit `orphaned` and
+ * `moved` outcomes — never a silently dropped link. The port never mutates state; the default is the
+ * pure `@caotang/pictures` implementation, and the desktop and Node composition roots inject it
+ * explicitly.
  */
 
 import { paragraphAnchorPort, type AnchorPort, type AnchorResult, type ParagraphAnchor, type ParagraphLinkRef } from '@caotang/pictures';
@@ -62,7 +71,10 @@ interface MappedLinks {
   readonly changed: string[];
 }
 
-/** Maps one document's paragraph links across one body write, through the port; the caller captures the undo with `replaceList`. */
+/**
+ * Maps one document's paragraph links across one body write, through the port. Returns the next list
+ * and the changed ids; the caller turns that into the undo capture with `replaceList`.
+ */
 export function mapLinksThroughWrite(
   state: ProjectState,
   port: AnchorPort,
@@ -98,9 +110,17 @@ export function mapLinksThroughWrite(
 }
 
 /**
- * The recovery half of the boundary: a caller that replaces a body outside a command passes the old/new pair here and
- * the links are reconciled the same way, with no undo capture and no revision bump. `oldBody` is `''` when there is none.
- * Today's recovery paths adopt a whole state, so only `test/body-write.test.ts` calls it.
+ * The recovery half of the boundary: a caller that replaces a body **outside** a command (a
+ * pending-journal put-back, an encoding conversion, a snapshot restore, an external-write adoption)
+ * passes the same old/new pair here and the links are reconciled the same way — no undo capture, no
+ * revision bump, because the caller owns the write. `oldBody` is `''` when there is no old body to
+ * diff (a reload), which routes every link to the guarded resolver.
+ *
+ * **In this build the recovery paths adopt a whole state**, so a document's body and its links come
+ * from one save and there is nothing to reconcile; every in-command write (including the comic
+ * script derivation and the working-copy batch) goes through `mapLinksThroughWrite`. This is the API
+ * a caller that replaces one body needs, and `test/body-write.test.ts` is its contract: mapping, the
+ * no-old-body resolver, and the no-links/no-change cases.
  */
 export function reconcileAdoptedBody(
   state: ProjectState,

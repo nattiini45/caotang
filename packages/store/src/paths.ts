@@ -1,7 +1,15 @@
 /**
- * Artifact path constants — [project-format.md §1](docs/architecture/project-format.md). Their own module, so the write
- * path, the read path, the recovery ladder and the codecs share them without an import cycle. Every path is
- * project-root-relative and POSIX-separated (the `ArtifactFs` contract).
+ * Artifact path constants — [project-format.md §1](docs/architecture/project-format.md).
+ *
+ * These live apart from the write path because more than one module needs them
+ * and they must not depend on each other to do it: the write path builds these
+ * paths, the read path and the §5 recovery ladder follow them, and the codex
+ * redundancy codec names one of them. A constant that has to be imported from
+ * the module that *uses* it is a dependency cycle waiting to bite at module
+ * init, so it gets its own file.
+ *
+ * Every path is project-root-relative and POSIX-separated — the
+ * {@link ArtifactFs} port's contract, not a platform detail.
  */
 
 import { isIdWithPrefix } from '@caotang/ids';
@@ -37,7 +45,12 @@ export function extensionFilePath(name: string, path: string): string {
   return `${EXTENSIONS_DIR}/${name}/${path}`;
 }
 
-/** §5.1's tolerated pre-ladder name for hand-made artifacts, tried after the whole ladder Caotang itself wrote. */
+/**
+ * §5.1 tolerates this pre-ladder name for hand-made artifacts: "legacy
+ * `caotang.json.bak` tolerated". It is tried *last*, after the whole N=3 ladder,
+ * because the ladder generations are the ones a Caotang write path produced and
+ * therefore strictly better informed than whatever a person made.
+ */
 export const LEGACY_SNAPSHOT_FILE = `${MANIFEST_FILE}.bak`;
 
 /** Rolling snapshot depth (project-format §9 A3): recovery depth should be automatic and boring. */
@@ -131,8 +144,12 @@ export function bodyExtOf(name: string): string {
 }
 
 /**
- * §5.3: the corrupt original is preserved as `caotang.json.corrupt-<timestamp>`, the ISO-8601 instant with the
- * characters awkward in a path (colons, dots) replaced: `2026-09-29T02-14-33-123Z`.
+ * §5.3: the corrupt original is preserved as `caotang.json.corrupt-<timestamp>`.
+ *
+ * The stamp is a filename, not a display string, so it is the ISO-8601 instant
+ * with the characters that are awkward in a path replaced: `2026-09-29T02-14-33-123Z`.
+ * Colons are legal in an NTFS name and a disaster in a zip entry, a shell
+ * pipeline and a synced folder, and the spec only asks for "a timestamp".
  */
 export function corruptManifestFile(when: Date): string {
   return `${MANIFEST_FILE}.corrupt-${when.toISOString().replace(/[:.]/g, '-')}`;

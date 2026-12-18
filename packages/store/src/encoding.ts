@@ -1,16 +1,35 @@
 /**
- * Encoding detection for files whose bytes are not UTF-8 text, which the loader holds in place rather than decoding
- * lossily (read.ts `readUtf8`).
+ * Encoding detection for files whose bytes are not UTF-8 text.
  *
- * {@link guessEncoding} names what the bytes probably are, for the load's `encodingIssues` report; {@link decodeForPreview}
- * is the best-effort decode a convert flow previews; {@link detectEncoding} scores the candidate encodings side by side,
- * and {@link decodeAs}/{@link decodeStrict} decode as the writer's pick. The guesses are deliberately coarse, `unknown` is
- * an honest answer, and every function is pure.
+ * The loader holds a non-UTF-8 file in place rather than decoding it lossily
+ * (read.ts `readUtf8`): the state holds text only, so the file stays on disk
+ * untouched and no save writes over it. That keeps the bytes safe and leaves
+ * two questions this module answers:
+ *
+ *   - *what are the bytes?* — {@link guessEncoding}, a deterministic guess over
+ *     the file's first bytes, recorded on the load's `encodingIssues` report so
+ *     the open can name the file and the likely encoding together;
+ *   - *what would they look like as text?* — {@link decodeForPreview}, the
+ *     best-effort decode a convert flow previews before it touches anything.
+ *
+ * For a convert flow that must offer more than one reading, {@link detectEncoding}
+ * scores the candidate encodings side by side and {@link decodeAs}/{@link decodeStrict}
+ * decode as the writer's pick — the forgiving and the refusing forms.
+ *
+ * The guesses are deliberately coarse. A byte histogram cannot tell a
+ * Windows-1252 letter from a Shift-JIS one, and `unknown` is an honest answer
+ * the caller can escalate (to the writer, or to a smarter pass), which a wrong
+ * confident answer is not. Detection is pure: no I/O, no mutation, same bytes
+ * in → same answer out.
  */
 
 import { decodeWindows1252 } from './windows-1252.js';
 
-/** The encodings a guess can name; `'unknown'` is bytes that are not UTF-8 and match none of the shapes below. */
+/**
+ * The encodings a guess can name. `'unknown'` is a first-class answer — it
+ * means the bytes are not UTF-8 and do not match the shapes below (a binary
+ * file, or an encoding a byte histogram cannot name).
+ */
 export type EncodingGuess = 'utf-16le' | 'utf-16be' | 'windows-1252' | 'unknown';
 
 /** A guess, plus the `'utf-8'` an already-valid file resolves to on decode. */
@@ -19,7 +38,12 @@ export type DecodedEncoding = 'utf-8' | EncodingGuess;
 /** What a reported file is to the project. `'unknown'` covers a file the layout does not name. */
 export type EncodingIssueKind = 'document' | 'codex' | 'agent' | 'unknown';
 
-/** One file the load found that is not UTF-8 text: the structured companion to its notice. The bytes stay on disk. */
+/**
+ * One file the load found that is not UTF-8 text — the structured companion to
+ * the notice the same file produces. `size` is the file's length in bytes and
+ * `encoding` the guess from its first bytes; the bytes themselves are not
+ * carried (the file stays where it is).
+ */
 export interface EncodingIssue {
   /** Project-relative path, e.g. `docs/n_XXXXXXXXXX.md`. */
   readonly path: string;
@@ -29,7 +53,11 @@ export interface EncodingIssue {
   readonly encoding: EncodingGuess;
 }
 
-/** {@link decodeForPreview}'s and {@link decodeAs}'s result: the encoding the text was decoded as, and the text. */
+/**
+ * {@link decodeForPreview}'s and {@link decodeAs}'s result: the encoding the text was decoded as,
+ * and the text. The wider union covers the candidate encodings a preview decodes as when the writer
+ * picks one; `decodeForPreview` itself still answers only the narrower {@link DecodedEncoding}.
+ */
 export interface DecodedPreview {
   readonly encoding: DecodableEncoding | 'unknown';
   readonly text: string;
@@ -53,6 +81,8 @@ function utf16Bom(bytes: Uint8Array): 'utf-16le' | 'utf-16be' | undefined {
  * big-endian); NULs on both parities are binary. Sixteen pairs is the least evidence the test runs on.
  */
 function utf16Parity(sample: Uint8Array): 'utf-16le' | 'utf-16be' | undefined {
+  // Sixteen pairs is the smallest sample the parity test runs on: a handful of
+  // bytes is not enough evidence to call a file UTF-16 on NUL placement alone.
   if (sample.length < 32) return undefined;
   const pairs = Math.floor(sample.length / 2);
   let evenNul = 0;
@@ -80,6 +110,28 @@ export function strictUtf8(bytes: Uint8Array): string | undefined {
  * a BOM, then the UTF-16 parity test, then Windows-1252 when the bytes carry high bytes and nothing that cannot be text
  * (no NUL, no C0 control but tab/LF/CR, no DEL, no undefined cp1252 point). Anything else is `'unknown'`.
  */
+/**
+ * A deterministic best guess at what a non-UTF-8 file's bytes are.
+ *
+ * Order matters: the BOMs are certain, so they are answered before the
+ * histograms run. Between them:
+ *
+ *   - UTF-16 without a BOM shows up as NUL bytes concentrated on one byte
+ *     parity: `48 00` per ASCII character little-endian, `00 48` big-endian.
+ *     Both parities have to agree for the guess to fire — a file that is NULs
+ *     on both is binary, not text.
+ *   - Windows-1252 / Latin-1 is the guess when the bytes carry high bytes
+ *     (≥ 0x80) and nothing that cannot be text: no NULs, no C0 controls other
+ *     than tab/LF/CR, no DEL, and none of the five code points cp1252 leaves
+ *     undefined. A byte that fails UTF-8 has at least one high byte by
+ *     definition, so this is the common case — a Western-European text file is
+ *     what a non-UTF-8 `.md` almost always is.
+ *   - Everything else is `'unknown'`: a double-byte encoding whose bytes happen
+ *     to include an undefined cp1252 point, or a file that was never text.
+ *
+ * The guess reads at most the first {@link GUESS_SAMPLE_BYTES} bytes, so a
+ * one-megabyte file costs the same as a one-kilobyte one.
+ */
 export function guessEncoding(bytes: Uint8Array): EncodingGuess {
   const sample = bytes.length > GUESS_SAMPLE_BYTES ? bytes.subarray(0, GUESS_SAMPLE_BYTES) : bytes;
   const utf16 = utf16Bom(bytes) ?? utf16Parity(sample);
@@ -101,8 +153,15 @@ export function guessEncoding(bytes: Uint8Array): EncodingGuess {
 }
 
 /**
- * Decode a file's bytes for preview, naming the encoding the text came out as: a BOM first, then strict UTF-8, then the
- * guess. Windows-1252 maps every byte, so an `'unknown'` guess still returns text: a preview to distrust, not a conversion.
+ * Decode a file's bytes for preview, naming the encoding the text came out as.
+ *
+ * Byte-order marks are honoured first, then a strict UTF-8 decode; what is left
+ * is decoded by the guess — UTF-16 by its decoder, everything else through
+ * `windows-1252`, which maps every byte and so never throws. An `'unknown'`
+ * guess therefore still returns text: it is a best-effort preview the caller
+ * should distrust, not a conversion.
+ *
+ * Side-effect free by construction: the bytes are only read.
  */
 export function decodeForPreview(bytes: Uint8Array): DecodedPreview {
   if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
@@ -139,14 +198,20 @@ const ENCODING_NAMES: Record<Exclude<DecodableEncoding, 'utf-8'>, string> = {
   'euc-kr': 'EUC-KR',
 };
 
-/** The name an encoding is reported under, e.g. "its bytes look like Windows-1252". `'unknown'` has none. */
+/**
+ * The name a guess is reported under in a load notice, e.g. "its bytes look
+ * like Windows-1252". `'unknown'` has no name; callers phrase that case
+ * themselves. The candidates are named here too so a preview can label what it
+ * decoded as.
+ */
 export function encodingName(encoding: Exclude<DecodableEncoding, 'utf-8'>): string {
   return ENCODING_NAMES[encoding];
 }
 
 /**
- * The encodings a held file can be previewed or converted as, beside UTF-16, in tie-break order: two readings that score
- * the same prefer the more common one.
+ * The encodings a held file can be previewed or converted as, beside UTF-16: the single-byte and
+ * multi-byte sets whose decode the writer is likeliest to meet in a file another tool saved. The
+ * order is the tie-break order, so two readings that score the same prefer the more common one.
  */
 export type CandidateEncoding = 'windows-1252' | 'iso-8859-15' | 'gb18030' | 'big5' | 'shift_jis' | 'euc-kr';
 export const ENCODING_CANDIDATES: readonly CandidateEncoding[] = [
@@ -168,8 +233,10 @@ export interface ScoredEncodingCandidate {
 }
 
 /**
- * What {@link detectEncoding} found: the best reading (`'unknown'` when no candidate reads as credible text), whether a
- * BOM made it certain, and every candidate scored best-first for a side-by-side preview.
+ * What {@link detectEncoding} found: the best single reading of the bytes, whether it is certain (a
+ * BOM names it rather than a statistic), and every candidate scored best-first for a side-by-side
+ * preview. `best` is `'unknown'` when no candidate decodes the bytes as credible text — the
+ * candidates are still ranked, so the writer can preview each and choose.
  */
 export interface EncodingDetection {
   readonly best: DecodableEncoding | 'unknown';
@@ -208,8 +275,11 @@ function charWeight(codePoint: number, char: string): number {
 }
 
 /**
- * How well `text` reads as prose: the mean weight over its first {@link GUESS_SAMPLE_BYTES} code points. U+FFFD, controls
- * and private-use characters score low; letters, spaces and punctuation of any script score high.
+ * How well `text` reads as prose, as the mean weight over its code points. The same weights for
+ * every candidate keep the comparison deterministic: a reading whose decode fills with U+FFFD,
+ * C0/C1 controls or private-use characters scores low, and one whose characters are letters, spaces
+ * and punctuation of any script scores high. Only the first {@link GUESS_SAMPLE_BYTES} characters
+ * are weighed, so a large file is scored on the same head the guess was.
  */
 function scoreText(text: string): number {
   let weight = 0;
@@ -231,9 +301,16 @@ function scoredCandidates(bytes: Uint8Array): ScoredEncodingCandidate[] {
 }
 
 /**
- * Which of several plausible encodings these bytes decode best as, scored side by side. A UTF-16 BOM is certain and
- * stands alone; valid UTF-8 answers `'utf-8'` with no candidates; a NUL-byte parity puts UTF-16 ahead of the ranked
- * candidates; otherwise the top score is `best` when it clears {@link BEST_SCORE_FLOOR}.
+ * The multi-encoding answer {@link guessEncoding}'s single pick cannot give: which of several
+ * plausible encodings these bytes decode best as, scored side by side, and whether the best is
+ * certain. Same bytes in → same answer out; the scores need no model and no I/O.
+ *
+ * The marks the bytes carry are read in the same order `guessEncoding` reads them: a UTF-16 BOM is
+ * certain and stands alone; a NUL-byte parity names UTF-16 without a BOM as the best of the ranked
+ * candidates; otherwise every {@link ENCODING_CANDIDATES} member decodes the sample and is scored on
+ * how well the text reads, and the top score is `best` when it clears {@link BEST_SCORE_FLOOR}.
+ * Bytes that are already valid UTF-8 answer `'utf-8'` with no candidates — detection is meant for
+ * files that failed to read, but it does not pretend a healthy file is something else.
  */
 export function detectEncoding(bytes: Uint8Array): EncodingDetection {
   if (bytes.length === 0) return { best: 'utf-8', certain: true, candidates: [] };
@@ -255,14 +332,19 @@ export function detectEncoding(bytes: Uint8Array): EncodingDetection {
 }
 
 /**
- * Decodes the bytes as the writer's chosen encoding, forgivingly: a malformed sequence becomes U+FFFD, so a wrong pick
- * previews as the mojibake it would save.
+ * Decodes the bytes as the named encoding — the writer's chosen reading, not the marks'. The decode
+ * is forgiving: malformed sequences stand out as U+FFFD rather than throwing, so a wrong pick
+ * previews as the mojibake it would save. UTF-16 decoders still consume a matching BOM.
  */
 export function decodeAs(bytes: Uint8Array, encoding: DecodableEncoding): DecodedPreview {
   return { encoding, text: decodeIn(bytes, encoding, false) };
 }
 
-/** The strict form of {@link decodeAs}, for a conversion: a malformed sequence throws, so nothing is written. */
+/**
+ * The strict form of {@link decodeAs}, for a conversion: malformed sequences throw rather than
+ * become U+FFFD. A conversion writes the text this returns, so a file whose bytes do not fit the
+ * chosen encoding is refused before anything is written.
+ */
 export function decodeStrict(bytes: Uint8Array, encoding: DecodableEncoding): string {
   return decodeIn(bytes, encoding, true);
 }
