@@ -164,6 +164,7 @@ export {
   type GoalOptions,
   type GoalRun,
   type GoalCheckpoint,
+  type GoalStatus,
   type RegressionChoice,
   type WriteScope,
 } from './agent/goal.js';

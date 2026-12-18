@@ -468,6 +468,14 @@ export function badgeOf(findings: readonly FindingRef[]): Badge | undefined {
   return { count: findings.length, severity, groups };
 }
 
+/** The fact group a pair finding opens in the Findings panel, found from the finding id. */
+export function groupOfFinding(model: TimelineModel, findingId: string): string | undefined {
+  for (const item of model.items) {
+    for (const finding of item.findings) if (finding.id === findingId) return finding.groupKey;
+  }
+  return undefined;
+}
+
 export const PAIR_GLYPH: Readonly<Record<string, string>> = {
   'timeline.order-drift': '\u21c5',
   'timeline.overlap': '\u29c9',
