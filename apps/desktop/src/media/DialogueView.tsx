@@ -12,7 +12,7 @@ import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 
-import { getBody, getRevision, type TreeNode } from '@caotang/store';
+import { getBody, type TreeNode } from '@caotang/store';
 
 import type { ProjectSession } from '../app/session.js';
 import type { RevealRequest } from '../components/EditorPane.js';
@@ -38,10 +38,9 @@ import { inkLineEditSections, replaceInkLineText } from './line-edit-model.js';
 import { SourceField } from './SourceField.js';
 import { inkSegments } from './source-decor.js';
 import { caretAfterEdit } from './rebase-model.js';
-import { useStoreRebase } from '../components/use-store-rebase.js';
+import { useMediaDocument } from './document-session.js';
 import { saveLineOf, unwrittenFlushOf } from './screenplay-model.js';
 import { documentSaveState } from '../app/save-conflict.js';
-import { publishEditorReady } from '../app/editor-ready.js';
 
 
 /* lingui-set comment="The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers." */
@@ -70,31 +69,34 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
   const [editMode, setEditMode] = useState<'lines' | 'ink'>('lines');
   const jump = useRef<number | null>(null);
   const report = useReport();
-  // The cleanup below runs after the view is gone, so it calls the report it last saw, and the effect does not restart for it.
-  const reportRef = useRef(report);
-  useEffect(() => {
-    reportRef.current = report;
-  });
   const docId = node.id;
-  const viewRef = useRef<HTMLElement>(null);
-  const stored = getBody(session.state, docId);
-  const revision = getRevision(session.state, docId);
   // The codex is read through the hook: a memo keyed on the store's array would keep the speakers it read before a rename or an alias
   // The model reads the same entries the Findings scan reads, through the same speaker resolution.
   const codex = useCodexEntries(session);
   const autoLineIds = readDialogueMeta(node.dialogue).meta.autoLineIds === true;
   // What the writer has typed (`draft`), and the text the graph and findings are read from (`live`). `live` catches up
   // when the writer pauses, so the parse is not redone on every keystroke (dialogue-narrative.md §3).
-  const [draft, setDraft] = useState(stored);
-  const [live, setLive] = useState(stored);
+  const [live, setLive] = useState(() => getBody(session.state, docId));
   const [confirming, setConfirming] = useState(false);
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inkField = useRef<HTMLTextAreaElement>(null);
   // Where the caret goes once the idle mint has rewritten the text it sat in (see the layout effect below).
   const caretAt = useRef<number | null>(null);
-  // The body and revision this view last agreed with the store, so an effect tells its own write from a change made
-  // underneath it, the way the screenplay view does.
-  const [opened] = useState(() => ({ body: stored, revision }));
+  const stopIdle = (): void => {
+    if (idle.current !== null) clearTimeout(idle.current);
+    idle.current = null;
+  };
+  const { draft, setDraft, rebase, viewRef } = useMediaDocument({
+    session,
+    docId,
+    flushLineOf: unwrittenFlushOf,
+    onLeave: stopIdle,
+    beforeApply: stopIdle,
+    onApplied: (mark) => {
+      setLive(mark.body);
+      setConfirming(false);
+    },
+  });
   const model = useMemo(() => dialogueModelOf(docId, live, codex), [live, codex, docId]);
   const [picked, setPicked] = useState<string | null>(null);
   const selectedId = picked !== null && model.outline.some((item) => item.id === picked) ? picked : model.entry;
@@ -104,42 +106,6 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
   // a divert are styled on the keystroke, and no reparse waits for the pause the graph waits for.
   const inkSegmentsOf = useMemo(() => inkSegments(draft), [draft]);
   const lineSections = useMemo(() => inkLineEditSections(draft), [draft]);
-
-  // Open the container on the session's autosave, at the revision the store holds, and flush it when the view goes. A
-  // flush that did not write is named on the status line, because nothing on screen is left to say so.
-  useEffect(() => {
-    session.autosave.open(docId, opened);
-    return () => {
-      if (idle.current !== null) clearTimeout(idle.current);
-      idle.current = null;
-      void session.autosave.flush(docId).then((reports) => {
-        const line = unwrittenFlushOf(reports);
-        if (line !== null) reportRef.current({ text: line, tone: 'error' });
-      });
-    };
-  }, [session, docId, opened]);
-
-  // A store change that is not this view's own write is an undo, a restore or an agent apply. The view quiets its slot, then
-  // re-seeds it with `open` on the body and revision the store holds, so the next write is checked against the store's number. An
-  // undo is a write of its own, so it raises that number. The prose editor takes the same change in EditorPane (setContent, then
-  // setRevision).
-  const rebase = useStoreRebase({
-    session, docId, initial: opened,
-    apply: async (mark, current) => {
-      await session.autosave.flush(docId);
-      if (!current()) return false;
-      session.autosave.open(docId, mark);
-      if (idle.current !== null) clearTimeout(idle.current);
-      idle.current = null;
-      setDraft(mark.body);
-      setLive(mark.body);
-      setConfirming(false);
-    },
-    failed: (error) => report({ text: t`The text could not be brought up to date: ${{ reason: error instanceof Error ? error.message : String(error) }}`, tone: 'error' }),
-  });
-  useEffect(() => {
-    if (rebase.state !== 'loading' && viewRef.current !== null) publishEditorReady(viewRef.current);
-  }, [rebase.state]);
 
   // The idle mint can rewrite the text under the caret, because ids are written at line ends. The caret the mint computed
   // (see onSourceChange) is put back once the text it was computed for is on screen, so a writer who paused and went on

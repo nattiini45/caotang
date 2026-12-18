@@ -11,9 +11,9 @@ import { isolate, listFormat } from '@caotang/i18n';
 import { plural, select, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
+import { useDeferredValue, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 
-import { getBody, getRevision, type TreeNode } from '@caotang/store';
+import type { TreeNode } from '@caotang/store';
 
 import { isImeEnter, keyboardLayoutStore, printedKeyLabel, shortcutNames } from '../app/keymap.js';
 import type { ProjectSession } from '../app/session.js';
@@ -25,9 +25,8 @@ import { LINE_ELEMENT_TYPES, type LineConversion, type LineElementType, type Loc
 import { useCodexEntries } from './hooks.js';
 import { printedOf, saveLineOf, screenplayModelOf, sceneOffset, unwrittenFlushOf, type DialogueBlock, type ScreenplayUnit } from './screenplay-model.js';
 import { documentSaveState } from '../app/save-conflict.js';
-import { publishEditorReady } from '../app/editor-ready.js';
 import { deriveIntentOf, shotsFolderOf } from './storyboard-model.js';
-import { useStoreRebase } from '../components/use-store-rebase.js';
+import { useMediaDocument } from './document-session.js';
 import { SourceField } from './SourceField.js';
 import { fountainSegments } from './source-decor.js';
 import { cueCompletion, cueNames, enterAfterCue, enterOnEmptyDialogue, type KeyEdit } from './screenplay-keys.js';
@@ -109,22 +108,11 @@ export function ScreenplayView({ session, node, reveal = null, onRevealHandled =
   useSession(session);
   const keyboardLayout = useSyncExternalStore(keyboardLayoutStore.subscribe, keyboardLayoutStore.snapshot);
   const report = useReport();
-  // The cleanup below runs after the view is gone, so it calls the report it last saw, and the effect does not restart for it.
-  const reportRef = useRef(report);
-  useEffect(() => {
-    reportRef.current = report;
-  });
   const docId = node.id;
-  const viewRef = useRef<HTMLElement>(null);
-  const stored = getBody(session.state, docId);
-  const revision = getRevision(session.state, docId);
+  const { draft, setDraft, rebase, viewRef } = useMediaDocument({ session, docId, flushLineOf: unwrittenFlushOf });
   const [mode, setMode] = useState<Mode>('script');
   // Pages is the printed layout and the PDF's preview; a narrow window names it as a desktop view (ui-modules §1).
   const narrow = useNarrow();
-  const [draft, setDraft] = useState(stored);
-  // The body and revision this view last agreed with the store. The effect below tells its own write from a change made
-  // underneath it, the way the editor does (EditorPane).
-  const [opened] = useState(() => ({ body: stored, revision }));
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   // A browser may collapse a textarea's selection when it loses focus; keep the caret for the Element button's click and keyboard path.
   const lastSourceCaret = useRef<number | null>(null);
@@ -148,36 +136,8 @@ export function ScreenplayView({ session, node, reveal = null, onRevealHandled =
   const codex = useCodexEntries(session);
   const completions = useMemo(() => cueNames(model.cues, codex), [model.cues, codex]);
 
-  // Open the document on the session's autosave, at the revision the store holds, and flush it when the view goes. A flush
-  // that did not write is named on the status line, because nothing on screen is left to say so.
-  useEffect(() => {
-    session.autosave.open(docId, opened);
-    return () => {
-      void session.autosave.flush(docId).then((reports) => {
-        const line = unwrittenFlushOf(reports);
-        if (line !== null) reportRef.current({ text: line, tone: 'error' });
-      });
-    };
-  }, [session, docId, opened]);
-
-  // A store change that is not this view's own write is an undo, a restore or an agent apply. The view quiets its slot, then
-  // re-seeds it with `open` on the body and revision the store holds, so the next write is checked against the store's number. An
-  // undo is a write of its own, so it raises that number. The prose editor takes the same change in EditorPane (setContent, then
-  // setRevision).
-  const rebase = useStoreRebase({
-    session, docId, initial: opened,
-    apply: async (mark, current) => {
-      await session.autosave.flush(docId);
-      if (!current()) return false;
-      session.autosave.open(docId, mark);
-      setDraft(mark.body);
-    },
-    failed: (error) => report({ text: t`The text could not be brought up to date: ${{ reason: error instanceof Error ? error.message : String(error) }}`, tone: 'error' }),
-  });
-  useEffect(() => {
-    if (rebase.state !== 'loading' && viewRef.current !== null) publishEditorReady(viewRef.current);
-  }, [rebase.state]);
-
+  // A store change that is not this view's own write is taken by reopening its autosave slot at the stored mark
+  // (useMediaDocument), so the next write is checked against the store's number, as EditorPane does.
   const onSourceChange = (text: string): void => {
     setDraft(text);
     session.autosave.noteEdit(docId, text);

@@ -12,16 +12,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useDeferredValue
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 
 import { parseEpisode, readShowMeta, showFolderOf, speechRateOf, type ScriptCue, type ScriptLine, type ScriptSegment } from '@caotang/script';
-import { AUTOSAVE_DEBOUNCE_MS, getBody, getRevision, type TreeNode } from '@caotang/store';
+import { AUTOSAVE_DEBOUNCE_MS, type TreeNode } from '@caotang/store';
 import { isolate } from '@caotang/i18n';
 
 import type { ProjectSession } from '../app/session.js';
 import { documentSaveState } from '../app/save-conflict.js';
-import { publishEditorReady } from '../app/editor-ready.js';
 import type { RevealRequest } from '../components/EditorPane.js';
 import { DocumentModes } from '../components/DocumentModes.js';
-import { useReport, useSession } from '../components/shared.js';
-import { useStoreRebase } from '../components/use-store-rebase.js';
+import { useSession } from '../components/shared.js';
 import { accessibleText } from '../i18n/accessible-text.js';
 import { LineEditor } from './LineEditor.js';
 import { avLineEditSections, replaceAvLineText } from './line-edit-model.js';
@@ -29,6 +27,7 @@ import { SourceField } from './SourceField.js';
 import { avScriptSegments } from './source-decor.js';
 import { useCodexEntries } from './hooks.js';
 import { avCoverageByLineOf, type CoveringShot } from './coverage-model.js';
+import { useMediaDocument } from './document-session.js';
 import { saveLineOf } from './screenplay-model.js';
 
 import './script-view.css';
@@ -48,25 +47,15 @@ const NOOP = (): void => undefined;
 export function ScriptView({ session, node, reveal = null, onRevealHandled = NOOP }: ScriptViewProps): ReactNode {
   useLingui();
   useSession(session);
-  const report = useReport();
-  const reportRef = useRef(report);
-  useEffect(() => {
-    reportRef.current = report;
-  });
   const docId = node.id;
-  const viewRef = useRef<HTMLElement>(null);
-  const stored = getBody(session.state, docId);
-  const revision = getRevision(session.state, docId);
   const [mode, setMode] = useState<Mode>('episode');
-  const [draft, setDraft] = useState(stored);
-  const [opened] = useState(() => ({ body: stored, revision }));
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const caretAt = useRef<number | null>(null);
-  const draftRef = useRef(draft);
-  useEffect(() => {
-    draftRef.current = draft;
-  }, [draft]);
+  const stopIdle = (): void => {
+    if (idle.current !== null) clearTimeout(idle.current);
+    idle.current = null;
+  };
 
   const codex = useCodexEntries(session);
   const show = showFolderOf(session.state, docId);
@@ -76,6 +65,23 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
   useEffect(() => {
     vocabularyRef.current = vocabulary;
   }, [vocabulary]);
+  // Leaving the view is a save point too: mint what the idle timer would have minted, then flush that body.
+  const { draft, setDraft, rebase, viewRef } = useMediaDocument({
+    session,
+    docId,
+    flushLineOf: unwrittenEpisodeFlushOf,
+    reseat: true,
+    onLeave: () => {
+      stopIdle();
+      const kept = episodeTextOnSave(draftRef.current, vocabularyRef.current);
+      if (kept.text !== draftRef.current) session.autosave.noteEdit(docId, kept.text);
+    },
+    beforeApply: stopIdle,
+  });
+  const draftRef = useRef(draft);
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
 
   const deferred = useDeferredValue(draft);
   const parsed = useMemo(
@@ -95,38 +101,6 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
     session.autosave.noteEdit(docId, kept.text);
     return kept.text;
   };
-
-  useEffect(() => {
-    session.autosave.open(docId, opened);
-    return () => {
-      if (idle.current !== null) clearTimeout(idle.current);
-      idle.current = null;
-      // Leaving the view is a save point too: mint what the idle timer would have minted, then flush that body.
-      const kept = episodeTextOnSave(draftRef.current, vocabularyRef.current);
-      if (kept.text !== draftRef.current) session.autosave.noteEdit(docId, kept.text);
-      void session.autosave.flush(docId).then((reports) => {
-        const line = unwrittenEpisodeFlushOf(reports);
-        if (line !== null) reportRef.current({ text: line, tone: 'error' });
-      });
-    };
-  }, [session, docId, opened]);
-
-  const rebase = useStoreRebase({
-    session,
-    docId,
-    initial: opened,
-    apply: async (mark, current) => {
-      if (!current()) return false;
-      if (idle.current !== null) clearTimeout(idle.current);
-      idle.current = null;
-      await session.autosave.reseat(docId, mark);
-      setDraft(mark.body);
-    },
-    failed: (error) => report({ text: t`The text could not be brought up to date: ${{ reason: error instanceof Error ? error.message : String(error) }}`, tone: 'error' }),
-  });
-  useEffect(() => {
-    if (rebase.state !== 'loading' && viewRef.current !== null) publishEditorReady(viewRef.current);
-  }, [rebase.state]);
 
   useLayoutEffect(() => {
     const at = caretAt.current;
