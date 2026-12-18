@@ -455,18 +455,18 @@ export async function planRelinkPairs(
   const records = recordsOf(state);
   const recordIds = new Set(records.map((record) => record.id));
   const recordFiles = new Set(records.map((record) => record.file));
-  const candidates = [...listing.files].sort().flatMap((name) => {
+  const candidates = [...listing.files].sort().filter((name) => {
     const parsed = parseAssetFileName(name);
-    return parsed === undefined || recordFiles.has(name) || recordIds.has(parsed.assetId) ? [] : [{ name, assetId: parsed.assetId }];
+    return parsed !== undefined && !recordFiles.has(name) && !recordIds.has(parsed.assetId);
   });
   const pairs: RelinkPair[] = [];
   for (const record of records) {
     if (listing.files.includes(record.file)) continue;
-    for (const candidate of candidates) {
-      const bytes = await port.readBytes(`assets/${candidate.name}`);
+    for (const name of candidates) {
+      const bytes = await port.readBytes(`assets/${name}`);
       if (bytes === undefined || bytes === null) continue;
       if ((await hash(bytes)) === record.sha256) {
-        pairs.push({ assetId: record.id, file: candidate.name });
+        pairs.push({ assetId: record.id, file: name });
         break;
       }
     }
