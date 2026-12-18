@@ -1,16 +1,10 @@
 /**
- * Artifact path constants — [project-format.md §1](docs/architecture/project-format.md).
- *
- * These live apart from the write path because more than one module needs them
- * and they must not depend on each other to do it: the write path builds these
- * paths, the read path and the §5 recovery ladder follow them, and the codex
- * redundancy codec names one of them. A constant that has to be imported from
- * the module that *uses* it is a dependency cycle waiting to bite at module
- * init, so it gets its own file.
- *
- * Every path is project-root-relative and POSIX-separated — the
- * {@link ArtifactFs} port's contract, not a platform detail.
+ * Artifact path constants — [project-format.md §1](docs/architecture/project-format.md). Their own module, so the write
+ * path, the read path, the recovery ladder and the codecs share them without an import cycle. Every path is
+ * project-root-relative and POSIX-separated (the `ArtifactFs` contract).
  */
+
+import { isIdWithPrefix } from '@caotang/ids';
 
 export const MANIFEST_FILE = 'caotang.json';
 export const DOCS_DIR = 'docs';
@@ -43,12 +37,7 @@ export function extensionFilePath(name: string, path: string): string {
   return `${EXTENSIONS_DIR}/${name}/${path}`;
 }
 
-/**
- * §5.1 tolerates this pre-ladder name for hand-made artifacts: "legacy
- * `caotang.json.bak` tolerated". It is tried *last*, after the whole N=3 ladder,
- * because the ladder generations are the ones a Caotang write path produced and
- * therefore strictly better informed than whatever a person made.
- */
+/** §5.1's tolerated pre-ladder name for hand-made artifacts, tried after the whole ladder Caotang itself wrote. */
 export const LEGACY_SNAPSHOT_FILE = `${MANIFEST_FILE}.bak`;
 
 /** Rolling snapshot depth (project-format §9 A3): recovery depth should be automatic and boring. */
@@ -56,10 +45,6 @@ export const SNAPSHOT_COUNT = 3;
 
 export function snapshotFile(n: number): string {
   return `${MANIFEST_FILE}.bak.${n}`;
-}
-
-export function docFile(id: string): string {
-  return `${DOCS_DIR}/${id}.md`;
 }
 
 /**
@@ -117,8 +102,7 @@ export function bodyNamesOf(node: { readonly id: string; readonly type: string; 
  * the kind's file: the load reads the kind's file first, so the older name is a second copy that nothing reads.
  */
 export function legacyBodyNamesOf(node: { readonly id: string; readonly type: string; readonly kind?: string }): string[] {
-  const own = bodyFileName(node);
-  return bodyNamesOf(node).filter((name) => name !== own);
+  return bodyNamesOf(node).slice(1);
 }
 
 /** Whether a basename under `docs/` is a body file: one of the body extensions, and nothing else. */
@@ -131,18 +115,24 @@ export function bodyStemOf(name: string): string {
   return name.slice(0, name.lastIndexOf('.'));
 }
 
+/** Whether a basename under `docs/` is a project file: a body file named for a valid node id. Anything else is the author's (§1). */
+export function isDocumentFileName(name: string): boolean {
+  return isBodyFileName(name) && isIdWithPrefix('n', bodyStemOf(name));
+}
+
+/** Whether a basename under `codex/` is a codex redundancy file: `<valid codex id>.md`. Anything else is the author's (§1). */
+export function isCodexFileName(name: string): boolean {
+  return name.endsWith('.md') && isIdWithPrefix('c', name.slice(0, -3));
+}
+
 /** The extension of a body file's basename, without its dot. */
 export function bodyExtOf(name: string): string {
   return name.slice(name.lastIndexOf('.') + 1);
 }
 
 /**
- * §5.3: the corrupt original is preserved as `caotang.json.corrupt-<timestamp>`.
- *
- * The stamp is a filename, not a display string, so it is the ISO-8601 instant
- * with the characters that are awkward in a path replaced: `2026-09-29T02-14-33-123Z`.
- * Colons are legal in an NTFS name and a disaster in a zip entry, a shell
- * pipeline and a synced folder, and the spec only asks for "a timestamp".
+ * §5.3: the corrupt original is preserved as `caotang.json.corrupt-<timestamp>`, the ISO-8601 instant with the
+ * characters awkward in a path (colons, dots) replaced: `2026-09-29T02-14-33-123Z`.
  */
 export function corruptManifestFile(when: Date): string {
   return `${MANIFEST_FILE}.corrupt-${when.toISOString().replace(/[:.]/g, '-')}`;

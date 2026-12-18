@@ -8,6 +8,8 @@
  */
 
 import { ArtifactNotFoundError, type ArtifactFs } from './artifact-fs.js';
+import { holdsText, removeFiles, type FolderWrite } from './folder-files.js';
+import { strictUtf8 } from './encoding.js';
 import {
   INSTRUCTIONS_FALLBACK,
   INSTRUCTIONS_FILE,
@@ -48,14 +50,10 @@ async function readText(fs: ArtifactFs, path: string): Promise<string | undefine
     if (cause instanceof ArtifactNotFoundError) return null;
     throw cause;
   }
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return undefined;
-  }
+  return strictUtf8(bytes);
 }
 
-export interface ReadAgentFiles extends ParsedAgentFiles {
+interface ReadAgentFiles extends ParsedAgentFiles {
   /** The files held back for their bytes, with what each plausibly is (the load turns these into encoding issues). */
   readonly held: readonly { readonly path: string; readonly bytes: Uint8Array }[];
 }
@@ -88,19 +86,8 @@ export async function readAgentFiles(fs: ArtifactFs): Promise<ReadAgentFiles> {
   return { files: parsed.files, notices, held };
 }
 
-export interface AgentFilesWrite {
-  readonly guard: (path: string) => Promise<void>;
-  readonly written: string[];
-  readonly pruned: string[];
+interface AgentFilesWrite extends FolderWrite {
   readonly newline?: '\n' | '\r\n';
-}
-
-async function holdsText(fs: ArtifactFs, path: string, text: string): Promise<boolean> {
-  try {
-    return (await fs.read(path)) === text;
-  } catch {
-    return false;
-  }
 }
 
 /** Whether the target holds `path` as something that is not UTF-8 text. Such a file is never written over. */
@@ -117,12 +104,8 @@ export async function writeAgentFiles(fs: ArtifactFs, files: AgentFiles, out: Ag
   const texts = agentFileTexts(files);
   for (const path of Object.keys(texts).sort()) {
     const raw = texts[path] as string;
-    if (files.declined.has(path)) {
-      // A declined topic file is the writer's as found: a target that has it keeps its bytes, and one that does not gets the text.
-      if (await fs.exists(path)) continue;
-    } else if (path === INSTRUCTIONS_FALLBACK) {
-      if (await fs.exists(path)) continue;
-    }
+    // A declined topic file and `AGENTS.md` are the writer's as found: a target that has one keeps its bytes.
+    if ((files.declined.has(path) || path === INSTRUCTIONS_FALLBACK) && (await fs.exists(path))) continue;
     const text = out.newline === '\r\n' && !files.declined.has(path) ? raw.replace(/\r?\n/g, '\r\n') : raw;
     if (await holdsText(fs, path, text)) continue;
     if (await holdsNonText(fs, path)) continue;
@@ -133,23 +116,11 @@ export async function writeAgentFiles(fs: ArtifactFs, files: AgentFiles, out: Ag
   }
 }
 
-/**
- * Removes the agent files the writer forgot or cleared. A path the state holds again (an undone forget) is not removed. The set is emptied of each
- * path handled, so the next save does not look at it again.
- */
-export async function removeAgentFiles(fs: ArtifactFs, files: AgentFiles, removed: Set<string>, out: AgentFilesWrite): Promise<void> {
+/** Removes the agent files the writer forgot or cleared. A path the state holds again (an undone forget) is not removed. */
+export async function removeAgentFiles(fs: ArtifactFs, files: AgentFiles, removed: Set<string>, out: FolderWrite): Promise<void> {
   const held = new Set(Object.keys(agentFileTexts(files)));
-  for (const path of [...removed].sort()) {
-    // AGENTS.md is read-only: it is never removed, whatever the set says.
-    if (isAgentFilePath(path) && path !== INSTRUCTIONS_FALLBACK && !held.has(path) && (await fs.exists(path)) && !(await holdsNonText(fs, path))) {
-      await out.guard(path);
-      try {
-        await fs.remove(path);
-        out.pruned.push(path);
-      } catch (cause) {
-        if (!(cause instanceof ArtifactNotFoundError)) throw cause;
-      }
-    }
-    removed.delete(path);
-  }
+  // AGENTS.md is read-only: it is never removed, whatever the set says.
+  const removable = async (path: string): Promise<boolean> =>
+    isAgentFilePath(path) && path !== INSTRUCTIONS_FALLBACK && !held.has(path) && (await fs.exists(path)) && !(await holdsNonText(fs, path));
+  await removeFiles(fs, removed, removable, out);
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   FolderDriftError,
@@ -6,12 +6,9 @@ import {
   INSTRUCTIONS_FILE,
   MEMORY_INDEX,
   MemoryArtifactFs,
-  addDocument,
   agentFileTexts,
   changesInWords,
   cloneProjectState,
-  createEmptyManifest,
-  createProjectState,
   driftOf,
   exportProjectZip,
   hasAgentFiles,
@@ -30,8 +27,9 @@ import {
   type MemoryFile,
   type ProjectState,
 } from '../src/index.js';
-import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
-import { commitProject, openRuntimeStore, readProjectState, writeProjectAgentFiles, writeProjectState } from '../src/runtime/store.js';
+import { closeOpenedStores, openTestStore, projectWith } from '../src/testing.js';
+import { commitProject, readProjectState, writeProjectAgentFiles, writeProjectState } from '../src/runtime/store.js';
+import { savedFolder } from './project-folder-fixture.js';
 
 const NOW = new Date('2026-10-01T00:00:00.000Z');
 const dec = (bytes: Uint8Array | undefined): string => new TextDecoder().decode(bytes);
@@ -55,10 +53,10 @@ const endings: MemoryFile = {
 };
 
 function project(): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW));
-  addDocument(state, { parentId: 'manuscript', title: 'Overture', body: 'Cold open.', now: NOW });
-  return state;
+  return projectWith({ now: NOW, nodes: [{ title: 'Overture', body: 'Cold open.' }] });
 }
+
+const saved = (state: ProjectState = project()): Promise<MemoryArtifactFs> => savedFolder(state, NOW);
 
 function withAgentFiles(): ProjectState {
   const state = project();
@@ -113,9 +111,8 @@ describe('the memory file codec', () => {
 
 describe('the agent files in a project folder', () => {
   it('loads what a save wrote', async () => {
-    const fs = new MemoryArtifactFs();
     const state = withAgentFiles();
-    await writeProject(fs, state, { now: NOW });
+    const fs = await saved(state);
     expect(await fs.read(INSTRUCTIONS_FILE)).toBe('British spelling.\nPast tense, close third person on Mara.\n');
     expect(await fs.read(MEMORY_INDEX)).toBe(state.agentFiles.index);
     expect(await fs.exists('memory/style-dialogue.md')).toBe(true);
@@ -128,16 +125,14 @@ describe('the agent files in a project folder', () => {
   });
 
   it('writes a project with none exactly as before: no CAOTANG.md and no memory folder', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, project(), { now: NOW });
+    const fs = await saved();
     expect(await fs.exists(INSTRUCTIONS_FILE)).toBe(false);
     expect(await fs.exists('memory')).toBe(false);
     expect(hasAgentFiles((await readProject(fs)).state.agentFiles)).toBe(false);
   });
 
   it('reads AGENTS.md only when CAOTANG.md is absent, never both', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, project(), { now: NOW });
+    const fs = await saved();
     fs.putFile(INSTRUCTIONS_FALLBACK, 'From AGENTS.md.\n');
     const fallback = await readProject(fs);
     expect(fallback.state.agentFiles.instructions).toEqual({ path: INSTRUCTIONS_FALLBACK, text: 'From AGENTS.md.\n' });
@@ -148,8 +143,7 @@ describe('the agent files in a project folder', () => {
   });
 
   it('never writes over AGENTS.md, and writes it only into a copy that has none', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, project(), { now: NOW });
+    const fs = await saved();
     fs.putFile(INSTRUCTIONS_FALLBACK, 'From AGENTS.md.\n');
     const state = (await readProject(fs)).state;
     fs.putFile(INSTRUCTIONS_FALLBACK, 'Edited in another tool.\n');
@@ -164,8 +158,7 @@ describe('the agent files in a project folder', () => {
   });
 
   it('keeps a malformed topic file as declined: named, carried, never rewritten or deleted', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, withAgentFiles(), { now: NOW });
+    const fs = await saved(withAgentFiles());
     fs.putFile('memory/hand-note.md', 'Just a note, no front matter.\n');
     const loaded = await readProject(fs);
     expect(loaded.state.agentFiles.declined.get('memory/hand-note.md')).toBe('Just a note, no front matter.\n');
@@ -183,8 +176,7 @@ describe('the agent files in a project folder', () => {
   });
 
   it('ignores a file in memory/ that is not a slug, and the index is not a topic', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, withAgentFiles(), { now: NOW });
+    const fs = await saved(withAgentFiles());
     fs.putFile('memory/Notes To Self.md', 'mine');
     fs.putFile('memory/readme.txt', 'mine');
     const loaded = await readProject(fs);
@@ -195,8 +187,7 @@ describe('the agent files in a project folder', () => {
   });
 
   it('holds a file that is not UTF-8 back whole, says so, and never writes over it', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, project(), { now: NOW });
+    const fs = await saved();
     await fs.writeBytesAtomic(INSTRUCTIONS_FILE, Uint8Array.of(0x42, 0xe9, 0x74, 0xe9, 0x0a));
     const loaded = await readProject(fs);
     expect(loaded.state.agentFiles.instructions).toBeUndefined();
@@ -210,9 +201,8 @@ describe('the agent files in a project folder', () => {
   });
 
   it('writes only the files whose text changed', async () => {
-    const fs = new MemoryArtifactFs();
     const state = withAgentFiles();
-    await writeProject(fs, state, { now: NOW });
+    const fs = await saved(state);
     const again = await writeProject(fs, state, { now: NOW });
     expect(again.written.filter((path) => path === INSTRUCTIONS_FILE || path.startsWith('memory/'))).toEqual([]);
 
@@ -222,9 +212,8 @@ describe('the agent files in a project folder', () => {
   });
 
   it('removes a forgotten topic and a cleared CAOTANG.md, and only those', async () => {
-    const fs = new MemoryArtifactFs();
     const state = withAgentFiles();
-    await writeProject(fs, state, { now: NOW });
+    const fs = await saved(state);
     fs.putFile('memory/other-tool.md', 'another program’s note, not a Caotang topic');
 
     state.agentFiles = { memory: [endings], declined: new Map(), unreadable: [] };
@@ -237,9 +226,8 @@ describe('the agent files in a project folder', () => {
   });
 
   it('does not remove a file the state holds again after an undone forget', async () => {
-    const fs = new MemoryArtifactFs();
     const state = withAgentFiles();
-    await writeProject(fs, state, { now: NOW });
+    const fs = await saved(state);
     state.removedAgentFiles.add('memory/style-dialogue.md');
     const report = await writeProject(fs, state, { now: NOW });
     expect(report.pruned).toEqual([]);
@@ -249,9 +237,8 @@ describe('the agent files in a project folder', () => {
 
 describe('an agent file changed by another program during a folder save', () => {
   it('is part of the folder digests, and a change names the file', async () => {
-    const fs = new MemoryArtifactFs();
     const state = withAgentFiles();
-    await writeProject(fs, state, { now: NOW });
+    const fs = await saved(state);
     const held = await projectFileDigests(fs);
     expect([...held.keys()].filter((path) => path === INSTRUCTIONS_FILE || path.startsWith('memory/')).sort()).toEqual([
       INSTRUCTIONS_FILE,
@@ -269,9 +256,8 @@ describe('an agent file changed by another program during a folder save', () => 
   });
 
   it('refuses a folder save when CAOTANG.md changed on disk since the last load, and leaves the file as it is', async () => {
-    const fs = new MemoryArtifactFs();
     const state = withAgentFiles();
-    await writeProject(fs, state, { now: NOW });
+    const fs = await saved(state);
     const held = await projectFileDigests(fs);
     fs.putFile(INSTRUCTIONS_FILE, 'Edited elsewhere.\n');
     state.agentFiles = { ...state.agentFiles, instructions: { path: INSTRUCTIONS_FILE, text: 'Mine.\n' } };
@@ -280,8 +266,7 @@ describe('an agent file changed by another program during a folder save', () => 
   });
 
   it('digests AGENTS.md whenever it exists, so creating CAOTANG.md beside it is not drift', async () => {
-    const fs = new MemoryArtifactFs();
-    await writeProject(fs, project(), { now: NOW });
+    const fs = await saved();
     fs.putFile(INSTRUCTIONS_FALLBACK, 'x');
     const held = await projectFileDigests(fs);
     expect([...held.keys()]).toContain(INSTRUCTIONS_FALLBACK);
@@ -329,43 +314,37 @@ describe('the agent files in a bundle', () => {
 });
 
 describe('the agent files in the browser store', () => {
+  afterEach(closeOpenedStores);
+
   it('are kept on the project row and come back with the state', async () => {
-    const store = await openRuntimeStore(new MemoryIndexedDb(), 'agent-files-test');
-    try {
-      const state = withAgentFiles();
-      state.agentFiles = { ...state.agentFiles, declined: new Map([['memory/hand-note.md', 'plain note\n']]) };
-      await writeProjectState(store, state, { now: NOW });
-      const id = state.manifest.project.id;
-      const back = await readProjectState(store, id);
-      expect(agentFileTexts(back.agentFiles)).toEqual(agentFileTexts(state.agentFiles));
-      expect(back.agentFiles.declined.get('memory/hand-note.md')).toBe('plain note\n');
+    const store = await openTestStore();
+    const state = withAgentFiles();
+    state.agentFiles = { ...state.agentFiles, declined: new Map([['memory/hand-note.md', 'plain note\n']]) };
+    await writeProjectState(store, state, { now: NOW });
+    const id = state.manifest.project.id;
+    const back = await readProjectState(store, id);
+    expect(agentFileTexts(back.agentFiles)).toEqual(agentFileTexts(state.agentFiles));
+    expect(back.agentFiles.declined.get('memory/hand-note.md')).toBe('plain note\n');
 
-      // A structural commit carries the files across, as it does everything that is not the manifest.
-      await commitProject(store, { projectId: id, manifest: state.manifest, now: NOW });
-      expect(agentFileTexts((await readProjectState(store, id)).agentFiles)).toEqual(agentFileTexts(state.agentFiles));
+    // A structural commit carries the files across, as it does everything that is not the manifest.
+    await commitProject(store, { projectId: id, manifest: state.manifest, now: NOW });
+    expect(agentFileTexts((await readProjectState(store, id)).agentFiles)).toEqual(agentFileTexts(state.agentFiles));
 
-      await writeProjectAgentFiles(store, id, { ...parseAgentFiles({ [INSTRUCTIONS_FILE]: 'Only this.\n' }).files });
-      const alone = await readProjectState(store, id);
-      expect(alone.agentFiles.instructions?.text).toBe('Only this.\n');
-      expect(alone.agentFiles.memory).toEqual([]);
-      expect([...alone.documents.values()].map((record) => record.body)).toEqual(['Cold open.']);
+    await writeProjectAgentFiles(store, id, { ...parseAgentFiles({ [INSTRUCTIONS_FILE]: 'Only this.\n' }).files });
+    const alone = await readProjectState(store, id);
+    expect(alone.agentFiles.instructions?.text).toBe('Only this.\n');
+    expect(alone.agentFiles.memory).toEqual([]);
+    expect([...alone.documents.values()].map((record) => record.body)).toEqual(['Cold open.']);
 
-      await writeProjectAgentFiles(store, id, parseAgentFiles({}).files);
-      expect(hasAgentFiles((await readProjectState(store, id)).agentFiles)).toBe(false);
-    } finally {
-      store.close();
-    }
+    await writeProjectAgentFiles(store, id, parseAgentFiles({}).files);
+    expect(hasAgentFiles((await readProjectState(store, id)).agentFiles)).toBe(false);
   });
 
   it('keeps the paths held back for their bytes', async () => {
-    const store = await openRuntimeStore(new MemoryIndexedDb(), 'agent-files-held');
-    try {
-      const state = project();
-      state.agentFiles = { memory: [], declined: new Map(), unreadable: [INSTRUCTIONS_FILE] };
-      await writeProjectState(store, state, { now: NOW });
-      expect((await readProjectState(store, state.manifest.project.id)).agentFiles.unreadable).toEqual([INSTRUCTIONS_FILE]);
-    } finally {
-      store.close();
-    }
+    const store = await openTestStore();
+    const state = project();
+    state.agentFiles = { memory: [], declined: new Map(), unreadable: [INSTRUCTIONS_FILE] };
+    await writeProjectState(store, state, { now: NOW });
+    expect((await readProjectState(store, state.manifest.project.id)).agentFiles.unreadable).toEqual([INSTRUCTIONS_FILE]);
   });
 });
