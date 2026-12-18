@@ -13,11 +13,11 @@ import { resolveNode, TARGET, DOCUMENT } from '../resolve.js';
 import { param, type ObjectSpec } from '../schema.js';
 import type { CallParams, PreparedCall, PrepareContext, PreparedCommand } from '../types.js';
 import { batchRefusal, checkCommand, titleOf } from './common.js';
+import { affectedOf, undoOf } from './result.js';
+import { KEYWORDS_MAX, docParam, keywordParam, labelParam, statusParam } from './schema-parts.js';
 
 /** agent-harness §3 row 5: at most 50 targets. Over that, the caller splits the call. */
 const META_TARGETS_MAX = 50;
-const KEYWORDS_MAX = 32;
-const KEYWORD_CHARS_MAX = 64;
 /** agent-harness §3 row 6: `notes.append` carries at most 2000 characters. */
 const NOTES_APPEND_MAX = 2000;
 
@@ -29,16 +29,16 @@ export const metaSetParams: ObjectSpec = param.object(
       param.string('One target: a title, or an id.', { nonBlank: true }),
       { minItems: 1, maxItems: META_TARGETS_MAX },
     ),
-    status: param.string('A status id from the project vocabulary.', { nonBlank: true }),
-    label: param.string('A label id from the project vocabulary.', { nonBlank: true }),
+    status: statusParam,
+    label: labelParam,
     keywords_add: param.list(
       'Keywords to add to each target. A keyword already present is left as it is.',
-      param.string('One keyword.', { nonBlank: true, maxLength: KEYWORD_CHARS_MAX }),
+      keywordParam,
       { maxItems: KEYWORDS_MAX },
     ),
     keywords_remove: param.list(
       'Keywords to remove from each target. A keyword not present is ignored.',
-      param.string('One keyword.', { nonBlank: true, maxLength: KEYWORD_CHARS_MAX }),
+      keywordParam,
       { maxItems: KEYWORDS_MAX },
     ),
   },
@@ -104,7 +104,7 @@ export function prepareMetaSet(params: CallParams, context: PrepareContext): Res
         data: { changed: changed.map((node) => ({ id: node.nodeId, title: node.title })), patch },
         summary: `set metadata on ${changed.length} ${changed.length === 1 ? 'node' : 'nodes'}: ${names}`,
         affected: changed,
-        ...(done[0]?.outcome.undoGroupId === undefined ? {} : { undoGroupId: done[0].outcome.undoGroupId }),
+        ...undoOf(done[0]?.outcome),
       });
     },
   });
@@ -113,7 +113,7 @@ export function prepareMetaSet(params: CallParams, context: PrepareContext): Res
 export const notesAppendParams: ObjectSpec = param.object(
   'The document, and the text to append to its notes.',
   {
-    doc: param.string('The document: a title, or an id. An ambiguous title lists its candidates.', { nonBlank: true }),
+    doc: docParam,
     text: param.string(`The text to append, at most ${NOTES_APPEND_MAX} characters.`, {
       nonBlank: true,
       maxLength: NOTES_APPEND_MAX,
@@ -142,8 +142,8 @@ export function prepareNotesAppend(params: CallParams, context: PrepareContext):
       return ok({
         data: { doc: { id: node.value.id, title: titleOf(state, node.value.id) }, appended: text.length },
         summary: `appended ${text.length} characters to the notes of "${node.value.title}"`,
-        affected: outcome === undefined ? [] : [...outcome.affected],
-        ...(outcome?.undoGroupId === undefined ? {} : { undoGroupId: outcome.undoGroupId }),
+        affected: affectedOf(outcome),
+        ...undoOf(outcome),
       });
     },
   });
