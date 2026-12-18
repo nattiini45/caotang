@@ -9,24 +9,12 @@
  */
 
 import { err, ok, type CommandError, type Result } from './result.js';
-import type {
-  CommandDescriptor,
-  ProjectImportAssetParams,
-  ProjectRenameParams,
-  ProjectSetMetadataParams,
-  RecipeDeleteParams,
-  RecipeOptionsParams,
-  RecipeSaveParams,
-  ValidationSnapshot,
-  VocabularyKind,
-  VocabularyRemoveParams,
-  VocabularyUpsertParams,
-} from './command.js';
+import type { ProjectImportAssetParams, ProjectRenameParams, ProjectSetMetadataParams, RecipeDeleteParams, RecipeOptionsParams, RecipeSaveParams, ValidationSnapshot, VocabularyKind, VocabularyRemoveParams, VocabularyUpsertParams } from './command.js';
 import {
+  defineCommand,
   invalid,
   isRecord,
   notFound,
-  requireDeclaredParams,
   requireNonBlankString,
   requireStringArray,
   showValue,
@@ -349,31 +337,29 @@ function recipeOptionsOf(value: unknown): Result<RecipeOptionsParams | undefined
  * project.rename
  * ------------------------------------------------------------------ */
 
-export const projectRename: CommandDescriptor<ProjectRenameParams> = {
+export const projectRename = defineCommand<ProjectRenameParams>('project.rename', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'inverse',
-  validate: (params) => {
-    const p = requireDeclaredParams('project.rename', params);
-    if (!p.ok) return p;
-    const title = requireNonBlankString(p.value, 'title', { maxChars: PROJECT_TITLE_MAX, blankHint: 'give the project a name' });
+  params: ['title'],
+  validate: (p) => {
+    const title = requireNonBlankString(p, 'title', { maxChars: PROJECT_TITLE_MAX, blankHint: 'give the project a name' });
     if (!title.ok) return title;
     return ok({ title: title.value.trim() });
   },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * project.setMetadata
  * ------------------------------------------------------------------ */
 
-export const projectSetMetadata: CommandDescriptor<ProjectSetMetadataParams> = {
+export const projectSetMetadata = defineCommand<ProjectSetMetadataParams>('project.setMetadata', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'inverse',
-  validate: (params) => {
-    const p = requireDeclaredParams('project.setMetadata', params);
-    if (!p.ok) return p;
-    const patch = p.value['patch'];
+  params: ['patch'],
+  validate: (p) => {
+    const patch = p['patch'];
     if (!isRecord(patch)) {
       return invalid(
         `params.patch must be an object, got ${showValue(patch)}`,
@@ -453,7 +439,7 @@ export const projectSetMetadata: CommandDescriptor<ProjectSetMetadataParams> = {
     }
     return ok({ patch: typed });
   },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * project.importAsset
@@ -464,26 +450,25 @@ export const projectSetMetadata: CommandDescriptor<ProjectSetMetadataParams> = {
  * bytes, so its call is refused as not-found before anything is written; `write-confirm` (not `never`) because the image
  * is a file the writer chose, and the gate should ask rather than hard-deny a writer's own cover.
  */
-export const projectImportAsset: CommandDescriptor<ProjectImportAssetParams> = {
+export const projectImportAsset = defineCommand<ProjectImportAssetParams>('project.importAsset', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'inverse',
   asyncApply: true,
-  validate: (params) => {
-    const p = requireDeclaredParams('project.importAsset', params);
-    if (!p.ok) return p;
-    const stagingId = requireNonBlankString(p.value, 'stagingId', { maxChars: 64 });
+  params: ['stagingId', 'target'],
+  validate: (p) => {
+    const stagingId = requireNonBlankString(p, 'stagingId', { maxChars: 64 });
     if (!stagingId.ok) return stagingId;
-    if (p.value['target'] !== 'cover') {
+    if (p['target'] !== 'cover') {
       return invalid(
-        `${showValue(p.value['target'])} is not an import target`,
+        `${showValue(p['target'])} is not an import target`,
         'the only target this build takes is "cover"',
         'target',
       );
     }
     return ok({ stagingId: stagingId.value, target: 'cover' as const });
   },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * vocabulary.upsert and vocabulary.remove
@@ -499,22 +484,21 @@ function vocabularyKindOf(params: Record<string, unknown>): Result<VocabularyKin
   return invalid(`${showValue(kind)} is not a vocabulary`, `use one of: ${VOCABULARY_KINDS.join(', ')}`, 'kind');
 }
 
-export const vocabularyUpsert: CommandDescriptor<VocabularyUpsertParams> = {
+export const vocabularyUpsert = defineCommand<VocabularyUpsertParams>('vocabulary.upsert', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('vocabulary.upsert', params);
-    if (!p.ok) return p;
-    const kind = vocabularyKindOf(p.value);
+  params: ['kind', 'id', 'name', 'color'],
+  validate: (p, snapshot) => {
+    const kind = vocabularyKindOf(p);
     if (!kind.ok) return kind;
-    const name = requireNonBlankString(p.value, 'name', { maxChars: VOCABULARY_NAME_MAX, blankHint: 'give the term a name' });
+    const name = requireNonBlankString(p, 'name', { maxChars: VOCABULARY_NAME_MAX, blankHint: 'give the term a name' });
     if (!name.ok) return name;
-    const color = p.value['color'];
+    const color = p['color'];
     if (typeof color !== 'string' || !HEX_COLOR_PATTERN.test(color)) {
       return invalid(`${showValue(color)} is not a colour`, 'use a hex colour such as #3fa66a', 'color');
     }
-    const id = p.value['id'];
+    const id = p['id'];
     if (id !== undefined && (typeof id !== 'string' || id.trim() === '')) {
       return invalid('params.id must be a non-blank string when given', 'omit id to create a new term', 'id');
     }
@@ -538,25 +522,24 @@ export const vocabularyUpsert: CommandDescriptor<VocabularyUpsertParams> = {
       color: color.toLowerCase(),
     });
   },
-};
+});
 
-export const vocabularyRemove: CommandDescriptor<VocabularyRemoveParams> = {
+export const vocabularyRemove = defineCommand<VocabularyRemoveParams>('vocabulary.remove', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('vocabulary.remove', params);
-    if (!p.ok) return p;
-    const kind = vocabularyKindOf(p.value);
+  params: ['kind', 'id'],
+  validate: (p, snapshot) => {
+    const kind = vocabularyKindOf(p);
     if (!kind.ok) return kind;
-    const id = requireNonBlankString(p.value, 'id', { maxChars: 64 });
+    const id = requireNonBlankString(p, 'id', { maxChars: 64 });
     if (!id.ok) return id;
     if (!termsOf(snapshot, kind.value).some((term) => term.id === id.value)) {
       return notFound(`there is no ${kind.value} with id "${id.value}"`, `the ${kind.value}s are listed in the vocabulary editor`, 'id');
     }
     return ok({ kind: kind.value, id: id.value });
   },
-};
+});
 
 /* ------------------------------------------------------------------ *
  * recipe.save and recipe.delete
@@ -570,16 +553,15 @@ export const vocabularyRemove: CommandDescriptor<VocabularyRemoveParams> = {
  */
 export { recipeNameMissing } from './recipe-names.js';
 
-export const recipeSave: CommandDescriptor<RecipeSaveParams> = {
+export const recipeSave = defineCommand<RecipeSaveParams>('recipe.save', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('recipe.save', params);
-    if (!p.ok) return p;
-    const name = requireNonBlankString(p.value, 'name', { maxChars: RECIPE_NAME_MAX, blankHint: 'name the recipe' });
+  params: ['name', 'includeRootIds', 'format', 'templateId', 'options'],
+  validate: (p, snapshot) => {
+    const name = requireNonBlankString(p, 'name', { maxChars: RECIPE_NAME_MAX, blankHint: 'name the recipe' });
     if (!name.ok) return name;
-    const includeRootIds = requireStringArray(p.value, 'includeRootIds');
+    const includeRootIds = requireStringArray(p, 'includeRootIds');
     if (!includeRootIds.ok) return includeRootIds;
     if (includeRootIds.value.length === 0) {
       return invalid('a recipe selects at least one node', 'name the manuscript or a folder to export', 'includeRootIds');
@@ -589,7 +571,7 @@ export const recipeSave: CommandDescriptor<RecipeSaveParams> = {
         return notFound(`the recipe selects "${id}", which is not in the project`, 'select nodes that exist', 'includeRootIds');
       }
     }
-    const format = requireNonBlankString(p.value, 'format');
+    const format = requireNonBlankString(p, 'format');
     if (!format.ok) return format;
     if (!(EXPORT_FORMATS as readonly string[]).includes(format.value)) {
       return invalid(
@@ -598,11 +580,11 @@ export const recipeSave: CommandDescriptor<RecipeSaveParams> = {
         'format',
       );
     }
-    const templateId = p.value['templateId'];
+    const templateId = p['templateId'];
     if (templateId !== undefined && typeof templateId !== 'string') {
       return invalid(`params.templateId must be a string, got ${showValue(templateId)}`, undefined, 'templateId');
     }
-    const options = recipeOptionsOf(p.value['options']);
+    const options = recipeOptionsOf(p['options']);
     if (!options.ok) return options;
     return ok({
       name: name.value.trim(),
@@ -612,22 +594,21 @@ export const recipeSave: CommandDescriptor<RecipeSaveParams> = {
       ...(options.value === undefined ? {} : { options: options.value }),
     });
   },
-};
+});
 
-export const recipeDelete: CommandDescriptor<RecipeDeleteParams> = {
+export const recipeDelete = defineCommand<RecipeDeleteParams>('recipe.delete', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('recipe.delete', params);
-    if (!p.ok) return p;
-    const name = requireNonBlankString(p.value, 'name');
+  params: ['name'],
+  validate: (p, snapshot) => {
+    const name = requireNonBlankString(p, 'name');
     if (!name.ok) return name;
     const missing = recipeNameMissing(snapshot, name.value);
     if (missing !== undefined) return err(missing);
     return ok({ name: name.value });
   },
-};
+});
 
 /** The project-export descriptors by name, for the registry and for a test that reads them as a set. */
 export const PROJECT_DESCRIPTORS = {

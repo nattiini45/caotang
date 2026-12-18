@@ -260,7 +260,7 @@ function validateCodexOp(snapshot: ValidationSnapshot, op: unknown, target: stri
     return;
   }
   // The op's closed key set, refused rather than narrowed away. Checked
-  // **first**, before `action`, for the reason `requireDeclaredParams` documents:
+  // **first**, before `action`, for the reason `requireClosedParams` documents:
   // an op carrying a misspelled key is told the misspelling, not walked through
   // the field errors of an op that was never valid.
   //

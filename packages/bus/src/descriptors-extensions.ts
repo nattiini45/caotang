@@ -13,8 +13,8 @@
 
 import { NAME_PATTERN } from '@caotang/extensions';
 
-import type { CommandDescriptor, ExtensionInstallParams, ExtensionRemoveParams, ExtensionSetEnabledParams } from './command.js';
-import { invalid, requireDeclaredParams, requireNonBlankString, showValue } from './params.js';
+import type { ExtensionInstallParams, ExtensionRemoveParams, ExtensionSetEnabledParams } from './command.js';
+import { defineCommand, invalid, requireNonBlankString, showValue } from './params.js';
 import { ok } from './result.js';
 
 function nameOf(params: Record<string, unknown>) {
@@ -29,46 +29,43 @@ function nameOf(params: Record<string, unknown>) {
   return ok(name);
 }
 
-export const extensionInstall: CommandDescriptor<ExtensionInstallParams> = {
+export const extensionInstall = defineCommand<ExtensionInstallParams>('extension.install', {
   mutates: 'none',
   agentRisk: 'never',
   undo: 'none',
   asyncApply: true,
-  validate: (params) => {
-    const p = requireDeclaredParams('extension.install', params);
-    if (!p.ok) return p;
-    const stagingId = requireNonBlankString(p.value, 'stagingId', { maxChars: 64 });
+  params: ['stagingId'],
+  validate: (p) => {
+    const stagingId = requireNonBlankString(p, 'stagingId', { maxChars: 64 });
     if (!stagingId.ok) return stagingId;
     return ok({ stagingId: stagingId.value });
   },
-};
+});
 
-export const extensionSetEnabled: CommandDescriptor<ExtensionSetEnabledParams> = {
+export const extensionSetEnabled = defineCommand<ExtensionSetEnabledParams>('extension.setEnabled', {
   mutates: 'none',
   agentRisk: 'never',
   undo: 'none',
   asyncApply: true,
-  validate: (params) => {
-    const p = requireDeclaredParams('extension.setEnabled', params);
-    if (!p.ok) return p;
-    const name = nameOf(p.value);
+  params: ['name', 'enabled'],
+  validate: (p) => {
+    const name = nameOf(p);
     if (!name.ok) return name;
-    const enabled = p.value['enabled'];
+    const enabled = p['enabled'];
     if (typeof enabled !== 'boolean') return invalid(`params.enabled must be a boolean, got ${showValue(enabled)}`, undefined, 'enabled');
     return ok({ name: name.value, enabled });
   },
-};
+});
 
-export const extensionRemove: CommandDescriptor<ExtensionRemoveParams> = {
+export const extensionRemove = defineCommand<ExtensionRemoveParams>('extension.remove', {
   mutates: 'none',
   agentRisk: 'never',
   undo: 'none',
   asyncApply: true,
-  validate: (params) => {
-    const p = requireDeclaredParams('extension.remove', params);
-    if (!p.ok) return p;
-    const name = nameOf(p.value);
+  params: ['name'],
+  validate: (p) => {
+    const name = nameOf(p);
     if (!name.ok) return name;
     return ok({ name: name.value });
   },
-};
+});

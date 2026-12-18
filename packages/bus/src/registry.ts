@@ -57,7 +57,6 @@ import {
   viewSetSelectionApply,
 } from './view.js';
 import { refusal } from './refusal.js';
-import { DECLARED_ROWS } from './declared-rows.js';
 
 /**
  * The table. `CommandRegistry` is a mapped type over the closed set, so a name
@@ -234,10 +233,9 @@ export const COMMAND_REGISTRY: CommandRegistry = buildRegistry();
 
 /**
  * Every top-level key §9 declares for each name, in §9's order — **the accepted
- * surface, stated once**, now derived: a descriptor's own `params` first, else
- * its row in `declared-rows.ts`, and a name that declares neither throws at
- * build time (the `Record<CommandName, …>` return still makes a missing name a
- * compile error).
+ * surface, stated once**, now derived: every descriptor carries its own `params`
+ * list, and a name that declares none throws at build time (the
+ * `Record<CommandName, …>` return still makes a missing name a compile error).
  *
  * ## What this is for
  *
@@ -263,11 +261,10 @@ export const COMMAND_REGISTRY: CommandRegistry = buildRegistry();
  *
  * ## One table, and it is typed so it cannot fall behind
  *
- * Every name carries a row — from its own descriptor where the descriptor states
- * one, else from `declared-rows.ts` — so a name added to `COMMAND_NAMES` without
- * a key list throws from this table, and a key list typed into seventeen
- * `validate` functions instead would be the fifth hand-written copy of §9's
- * column that review exists to prevent.
+ * Every name's row lives on its own descriptor — so a name added to
+ * `COMMAND_NAMES` without a key list throws from this table, and a key list
+ * typed into seventeen `validate` functions instead would be the fifth
+ * hand-written copy of §9's column that review exists to prevent.
  *
  * ## The three "various" rows
  *
@@ -280,7 +277,7 @@ export const COMMAND_REGISTRY: CommandRegistry = buildRegistry();
  */
 export const DECLARED_PARAMS: Readonly<Record<CommandName, readonly string[]>> = Object.fromEntries(
   COMMAND_NAMES.map((name) => {
-    const declared = DESCRIPTORS[name].params ?? (DECLARED_ROWS as Partial<Record<CommandName, readonly string[]>>)[name];
+    const declared = DESCRIPTORS[name].params;
     if (declared === undefined) throw new Error(`${name} declares no params: give its descriptor a params list`);
     return [name, declared];
   }),

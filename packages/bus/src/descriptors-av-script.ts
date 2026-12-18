@@ -13,8 +13,8 @@
  * from the bus rather than retyping them.
  */
 
-import type { CommandDescriptor, ValidationNode } from './command.js';
-import { invalid, isRecord, limitExceeded, requireDeclaredParams, requireNode } from './params.js';
+import type { ValidationNode } from './command.js';
+import { defineCommand, invalid, isRecord, limitExceeded, requireNode } from './params.js';
 import { ok, type CommandError, type Result } from './result.js';
 
 /** The speech-rate presets a show may name (av-script.md §4, SD5). The words-per-minute values are `@caotang/script`'s. */
@@ -295,14 +295,13 @@ function isEpisode(node: ValidationNode): boolean {
 }
 
 /** `script.setShowMeta`: a show folder's settings, with their checks. */
-export const scriptSetShowMeta: CommandDescriptor<ScriptSetShowMetaParams> = {
+export const scriptSetShowMeta = defineCommand<ScriptSetShowMetaParams>('script.setShowMeta', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('script.setShowMeta', params);
-    if (!p.ok) return p;
-    const node = requireNode(snapshot, p.value, 'nodeId');
+  params: ['nodeId', 'patch'],
+  validate: (p, snapshot) => {
+    const node = requireNode(snapshot, p, 'nodeId');
     if (!node.ok) return node;
     if (!isShowFolder(node.value)) {
       return invalid(
@@ -311,21 +310,20 @@ export const scriptSetShowMeta: CommandDescriptor<ScriptSetShowMetaParams> = {
         'nodeId',
       );
     }
-    const patch = checkPatch(p.value['patch'], SHOW_META_KEYS, SHOW_CHECKS, 'a show setting');
+    const patch = checkPatch(p['patch'], SHOW_META_KEYS, SHOW_CHECKS, 'a show setting');
     if (!patch.ok) return patch;
     return ok({ nodeId: node.value.id, patch: patch.value as ShowMetaPatch });
   },
-};
+});
 
 /** `script.setEpisodeMeta`: an episode document's settings, with their checks. */
-export const scriptSetEpisodeMeta: CommandDescriptor<ScriptSetEpisodeMetaParams> = {
+export const scriptSetEpisodeMeta = defineCommand<ScriptSetEpisodeMetaParams>('script.setEpisodeMeta', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('script.setEpisodeMeta', params);
-    if (!p.ok) return p;
-    const node = requireNode(snapshot, p.value, 'nodeId');
+  params: ['nodeId', 'patch'],
+  validate: (p, snapshot) => {
+    const node = requireNode(snapshot, p, 'nodeId');
     if (!node.ok) return node;
     if (!isEpisode(node.value)) {
       return invalid(
@@ -334,8 +332,8 @@ export const scriptSetEpisodeMeta: CommandDescriptor<ScriptSetEpisodeMetaParams>
         'nodeId',
       );
     }
-    const patch = checkPatch(p.value['patch'], EPISODE_META_KEYS, EPISODE_CHECKS, 'an episode setting');
+    const patch = checkPatch(p['patch'], EPISODE_META_KEYS, EPISODE_CHECKS, 'an episode setting');
     if (!patch.ok) return patch;
     return ok({ nodeId: node.value.id, patch: patch.value as EpisodeMetaPatch });
   },
-};
+});

@@ -16,14 +16,14 @@
  */
 
 import { ok, type CommandError, type Result } from './result.js';
-import type { CommandDescriptor, ValidationNode, ValidationSnapshot } from './command.js';
+import type { ValidationNode, ValidationSnapshot } from './command.js';
 import {
+  defineCommand,
   findNode,
   invalid,
   invalidError,
   isRecord,
   limitExceededError,
-  requireDeclaredParams,
   unknownTerm,
 } from './params.js';
 
@@ -491,61 +491,57 @@ function isGoalTarget(node: ValidationNode): boolean {
  * The four descriptors
  * ------------------------------------------------------------------ */
 
-export const binderSaveFilter: CommandDescriptor<BinderSaveFilterParams> = {
+export const binderSaveFilter = defineCommand<BinderSaveFilterParams>('binder.saveFilter', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('binder.saveFilter', params);
-    if (!p.ok) return p;
-    const filter = readFilter(p.value['filter'], snapshot);
+  params: ['filter'],
+  validate: (p, snapshot) => {
+    const filter = readFilter(p['filter'], snapshot);
     if (!filter.ok) return filter;
     return ok({ filter: filter.value });
   },
-};
+});
 
-export const binderDeleteFilter: CommandDescriptor<BinderDeleteFilterParams> = {
+export const binderDeleteFilter = defineCommand<BinderDeleteFilterParams>('binder.deleteFilter', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params) => {
-    const p = requireDeclaredParams('binder.deleteFilter', params);
-    if (!p.ok) return p;
-    const filterId = p.value['filterId'];
+  params: ['filterId'],
+  validate: (p) => {
+    const filterId = p['filterId'];
     if (typeof filterId !== 'string' || filterId === '') {
       return invalid('params.filterId must name a saved filter', 'pass the id of a saved filter', 'filterId');
     }
     return ok({ filterId });
   },
-};
+});
 
-export const projectSaveGoal: CommandDescriptor<ProjectSaveGoalParams> = {
+export const projectSaveGoal = defineCommand<ProjectSaveGoalParams>('project.saveGoal', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('project.saveGoal', params);
-    if (!p.ok) return p;
-    const goal = readGoal(p.value['goal'], snapshot);
+  params: ['goal'],
+  validate: (p, snapshot) => {
+    const goal = readGoal(p['goal'], snapshot);
     if (!goal.ok) return goal;
     return ok({ goal: goal.value });
   },
-};
+});
 
-export const projectDeleteGoal: CommandDescriptor<ProjectDeleteGoalParams> = {
+export const projectDeleteGoal = defineCommand<ProjectDeleteGoalParams>('project.deleteGoal', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'inverse',
-  validate: (params) => {
-    const p = requireDeclaredParams('project.deleteGoal', params);
-    if (!p.ok) return p;
-    const goalId = p.value['goalId'];
+  params: ['goalId'],
+  validate: (p) => {
+    const goalId = p['goalId'];
     if (typeof goalId !== 'string' || goalId === '') {
       return invalid('params.goalId must name a goal', 'pass the id of a project goal', 'goalId');
     }
     return ok({ goalId });
   },
-};
+});
 
 /** The errors the store's applies raise for what only the whole list can show, in the bus's own shapes. */
 export const furnitureErrors = {

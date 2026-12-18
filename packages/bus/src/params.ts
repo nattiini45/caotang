@@ -13,7 +13,6 @@
 import { err, ok, type CommandError, type PerOpFailure, type Result } from './result.js';
 import { refusal } from './refusal.js';
 import { isFixedRootId, type CommandDescriptor, type CommandName, type ValidationNode, type ValidationSnapshot } from './command.js';
-import { DECLARED_ROWS, type DeclaredRowName } from './declared-rows.js';
 
 /** §7's own example hint, verbatim: "use binder.read_tree to list valid ids". */
 export const HINT_READ_TREE = 'use binder.read_tree to list valid ids';
@@ -155,7 +154,7 @@ function requireParams(params: unknown): Result<Record<string, unknown>, Command
  * that is told `order` is not a key of `binder.rename` can fix the call in one
  * round trip; a model told only "invalid params" retries blind.
  */
-function closedParams(
+export function requireClosedParams(
   name: CommandName,
   accepted: readonly string[],
   params: unknown,
@@ -175,14 +174,6 @@ function closedParams(
   return p;
 }
 
-/** The closed-key check for a command whose key set is still a row of declared-rows.ts. */
-export function requireDeclaredParams(
-  name: DeclaredRowName,
-  params: unknown,
-): Result<Record<string, unknown>, CommandError> {
-  return closedParams(name, DECLARED_ROWS[name], params);
-}
-
 /** A descriptor as written: its `params` key set, and a `validate` that reads the declared params root and may refuse with `need`. */
 export interface CommandDefinition<P> extends Omit<CommandDescriptor<P>, 'params' | 'validate'> {
   readonly params: readonly string[];
@@ -194,7 +185,7 @@ export function defineCommand<P>(name: CommandName, definition: CommandDefinitio
   const { params: accepted, validate } = definition;
   return {
     ...definition,
-    validate: refusing((params, snapshot) => validate(need(closedParams(name, accepted, params)), snapshot)),
+    validate: refusing((params, snapshot) => validate(need(requireClosedParams(name, accepted, params)), snapshot)),
   };
 }
 
@@ -379,7 +370,7 @@ export function optionalBoolean(
  *
  * **Whitespace counts as blank.** `['', 'n1']` is refused at index 0, not
  * silently cleaned, so the caller's payload and the emitted payload never
- * differ in length — the same reasoning `requireDeclaredParams` records for
+ * differ in length — the same reasoning `requireClosedParams` records for
  * presence.
  */
 export function requireStringArray(

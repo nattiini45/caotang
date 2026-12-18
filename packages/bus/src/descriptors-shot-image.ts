@@ -12,41 +12,39 @@
  * because only the apply reads the stored project.
  */
 
-import type { CommandDescriptor, ShotImportImageParams, ShotImportImagesParams } from './command.js';
-import { ok, type Result, type CommandError } from './result.js';
-import { invalid, isRecord, limitExceeded, requireDeclaredParams, requireNonBlankString, showValue } from './params.js';
+import type { ShotImportImageParams, ShotImportImagesParams } from './command.js';
+import { ok } from './result.js';
+import { defineCommand, invalid, isRecord, limitExceeded, requireNonBlankString, showValue } from './params.js';
 
-export const shotImportImage: CommandDescriptor<ShotImportImageParams> = {
+export const shotImportImage = defineCommand<ShotImportImageParams>('shot.importImage', {
   mutates: 'project',
   // The image is a file the writer chose, so the gate asks rather than refusing a writer's own picture. An agent cannot stage
   // bytes, so its call is refused as not-found before anything is written, the same as the cover import.
   agentRisk: 'write-confirm',
   undo: 'inverse',
   asyncApply: true,
-  validate: (params): Result<ShotImportImageParams, CommandError> => {
-    const p = requireDeclaredParams('shot.importImage', params);
-    if (!p.ok) return p;
-    const nodeId = requireNonBlankString(p.value, 'nodeId', { maxChars: 64 });
+  params: ['nodeId', 'stagingId'],
+  validate: (p) => {
+    const nodeId = requireNonBlankString(p, 'nodeId', { maxChars: 64 });
     if (!nodeId.ok) return nodeId;
-    const stagingId = requireNonBlankString(p.value, 'stagingId', { maxChars: 64 });
+    const stagingId = requireNonBlankString(p, 'stagingId', { maxChars: 64 });
     if (!stagingId.ok) return stagingId;
     return ok({ nodeId: nodeId.value, stagingId: stagingId.value });
   },
-};
+});
 
 /** The most pictures one `shot.importImages` takes: more than a board or a sheet comfortably holds. */
 export const SHOT_IMPORT_IMAGES_MAX = 200;
 
-export const shotImportImages: CommandDescriptor<ShotImportImagesParams> = {
+export const shotImportImages = defineCommand<ShotImportImagesParams>('shot.importImages', {
   mutates: 'project',
   agentRisk: 'write-confirm',
   // One entry for the batch: its restore puts every shot's stored value back, so one Undo takes back every picture the batch set.
   undo: 'compensable',
   asyncApply: true,
-  validate: (params): Result<ShotImportImagesParams, CommandError> => {
-    const p = requireDeclaredParams('shot.importImages', params);
-    if (!p.ok) return p;
-    const list = p.value['items'];
+  params: ['items'],
+  validate: (p) => {
+    const list = p['items'];
     if (!Array.isArray(list) || list.length === 0) {
       return invalid(`params.items must be a non-empty array of {nodeId, stagingId}, got ${showValue(list)}`, 'pass one entry for each picture', 'items');
     }
@@ -76,4 +74,4 @@ export const shotImportImages: CommandDescriptor<ShotImportImagesParams> = {
     }
     return ok({ items });
   },
-};
+});
