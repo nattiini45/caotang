@@ -58,12 +58,12 @@
     },
     "chunks/settings": {
       "de": {
-        "total": 787,
-        "translated": 787,
+        "total": 781,
+        "translated": 781,
         "untranslated": 0,
         "missing": 0,
         "fuzzy": 0,
-        "sameAsEnglish": 24,
+        "sameAsEnglish": 23,
         "completion": 100
       }
     },

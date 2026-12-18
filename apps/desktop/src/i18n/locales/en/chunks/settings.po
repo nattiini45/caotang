@@ -1435,11 +1435,6 @@ msgstr "Extensions"
 msgid "External tool servers are connected by you, one at a time. Caotang does not reach a server until you connect it, and every call an agent makes to a server asks you first."
 msgstr "External tool servers are connected by you, one at a time. Caotang does not reach a server until you connect it, and every call an agent makes to a server asks you first."
 
-#. Interpolated values: model, provider, values
-#: apps/desktop/src/components/RequestParamsFields.tsx
-msgid "Extra high"
-msgstr "Extra high"
-
 #. Interpolated values: count, number, total
 #: apps/desktop/src/components/ProviderFormParts.tsx
 msgid "Extra request headers (optional)"
@@ -1559,11 +1554,6 @@ msgstr "Hide"
 #: apps/desktop/src/components/ContextSection.tsx
 msgid "Hide the prompt for a scene"
 msgstr "Hide the prompt for a scene"
-
-#. Interpolated values: model, provider, values
-#: apps/desktop/src/components/RequestParamsFields.tsx
-msgid "High"
-msgstr "High"
 
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
@@ -1796,11 +1786,6 @@ msgstr "Loading the models…"
 msgid "Looks like a key from <0>{detectedName}</0>."
 msgstr "Looks like a key from <0>{detectedName}</0>."
 
-#. Interpolated values: model, provider, values
-#: apps/desktop/src/components/RequestParamsFields.tsx
-msgid "Low"
-msgstr "Low"
-
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
 msgid "Lower-case letters, digits and hyphens. It names the macro in the agent panel’s history and in logs."
@@ -1834,11 +1819,6 @@ msgstr "Mark the changes for review"
 msgid "Marking keeps the agent’s new text in the scene and underlines or strikes only the words that changed, so you can keep or put back each change. The agent’s text is already saved when the marks appear, so other tools and git see the accepted version, and rejecting a change is what edits the file. It covers prose scenes only, not Ink or Fountain. Closing the tab with changes still marked keeps the agent’s text. A new agent edit accepts any earlier marks first. The choice applies the next time you open a document."
 msgstr "Marking keeps the agent’s new text in the scene and underlines or strikes only the words that changed, so you can keep or put back each change. The agent’s text is already saved when the marks appear, so other tools and git see the accepted version, and rejecting a change is what edits the file. It covers prose scenes only, not Ink or Fountain. Closing the tab with changes still marked keeps the agent’s text. A new agent edit accepts any earlier marks first. The choice applies the next time you open a document."
 
-#. Interpolated values: model, provider, values
-#: apps/desktop/src/components/RequestParamsFields.tsx
-msgid "Max"
-msgstr "Max"
-
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/Settings.tsx
@@ -1870,11 +1850,6 @@ msgstr "MCP tool"
 #: apps/desktop/src/components/WallpaperSettings.tsx
 msgid "Meadow"
 msgstr "Meadow"
-
-#. Interpolated values: model, provider, values
-#: apps/desktop/src/components/RequestParamsFields.tsx
-msgid "Medium"
-msgstr "Medium"
 
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
@@ -2124,11 +2099,6 @@ msgstr "Note"
 #: apps/desktop/src/app/extensions-commands.ts
 msgid "nothing changes"
 msgstr "nothing changes"
-
-#. Interpolated values: model, provider, values
-#: apps/desktop/src/components/RequestParamsFields.tsx
-msgid "Off"
-msgstr "Off"
 
 #. Interpolated values: model, provider, values
 #: apps/desktop/src/components/RequestParamsFields.tsx

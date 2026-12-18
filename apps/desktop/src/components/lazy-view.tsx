@@ -166,7 +166,8 @@ function LoadingLine({ label, variant }: { readonly label: string; readonly vari
   );
 }
 
-function reloadPage(): void {
+/** Reloads the page, the one answer a failed chunk load cannot still want from the running tab. */
+export function reloadPage(): void {
   window.location.reload();
 }
 

@@ -12,6 +12,7 @@ import { TOOL_NAMES, metadataFor, validateMcpReadHook, type McpReadHook } from '
 import { newId } from '@caotang/ids';
 import { MCP_HOOK_LIMIT, mcpHooksForProject } from '../app/mcp-hooks.js';
 import type { AppServices } from '../app/services.js';
+import { SelectCaret } from './form-parts.js';
 import './mcp-hook-settings.css';
 
 type Target = Pick<McpReadHook, 'serverKey' | 'toolName' | 'pin'>;
@@ -21,10 +22,6 @@ const triggerTools = TOOL_NAMES.filter(name => {
   const meta = metadataFor(name);
   return name !== 'agent.delegate' && meta !== undefined && meta.risk !== 'meta' && meta.externalOnly !== true;
 });
-
-function SelectCaret(): ReactNode {
-  return <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>;
-}
 
 export function McpHookSettings({ projectId, services }: { readonly projectId: string; readonly services: AppServices }): ReactNode {
   const settings = useSyncExternalStore(services.settings.subscribe, services.settings.current);

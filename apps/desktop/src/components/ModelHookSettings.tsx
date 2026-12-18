@@ -13,6 +13,7 @@ import { MODEL_HOOK_LIMIT, MODEL_HOOK_PROMPT_MAX, MODEL_HOOK_TOOLS, type ModelHo
 import { newId } from '@caotang/ids';
 import { canTransformModelHook, modelHooksForProject } from '../app/model-hooks.js';
 import type { AppServices } from '../app/services.js';
+import { SelectCaret } from './form-parts.js';
 import './mcp-hook-settings.css';
 
 const events = ['tool.before', 'tool.after', 'turn.end'] as const;
@@ -24,10 +25,6 @@ const eventLabel = (event: ModelHook['event']): string => {
   }
 };
 type Draft = Omit<Extract<ModelHook, { event: 'turn.end' }>, 'id'> | Omit<Exclude<ModelHook, { event: 'turn.end' }>, 'id'>;
-
-function SelectCaret(): ReactNode {
-  return <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4" /></svg>;
-}
 
 export function ModelHookSettings({ projectId, services }: { readonly projectId: string; readonly services: Pick<AppServices, 'db' | 'settings'> }): ReactNode {
   const settings = useSyncExternalStore(services.settings.subscribe, services.settings.current);
