@@ -19,7 +19,7 @@
  */
 
 import type * as PdfLib from 'pdf-lib';
-import type { RtlScript } from '@caotang/pdf-fonts';
+import { SHAPED_SCRIPT_FONTS, type RtlScript } from '@caotang/pdf-fonts';
 import type { Shape } from '@caotang/pdf-fonts/shaper';
 import type { Font } from '@pdf-lib/fontkit';
 
@@ -71,10 +71,11 @@ export class RtlFace {
 /** An Arabic or Hebrew font as it is embedded in one PDF (cid-embedding.ts). */
 export class RtlEmbedding extends CidEmbedding {
   constructor(lib: typeof PdfLib, doc: PdfLib.PDFDocument, readonly face: RtlFace) {
+    const info = SHAPED_SCRIPT_FONTS[face.script];
     super(lib, doc, face.font, {
-      resource: face.script === 'arabic' ? 'NotoArabic' : 'NotoHebrew',
-      tag: face.script === 'arabic' ? 'CAOTAR' : 'CAOTHE',
-      postscriptName: face.font.postscriptName ?? (face.script === 'arabic' ? 'NotoSansArabic-Regular' : 'NotoSansHebrew-Regular'),
+      resource: info.resource,
+      tag: info.tag,
+      postscriptName: face.font.postscriptName ?? info.postscriptName,
     }, true);
   }
 }
