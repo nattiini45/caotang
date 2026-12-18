@@ -64,6 +64,18 @@ export interface RetentionRoot {
   list(): Promise<RetentionRootListing>;
 }
 
+/** Resolves a root's value whether it was given directly or by an async reader. */
+async function resolveSource<T>(source: T | (() => Promise<T>)): Promise<T> {
+  return typeof source === 'function' ? await (source as () => Promise<T>)() : source;
+}
+
+/** Adds one reason to an id's retention list, ignoring a repeat of the same reason. */
+function addRetentionReason(ids: Map<string, string[]>, id: string, reason: string): void {
+  const list = ids.get(id);
+  if (list === undefined) ids.set(id, [reason]);
+  else if (!list.includes(reason)) ids.set(id, [...list, reason]);
+}
+
 /** A root that already knows its ids: always authoritative. */
 export function idsRetentionRoot(name: string, entries: Iterable<readonly [string, readonly string[]]>): RetentionRoot {
   const ids = new Map<string, readonly string[]>(entries);
@@ -75,14 +87,10 @@ export function textsRetentionRoot(name: string, texts: readonly string[] | (() 
   return {
     name,
     list: async () => {
-      const given = typeof texts === 'function' ? await texts() : texts;
+      const given = await resolveSource(texts);
       const ids = new Map<string, string[]>();
       for (const text of given) {
-        for (const id of assetIdsInText(text)) {
-          const list = ids.get(id);
-          if (list === undefined) ids.set(id, ['named in text']);
-          else if (!list.includes('named in text')) ids.set(id, [...list, 'named in text']);
-        }
+        for (const id of assetIdsInText(text)) addRetentionReason(ids, id, 'named in text');
       }
       return { authoritative: true, ids };
     },
@@ -94,7 +102,7 @@ export function valueRetentionRoot(name: string, value: unknown | (() => Promise
   return {
     name,
     list: async () => {
-      const given = typeof value === 'function' ? await value() : value;
+      const given = await resolveSource(value);
       const ids = new Map<string, string[]>();
       for (const id of assetIdsInValue(given)) ids.set(id, ['named in a stored value']);
       return { authoritative: true, ids };
@@ -190,21 +198,29 @@ export function assetIdPathsIn(value: unknown, assetId: string, at = 'manifest')
  * The roots the store derives from project state
  * ------------------------------------------------------------------ */
 
-/** The asset ids a shot's vendor prompt references name (`shot.vendorRefs[vendor].references[].assetId`). */
-function vendorRefsOfShot(shot: unknown): string[] {
+/** The stored vendor-reference objects of a shot (`shot.vendorRefs[vendor].references[]`), read tolerantly. */
+function vendorReferenceObjects(shot: unknown): Record<string, unknown>[] {
   if (typeof shot !== 'object' || shot === null) return [];
   const vendorRefs = (shot as Record<string, unknown>)['vendorRefs'];
   if (typeof vendorRefs !== 'object' || vendorRefs === null) return [];
-  const ids: string[] = [];
+  const references: Record<string, unknown>[] = [];
   for (const entry of Object.values(vendorRefs)) {
     if (typeof entry !== 'object' || entry === null) continue;
-    const references = (entry as Record<string, unknown>)['references'];
-    if (!Array.isArray(references)) continue;
-    for (const reference of references) {
-      if (typeof reference !== 'object' || reference === null) continue;
-      const assetId = (reference as Record<string, unknown>)['assetId'];
-      if (typeof assetId === 'string' && isAssetId(assetId)) ids.push(assetId);
+    const list = (entry as Record<string, unknown>)['references'];
+    if (!Array.isArray(list)) continue;
+    for (const reference of list) {
+      if (typeof reference === 'object' && reference !== null) references.push(reference as Record<string, unknown>);
     }
+  }
+  return references;
+}
+
+/** The asset ids a shot's vendor prompt references name (`shot.vendorRefs[vendor].references[].assetId`). */
+function vendorRefsOfShot(shot: unknown): string[] {
+  const ids: string[] = [];
+  for (const reference of vendorReferenceObjects(shot)) {
+    const assetId = reference['assetId'];
+    if (typeof assetId === 'string' && isAssetId(assetId)) ids.push(assetId);
   }
   return ids;
 }
@@ -292,13 +308,18 @@ export function previewSweep(input: {
   const recordIds = new Set(records.map((record) => record.id));
   const recordFiles = new Set(records.map((record) => record.file));
   const uses = collectUses(usesSnapshotOfState(input.state));
+  // The rules that keep a listed file out of the sweep, as data: a record names it, a use names it, or a retention root does.
+  const keptRules: readonly ((name: string, assetId: string) => boolean)[] = [
+    (_name, assetId) => recordIds.has(assetId),
+    (name) => recordFiles.has(name),
+    (_name, assetId) => uses.has(assetId),
+    (_name, assetId) => input.retention.ids.has(assetId),
+  ];
   const candidates: SweepCandidate[] = [];
   for (const name of input.listing.files) {
     const parsed = parseAssetFileName(name);
     if (parsed === undefined) continue;
-    if (recordIds.has(parsed.assetId) || recordFiles.has(name)) continue;
-    if (uses.has(parsed.assetId)) continue;
-    if (input.retention.ids.has(parsed.assetId)) continue;
+    if (keptRules.some((kept) => kept(name, parsed.assetId))) continue;
     candidates.push({ file: name, path: `assets/${name}`, assetId: parsed.assetId });
   }
   return { ok: true, candidates };
@@ -363,13 +384,13 @@ export interface SweepReport {
  */
 export async function executeSweep(state: ProjectState, port: SweepPort): Promise<SweepReport> {
   const empty: SweepReport = { candidates: 0, removed: [], remaining: [] };
-  const first = previewSweep({ listing: await port.list(), state, retention: await port.listRetention() });
+  /** Reads the listing and every retention root afresh and previews what it offers now. */
+  const previewNow = async (): Promise<SweepPreview> => previewSweep({ listing: await port.list(), state, retention: await port.listRetention() });
+  const first = await previewNow();
   if (!first.ok) return { ...empty, refused: first.reason };
   // The recheck: a root that appeared, a listing that changed, or a root that became unreadable between the
   // preview and the removal stops the file from being deleted.
-  const listing = await port.list();
-  const retention = await port.listRetention();
-  const again = previewSweep({ listing, state, retention });
+  const again = await previewNow();
   if (!again.ok) return { ...empty, refused: again.reason };
   const wanted = new Set(first.candidates.map((candidate) => candidate.path));
   const still = again.candidates.filter((candidate) => wanted.has(candidate.path));
@@ -385,9 +406,7 @@ export async function executeSweep(state: ProjectState, port: SweepPort): Promis
       // that began naming it while an earlier file was being removed (an unsaved body reaching the pending journal, an undo group).
       // The hold keeps the project state from gaining a new use while these reads await. A record or a use that appeared since the
       // recheck, from a command this sweep is not gated against, keeps its file too.
-      const listingNow = await port.list();
-      const retentionNow = await port.listRetention();
-      const live = previewSweep({ listing: listingNow, state, retention: retentionNow });
+      const live = await previewNow();
       if (!live.ok || !live.candidates.some((still) => still.path === candidate.path)) {
         remaining.push(candidate.path);
         continue;
@@ -436,17 +455,18 @@ export async function planRelinkPairs(
   const records = recordsOf(state);
   const recordIds = new Set(records.map((record) => record.id));
   const recordFiles = new Set(records.map((record) => record.file));
+  const candidates = [...listing.files].sort().flatMap((name) => {
+    const parsed = parseAssetFileName(name);
+    return parsed === undefined || recordFiles.has(name) || recordIds.has(parsed.assetId) ? [] : [{ name, assetId: parsed.assetId }];
+  });
   const pairs: RelinkPair[] = [];
   for (const record of records) {
     if (listing.files.includes(record.file)) continue;
-    for (const name of [...listing.files].sort()) {
-      if (recordFiles.has(name)) continue;
-      const parsed = parseAssetFileName(name);
-      if (parsed === undefined || recordIds.has(parsed.assetId)) continue;
-      const bytes = await port.readBytes(`assets/${name}`);
+    for (const candidate of candidates) {
+      const bytes = await port.readBytes(`assets/${candidate.name}`);
       if (bytes === undefined || bytes === null) continue;
       if ((await hash(bytes)) === record.sha256) {
-        pairs.push({ assetId: record.id, file: name });
+        pairs.push({ assetId: record.id, file: candidate.name });
         break;
       }
     }
@@ -494,42 +514,6 @@ export function unknownInlineShapes(body: string, assetId: string, fileExtension
   return shapes;
 }
 
-/** The fields of a manifest that reference an asset id and that a working-copy batch rewrites. */
-export interface RewrittenRefs {
-  /** `manifest.project.coverAssetId`, before the batch. */
-  readonly cover: string | null | undefined;
-  /** The tree nodes whose `shot.image` named the asset, by node id. */
-  readonly shots: ReadonlyMap<string, unknown>;
-  /** The codex entries whose `visualRefs` named it, by entry id. */
-  readonly codex: ReadonlyMap<string, unknown>;
-  /** The comic-page nodes whose panels named it, by node id. */
-  readonly panels: ReadonlyMap<string, unknown>;
-  /** The shot nodes whose vendor references named it, by node id. */
-  readonly vendor: ReadonlyMap<string, unknown>;
-}
-
-/**
- * Reads the typed references to `assetId` out of a manifest, tolerantly: anything stored is read as it lies,
- * so a reference the writer's newer build wrote is still found. Returns the references found, so the caller
- * can rewrite them and then refuse what is left (an unknown shape) via {@link assetIdPathsIn}.
- */
-export function typedRefsOf(manifest: ProjectState['manifest'], assetId: string): RewrittenRefs {
-  const shots = new Map<string, unknown>();
-  const panels = new Map<string, unknown>();
-  const vendor = new Map<string, unknown>();
-  for (const node of manifest.tree) {
-    const shot = node.shot as Record<string, unknown> | undefined;
-    if (shot !== undefined && shot['image'] === assetId) shots.set(node.id, shot['image']);
-    if (panelPictureRefs(node.comicPage).some((ref) => ref.assetId === assetId)) panels.set(node.id, node.comicPage);
-    if (vendorRefsOfShot(shot).includes(assetId)) vendor.set(node.id, shot);
-  }
-  const codex = new Map<string, unknown>();
-  for (const entry of manifest.codex ?? []) {
-    if (entry.visualRefs?.includes(assetId) === true) codex.set(entry.id, entry.visualRefs);
-  }
-  return { cover: manifest.project?.coverAssetId, shots, codex, panels, vendor };
-}
-
 /** Rewrites every typed reference to `fromId` in the manifest to `toId`. Mutates the manifest's own arrays and fields. */
 export function rewriteTypedRefs(manifest: ProjectState['manifest'], fromId: string, toId: string, options: { readonly links?: boolean } = {}): void {
   const record = manifest as unknown as Record<string, unknown>;
@@ -541,18 +525,8 @@ export function rewriteTypedRefs(manifest: ProjectState['manifest'], fromId: str
     const shot = node.shot as Record<string, unknown> | undefined;
     if (shot !== undefined && shot['image'] === fromId) shot['image'] = toId;
     if (shot !== undefined) {
-      const vendorRefs = shot['vendorRefs'];
-      if (typeof vendorRefs === 'object' && vendorRefs !== null) {
-        for (const entry of Object.values(vendorRefs)) {
-          if (typeof entry !== 'object' || entry === null) continue;
-          const references = (entry as Record<string, unknown>)['references'];
-          if (!Array.isArray(references)) continue;
-          for (const reference of references) {
-            if (typeof reference === 'object' && reference !== null && (reference as Record<string, unknown>)['assetId'] === fromId) {
-              (reference as Record<string, unknown>)['assetId'] = toId;
-            }
-          }
-        }
+      for (const reference of vendorReferenceObjects(shot)) {
+        if (reference['assetId'] === fromId) reference['assetId'] = toId;
       }
     }
     const page = node.comicPage as Record<string, unknown> | undefined;
@@ -653,17 +627,12 @@ export class UndoRetentionLedger {
 export function undoGroupRetention(groups: readonly { readonly entries: readonly { readonly kind: string; readonly commandId: string; readonly inverse?: unknown }[] }[], ledger: UndoRetentionLedger): { ids: ReadonlyMap<string, readonly string[]> } {
   ledger.reconcile(groups.flatMap((group) => group.entries.map((entry) => entry.commandId)));
   const ids = new Map<string, string[]>();
-  const add = (id: string, reason: string): void => {
-    const list = ids.get(id);
-    if (list === undefined) ids.set(id, [reason]);
-    else if (!list.includes(reason)) ids.set(id, [...list, reason]);
-  };
   for (const group of groups) {
     for (const entry of group.entries) {
       if (entry.kind === 'inverse' && entry.inverse !== undefined) {
-        for (const id of assetIdsInValue(entry.inverse)) add(id, `an open undo group's inverse of ${entry.commandId}`);
+        for (const id of assetIdsInValue(entry.inverse)) addRetentionReason(ids, id, `an open undo group's inverse of ${entry.commandId}`);
       }
-      for (const id of ledger.idsOf(entry.commandId)) add(id, `an open undo group's capture of ${entry.commandId}`);
+      for (const id of ledger.idsOf(entry.commandId)) addRetentionReason(ids, id, `an open undo group's capture of ${entry.commandId}`);
     }
   }
   return { ids };
