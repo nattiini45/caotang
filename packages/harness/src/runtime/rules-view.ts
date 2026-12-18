@@ -23,6 +23,7 @@ import {
 } from '../rules.js';
 import type { CallParams, TurnContext } from '../types.js';
 import { approved } from './gate.js';
+import { defined } from '../util.js';
 
 const NO_WITHHELD: ReadonlySet<string> = new Set();
 const NO_TARGETS: CallTargets = Object.freeze({ reads: [], writes: [] });
@@ -99,7 +100,7 @@ export function createRulesView(state: ProjectState, provider: RulesProvider | u
         }
       }
     }
-    return { verdict, ...(targets === undefined ? {} : { targets }) };
+    return { verdict, ...defined({ targets }) };
   };
 
   const denialOf = ({ verdict, targets }: ReturnType<RulesView['verdictFor']>, tool: string): CommandError | undefined =>

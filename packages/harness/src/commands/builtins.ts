@@ -11,7 +11,7 @@ import { EXPORT_FORMATS } from '@caotang/bus';
 
 import type { PlanStep } from '../plan.js';
 import { SYNOPSIS_MAX_DOCS } from '../tools/ports.js';
-import { quote } from '../util.js';
+import { defined, quote } from '../util.js';
 import type { BuiltinCommand, BuiltinCommandName, DocLookup, ParsedSlash, SlashArgument, SlashContext, SlashResolution } from './slash.js';
 
 const arg = (name: string, hint: string, kind: SlashArgument['kind'], required: boolean, values?: readonly string[]): SlashArgument => ({
@@ -19,7 +19,7 @@ const arg = (name: string, hint: string, kind: SlashArgument['kind'], required: 
   hint,
   kind,
   required,
-  ...(values === undefined ? {} : { values }),
+  ...defined({ values }),
 });
 
 const DRAFT_MODES = ['draft', 'continue'] as const;
@@ -55,7 +55,7 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
 const named = (list: readonly string[]): string => list.map(quote).join(', ');
 
 function ask(command: BuiltinCommandName, missing: SlashArgument, message: string, candidates?: readonly string[]): SlashResolution {
-  return { kind: 'ask', command, missing, message: `/${command}: ${message}`, ...(candidates === undefined ? {} : { candidates }) };
+  return { kind: 'ask', command, missing, message: `/${command}: ${message}`, ...defined({ candidates }) };
 }
 
 const argOf = (command: BuiltinCommand, name: string): SlashArgument => command.args.find((candidate) => candidate.name === name) ?? (command.args[0] as SlashArgument);
@@ -98,7 +98,7 @@ function draft(command: BuiltinCommand, parsed: ParsedSlash, context: SlashConte
     }
   }
   const instruction = parsed.brief ?? (mode === 'continue' ? 'Continue the scene from where it stops.' : 'Draft the scene from its synopsis and notes.');
-  const params = { doc: found.id, instruction, ...(mode === undefined ? {} : { mode }), ...(words === undefined ? {} : { target_words: words }) };
+  const params = { doc: found.id, instruction, ...defined({ mode }), ...defined({ target_words: words }) };
   const about = words === undefined ? '' : ` (about ${words} words)`;
   const intent = `${mode === 'continue' ? 'Continue' : 'Draft'} ${quote(found.title)}${about}`;
   return planOf('draft', intent, step('scene.draft', params, mode === 'continue' ? `${quote(found.title)} continues with new text` : `${quote(found.title)} holds a new draft`));
@@ -121,7 +121,7 @@ function synopses(command: BuiltinCommand, parsed: ParsedSlash, context: SlashCo
   return planOf(
     'synopses',
     `Fill the ${docs.length === 1 ? 'synopsis' : 'synopses'} of ${named(titles)}`,
-    step('synopsis.fill', { docs: docs.map((doc) => doc.id), ...(source === undefined ? {} : { source }) }, `${named(titles)} ${docs.length === 1 ? 'has a synopsis' : 'have synopses'}`),
+    step('synopsis.fill', { docs: docs.map((doc) => doc.id), ...defined({ source }) }, `${named(titles)} ${docs.length === 1 ? 'has a synopsis' : 'have synopses'}`),
   );
 }
 

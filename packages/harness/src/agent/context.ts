@@ -40,7 +40,7 @@ import {
 import type { ChatMessage, MessageContent, ModelLimits } from '@caotang/gateway';
 import { contentTokens, partsOf, promptTokensOf } from '@caotang/gateway';
 import type { ProjectState } from '@caotang/store';
-import { isRecord } from '../util.js';
+import { defined, isRecord } from '../util.js';
 
 export function contextOverridesOk(value: unknown): value is ContextOverrides {
   return isRecord(value) && Object.keys(value).every((key) => key === 'include' || key === 'exclude') && ['include', 'exclude'].every((key) => {
@@ -208,12 +208,12 @@ export function createContextPort(options: ContextPortOptions): ContextPort {
     return {
       state: request.state ?? stateOf(),
       ...(withheld === undefined || withheld.size === 0 ? {} : { withheld }),
-      ...(request.turns === undefined ? {} : { turns: request.turns }),
-      ...(request.sessionSummary === undefined ? {} : { sessionSummary: request.sessionSummary }),
-      ...(request.sessionKeepTurns === undefined ? {} : { sessionKeepTurns: request.sessionKeepTurns }),
-      ...(request.readPolicy === undefined ? {} : { readPolicy: request.readPolicy }),
-      ...(request.activity === undefined ? {} : { activity: request.activity }),
-      ...(request.nonce === undefined ? {} : { nonce: request.nonce }),
+      ...defined({ turns: request.turns }),
+      ...defined({ sessionSummary: request.sessionSummary }),
+      ...defined({ sessionKeepTurns: request.sessionKeepTurns }),
+      ...defined({ readPolicy: request.readPolicy }),
+      ...defined({ activity: request.activity }),
+      ...defined({ nonce: request.nonce }),
     };
   };
   // A call that names its own destination's limits is assembled and priced for that model, not the port's (context-assembly §5).
@@ -324,7 +324,7 @@ export function mergePreviews(previews: readonly PromptPreview[]): PromptPreview
       included: previews.flatMap((preview) => preview.storySoFar.included),
       omittedOlder: sum(previews.map((preview) => preview.storySoFar.omittedOlder)),
     },
-    ...(first.window === undefined ? {} : { window: first.window }),
-    ...(cost === undefined ? {} : { cost }),
+    ...defined({ window: first.window }),
+    ...defined({ cost }),
   };
 }

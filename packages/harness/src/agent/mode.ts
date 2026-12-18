@@ -15,7 +15,7 @@
  * instead of being forwarded to `decide`.
  */
 
-import { canonicalJson } from '../util.js';
+import { canonicalJson, defined } from '../util.js';
 import { PICTURE_ACCEPT_EDITS_TOOLS } from '../tools/pictures.js';
 
 export const PERMISSION_MODES = ['plan-only', 'ask', 'accept-edits', 'auto'] as const;
@@ -155,7 +155,7 @@ export function addUse(a: BudgetUse, b: BudgetUse): BudgetUse {
   return {
     modelCalls: a.modelCalls + b.modelCalls,
     tokens: a.tokens + b.tokens,
-    ...(costUsd === undefined ? {} : { costUsd }),
+    ...defined({ costUsd }),
     wordsChanged: a.wordsChanged + b.wordsChanged,
     documents: a.documents + b.documents,
     steps: a.steps + b.steps,

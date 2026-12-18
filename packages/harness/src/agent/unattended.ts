@@ -13,6 +13,7 @@ import type { RunLimits, BudgetMeter, BudgetStop } from './budget.js';
 import type { Decision, PendingCard, TurnReport } from './events.js';
 import type { PlanStep } from '../plan.js';
 import type { Goal, GoalRun } from './goal.js';
+import { defined } from '../util.js';
 
 /** A job an unattended run works through, one at a time. */
 export type UnattendedJob =
@@ -187,7 +188,7 @@ export async function runUnattendedJobs(
     runId: `unattended-${startedAt}`,
     startedAt,
     endedAt: now(),
-    ...(stop === undefined ? {} : { stop }),
+    ...defined({ stop }),
     jobs: rows,
     spend: options.meter.spend(),
   };

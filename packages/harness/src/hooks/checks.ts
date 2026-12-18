@@ -11,7 +11,7 @@ import { countBody, getBody, nodeById, type ProjectState, type TreeNode } from '
 import { metadataFor } from '../metadata.js';
 import { projectScanInput } from '../scan-worker.js';
 import { countIn, excludedBy, heldFile } from '../tools/coherence.js';
-import { firstCodePoints, quote } from '../util.js';
+import { defined, firstCodePoints, quote } from '../util.js';
 import { proseOf } from './prose.js';
 import { HOOK_TEXT_CAP, type HookDeps, type HookInput } from './types.js';
 import { countWholeWord, foldText } from './words.js';
@@ -125,7 +125,7 @@ function coherenceCheck(check: Extract<HookCheck, { kind: 'coherence' }>, input:
   const excluded = excludedBy(hidden);
   const outcome = scanTool(
     { scope, checks: [...check.checks] as DeterministicCheckId[] },
-    { state: view, file, excludedDocIds: projected?.excludedDocIds, now: new Date(0), detector: countIn, ...(excluded === undefined ? {} : { isExcluded: excluded }) },
+    { state: view, file, excludedDocIds: projected?.excludedDocIds, now: new Date(0), detector: countIn, ...defined({ isExcluded: excluded }) },
   );
   if (!outcome.ok) throw new Error(outcome.message);
   const run = outcome.file?.runs.find((candidate) => candidate.id === outcome.data.runId);

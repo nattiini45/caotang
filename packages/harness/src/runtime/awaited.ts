@@ -19,7 +19,7 @@ import { withheldAnywhere } from '../rules.js';
 import { skillToolRefusal, type SkillLoads } from '../tools/skills.js';
 import type { AsyncToolPort, CallParams, PortToolName, ToolCall, ToolEntry, ToolOutcome, TurnContext } from '../types.js';
 import { checkParams } from '../validate.js';
-import { canonicalJson, isRecord } from '../util.js';
+import { canonicalJson, defined, isRecord } from '../util.js';
 import { fingerprintOf, hookBlocked, identityRefusal, replayMismatch, scopeTurn, type Prepared } from './gate.js';
 import { noteOf, notesOf, withNotes, type HookBridge } from './hook-bridge.js';
 import type { Ran } from './outcomes.js';
@@ -253,7 +253,7 @@ export function createAwaitedCalls(deps: AwaitedDeps) {
           callId: call.callId,
           ms: Math.max(0, clock() - start),
           decision: { action: block ? 'block' : 'warn', reason },
-          ...(report.reason === undefined ? {} : { failed: report.reason }),
+          ...defined({ failed: report.reason }),
         }, params);
         if (blocked !== undefined) return blocked;
       }

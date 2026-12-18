@@ -16,7 +16,7 @@ import { TOOL_NAMES, metadataFor, mirroredToolNames, type ToolMetadata } from '.
 import { ANY_NODE, descendantsOf, resolveNode } from './resolve.js';
 import { globMatches } from './rules.js';
 import type { CallParams } from './types.js';
-import { isRecord, messageOf, quote } from './util.js';
+import { defined, isRecord, messageOf, quote } from './util.js';
 import { runCheck, type Failure } from './hooks/checks.js';
 import { HOOK_SLOW_MS, type HookDeps, type HookDecision, type HookInput, type HookRun, type HookRunner, type HookSource, type HookSpec } from './hooks/types.js';
 
@@ -135,10 +135,10 @@ export function createHookRunner(source: HookSource, deps: HookDeps): HookRunner
         name: spec.name,
         event: input.event,
         tool: input.tool,
-        ...(input.callId === undefined ? {} : { callId: input.callId }),
+        ...defined({ callId: input.callId }),
         decision,
         ms,
-        ...(failed === undefined ? {} : { failed }),
+        ...defined({ failed }),
       });
       if (decision.action === 'block') break;
     }

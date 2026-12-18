@@ -29,6 +29,7 @@ import {
   type DraftPayload,
   type Handoff,
 } from './roles.js';
+import { defined } from '../util.js';
 
 /** The layers the critic reads: the project and the codex. The prose tail (L4/L5) and the turn history (L6) are not its business. */
 const CRITIC_LAYERS: ReadonlySet<string> = new Set(['LI', 'L1', 'L2', 'L3']);
@@ -126,7 +127,7 @@ export async function reviewSceneDraft(
   } catch (error) {
     critiqueError = error instanceof Error ? error.message : 'the critique call failed';
   }
-  return { critique, ...(critiqueError === undefined ? {} : { critiqueError }), continuity, serious: reviewIsSerious(critique, continuity) };
+  return { critique, ...defined({ critiqueError }), continuity, serious: reviewIsSerious(critique, continuity) };
 }
 
 /** The notes the writer ticked, as the reviser's added brief: direction, never replacement prose. */

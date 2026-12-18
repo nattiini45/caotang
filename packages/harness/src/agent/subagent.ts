@@ -36,7 +36,7 @@ import type { ToolListing } from '../runtime.js';
 import type { ProjectState } from '@caotang/store';
 import { SUBAGENT_BLURBS, type DelegateParams, type SubagentName } from '../tools/delegate.js';
 import type { ToolCall, ToolOutcome } from '../types.js';
-import { canonicalJson } from '../util.js';
+import { canonicalJson, defined } from '../util.js';
 import { dropLinesOf, type ContextPort, type LanguagePolicy } from './context.js';
 import { assistantOf, complete, spendOf, TurnStopped, type ModelCall } from './drafting.js';
 import type { TraceEntry } from './events.js';
@@ -283,10 +283,10 @@ export function createSubagentRunner(host: SubagentHost): SubagentRunner {
         const scope = params.scope === undefined ? {} : { scope: params.scope };
         const assembled = host.context.assemble({
           nonce: turnNonce(parent.turnId),
-          ...(parent.chapterState === undefined ? {} : { state: parent.chapterState }),
-          task: { tool: 'delegate', instruction: `Brief: ${params.brief}`, params: { agent: spec.name }, ...scope, ...(parent.contextOverrides === undefined ? {} : { overrides: parent.contextOverrides }) },
+          ...defined({ state: parent.chapterState }),
+          task: { tool: 'delegate', instruction: `Brief: ${params.brief}`, params: { agent: spec.name }, ...scope, ...defined({ overrides: parent.contextOverrides }) },
           role: system,
-          ...(parent.languages === undefined ? {} : { languages: parent.languages }),
+          ...defined({ languages: parent.languages }),
         });
         dropped = dropLinesOf(assembled.prompt);
         const messages: ChatMessage[] = [...assembled.messages];

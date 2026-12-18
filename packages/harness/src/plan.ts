@@ -34,6 +34,7 @@ import type { HookRun } from './hooks.js';
 import { param, type ObjectSpec } from './schema.js';
 import { checkParams } from './validate.js';
 import type { CallParams, ToolCall, ToolOutcome, ToolValue, TurnContext } from './types.js';
+import { defined } from './util.js';
 
 /** The plan step bound, one number for every batch surface the planner can carry. `OPS_MAX` is the structural batch limit. */
 export const PLAN_STEPS_MAX = 30;
@@ -252,7 +253,7 @@ export function preflight(plan: Plan, host: PlanHost, options: PlanOptions = {})
       steps.push({
         ...base,
         status: 'ready',
-        ...(checked.value.preview === undefined ? {} : { preview: checked.value.preview }),
+        ...defined({ preview: checked.value.preview }),
         ...(checked.value.hooks === undefined || checked.value.hooks.length === 0 ? {} : { hooks: checked.value.hooks }),
       });
       continue;
@@ -293,8 +294,8 @@ export function askBackFor(error: CommandError): AskBack {
   return {
     code,
     reason,
-    ...(drift === undefined ? {} : { revisionDrift: drift }),
-    ...(candidates === undefined ? {} : { candidates }),
+    ...defined({ revisionDrift: drift }),
+    ...defined({ candidates }),
     options: ASK_BACK_OPTIONS[code],
   };
 }
@@ -358,7 +359,7 @@ export function runPlan(
   for (let index = start; index < end; index += 1) {
     if (options.signal?.aborted === true) {
       const stopped = groupOf(completed);
-      return { status: 'stopped', completed, stoppedAt: index, ...(stopped === undefined ? {} : { undoGroupId: stopped }) };
+      return { status: 'stopped', completed, stoppedAt: index, ...defined({ undoGroupId: stopped }) };
     }
     const step = plan.steps[index] as PlanStep;
     // A step's call id carries its index in the whole plan, so a resumed run names the same calls the first run did.
@@ -370,7 +371,7 @@ export function runPlan(
         params: step.params,
         ...(proposal === undefined || proposal === null ? {} : { proposal }),
       },
-      { turnId: turn.turnId, ...(turn.source === undefined ? {} : { source: turn.source }), permission: { approvedPlan: true } },
+      { turnId: turn.turnId, ...defined({ source: turn.source }), permission: { approvedPlan: true } },
     );
     if (!outcome.ok) {
       const group = groupOf(completed) ?? outcome.error.details?.['undoGroupId'];
@@ -386,7 +387,7 @@ export function runPlan(
     completed.push({ index, tool: step.tool, expect: step.expect, value: outcome.value });
   }
   const group = groupOf(completed);
-  return { status: 'applied', steps: completed, ...(group === undefined ? {} : { undoGroupId: group }) };
+  return { status: 'applied', steps: completed, ...defined({ undoGroupId: group }) };
 }
 
 /** A plan whose callId was used for a different plan. Refused, not merged. */

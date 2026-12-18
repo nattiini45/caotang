@@ -14,6 +14,7 @@ import { createProjectCommandRegistry, type McpInvokeCommandPort, type McpReadRe
 import { shotCommandPort } from '@caotang/storyboard';
 
 import type { ActivitySource } from '../types.js';
+import { defined } from '../util.js';
 
 /**
  * The bus's `mcp.invoke` entry, built from the client. The client's descriptor validates a call against the live
@@ -29,7 +30,7 @@ export function mcpInvokeInjection(client: McpClient, loaded: LoadedTools, call:
   const registration = mcpInvokeRegistration({
     client,
     loaded,
-    ...(images === undefined ? {} : { images }),
+    ...defined({ images }),
     transport: createMcpTransport(client),
     callOptions: call,
   });

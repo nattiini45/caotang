@@ -10,7 +10,7 @@ import { blockOf, exportHookNodes, hookLabel, type HookInput, type HookRun, type
 import type { ToolMetadata } from '../metadata.js';
 import type { CallTargets } from '../rules.js';
 import type { CallParams, ToolOutcome } from '../types.js';
-import { canonicalJson } from '../util.js';
+import { canonicalJson, defined } from '../util.js';
 import { hookBlocked } from './gate.js';
 
 /** The most hook notes one result carries, and the longest one. */
@@ -82,12 +82,12 @@ export function createHookBridge({ hooks, state, targetsOf, entryMeta }: HookBri
       const targets = meta === undefined ? undefined : targetsOf(meta, call.params);
       const input = {
         event: 'tool.before' as const,
-        ...(turnId === undefined ? {} : { turnId }),
+        ...defined({ turnId }),
         tool: call.name,
-        ...(call.callId === undefined ? {} : { callId: call.callId }),
+        ...defined({ callId: call.callId }),
         params: call.params,
-        ...(call.proposal === undefined ? {} : { proposal: call.proposal }),
-        ...(call.write === undefined ? {} : { write: call.write }),
+        ...defined({ proposal: call.proposal }),
+        ...defined({ write: call.write }),
         affected: targets === undefined ? [] : [...targets.writes, ...targets.reads],
       };
       const runs = [...ask(input)];
@@ -111,7 +111,7 @@ export function createHookBridge({ hooks, state, targetsOf, entryMeta }: HookBri
         tool: call.name,
         callId: call.callId,
         params: call.params,
-        ...(call.proposal === undefined ? {} : { proposal: call.proposal }),
+        ...defined({ proposal: call.proposal }),
         affected: changed.length > 0 ? changed : [...(targets?.reads ?? [])],
       })];
       if (call.name === 'export.compile') runs.push(...hooks.run({
