@@ -4,6 +4,7 @@
  * every prompt, reply, parameter and result by its length when asked to. Mounted by
  * `components/TracePanel.tsx`.
  */
+/* lingui-set comment="The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id." */
 
 import { t } from '@lingui/core/macro';
 import { useLingui } from '@lingui/react';

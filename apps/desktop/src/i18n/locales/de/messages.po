@@ -27,6 +27,7 @@ msgstr " · höchstens {calls} Modellaufrufe"
 msgid " ({params} changed)"
 msgstr " ({params} geändert)"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid " (estimated)"
 msgstr " (geschätzt)"
@@ -126,6 +127,7 @@ msgstr "- Zusammenfassung: {summary}"
 msgid "- Turn: `{id}`"
 msgstr "- Zug: `{id}`"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid ", {toolsDeclared}"
 msgstr ", {toolsDeclared}"
@@ -587,6 +589,7 @@ msgstr "(eine Szene, die nichts lehrt, daher zählt der Scan sie nicht)"
 msgid "(empty note)"
 msgstr "(leere Notiz)"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "(no text)"
 msgstr "(kein Text)"
@@ -696,10 +699,12 @@ msgstr "{callouts, plural, one {# Callout blieb ein beschriftetes Blockzitat} ot
 msgid "{calls, plural, one {# model call reserved} other {# model calls reserved}}"
 msgstr "{calls, plural, one {# Modellaufruf reserviert} other {# Modellaufrufe reserviert}}"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/turn-block.tsx
 msgid "{calls, plural, one {# model call} other {# model calls}}"
 msgstr "{calls, plural, one {# Modellaufruf} other {# Modellaufrufe}}"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/turn-block.tsx
 msgid "{calls} · {tokenCount}{statusNote}"
 msgstr "{calls} · {tokenCount}{statusNote}"
@@ -764,6 +769,7 @@ msgstr "{characters, plural, one {# Figur ausgewählt.} other {# Figuren ausgew�
 msgid "{characters, plural, one {# of them is a character} other {# of them are characters}}"
 msgstr "{characters, plural, one {# davon ist eine Figur} other {# davon sind Figuren}}"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "{chars, plural, one {# character} other {# characters}}"
 msgstr "{chars, plural, one {# Figur} other {# Figuren}}"
@@ -985,6 +991,7 @@ msgstr "{count, plural, one {# Zeile abgedeckt} other {# Zeilen abgedeckt}}"
 msgid "{count, plural, one {# manual edit} other {# manual edits}}"
 msgstr "{count, plural, one {# manuelle Änderung} other {# manuelle Änderungen}}"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "{count, plural, one {# message} other {# messages}}"
 msgstr "{count, plural, one {# Nachricht} other {# Nachrichten}}"
@@ -1069,6 +1076,7 @@ msgstr "{count, plural, one {# Tabelle wurde als Fließtext übernommen.} other 
 msgid "{count, plural, one {# task-list item was kept as prose.} other {# task-list items were kept as prose.}}"
 msgstr "{count, plural, one {# Aufgabenlisteneintrag wurde als Fließtext übernommen.} other {# Aufgabenlisteneinträge wurden als Fließtext übernommen.}}"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "{count, plural, one {# tool declared} other {# tools declared}}"
 msgstr "{count, plural, one {# Werkzeug deklariert} other {# Werkzeuge deklariert}}"
@@ -1373,6 +1381,7 @@ msgstr "{current} von {target, plural, one {# Wort} other {# Wörtern}} · {stat
 msgid "{current} of {target} {unit} · {state}"
 msgstr "{current} von {target} {unit} · {state}"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "{cutChars} characters of this message were cut to keep the record small."
 msgstr "{cutChars} Zeichen dieser Nachricht wurden gekürzt, um den Eintrag klein zu halten."
@@ -1894,6 +1903,7 @@ msgstr "{indents, plural, one {# Einzug wurde nicht übernommen} other {# Einzü
 msgid "{insertions, plural, one {# insertion was read} other {# insertions were read}}"
 msgstr "{insertions, plural, one {# Einfügung wurde gelesen} other {# Einfügungen wurden gelesen}}"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "{inTokens} in, {outTokens} out{estimated}"
 msgstr "{inTokens} rein, {outTokens} raus{estimated}"
@@ -2024,6 +2034,7 @@ msgstr "{mentions, plural, one {# Erwähnung nennt eine Entität, die der Export
 msgid "{mentions} {mentionCount, plural, one {mention} other {mentions}} in {documents} {documentCount, plural, one {document} other {documents}}"
 msgstr "{mentions} {mentionCount, plural, one {Erwähnung} other {Erwähnungen}} in {documents} {documentCount, plural, one {Dokument} other {Dokumenten}}"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "{millis} ms"
 msgstr "{millis} ms"
@@ -2295,6 +2306,7 @@ msgstr "{panels, plural, one {# Panel} other {# Panels}}, {balloons, plural, one
 msgid "{panelsOnPage, plural, one {# panel} other {# panels}} on page {number}, each showing its crop of the source photograph."
 msgstr "{panelsOnPage, plural, one {# Panel} other {# Panels}} auf Seite {number}, jedes zeigt seinen Ausschnitt des Quellfotos."
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "{paramsCut} characters of these parameters were cut to keep the record small."
 msgstr "{paramsCut} Zeichen dieser Parameter wurden gekürzt, um den Eintrag klein zu halten."
@@ -2440,6 +2452,7 @@ msgstr "{reading}."
 msgid "{reason} Tasks are kept in this browser."
 msgstr "{reason} Aufgaben werden in diesem Browser aufbewahrt."
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/turn-block.tsx
 msgid "{records, plural, one {# record} other {# records}}"
 msgstr "{records, plural, one {# Eintrag} other {# Einträge}}"
@@ -2479,6 +2492,7 @@ msgstr "{removed, plural, one {# unbenutzte Datei wurde entfernt} other {# unben
 msgid "{removed, plural, one {Removed # unused file.} other {Removed # unused files.}}"
 msgstr "{removed, plural, one {# unbenutzte Datei entfernt.} other {# unbenutzte Dateien entfernt.}}"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "{replyCut} characters of this reply were cut to keep the record small."
 msgstr "{replyCut} Zeichen dieser Antwort wurden gekürzt, um den Eintrag klein zu halten."
@@ -2503,6 +2517,7 @@ msgstr "{researchCount, plural, one {# Plot-, Zeitstrahl- oder andere Notiz wurd
 msgid "{rest, plural, one {one other picture} other {# more pictures}}"
 msgstr "{rest, plural, one {ein weiteres Bild} other {# weitere Bilder}}"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "{resultCut} characters of this result were cut to keep the record small."
 msgstr "{resultCut} Zeichen dieses Ergebnisses wurden gekürzt, um den Eintrag klein zu halten."
@@ -2957,6 +2972,7 @@ msgstr "{titles} kämen von einem Speichern nicht unverändert zurück, daher wu
 msgid "{toc, plural, one {# line of the generated contents was kept out of the chapters} other {# lines of the generated contents were kept out of the chapters}}"
 msgstr "{toc, plural, one {# Zeile des erzeugten Inhaltsverzeichnisses wurde aus den Kapiteln herausgehalten} other {# Zeilen des erzeugten Inhaltsverzeichnisses wurden aus den Kapiteln herausgehalten}}"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/turn-block.tsx
 msgid "{tokens, plural, one {# token} other {# tokens}}"
 msgstr "{tokens, plural, one {# Token} other {# Tokens}}"
@@ -4621,6 +4637,7 @@ msgstr "Alle Änderungen sind im Projektordner gespeichert"
 msgid "All saved distances:"
 msgstr "Alle gespeicherten Abstände:"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "All turns in this tab"
 msgstr "Alle Züge in diesem Tab"
@@ -5045,6 +5062,7 @@ msgstr "Den Agenten fragen: „{text}“"
 msgid "Ask the AI"
 msgstr "Die KI fragen"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "asked for {call}"
 msgstr "hat {call} angefordert"
@@ -5179,6 +5197,7 @@ msgstr "Das Anhängen wartet darauf, dass der Text gespeichert wird."
 msgid "Attachments"
 msgstr "Anhänge"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "Attempts: {attempts}"
 msgstr "Versuche: {attempts}"
@@ -5616,6 +5635,7 @@ msgstr "Aufruf {call} hat nichts aus dem Cache gelesen: {cause}."
 msgid "Call allowance: {used} of {cap} reserved or used."
 msgstr "Aufrufkontingent: {used} von {cap} reserviert oder verwendet."
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/turn-block.tsx
 msgid "calls made outside a turn · "
 msgstr "Aufrufe außerhalb eines Zugs · "
@@ -5668,6 +5688,7 @@ msgstr "Kampagnen-Übersicht"
 #. The encoding dialog. Interpolated values: path, name and profile are the writer's own file or provider names; encoding names a text encoding; size and count are numbers; reason is a failure message.
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #. The transcription review dialog. Interpolated values: file is a stored file name; current and total are the page position; second is the second read's word.
 #. Words the editor shows or announces. Interpolated values: reason is a failure message; name is a picture's file name; label is a footnote's label (a number or a name)
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
@@ -8669,6 +8690,7 @@ msgstr "Erwartet: <0/>"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/Home.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 #: apps/desktop/src/components/trace/export-dialog.tsx
@@ -8779,6 +8801,7 @@ msgstr "Exportstil"
 msgid "harness.progress.dialogueTable.content"
 msgstr "Die Dialogtabelle von „{doc}“ exportieren"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "Export trace"
 msgstr "Protokoll exportieren"
@@ -11112,6 +11135,7 @@ msgstr "Weglassen"
 msgid "Leave out {name} from optional context for this request ({id})"
 msgstr "{name} für diese Anfrage aus dem optionalen Kontext weglassen ({id})"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "Leave out manuscript text"
 msgstr "Manuskripttext weglassen"
@@ -11788,6 +11812,7 @@ msgstr "Minuten"
 msgid "mode is not one of {modes}"
 msgstr "der Modus ist keiner von {modes}"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "Model call failed"
 msgstr "Modellaufruf fehlgeschlagen"
@@ -12706,6 +12731,7 @@ msgstr "Es ist keine Referenz angegeben, daher liefern die von der Aktion erwäh
 msgid "No reliable verdict was saved. The request was not repeated."
 msgstr "Es wurde kein verlässliches Prüfurteil gespeichert. Der Aufruf wurde nicht wiederholt."
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "No reply recorded yet."
 msgstr "Noch keine Antwort aufgezeichnet."
@@ -12912,6 +12938,7 @@ msgstr "Keine deklariert."
 msgid "None of those files could be imported."
 msgstr "Keine dieser Dateien konnte importiert werden."
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "None recorded."
 msgstr "Nichts aufgezeichnet."
@@ -13538,6 +13565,7 @@ msgstr "Auf dem Board öffnen"
 msgid "Open session {title}"
 msgstr "Sitzung {title} öffnen"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "Open the agent to check the request before trying again."
 msgstr "Öffnen Sie den Agenten und prüfen Sie die Anfrage, bevor Sie es erneut versuchen."
@@ -13879,6 +13907,7 @@ msgstr "Absätze"
 msgid "Parallel"
 msgstr "Parallel"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "Parameters"
 msgstr "Parameter"
@@ -15124,6 +15153,7 @@ msgid "Ready to review: no steps have run"
 msgstr "Bereit zur Prüfung: Noch kein Schritt wurde ausgeführt"
 
 #. Interpolated values: cost, prompt, completion, requestsTotal, estimated, unpriced, provider
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 #: apps/desktop/src/components/UsageBreakdown.tsx
 msgid "Reasoning"
@@ -15611,6 +15641,7 @@ msgstr "Wiederholen"
 msgid "Replay this turn"
 msgstr "Diesen Zug wiederholen"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/turn-block.tsx
 msgid "Replay…"
 msgstr "Wiederholen…"
@@ -15620,6 +15651,7 @@ msgstr "Wiederholen…"
 msgid "Replaying…"
 msgstr "Wird wiederholt…"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "Reply"
 msgstr "Antworten"
@@ -15740,6 +15772,7 @@ msgstr "Binder wird umstrukturiert ({count, plural, one {# Änderung} other {# �
 msgid "Result and distance"
 msgstr "Ergebnis und Abstand"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "Result handed back to the model"
 msgstr "Ergebnis an das Modell zurückgegeben"
@@ -15947,6 +15980,7 @@ msgstr "Prüfung läuft: Extraktion {doneCalls} von {totalCalls}"
 msgid "Reviewing: verifying {doneCalls} of {totalCalls}"
 msgstr "Prüfung läuft: Überprüfung {doneCalls} von {totalCalls}"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/turn-block.tsx
 msgid "Reviews"
 msgstr "Prüfungen"
@@ -16131,6 +16165,7 @@ msgstr "Diesen Plan ausführen"
 msgid "Run toward a goal"
 msgstr "Auf ein Ziel hinarbeiten"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "running"
 msgstr "läuft"
@@ -17043,6 +17078,7 @@ msgstr "Wird gesendet, wenn sein Name oder ein Alias im geschriebenen Text vorko
 msgid "Sent with every generation, whether or not it is mentioned."
 msgstr "Wird bei jeder Generierung gesendet, ob es erwähnt wird oder nicht."
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/rows.tsx
 msgid "Sent: {messagesSent}{tools}"
 msgstr "Gesendet: {messagesSent}{tools}"
@@ -19217,6 +19253,7 @@ msgstr "Die Felder, die {vendor} erhält"
 msgid "The file cannot be read as {encoding}. Choose another encoding."
 msgstr "Die Datei kann nicht als {encoding} gelesen werden. Wählen Sie eine andere Kodierung."
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "The file contains the prompts and the manuscript text that were sent to the model, and keys are scrubbed on a best-effort basis, so read it before you share it."
 msgstr "Die Datei enthält die Prompts und den Manuskripttext, die an das Modell gesendet wurden, und Schlüssel werden nach bestem Vermögen entfernt, also lesen Sie sie, bevor Sie sie teilen."
@@ -21785,6 +21822,7 @@ msgstr "Diese Aufgabe wurde geändert, während die Erlaubnis geöffnet war. Pr�
 msgid "This TextPack is too large to import."
 msgstr "Dieses TextPack ist zu groß, um importiert zu werden."
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "This turn"
 msgstr "Dieser Zug"
@@ -21800,6 +21838,7 @@ msgstr "Dieser Zug lässt sich noch nicht wiederholen. Sein aufgezeichneter Anfa
 msgid "This turn was not recorded with the project it started on, so it cannot be re-run. Turn traces on before the turn you want to compare."
 msgstr "Dieser Zug wurde nicht mit dem Projekt aufgezeichnet, auf dem er begonnen hat, deshalb lässt er sich nicht erneut ausführen. Schalten Sie die Aufzeichnung vor dem Zug an, den Sie vergleichen möchten."
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "This turn: {turnLabel}"
 msgstr "Dieser Zug: {turnLabel}"
@@ -23003,6 +23042,7 @@ msgstr "Was fragen"
 msgid "What to do with {name}"
 msgstr "Was mit {name} tun"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "What to export"
 msgstr "Was exportiert werden soll"
@@ -23136,6 +23176,7 @@ msgstr "Fenster"
 msgid "with panel art"
 msgstr "mit Panel-Art"
 
+#. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "With this on, every prompt, reply, parameter and result is replaced by its length. Timing, tool names, outcomes and token counts stay."
 msgstr "Ist dies an, wird jeder Prompt, jede Antwort, jeder Parameter und jedes Ergebnis durch seine Länge ersetzt. Zeitangaben, Tool-Namen, Ergebnisse und Tokenzahlen bleiben."
