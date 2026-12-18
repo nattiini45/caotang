@@ -11,16 +11,17 @@
  * the evidence documents in both resolutions. The payload names are provisional until they are checked against the vendor's documentation.
  */
 
-import type { VideoAspectRatio, VideoResolution } from '../model.js';
+import { compact } from '../compose.js';
 import { defineTemplate } from '../template.js';
-import { fieldIf, modelField, refName, visualSentences } from './shared.js';
+import { refName, visualSentences } from './shared.js';
 
-/** The frame size for an aspect ratio and a resolution. Undefined outside the two ratios the template takes. */
-function soraSize(aspect: VideoAspectRatio | undefined, resolution: VideoResolution | undefined): string | undefined {
-  if (aspect === '16:9') return resolution === '1080p' ? '1920x1080' : resolution === '720p' ? '1280x720' : undefined;
-  if (aspect === '9:16') return resolution === '1080p' ? '1080x1920' : resolution === '720p' ? '720x1280' : undefined;
-  return undefined;
-}
+/** The frame size for an aspect ratio and a resolution. Absent outside the two ratios the template takes. */
+const SORA_SIZES: Readonly<Record<string, string>> = {
+  '16:9 1080p': '1920x1080',
+  '16:9 720p': '1280x720',
+  '9:16 1080p': '1080x1920',
+  '9:16 720p': '720x1280',
+};
 
 export const SORA_2 = defineTemplate({
   id: 'sora-2',
@@ -48,13 +49,13 @@ export const SORA_2 = defineTemplate({
     const characters = context.references
       .filter((reference) => reference.type === 'character' && reference.fileName !== undefined)
       .map((reference) => ({ name: reference.label ?? reference.assetId ?? 'character', file: reference.fileName }));
-    return {
-      ...modelField(shot),
+    return compact({
+      model: shot.model,
       prompt: visualSentences(shot.prompt),
-      ...fieldIf('seconds', shot.durationSec),
-      ...fieldIf('size', soraSize(shot.aspectRatio, shot.resolution)),
-      ...fieldIf('input_reference', refName(context.references, 'firstFrame')),
-      ...(characters.length > 0 ? { characters } : {}),
-    };
+      seconds: shot.durationSec,
+      size: SORA_SIZES[`${shot.aspectRatio} ${shot.resolution}`],
+      input_reference: refName(context.references, 'firstFrame'),
+      characters: characters.length > 0 ? characters : undefined,
+    });
   },
 });

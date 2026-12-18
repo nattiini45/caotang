@@ -9,18 +9,18 @@
  */
 
 import type { VideoShotRef } from '../model.js';
-import { joinSentences, promptParts, sentence } from '../compose.js';
+import { compact, joinSentences, joinWords, promptParts, sentence } from '../compose.js';
 import { defineTemplate } from '../template.js';
-import { fieldIf, modelField, refName, refNames } from './shared.js';
+import { imageRefNames, refName } from './shared.js';
 
 /** `[camera movement]: [establishing scene]. [additional details].` — the Gen-4 guide's shape. */
 function runwayText(shot: VideoShotRef): string {
   const parts = promptParts(shot.prompt);
-  const scene = [parts.subject, parts.action].filter((part) => part !== '').join(' ');
+  const scene = joinWords([parts.subject, parts.action]);
   let lead = sentence(scene);
   if (parts.camera !== '') lead = scene !== '' ? `${parts.camera}: ${lead}` : sentence(parts.camera);
   const details = joinSentences([parts.context, parts.style]);
-  return [lead, details].filter((part) => part !== '').join(' ');
+  return joinWords([lead, details]);
 }
 
 export const RUNWAY_GEN4 = defineTemplate({
@@ -46,16 +46,14 @@ export const RUNWAY_GEN4 = defineTemplate({
     'This template sends no audio cues and no negative prompt.',
   ].join('\n'),
   compose: runwayText,
-  map: (shot, context) => {
-    const referenceImages = refNames(context.references, ['image', 'character']);
-    return {
-      ...modelField(shot),
+  map: (shot, context) =>
+    compact({
+      model: shot.model,
       promptText: runwayText(shot),
-      ...fieldIf('duration', shot.durationSec),
-      ...fieldIf('ratio', shot.aspectRatio),
-      ...fieldIf('seed', shot.seed),
-      ...fieldIf('promptImage', refName(context.references, 'firstFrame')),
-      ...(referenceImages.length > 0 ? { referenceImages } : {}),
-    };
-  },
+      duration: shot.durationSec,
+      ratio: shot.aspectRatio,
+      seed: shot.seed,
+      promptImage: refName(context.references, 'firstFrame'),
+      referenceImages: imageRefNames(context.references),
+    }),
 });

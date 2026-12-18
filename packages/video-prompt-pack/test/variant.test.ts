@@ -11,16 +11,16 @@ import {
   fieldOf,
   stagePromptVariant,
   variantPickProposal,
-  type ShotNode,
   type StoryboardSnapshot,
 } from '../src/index.js';
 
-import { SHOTS, fakeModel, refFor, storyboard, withRef } from './fixtures.js';
+import { boardWithRefs, fakeModel, refFor, storyboard } from './fixtures.js';
 
-const PROMPT = { camera: 'Slow dolly-in', subject: 'Elena', action: 'walks down the quay', context: 'Harbour at dusk', style: 'Film grain' };
+const PROMPT = refFor('runway-gen4').prompt;
 
-function withPrompt(board: StoryboardSnapshot = storyboard()): StoryboardSnapshot {
-  return { ...board, shots: [withRef(SHOTS[0] as ShotNode, refFor('runway-gen4', { prompt: PROMPT, durationSec: 5 })), ...SHOTS.slice(1)] };
+/** The fixture storyboard with a Runway prompt on s1. */
+function withPrompt(): StoryboardSnapshot {
+  return boardWithRefs(refFor('runway-gen4', { durationSec: 5 }));
 }
 
 const ALTERNATIVES = JSON.stringify({ alternatives: ['Wide orbit', 'Handheld drift', 'Static frame'] });
@@ -111,7 +111,7 @@ describe('the axes and the pick', () => {
     const board = withPrompt();
     const proposal = await stagePromptVariant({ shot: 's1', vendor: 'runway-gen4', variation: 'camera' }, board, fakeModel(() => ALTERNATIVES));
     const picked = variantPickProposal(proposal, 'Wide orbit', board);
-    const moved = storyboard({ shots: [withRef(SHOTS[0] as ShotNode, refFor('runway-gen4', { prompt: { subject: 'Someone else' } })), ...SHOTS.slice(1)] });
+    const moved = boardWithRefs(refFor('runway-gen4', { prompt: { subject: 'Someone else' } }));
     expect(commitPromptDraft(picked, moved).ok).toBe(false);
   });
 });

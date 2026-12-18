@@ -21,8 +21,6 @@ export {
   ensureScriptLineIds,
   isMintedScriptId,
   mintScriptId,
-  SCRIPT_CUE_ID,
-  SCRIPT_LINE_ID,
   type ScriptEnsureResult,
   type ScriptMintedId,
   type ScriptMintOptions,
@@ -43,6 +41,6 @@ export {
   type SettingsRead,
   type ShowMeta,
 } from './settings.js';
-export { resolveScriptSpeaker, type ScriptSpeakerResolution } from './speakers.js';
+export type { ScriptSpeakerResolution } from './speakers.js';
 export { readBracket, readTiming, type BracketReading, type TimingNotice, type TimingRead } from './timing.js';
-export { cueOffsetHasEstimate, roundSeconds, scriptTotals, segmentHasEstimate, segmentTiming, type SegmentTiming } from './totals.js';
+export { cueOffsetHasEstimate, roundSeconds, scriptTotals, segmentHasEstimate, type SegmentTiming } from './totals.js';

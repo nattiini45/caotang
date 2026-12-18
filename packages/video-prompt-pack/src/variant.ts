@@ -19,30 +19,40 @@ import { parseVariantReply } from './parse.js';
 import { resolveReferences } from './references.js';
 import { shotById, shotNumbers, vendorRefOf } from './shot.js';
 import type { ShotNode, StoryboardSnapshot, ValidationIssue, VideoShotRef } from './model.js';
+import type { VideoVendorTemplate } from './template.js';
 
 export const VARIATIONS = ['camera', 'lighting', 'style', 'audio'] as const;
 export type Variation = (typeof VARIATIONS)[number];
+type VariationField = 'prompt.camera' | 'prompt.style' | 'audio.ambient';
+
+interface Axis {
+  readonly field: VariationField;
+  readonly get: (ref: VideoShotRef) => string | undefined;
+  readonly set: (ref: VideoShotRef, text: string) => VideoShotRef;
+}
+
+const STYLE_AXIS: Axis = { field: 'prompt.style', get: (ref) => ref.prompt.style, set: (ref, style) => ({ ...ref, prompt: { ...ref.prompt, style } }) };
+
+const AXES: Readonly<Record<Variation, Axis>> = {
+  camera: { field: 'prompt.camera', get: (ref) => ref.prompt.camera, set: (ref, camera) => ({ ...ref, prompt: { ...ref.prompt, camera } }) },
+  lighting: STYLE_AXIS,
+  style: STYLE_AXIS,
+  audio: { field: 'audio.ambient', get: (ref) => ref.audio?.ambient, set: (ref, ambient) => ({ ...ref, audio: { ...ref.audio, ambient } }) },
+};
 
 /** The normalized field an axis rewrites, in the schema's own names. */
-export function fieldOf(variation: Variation): 'prompt.camera' | 'prompt.style' | 'audio.ambient' {
-  if (variation === 'camera') return 'prompt.camera';
-  if (variation === 'audio') return 'audio.ambient';
-  return 'prompt.style';
+export function fieldOf(variation: Variation): VariationField {
+  return AXES[variation].field;
 }
 
 /** The current value of the axis's field. Empty when the record does not set it. */
-export function currentValueOf(ref: VideoShotRef, variation: Variation): string {
-  if (variation === 'camera') return ref.prompt.camera ?? '';
-  if (variation === 'audio') return ref.audio?.ambient ?? '';
-  return ref.prompt.style ?? '';
+function currentValueOf(ref: VideoShotRef, variation: Variation): string {
+  return AXES[variation].get(ref) ?? '';
 }
 
 /** The record with the axis's field set to `value`. Every other field is left as it was. */
 export function applyVariation(ref: VideoShotRef, variation: Variation, value: string): VideoShotRef {
-  const text = value.trim();
-  if (variation === 'camera') return { ...ref, prompt: { ...ref.prompt, camera: text } };
-  if (variation === 'audio') return { ...ref, audio: { ...ref.audio, ambient: text } };
-  return { ...ref, prompt: { ...ref.prompt, style: text } };
+  return AXES[variation].set(ref, value.trim());
 }
 
 export interface VariantAlternative {
@@ -56,7 +66,7 @@ export interface VariantProposal {
   readonly shotNumber: number;
   readonly vendor: string;
   readonly variation: Variation;
-  readonly field: 'prompt.camera' | 'prompt.style' | 'audio.ambient';
+  readonly field: VariationField;
   readonly current: string;
   readonly alternatives: readonly VariantAlternative[];
   /** The shot's `vendorRefs` at staging, as JSON. A pick that lands after the shot changed is a conflict. */
@@ -73,10 +83,10 @@ export interface VariantRequest {
 export interface PreparedPromptVariant {
   readonly shot: ShotNode;
   readonly shotNumber: number;
-  readonly template: ReturnType<typeof requireTemplate>;
+  readonly template: VideoVendorTemplate;
   readonly ref: VideoShotRef;
   readonly variation: Variation;
-  readonly field: 'prompt.camera' | 'prompt.style' | 'audio.ambient';
+  readonly field: VariationField;
   readonly current: string;
   readonly system: string;
   readonly user: string;

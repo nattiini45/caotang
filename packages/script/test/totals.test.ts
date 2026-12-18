@@ -45,17 +45,13 @@ describe('a segment is timed by its lines and declared cue durations', () => {
     expect(episode.totals.untimed).toEqual(['segment-1']);
   });
 
-  it('runs a segment to the later of its speech end and its last cue end', () => {
-    const episode = parseEpisode('## A\nHOST: One [0:10]\nSFX: Tail [at 0:08] [0:05]');
-    expect(episode.segments[0]?.durationSec).toBe(13);
-  });
-
-  it('ends a bed at the speech end and a point cue at its offset', () => {
-    const bed = parseEpisode('## A\nMUSIC: Bed (under) [at 0:30]\nHOST: Words [0:10]');
-    // The bed is a point at 30 s with no duration, but a bed ends at the speech end (10 s), so the segment is 10 s.
-    expect(bed.segments[0]?.durationSec).toBe(10);
-    const point = parseEpisode('## A\nSFX: Late [at 0:30]\nHOST: Words [0:10]');
-    expect(point.segments[0]?.durationSec).toBe(30);
+  // The bed is a point at 30 s with no duration, but a bed ends at the speech end (10 s), so its segment is 10 s.
+  it.each([
+    ['runs a segment to the later of its speech end and its last cue end', '## A\nHOST: One [0:10]\nSFX: Tail [at 0:08] [0:05]', 13],
+    ['ends a bed at the speech end', '## A\nMUSIC: Bed (under) [at 0:30]\nHOST: Words [0:10]', 10],
+    ['ends a point cue at its offset', '## A\nSFX: Late [at 0:30]\nHOST: Words [0:10]', 30],
+  ])('%s', (_name, source, seconds) => {
+    expect(parseEpisode(source).segments[0]?.durationSec).toBe(seconds);
   });
 
   it('starts each timed segment where the timed segments before it end', () => {

@@ -23,21 +23,22 @@ export interface SegmentTiming {
   readonly timed: boolean;
 }
 
+/** Where a cue ends: after its duration, at the speech end for a bed, else at its offset (a point). */
+function cueEnd(cue: ScriptCue, speechEnd: number): number {
+  return cue.forSec !== undefined ? cue.atSec + cue.forSec : cue.under ? speechEnd : cue.atSec;
+}
+
 /** One segment's timing (§4). */
 export function segmentTiming(lines: readonly ScriptLine[], cues: readonly ScriptCue[]): SegmentTiming {
-  let speechEnd = 0;
-  let timedLine = false;
-  for (const line of lines) {
-    if (line.durationSec === undefined) continue;
-    speechEnd += line.durationSec;
-    timedLine = true;
+  const timedLines = lines.filter((line) => line.durationSec !== undefined);
+  const speechEnd = timedLines.reduce((total, line) => total + (line.durationSec ?? 0), 0);
+  if (timedLines.length === 0 && !cues.some((cue) => cue.forSec !== undefined)) {
+    return { speechEndSec: roundSeconds(speechEnd), timed: false };
   }
-  const timedCue = cues.some((cue) => cue.forSec !== undefined);
-  if (!timedLine && !timedCue) return { speechEndSec: roundSeconds(speechEnd), timed: false };
   let end = speechEnd;
   for (const cue of cues) {
-    const cueEnd = cue.forSec !== undefined ? cue.atSec + cue.forSec : cue.under ? speechEnd : cue.atSec;
-    if (cueEnd > end) end = cueEnd;
+    const ends = cueEnd(cue, speechEnd);
+    if (ends > end) end = ends;
   }
   return { speechEndSec: roundSeconds(speechEnd), durationSec: roundSeconds(end), timed: true };
 }
@@ -65,12 +66,12 @@ export function segmentHasEstimate(segment: ScriptSegment): boolean {
   let end = speechEnd;
   let endEstimated = speechEstimated && speechEnd > 0;
   for (const cue of segment.cues) {
-    const cueEnd = cue.forSec !== undefined ? cue.atSec + cue.forSec : cue.under ? speechEnd : cue.atSec;
-    const cueEstimated = cue.forSec !== undefined ? cueOffsetHasEstimate(segment, cue) : cue.under ? speechEstimated && speechEnd > 0 : cueOffsetHasEstimate(segment, cue);
-    if (cueEnd > end) {
-      end = cueEnd;
+    const ends = cueEnd(cue, speechEnd);
+    const cueEstimated = cue.forSec === undefined && cue.under ? speechEstimated && speechEnd > 0 : cueOffsetHasEstimate(segment, cue);
+    if (ends > end) {
+      end = ends;
       endEstimated = cueEstimated;
-    } else if (cueEnd === end && cueEnd > 0) {
+    } else if (ends === end && ends > 0) {
       endEstimated = endEstimated || cueEstimated;
     }
   }

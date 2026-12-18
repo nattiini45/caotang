@@ -107,34 +107,15 @@ describe('selectCandidates — include policy (codex.md §5)', () => {
     expect(result.suppressed.map((s) => [s.entry.name, s.reason])).toEqual([['Ghost', 'manual-unattached']]);
   });
 
-  it('includes a manual entry attached to the focus document, mentioned or not', () => {
-    const result = select({
-      entries: [entry('Mirror', { includePolicy: 'manual', attachments: ['ch1'] })],
-      focusDocId: 'ch1',
-    });
-    expect(result.candidates.map((c) => c.reason)).toEqual([{ kind: 'attached', via: 'ch1' }]);
-  });
-
-  it('reaches every document under an attached folder, and names the folder as the route', () => {
-    const entries = [entry('Gandalf', { includePolicy: 'manual', attachments: ['act1'] })];
-    const fromCh1 = select({ entries, focusDocId: 'ch1' });
-    const fromCh2 = select({ entries, focusDocId: 'ch2' });
-    expect(fromCh1.candidates.map((c) => c.reason)).toEqual([{ kind: 'attached', via: 'act1' }]);
-    expect(fromCh2.candidates.map((c) => c.reason)).toEqual([{ kind: 'attached', via: 'act1' }]);
-  });
-
-  it('expands a folder attachment through several levels of the tree', () => {
-    const entries = [entry('Deep', { includePolicy: 'manual', attachments: ['act2'] })];
-    const result = select({ entries, focusDocId: 'ch4' });
-    expect(result.candidates.map((c) => c.reason)).toEqual([{ kind: 'attached', via: 'act2' }]);
-  });
-
-  it('routes through the nearest attachment when several reach the focus', () => {
-    const result = select({
-      entries: [entry('Nearest', { includePolicy: 'manual', attachments: ['act1', 'ch2'] })],
-      focusDocId: 'ch2',
-    });
-    expect(result.candidates.map((c) => c.reason)).toEqual([{ kind: 'attached', via: 'ch2' }]);
+  it.each([
+    ['the focus document, mentioned or not', ['ch1'], 'ch1', 'ch1'],
+    ['a folder, from every document under it (ch1)', ['act1'], 'ch1', 'act1'],
+    ['a folder, from every document under it (ch2)', ['act1'], 'ch2', 'act1'],
+    ['a folder several levels above the focus', ['act2'], 'ch4', 'act2'],
+    ['two nodes, routed through the nearest', ['act1', 'ch2'], 'ch2', 'ch2'],
+  ])('includes a manual entry attached to %s, and names the route', (_label, attachments, focusDocId, via) => {
+    const result = select({ entries: [entry('Mirror', { includePolicy: 'manual', attachments })], focusDocId });
+    expect(result.candidates.map((c) => c.reason)).toEqual([{ kind: 'attached', via }]);
   });
 
   it('does not reach a sibling folder, and records nothing for an unmentioned entry', () => {
@@ -240,11 +221,9 @@ describe('focusScope', () => {
 });
 
 describe('expandAttachments', () => {
-  it('reaches a folder and every descendant of it, and no sibling', () => {
+  it.each(['act2', 'ch3', 'sub', 'ch4'])('reaches %s from an attachment to act2, the folder or a descendant of it, and no sibling', (id) => {
     const reached = expandAttachments([entry('Deep', { attachments: ['act2'] })], TREE);
-    for (const id of ['act2', 'ch3', 'sub', 'ch4']) {
-      expect(reached.get(id)?.map((e) => e.name), id).toEqual(['Deep']);
-    }
+    expect(reached.get(id)?.map((e) => e.name), id).toEqual(['Deep']);
     expect(reached.get('ch1')).toBeUndefined();
   });
 

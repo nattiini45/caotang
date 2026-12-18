@@ -23,14 +23,14 @@ import type { CodexEntry, CodexIncludePolicy } from '@caotang/store';
 import { compareCodex } from './order.js';
 import { canonical, caseFold, tokensForChars } from './text.js';
 
-export const CODEX_READ_DEFAULT_LIMIT = 25;
+const CODEX_READ_DEFAULT_LIMIT = 25;
 export const CODEX_READ_MAX_LIMIT = 100;
 /** agent-harness.md row 12: "Cap 8k tokens", on the context-assembly §3 estimate. */
 export const CODEX_READ_TOKEN_CAP = 8000;
 /** codex.md §7: "query-hit ±80 chars context". */
-export const CODEX_READ_WINDOW = 80;
+const CODEX_READ_WINDOW = 80;
 /** codex.md §7: "else first 200 chars". */
-export const CODEX_READ_PREVIEW = 200;
+const CODEX_READ_PREVIEW = 200;
 
 const EMPTY_NOTE = 'no entries match; use codex.write to create';
 const CAP_NOTE = 'result capped at 8k tokens; narrow the query or fetch one entry by id';
@@ -156,7 +156,7 @@ export function codexRead(request: CodexReadQuery, source: CodexReadSource): Cod
   // codex order, so the same query always lists the same entries in the same order.
   hits.sort((a, b) => tierOf(a) - tierOf(b) || compareCodex(a.entry, b.entry));
 
-  if (hits.length === 0) return { entries: [], total: 0, truncated: false, note: EMPTY_NOTE };
+  if (hits.length === 0) return noEntries(EMPTY_NOTE);
   return page(hits, clampLimit(request.limit), needle, source);
 }
 
@@ -182,23 +182,20 @@ function fold(text: string): string {
 function matchFields(entry: CodexEntry, needle: string): CodexMatchField[] {
   const fields: CodexMatchField[] = [];
   if (fold(entry.name).includes(needle)) fields.push('name');
-  if (aliasesOf(entry).some((alias) => fold(alias).includes(needle))) fields.push('alias');
+  if ((entry.aliases ?? []).some((alias) => fold(alias).includes(needle))) fields.push('alias');
   if (fold(descriptionOf(entry)).includes(needle)) fields.push('description');
   return fields;
 }
 
-// validate.ts checks these fields only when they are present, so an entry loaded without
-// them reaches the engine with them absent. A read shows each absent field as empty.
-function aliasesOf(entry: CodexEntry): readonly string[] {
-  return entry.aliases ?? [];
-}
-
-function attachmentsOf(entry: CodexEntry): readonly string[] {
-  return entry.attachments ?? [];
-}
-
+// validate.ts checks the aliases, attachments and description only when they are present, so an entry
+// loaded without them reaches the engine with them absent. A read shows each absent field as empty.
 function descriptionOf(entry: CodexEntry): string {
   return entry.description ?? '';
+}
+
+/** A result with no entries, and the note that says why. */
+function noEntries(note: string, total = 0, truncated = false): CodexReadResult {
+  return { entries: [], total, truncated, note };
 }
 
 function tierOf(hit: Hit): number {
@@ -213,22 +210,8 @@ function clampLimit(limit: number | undefined): number {
 
 function fetchById(id: string, admit: (entry: CodexEntry) => boolean, source: CodexReadSource): CodexReadResult {
   const entry = source.entries.find((candidate) => candidate.id === id);
-  if (entry === undefined) {
-    return {
-      entries: [],
-      total: 0,
-      truncated: false,
-      note: `no codex entry with id "${id}"; use codex.read with a query to find it`,
-    };
-  }
-  if (!admit(entry)) {
-    return {
-      entries: [],
-      total: 0,
-      truncated: false,
-      note: `codex entry "${id}" does not match the type or includePolicy filter`,
-    };
-  }
+  if (entry === undefined) return noEntries(`no codex entry with id "${id}"; use codex.read with a query to find it`);
+  if (!admit(entry)) return noEntries(`codex entry "${id}" does not match the type or includePolicy filter`);
   return fetchedResult(entry, source);
 }
 
@@ -252,12 +235,11 @@ function fetchedResult(entry: CodexEntry, source: CodexReadSource): CodexReadRes
   if (full.length <= SERIALISED_CHAR_CAP && fitsCap(whole)) return whole;
 
   if (!fitsCap(excerptOf(entry, '', full, source))) {
-    return {
-      entries: [],
-      total: 1,
-      truncated: true,
-      note: `codex entry "${entry.id}" is over the 8k-token result cap without its description; its name or aliases are too long to return`,
-    };
+    return noEntries(
+      `codex entry "${entry.id}" is over the 8k-token result cap without its description; its name or aliases are too long to return`,
+      1,
+      true,
+    );
   }
 
   // Invariant: `low` fits (zero does, by the check above), and `high` bounds the answer.
@@ -315,9 +297,11 @@ function page(hits: readonly Hit[], limit: number, needle: string | undefined, s
 
   const total = hits.length;
   const truncated = items.length < total;
-  let note: string | undefined;
-  if (capped) note = CAP_NOTE;
-  else if (truncated) note = `showing ${items.length} of ${total}; raise limit (max ${CODEX_READ_MAX_LIMIT}) or narrow the query`;
+  const note = capped
+    ? CAP_NOTE
+    : truncated
+      ? `showing ${items.length} of ${total}; raise limit (max ${CODEX_READ_MAX_LIMIT}) or narrow the query`
+      : undefined;
   return note === undefined ? { entries: items, total, truncated } : { entries: items, total, truncated, note };
 }
 
@@ -335,13 +319,13 @@ function itemOf(
   return {
     id: entry.id,
     name: entry.name,
-    aliases: [...aliasesOf(entry)],
+    aliases: [...(entry.aliases ?? [])],
     type: entry.type,
     includePolicy: entry.includePolicy,
     origin: entry.origin,
     description: text.text,
     excerpt: text.excerpt,
-    attachments: [...attachmentsOf(entry)],
+    attachments: [...(entry.attachments ?? [])],
     ...(entry.visualRefs === undefined || entry.visualRefs.length === 0 ? {} : { visualRefs: [...entry.visualRefs] }),
     ...(source.mentions === undefined ? {} : { mentions: source.mentions.get(entry.id) ?? 0 }),
     ...(source.links?.get(entry.id) ?? {}),
