@@ -8,7 +8,7 @@
  * mounted editor. Nothing here writes to the project.
  */
 
-import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import type { ManuscriptPassageAttachment } from '@caotang/harness';
 import type { TiptapEditorInstance } from '@caotang/editor/tiptap';
 
@@ -50,7 +50,8 @@ export function usePassageMenu({ editor, host, docId, onDiscussPassage }: Passag
   // Where the menu was asked for: the pointer for a right-click, or `null` for the keyboard, which anchors at the selection.
   const point = useRef<{ readonly x: number; readonly y: number } | null>(null);
 
-  const noteSelection = (caret: EditorCaret | null): void => {
+  // Stable across renders (it touches only refs and the state setter), so the pane's mount effect may depend on it without remounting.
+  const noteSelection = useCallback((caret: EditorCaret | null): void => {
     const expanded = caret !== null && caret.from !== caret.to;
     setHasPassage(expanded);
     if (caret === null || !expanded) return;
@@ -58,7 +59,7 @@ export function usePassageMenu({ editor, host, docId, onDiscussPassage }: Passag
     const dom = document.getSelection();
     const surface = host.current?.querySelector('.ProseMirror') ?? null;
     if (dom !== null && dom.anchorNode !== null && surface !== null && surface.contains(dom.anchorNode)) quote.current = dom.toString();
-  };
+  }, [host]);
 
   // The menu opens beside the selected passage itself: the live selection's first rectangle, read when the menu positions.
   // The rectangle is read when the menu positions, not while rendering: the point or the selection it was opened on.
