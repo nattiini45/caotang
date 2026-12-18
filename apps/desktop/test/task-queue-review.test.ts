@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { ProjectState } from '@caotang/store';
-import { computeReview, emptyCoherenceFile, planReview, publishReview, type CoherenceFile, type CoherenceModel, type ModelReply, type ModelRequest } from '@caotang/coherence';
+import { computeReview, emptyCoherenceFile, publishReview, type CoherenceFile, type CoherenceModel, type ModelReply, type ModelRequest } from '@caotang/coherence';
 import type { PlanStep } from '@caotang/harness';
 import { TaskQueue, type TaskReviewFactory } from '../src/app/task-queue.js';
 import { TaskStore, type TaskRecord } from '../src/app/task-store.js';
-import type { QueuedReviewApproval } from '../src/app/queued-review.js';
 import { deferred } from './support/async.js';
+import { bodyOf, docIdOf, reviewApproval } from './support/coherence.js';
 import { projectFixture } from './support/project.js';
 import { memoryDb } from './support/session.js';
 
@@ -22,15 +22,6 @@ function twoDocs(): ProjectState {
       { id: 'sB', title: 'Second', body: 'Elena is forty-one.' },
     ],
   });
-}
-
-function bodyOf(user: string): string {
-  const start = user.indexOf('--- BEGIN DOCUMENT ---\n') + '--- BEGIN DOCUMENT ---\n'.length;
-  return user.slice(start, user.indexOf('\n--- END DOCUMENT ---'));
-}
-
-function docIdOf(user: string): string {
-  return /docId: ([A-Za-z0-9]+)\)/.exec(user)?.[1] ?? '';
 }
 
 function extraction(body: string, docId: string): string {
@@ -62,18 +53,7 @@ function reviewing(): CoherenceModel & { calls: ModelRequest[] } {
   });
 }
 
-function approvalFor(state: ProjectState): QueuedReviewApproval {
-  const plan = planReview(state, emptyCoherenceFile(), { scope: { mode: 'full' } });
-  return {
-    plan,
-    route: { profileId: 'p_MOCK000001', model: 'fake-1', label: 'Mock, fake-1' },
-    callBound: { extractCalls: plan.estimate.extractCalls, verifyCallsAtMost: plan.estimate.verifyCallsAtMost },
-    scopeDocIds: plan.scopeDocIds,
-    categories: plan.categories,
-    maxFindings: plan.maxFindings,
-    fingerprint: 'fp-1',
-  };
-}
+const approvalFor = (state: ProjectState) => reviewApproval(state, { profileId: 'p_MOCK000001', model: 'fake-1', label: 'Mock, fake-1' }, 'fp-1');
 
 const reviewStep: PlanStep = { tool: 'coherence.review', params: { scope: { mode: 'full' } }, expect: 'A coherence review' };
 const draftStep: PlanStep = { tool: 'scene.draft', params: { doc: 'First', instruction: 'Open.', mode: 'draft' }, expect: 'A draft' };
