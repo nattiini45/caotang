@@ -38,7 +38,7 @@ For a call, in order: the call's params are checked (`prepareCall`), then the ru
 - **After the call** (`tool.after`): the hooks run on the result. A failed check becomes a **note for the model** (below). A block cannot undo what ran, so a hook that blocks is reported as a note that says "The step has already run; the writer can undo it."
 - **A write normally ends the turn.** Its `tool.after` note reaches the writer in the report, event stream and trace. The model sees notes on results it reads back, including reads, external calls and native tool replies sent back when an opt-in end hook continues the turn. A `tool.before` warning travels with a result in the same way.
 
-`runtime.ts` is where the three call paths ask, through `runtime/hook-bridge.ts` (`before` and `after`), and the plan host's `check`. `agent/loop.ts` only drains what the hooks said (`Harness.takeHookRuns(turnId)`) into the turn's report, events and trace, and puts a result's notes in the body the model is handed.
+`runtime.ts` is where the three call paths ask, through `runtime/hook-bridge.ts` (`before` and `after`), and the plan host's `check`. `agent/loop/` only drains what the hooks said (`Harness.takeHookRuns(turnId)`, in `events.ts`) into the turn's report, events and trace, and puts a result's notes in the body the model is handed.
 
 ## 4. Decisions
 
