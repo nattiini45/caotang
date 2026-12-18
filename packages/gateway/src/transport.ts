@@ -232,6 +232,18 @@ function outcomeOf(err: unknown): RequestOutcome {
   return 'failed';
 }
 
+/** A fetch that rejected: a local server's own fix when the preset names one, else the network failure. */
+async function rejected(deps: TransportDeps, spec: CallSpec, err: unknown): Promise<ProviderError> {
+  return (await localFailure(deps, spec, err)) ?? networkError(spec, describe(err), true);
+}
+
+/** Maps a read that threw under the clock: a caller cancel is rethrown as itself, a missed deadline is the call's timeout, and anything else is a network failure. */
+function throwReadFailure(spec: CallSpec, err: unknown, reason: string): never {
+  if (err instanceof CallerCancelled) throw err;
+  if (err instanceof DeadlineReached) throw networkError(spec, reason, false, true);
+  throw networkError(spec, describe(err));
+}
+
 /**
  * One connection attempt: egress check, fetch, the connect deadline, and the status
  * mapping. Returns the response only for a 2xx. Everything else throws.
@@ -256,7 +268,7 @@ async function connect(deps: TransportDeps, spec: CallSpec, deadline: Deadline, 
     });
   } catch (err) {
     // A fetch that throws rather than rejecting is still a failure to reach the provider.
-    throw (await localFailure(deps, spec, err)) ?? networkError(spec, describe(err), true);
+    throw await rejected(deps, spec, err);
   }
   const limit = limitAt(
     deps,
@@ -271,7 +283,7 @@ async function connect(deps: TransportDeps, spec: CallSpec, deadline: Deadline, 
   } catch (err) {
     if (err instanceof DeadlineReached) throw networkError(spec, limit.reason, false, true);
     if (err instanceof CallerCancelled) throw err;
-    throw (await localFailure(deps, spec, err)) ?? networkError(spec, describe(err), true);
+    throw await rejected(deps, spec, err);
   }
 
   if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
@@ -315,6 +327,8 @@ interface AttemptPlan<Y, T> {
   failed?(): void;
   /** Whether a failure may still be retried; absent means always (nothing of a value call reaches the caller early). */
   retryable?(): boolean;
+  /** Turns a failed attempt into the call's own answer instead of an error; the attempt is logged as answered. */
+  recover?(err: ProviderError): T | undefined;
 }
 
 /**
@@ -355,6 +369,13 @@ async function* attempts<Y, T>(base: TransportDeps, spec: CallSpec, plan: Attemp
           if (plan.logsCancel) logAttempt(deps, spec, attempt, 'cancelled', { status });
           throw err;
         }
+        if (err instanceof ProviderError) {
+          const recovered = plan.recover?.(err);
+          if (recovered !== undefined) {
+            logAttempt(deps, spec, attempt, 'ok', { status: err.status, error: err });
+            return recovered;
+          }
+        }
         plan.failed?.();
         const wait = err instanceof ProviderError && (plan.retryable?.() ?? true) ? retryWait(deps, err, attempt, totalAt, paceMs) : undefined;
         if (wait === undefined) {
@@ -367,6 +388,16 @@ async function* attempts<Y, T>(base: TransportDeps, spec: CallSpec, plan: Attemp
     }
   } finally {
     controller?.abort();
+  }
+}
+
+/** Runs a value call's attempts and returns the value it read, mapping a caller's cancel to the value call's abort error. */
+async function valueCall<T>(base: TransportDeps, spec: CallSpec, plan: AttemptPlan<never, T>): Promise<T> {
+  const run = attempts<never, T>(base, spec, plan);
+  try {
+    return (await run.next()).value;
+  } catch (err) {
+    throw err instanceof CallerCancelled ? abortError() : err;
   }
 }
 
@@ -459,13 +490,9 @@ async function* readStream(
       try {
         read = await guard(reader.read(), limit.ms, clock, spec.signal);
       } catch (err) {
-        if (err instanceof CallerCancelled) throw err;
-        if (err instanceof DeadlineReached) {
-          // The provider finished and then went quiet. The answer is whole, so end it.
-          if (acc.finish !== undefined) break;
-          throw networkError(spec, limit.reason, false, true);
-        }
-        throw networkError(spec, describe(err));
+        // The provider finished and then went quiet. The answer is whole, so end it.
+        if (err instanceof DeadlineReached && acc.finish !== undefined) break;
+        throwReadFailure(spec, err, limit.reason);
       }
 
       const text = read.done ? decoder.decode() : decoder.decode(read.value, { stream: true });
@@ -550,7 +577,7 @@ export async function* streamChat(
  * is read whole, under the whole-request deadline. Returns the parsed JSON.
  */
 export async function requestJson(base: TransportDeps, spec: CallSpec): Promise<unknown> {
-  const run = attempts<never, unknown>(base, spec, {
+  return valueCall(base, spec, {
     paced: false,
     logsCancel: false,
     read: async ({ deps, response, deadline, ok }) => {
@@ -565,11 +592,6 @@ export async function requestJson(base: TransportDeps, spec: CallSpec): Promise<
       return json;
     },
   });
-  try {
-    return (await run.next()).value;
-  } catch (err) {
-    throw err instanceof CallerCancelled ? abortError() : err;
-  }
 }
 
 /**
@@ -601,9 +623,7 @@ async function readWhole(deps: TransportDeps, spec: CallSpec, response: Response
       void reader.cancel().catch(() => undefined);
     });
   } catch (err) {
-    if (err instanceof CallerCancelled) throw err;
-    if (err instanceof DeadlineReached) throw networkError(spec, limit.reason, false, true);
-    throw networkError(spec, describe(err));
+    throwReadFailure(spec, err, limit.reason);
   } finally {
     void reader.cancel().catch(() => undefined);
   }
@@ -616,25 +636,22 @@ async function readWhole(deps: TransportDeps, spec: CallSpec, response: Response
  * name, is not an answer about the format, so it is thrown and not cached.
  */
 export async function probeJsonObject(base: TransportDeps, spec: CallSpec): Promise<boolean> {
-  const deps = scoped(base, spec);
-  const deadline: Deadline = { attemptStart: deps.clock.now(), totalAt: deps.clock.now() + deps.timeouts.totalMs };
-  try {
-    const response = await connect(deps, spec, deadline, new AbortController());
-    await discard(response);
-    logAttempt(deps, spec, 0, 'ok', { status: response.status });
-    return true;
-  } catch (err) {
-    if (err instanceof CallerCancelled) throw abortError();
-    if (
-      err instanceof ProviderError &&
+  return valueCall(base, spec, {
+    paced: false,
+    logsCancel: false,
+    // The probe asks once: a refusal or a fault is the answer, never a second request.
+    retryable: () => false,
+    read: async ({ response, ok }) => {
+      await discard(response);
+      ok();
+      return true;
+    },
+    // A 400 or 422 that names the field is the endpoint refusing it, so the answer is false.
+    recover: (err) =>
       err.kind === 'provider' &&
       (err.status === 400 || err.status === 422) &&
       REJECTS_RESPONSE_FORMAT.test(err.detail ?? '')
-    ) {
-      logAttempt(deps, spec, 0, 'ok', { status: err.status, error: err });
-      return false;
-    }
-    logAttempt(deps, spec, 0, outcomeOf(err), { error: err });
-    throw err;
-  }
+        ? false
+        : undefined,
+  });
 }

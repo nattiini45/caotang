@@ -141,6 +141,14 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
   // revision a rewrite of that same entry wrote. Memory only, and any put or removal forgets the profile, so an approval of the
   // v1 revision survives only a rewrite this store made of unchanged credentials (provider-gateway §7).
   const resealed = new Map<string, { readonly from: string; readonly to: Set<string> }>();
+  /**
+   * The revision a v1 → v2 rewrite replaced, while the entry still holds the rewritten bytes: an approval of that earlier
+   * revision still names this entry (provider-gateway §7), and no other approval explains the revision.
+   */
+  const rewrittenFrom = (profileId: string, revision: string): string | undefined => {
+    const migrated = resealed.get(profileId);
+    return migrated !== undefined && migrated.to.has(revision) ? migrated.from : undefined;
+  };
   const write = async (profileId: string, payload: KeyPayload): Promise<void> => {
     resealed.delete(profileId);
     await port.putEntry(profileId, await encrypt(profileId, payload));
@@ -194,8 +202,7 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
     const entry = await port.getEntry(profileId);
     if (expectedRevision !== undefined) {
       const revision = await revisionOf(entry);
-      const migrated = resealed.get(profileId);
-      if (revision !== expectedRevision && !(migrated?.from === expectedRevision && migrated.to.has(revision))) {
+      if (revision !== expectedRevision && rewrittenFrom(profileId, revision) !== expectedRevision) {
         throw new EgressDeniedError('The approved provider credentials changed. This attempt was not sent.');
       }
     }
@@ -222,8 +229,7 @@ export function createKeyStore(port: KeyVaultPort, options: KeyStoreOptions = {}
 
     async credentialRevision(profileId) {
       const revision = await revisionOf(await port.getEntry(profileId));
-      const migrated = resealed.get(profileId);
-      return migrated !== undefined && migrated.to.has(revision) ? migrated.from : revision;
+      return rewrittenFrom(profileId, revision) ?? revision;
     },
 
     async has(profileId) {
