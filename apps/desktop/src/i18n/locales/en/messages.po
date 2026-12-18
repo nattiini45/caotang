@@ -1472,7 +1472,7 @@ msgid "{detail} · opens on desktop"
 msgstr "{detail} · opens on desktop"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, one {# document} other {# documents}}"
 
@@ -2393,12 +2393,12 @@ msgid "{project} is open. Scheduled tasks run while this window is open."
 msgstr "{project} is open. Scheduled tasks run while this window is open."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "{prompt} tokens in, {completion} out"
 msgstr "{prompt} tokens in, {completion} out"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "{prompt} tokens in, {completion} out ({model})"
 msgstr "{prompt} tokens in, {completion} out ({model})"
 
@@ -3418,12 +3418,12 @@ msgid "coherence.comic.emDash"
 msgstr "A balloon on page {page}, panel {panel} uses an em dash. Comic lettering uses a double dash (--). Replace the em dash with two hyphens."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A balloon or panel carries more words than the lettering guidance"
 msgstr "A balloon or panel carries more words than the lettering guidance"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A balloon uses an em dash instead of a double dash"
 msgstr "A balloon uses an em dash instead of a double dash"
 
@@ -3438,12 +3438,12 @@ msgid "a change could not be taken back"
 msgstr "a change could not be taken back"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A character expected in a scene is never named there"
 msgstr "A character expected in a scene is never named there"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A character knows something before they learn it"
 msgstr "A character knows something before they learn it"
 
@@ -3453,7 +3453,7 @@ msgid "a character that is gone"
 msgstr "a character that is gone"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A codex entry is never named in the manuscript"
 msgstr "A codex entry is never named in the manuscript"
 
@@ -3502,7 +3502,7 @@ msgid "a date the export did not carry"
 msgstr "a date the export did not carry"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A declared point of view is never named in its scene"
 msgstr "A declared point of view is never named in its scene"
 
@@ -3518,17 +3518,17 @@ msgid "coherence.script.anchorDrift"
 msgstr "A dialogue anchor of \"{shotTitle}\" no longer matches the text of \"{sceneTitle}\""
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A dialogue branch runs out without an ending"
 msgstr "A dialogue branch runs out without an ending"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A dialogue knot can never be reached"
 msgstr "A dialogue knot can never be reached"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A dialogue speaker matches no codex entry"
 msgstr "A dialogue speaker matches no codex entry"
 
@@ -3550,7 +3550,7 @@ msgstr "a document that is gone"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/views.ts
 #: apps/desktop/src/app/plan-preview.ts
 msgid "a document that is no longer in the project"
 msgstr "a document that is no longer in the project"
@@ -3629,7 +3629,7 @@ msgid "A Fountain file becomes screenplay scenes under its sections."
 msgstr "A Fountain file becomes screenplay scenes under its sections."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A gap in time"
 msgstr "A gap in time"
 
@@ -3910,22 +3910,22 @@ msgid "A scan is running. Wait for it to finish, or cancel it, before starting a
 msgstr "A scan is running. Wait for it to finish, or cancel it, before starting a review."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A scene falls outside its folder’s declared days"
 msgstr "A scene falls outside its folder’s declared days"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A scene is days after the scene before it"
 msgstr "A scene is days after the scene before it"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A scene is placed before a scene it must follow"
 msgstr "A scene is placed before a scene it must follow"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A screenplay character cue matches no codex entry"
 msgstr "A screenplay character cue matches no codex entry"
 
@@ -3940,7 +3940,7 @@ msgid "A script coverage entry in “{shot}” uses the unrecognised kind “{ki
 msgstr "A script coverage entry in “{shot}” uses the unrecognised kind “{kind}”. It was kept."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A script line has no balloon, or a balloon no longer matches its script line"
 msgstr "A script line has no balloon, or a balloon no longer matches its script line"
 
@@ -3995,7 +3995,7 @@ msgid "A slug is 1 to {MACRO_SLUG_MAX} lower-case letters, digits and hyphens."
 msgstr "A slug is 1 to {MACRO_SLUG_MAX} lower-case letters, digits and hyphens."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A ß in a caps book will be lettered as SS"
 msgstr "A ß in a caps book will be lettered as SS"
 
@@ -4035,7 +4035,7 @@ msgid "A text box was kept as text."
 msgstr "A text box was kept as text."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A thread’s declared payoff is not in the manuscript"
 msgstr "A thread’s declared payoff is not in the manuscript"
 
@@ -4618,7 +4618,7 @@ msgstr "Aliases"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "All"
 msgstr "All"
@@ -4720,17 +4720,17 @@ msgid "An agent run was interrupted"
 msgstr "An agent run was interrupted"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "An AV episode runs over its target runtime"
 msgstr "An AV episode runs over its target runtime"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "An AV segment has no timing and is left out of the episode total"
 msgstr "An AV segment has no timing and is left out of the episode total"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "An AV speaker matches no codex entry"
 msgstr "An AV speaker matches no codex entry"
 
@@ -5369,7 +5369,7 @@ msgid "Background work runs only while this project is open in this tab."
 msgstr "Background work runs only while this project is open in this tab."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Backstory"
 msgstr "Backstory"
 
@@ -5394,12 +5394,12 @@ msgid "Balloon kind"
 msgstr "Balloon kind"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Balloon missing from its panel"
 msgstr "Balloon missing from its panel"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Balloon’s script text changed"
 msgstr "Balloon’s script text changed"
 
@@ -6036,7 +6036,7 @@ msgid "Changed since the last review"
 msgstr "Changed since the last review"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "Changed since the last scan"
 msgstr "Changed since the last scan"
 
@@ -6528,7 +6528,7 @@ msgid "Chosen pictures"
 msgstr "Chosen pictures"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Circular"
 msgstr "Circular"
 
@@ -6933,7 +6933,7 @@ msgid "harness.progress.exportCompile.none.active"
 msgstr "Compiling an export"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "complete"
 msgstr "complete"
 
@@ -7216,7 +7216,7 @@ msgid "cue identifiers left out; the script mints its own line ids on save. Firs
 msgstr "cue identifiers left out; the script mints its own line ids on save. First: {sample}"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Cue matches no codex entry"
 msgstr "Cue matches no codex entry"
 
@@ -7231,7 +7231,7 @@ msgid "cue positions and alignments left out: a script has no screen position. F
 msgstr "cue positions and alignments left out: a script has no screen position. First: {sample}"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Cue spelled two ways"
 msgstr "Cue spelled two ways"
 
@@ -7365,7 +7365,7 @@ msgid "Day “{value}” stays out because a scene keeps one day."
 msgstr "Day “{value}” stays out because a scene keeps one day."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Day {day}"
 msgstr "Day {day}"
 
@@ -7413,7 +7413,7 @@ msgid "Declare a time skip on one of these scenes instead."
 msgstr "Declare a time skip on one of these scenes instead."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Declare this as a scene mode instead."
 msgstr "Declare this as a scene mode instead."
 
@@ -7752,7 +7752,7 @@ msgid "Discard this run log?"
 msgstr "Discard this run log?"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "discarded"
 msgstr "discarded"
 
@@ -7817,7 +7817,7 @@ msgstr "Dismissal note"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Dismissed"
 msgstr "Dismissed"
 
@@ -8074,7 +8074,7 @@ msgid "Drag scenes in from the binder, or create one. Each card holds a scene’
 msgstr "Drag scenes in from the binder, or create one. Each card holds a scene’s synopsis, and the order here is the order in the manuscript."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Dream"
 msgstr "Dream"
 
@@ -8460,7 +8460,7 @@ msgid "Entry type"
 msgstr "Entry type"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Epilogue"
 msgstr "Epilogue"
 
@@ -8524,9 +8524,10 @@ msgstr "EPUB safety"
 msgid "Error"
 msgstr "Error"
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Errors"
 msgstr "Errors"
 
@@ -8609,7 +8610,7 @@ msgid "Every quick check is off in Settings, so this tab’s scan runs nothing. 
 msgstr "Every quick check is off in Settings, so this tab’s scan runs nothing. Turn checks on in Settings › Coherence."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "Every quick check is off in Settings, so this tab’s scan runs nothing. Turn checks on in Settings."
 msgstr "Every quick check is off in Settings, so this tab’s scan runs nothing. Turn checks on in Settings."
 
@@ -8664,7 +8665,7 @@ msgid "Expanded or collapsed"
 msgstr "Expanded or collapsed"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Expected character missing"
 msgstr "Expected character missing"
 
@@ -8948,7 +8949,7 @@ msgid "Failed: the review could not run"
 msgstr "Failed: the review could not run"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "False positive"
 msgstr "False positive"
 
@@ -9107,7 +9108,7 @@ msgstr "Find project passages"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/views.ts
 msgid "Finding"
 msgstr "Finding"
 
@@ -9188,23 +9189,23 @@ msgid "Fix with agent"
 msgstr "Fix with agent"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/fix.ts
 msgid "Fix with agent drafts prose and screenplay scenes, not dialogue. Edit this passage in the dialogue’s Ink text."
 msgstr "Fix with agent drafts prose and screenplay scenes, not dialogue. Edit this passage in the dialogue’s Ink text."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/fix.ts
 msgid "Fix with agent drafts prose and screenplay scenes. Edit this passage by hand."
 msgstr "Fix with agent drafts prose and screenplay scenes. Edit this passage by hand."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Flash forward"
 msgstr "Flash forward"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Flashback"
 msgstr "Flashback"
 
@@ -9374,7 +9375,7 @@ msgid "Fountain, with Pages"
 msgstr "Fountain, with Pages"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Frame"
 msgstr "Frame"
 
@@ -10243,12 +10244,12 @@ msgid "In this order"
 msgstr "In this order"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "In-story deception between characters."
 msgstr "In-story deception between characters."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "In-world lie"
 msgstr "In-world lie"
 
@@ -10436,7 +10437,7 @@ msgid "Intent"
 msgstr "Intent"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Intentional"
 msgstr "Intentional"
 
@@ -11002,7 +11003,7 @@ msgid "Knows"
 msgstr "Knows"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Knows before learning"
 msgstr "Knows before learning"
 
@@ -11213,7 +11214,7 @@ msgid "harness.progress.comicLetter.content"
 msgstr "Letter the comic page"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Lettered from another script"
 msgstr "Lettered from another script"
 
@@ -11280,7 +11281,7 @@ msgid "line duration"
 msgstr "line duration"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Linear (the default)"
 msgstr "Linear (the default)"
 
@@ -11488,7 +11489,7 @@ msgstr "Looking up “{query}” in the codex"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 #: apps/desktop/src/media/DialogueView.tsx
 msgid "Loose end"
 msgstr "Loose end"
@@ -11545,7 +11546,7 @@ msgid "Macros"
 msgstr "Macros"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Main story"
 msgstr "Main story"
 
@@ -11647,7 +11648,7 @@ msgstr "Markdown pack"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Marked fixed"
 msgstr "Marked fixed"
 
@@ -11844,7 +11845,7 @@ msgstr "Model calls: {used} of {limit} · one call left"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "Model review"
 msgstr "Model review"
 
@@ -11868,32 +11869,32 @@ msgid "Model-call limit"
 msgstr "Model-call limit"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Model: {category}"
 msgstr "Model: {category}"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Model: characterization"
 msgstr "Model: characterization"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Model: factual"
 msgstr "Model: factual"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Model: narrative style"
 msgstr "Model: narrative style"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Model: timeline plot"
 msgstr "Model: timeline plot"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Model: world building"
 msgstr "Model: world building"
 
@@ -12017,7 +12018,7 @@ msgid "Moved and renamed"
 msgstr "Moved and renamed"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Mythic"
 msgstr "Mythic"
 
@@ -12072,7 +12073,7 @@ msgid "Narration"
 msgstr "Narration"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Narration-level deception."
 msgstr "Narration-level deception."
 
@@ -12116,7 +12117,7 @@ msgid "Never"
 msgstr "Never"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Never learns it"
 msgstr "Never learns it"
 
@@ -12126,7 +12127,7 @@ msgid "Never lets the agent use {tool}"
 msgstr "Never lets the agent use {tool}"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Never named"
 msgstr "Never named"
 
@@ -12439,7 +12440,7 @@ msgid "No document open"
 msgstr "No document open"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "no documents"
 msgstr "no documents"
 
@@ -12969,7 +12970,7 @@ msgid "Not approved yet. The agent does not see it until you have read it and ap
 msgstr "Not approved yet. The agent does not see it until you have read it and approved it."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Not covered by a shot"
 msgstr "Not covered by a shot"
 
@@ -13093,6 +13094,7 @@ msgstr "Note: {text}"
 msgid "Note: <0/>"
 msgstr "Note: <0/>"
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
@@ -13105,7 +13107,7 @@ msgstr "Note: <0/>"
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The export dialog's Preview. Interpolated values: holds is the compile's count sentence; message and reason are why it failed; shownScenes, totalScenes, shownNotes and allNotes are counts grouped for the formatter locale.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 #: apps/desktop/src/components/ExportPreviewPanel.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
@@ -13392,7 +13394,7 @@ msgid "one Research document"
 msgstr "one Research document"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "One screenplay character is cued with two spellings"
 msgstr "One screenplay character is cued with two spellings"
 
@@ -13421,7 +13423,7 @@ msgid "Only the current document"
 msgstr "Only the current document"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Only the dialogue has this speaker"
 msgstr "Only the dialogue has this speaker"
 
@@ -13435,7 +13437,7 @@ msgid "Only the named binder items"
 msgstr "Only the named binder items"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Only the screenplay has this speaker"
 msgstr "Only the screenplay has this speaker"
 
@@ -13467,7 +13469,7 @@ msgstr "Only you use it"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Open"
 msgstr "Open"
 
@@ -13758,12 +13760,12 @@ msgid "Other steps ready for review ({count})"
 msgstr "Other steps ready for review ({count})"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Out of order"
 msgstr "Out of order"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Out of order in its strand"
 msgstr "Out of order in its strand"
 
@@ -13778,7 +13780,7 @@ msgid "Outline and findings"
 msgstr "Outline and findings"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Outside the folder’s days"
 msgstr "Outside the folder’s days"
 
@@ -13793,12 +13795,12 @@ msgid "over the limit"
 msgstr "over the limit"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Over the target runtime"
 msgstr "Over the target runtime"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Overlapping scenes"
 msgstr "Overlapping scenes"
 
@@ -13903,7 +13905,7 @@ msgid "Paragraphs"
 msgstr "Paragraphs"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Parallel"
 msgstr "Parallel"
 
@@ -13950,7 +13952,7 @@ msgid "Part/Chapter/Scene marker"
 msgstr "Part/Chapter/Scene marker"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "partial"
 msgstr "partial"
 
@@ -14204,7 +14206,7 @@ msgid "Place this picture on"
 msgstr "Place this picture on"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Placed before a scene it follows"
 msgstr "Placed before a scene it follows"
 
@@ -14316,7 +14318,7 @@ msgid "Point of view"
 msgstr "Point of view"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Point of view not named"
 msgstr "Point of view not named"
 
@@ -14561,7 +14563,7 @@ msgid "Projects in this browser"
 msgstr "Projects in this browser"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Prologue"
 msgstr "Prologue"
 
@@ -14744,7 +14746,7 @@ msgstr "Queuing the review"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "Quick scan"
 msgstr "Quick scan"
 
@@ -16740,7 +16742,7 @@ msgid "Scenes matching"
 msgstr "Scenes matching"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Scenes run out of chronological order"
 msgstr "Scenes run out of chronological order"
 
@@ -16800,7 +16802,7 @@ msgid "Script imported"
 msgstr "Script imported"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Script line without a balloon"
 msgstr "Script line without a balloon"
 
@@ -16968,7 +16970,7 @@ msgid "segment start"
 msgstr "segment start"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Segment without a timing"
 msgstr "Segment without a timing"
 
@@ -17206,7 +17208,7 @@ msgid "Shared limits for the whole run"
 msgstr "Shared limits for the whole run"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Shared name"
 msgstr "Shared name"
 
@@ -17246,7 +17248,7 @@ msgid "Shot added"
 msgstr "Shot added"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Shot anchor moved"
 msgstr "Shot anchor moved"
 
@@ -17268,7 +17270,7 @@ msgid "Shot size"
 msgstr "Shot size"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Shot without a duration"
 msgstr "Shot without a duration"
 
@@ -17384,7 +17386,7 @@ msgid "Showing {shownScenes} of {totalScenes} scenes (the counts above are for a
 msgstr "Showing {shownScenes} of {totalScenes} scenes (the counts above are for all of them)."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Sibling scenes overlap in time"
 msgstr "Sibling scenes overlap in time"
 
@@ -17407,7 +17409,7 @@ msgid "Silence between lines"
 msgstr "Silence between lines"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Simultaneous"
 msgstr "Simultaneous"
 
@@ -17706,7 +17708,7 @@ msgid "Sources imported"
 msgstr "Sources imported"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Speaker matches two entries"
 msgstr "Speaker matches two entries"
 
@@ -17721,7 +17723,7 @@ msgid "speaker names that are also cue words (music, sfx, ambience, ad, pause, s
 msgstr "speaker names that are also cue words (music, sfx, ambience, ad, pause, sting), given an underscore to stay speech. First: {sample}"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Speaker spelled differently"
 msgstr "Speaker spelled differently"
 
@@ -18079,7 +18081,7 @@ msgid "Storyboard created"
 msgstr "Storyboard created"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Storyboard shots miss dialogue, a duration or an anchor"
 msgstr "Storyboard shots miss dialogue, a duration or an anchor"
 
@@ -18516,7 +18518,7 @@ msgid "That file is not a zip that can be opened."
 msgstr "That file is not a zip that can be opened."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/fix.ts
 msgid "That finding is no longer in the findings file, so there is nothing to fix. Open the Findings tab again."
 msgstr "That finding is no longer in the findings file, so there is nothing to fix. Open the Findings tab again."
 
@@ -19388,7 +19390,7 @@ msgid "The findings file is read-only. Reopen the project with a readable findin
 msgstr "The findings file is read-only. Reopen the project with a readable findings file before restoring a run."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "The Findings tab’s quick scan checks for: {checks}. It does not read the story for plot or character problems; the model review does that."
 msgstr "The Findings tab’s quick scan checks for: {checks}. It does not read the story for plot or character problems; the model review does that."
 
@@ -19941,17 +19943,17 @@ msgid "The part marker {value} in row {line} is not prologue, epilogue or main, 
 msgstr "The part marker {value} in row {line} is not prologue, epilogue or main, so it was left out."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/fix.ts
 msgid "The passage is too long to rewrite in one step. Select the part to change in the editor, then ask the agent for it."
 msgstr "The passage is too long to rewrite in one step. Select the part to change in the editor, then ask the agent for it."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/fix.ts
 msgid "the passage no longer conflicts with the rest of the story"
 msgstr "the passage no longer conflicts with the rest of the story"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/fix.ts
 msgid "The passage this finding quotes has changed, so it is not where the finding says. Run the scan again to find it."
 msgstr "The passage this finding quotes has changed, so it is not where the finding says. Run the scan again to find it."
 
@@ -20456,7 +20458,7 @@ msgid "The scene’s synopsis is not showing, so the chord could not open it."
 msgstr "The scene’s synopsis is not showing, so the chord could not open it."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "The screenplay and its dialogue name different speakers"
 msgstr "The screenplay and its dialogue name different speakers"
 
@@ -21234,7 +21236,7 @@ msgid "This deletes the conversation and backing logs that no other session or f
 msgstr "This deletes the conversation and backing logs that no other session or fork keeps. Shared turns stay in those other sessions. The manuscript does not change."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "This document"
 msgstr "This document"
 
@@ -21293,7 +21295,7 @@ msgid "This file is not text. It is kept with the skill and is part of what you 
 msgstr "This file is not text. It is kept with the skill and is part of what you approve."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/fix.ts
 msgid "This finding quotes no passage, so there is no text to fix. Fix it in the codex or the scene notes."
 msgstr "This finding quotes no passage, so there is no text to fix. Fix it in the codex or the scene notes."
 
@@ -21942,7 +21944,7 @@ msgid "Time is up."
 msgstr "Time is up."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Time skip"
 msgstr "Time skip"
 
@@ -22226,7 +22228,7 @@ msgid "Twee file"
 msgstr "Twee file"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Two codex entries share a name or alias"
 msgstr "Two codex entries share a name or alias"
 
@@ -22388,13 +22390,13 @@ msgid "Unknown Plottr fields were left out: {value}"
 msgstr "Unknown Plottr fields were left out: {value}"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Unknown point of view"
 msgstr "Unknown point of view"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 #: apps/desktop/src/media/DialogueView.tsx
 msgid "Unknown speaker"
 msgstr "Unknown speaker"
@@ -22430,7 +22432,7 @@ msgid "Unneeded picture files removed"
 msgstr "Unneeded picture files removed"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Unreachable knot"
 msgstr "Unreachable knot"
 
@@ -22455,7 +22457,7 @@ msgid "Unreferenced notes"
 msgstr "Unreferenced notes"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Unreliable narrator"
 msgstr "Unreliable narrator"
 
@@ -22834,11 +22836,12 @@ msgstr "Waiting to start"
 msgid "Warning"
 msgstr "Warning"
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
 #. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 #: apps/desktop/src/import-preview/twee-source.ts
 msgid "Warnings"
 msgstr "Warnings"
@@ -23133,7 +23136,7 @@ msgid "Whisper"
 msgstr "Whisper"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Whole manuscript"
 msgstr "Whole manuscript"
