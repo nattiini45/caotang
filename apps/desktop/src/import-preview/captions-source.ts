@@ -20,8 +20,7 @@ import type { DecodableEncoding } from '@caotang/store/encoding';
 import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewChip, PreviewMarker, PreviewOption, PreviewPlan, PreviewReportList, PreviewSettings } from './model.js';
 import { ReaderHost } from './reader-host.js';
-import { EMPTY_COUNTS, NO_SETTINGS, emptyPlan } from './source-factory.js';
-import { encodingChip, encodingGuessReport, encodingLabel, isEncoding } from './text-source.js';
+import { EMPTY_COUNTS, NO_SETTINGS, emptyPlan, encodingChip, encodingGuessReport, encodingLabel, isEncoding } from './source-factory.js';
 
 export const CAPTIONS_CHIPS = { encoding: 'encoding', gap: 'captions-gap', silence: 'captions-silence' } as const;
 export const CAPTIONS_OPTIONS = { merge: 'captions-merge', show: 'captions-show' } as const;
