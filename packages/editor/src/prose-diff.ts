@@ -1,32 +1,22 @@
-// The ambient `diff-match-patch` types travel with the module that imports it (see load-dmp.ts).
+// The ambient `diff-match-patch` types travel with the module that imports it (see edit-anchors.ts).
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference
 /// <reference path="./ambient.d.ts" />
 
 /**
  * [editor-engine.md] §14.1–§14.2 — **Path A, the text-vs-text prose diff**.
  *
- * Word-granular DMP: both texts are tokenized, each distinct token is mapped to one
- * UTF-16 code unit (the `diff_linesToChars` recipe cloned for words), `diff_main`
- * runs on the compact forms, the result is re-inflated and `diff_cleanupSemantic`
- * always runs (§14.5 rule c), so edit boundaries snap to words rather than sitting
- * mid-word the way character mode leaves them.
+ * Word-granular DMP: each distinct token becomes one UTF-16 code unit (`diff_linesToChars`'s
+ * recipe, for words), `diff_main` runs on the compact forms, and `diff_cleanupSemantic` always
+ * runs (§14.5 rule c), so edit boundaries snap to words.
  *
- * **Tokenization.** Whitespace runs are the token boundaries and the whitespace is
- * kept as its own token, so joins render exactly. Scripts without whitespace
- * (Han, kana, Hangul, Thai, Lao, Khmer, Myanmar) would make a whole paragraph one
- * "word", so a text containing them is segmented with `Intl.Segmenter` at word
- * granularity instead — built into every supported engine, no dependency. An emoji
- * ZWJ sequence, flag or keycap contains no whitespace and is one grapheme, so it
- * can never be split by tokenization; the post-pass below guarantees the cleanup
- * step cannot split one either.
+ * - **Tokens** are whitespace runs and the text between them; a text in a script without spaces
+ *   (Han, kana, Hangul, Thai, Lao, Khmer, Myanmar) is segmented with `Intl.Segmenter` instead. A
+ *   post-pass keeps the cleanup from splitting a grapheme cluster (an emoji ZWJ sequence, a flag).
+ * - **Large texts** (past {@link LARGE_TEXT_CHARACTERS} on either side) align paragraphs first and
+ *   word-diff only the changed pairs, which bounds both the alphabet and the runtime.
  *
- * **Large texts.** Past {@link LARGE_TEXT_CHARACTERS} characters on either side the
- * paragraphs are aligned first at paragraph granularity (blank-line split) and only
- * the changed pairs are word-diffed, which keeps both the token alphabet and the
- * runtime bounded on a weak laptop.
- *
- * Sync and pure once loaded — call {@link loadProseDiff} first; it shares the
- * package's one lazy `diff-match-patch` edge with the anchor ladder.
+ * Sync once loaded: call {@link loadProseDiff} first (the package's one lazy edge, shared with the
+ * anchor ladder).
  */
 
 import { loadDmp, type DmpConstructor } from './load-dmp.js';
@@ -76,11 +66,7 @@ const segmentedTokens = (text: string, locale: string | undefined): string[] => 
 const tokenize = (text: string, locale: string | undefined): string[] =>
   WORDLESS_SCRIPT.test(text) ? segmentedTokens(text, locale) : whitespaceTokens(text);
 
-/**
- * The compact-forms diff over an arbitrary token list. Each distinct token becomes
- * one UTF-16 code unit, so the diff is token-aligned by construction: no chunk
- * boundary can ever land inside a token.
- */
+/** The compact-forms diff over a token list: one code unit per distinct token, so no chunk boundary lands inside a token. */
 const diffTokenLists = (
   engine: InstanceType<DmpConstructor>,
   oldTokens: readonly string[],
@@ -116,11 +102,8 @@ const diffTokenLists = (
 };
 
 /**
- * Re-aligns chunk boundaries that `diff_cleanupSemantic` shifted into the middle of
- * a grapheme cluster. The cleanup works on characters and knows nothing of ZWJ
- * sequences, flags or keycaps; a boundary inside one would render broken glyphs, so
- * it is moved to the cluster's end. The moved characters change which chunk owns
- * them, which is a display detail; the alternative — a cut emoji — is a broken one.
+ * Moves a chunk boundary that `diff_cleanupSemantic` put inside a grapheme cluster (a ZWJ
+ * sequence, a flag, a keycap) to the cluster's end, so no glyph renders cut.
  */
 const repairGraphemeBoundaries = (diffs: [number, string][], locale: string | undefined): void => {
   const whole = diffs.map(([, text]) => text).join('');
@@ -134,9 +117,8 @@ const repairGraphemeBoundaries = (diffs: [number, string][], locale: string | un
   }
   let position = 0;
   for (let index = 0; index < diffs.length - 1; index += 1) {
-    const current = diffs[index];
-    const following = diffs[index + 1];
-    if (current === undefined || following === undefined) continue;
+    const current = diffs[index]!;
+    const following = diffs[index + 1]!;
     position += current[1].length;
     if (boundaries.has(position)) continue;
     // Find the next grapheme boundary and shift this chunk boundary to it.
@@ -149,14 +131,10 @@ const repairGraphemeBoundaries = (diffs: [number, string][], locale: string | un
   }
 };
 
-const toChunks = (diffs: readonly [number, string][]): ProseDiffChunk[] => {
-  const chunks: ProseDiffChunk[] = [];
-  for (const [op, text] of diffs) {
-    if (text.length === 0) continue;
-    chunks.push({ op: op === -1 ? 'delete' : op === 1 ? 'insert' : 'equal', text });
-  }
-  return chunks;
-};
+const toChunks = (diffs: readonly [number, string][]): ProseDiffChunk[] =>
+  diffs
+    .filter(([, text]) => text.length > 0)
+    .map(([op, text]) => ({ op: op === -1 ? 'delete' : op === 1 ? 'insert' : 'equal', text }));
 
 /** Paragraphs with their trailing blank-line separators, so alignment reassembles exactly. */
 const paragraphTokens = (text: string): string[] => {
@@ -195,22 +173,15 @@ export function diffTexts(oldText: string, newText: string, options?: ProseDiffO
   const large = oldText.length > LARGE_TEXT_CHARACTERS || newText.length > LARGE_TEXT_CHARACTERS;
   if (!large) return toChunks(diffSmall(engine, oldText, newText, locale));
 
-  // Paragraph alignment first: unchanged paragraphs pass through as single equal
-  // chunks, and only delete+insert pairs pay the word-level diff.
+  // Unchanged paragraphs pass through as single chunks; only delete+insert pairs pay the word diff.
   const aligned = diffTokenLists(engine, paragraphTokens(oldText), paragraphTokens(newText));
   const out: ProseDiffChunk[] = [];
   for (let index = 0; index < aligned.length; index += 1) {
-    const row = aligned[index];
-    if (row === undefined) continue;
-    const [op, text] = row;
+    const row = aligned[index]!;
     const next = aligned[index + 1];
-    if (op === -1 && next !== undefined && next[0] === 1) {
-      out.push(...toChunks(diffSmall(engine, text, next[1], locale)));
-      index += 1;
-      continue;
-    }
-    if (text.length === 0) continue;
-    out.push({ op: op === -1 ? 'delete' : op === 1 ? 'insert' : 'equal', text });
+    const paired = row[0] === -1 && next !== undefined && next[0] === 1;
+    out.push(...toChunks(paired ? diffSmall(engine, row[1], next[1], locale) : [row]));
+    if (paired) index += 1;
   }
   return out;
 }
