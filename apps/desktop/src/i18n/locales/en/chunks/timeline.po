@@ -123,7 +123,7 @@ msgid "{from} → {to}"
 msgstr "{from} → {to}"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineDrawing.tsx
 msgid "{label}: open the gap finding"
 msgstr "{label}: open the gap finding"
 
@@ -138,7 +138,7 @@ msgid "{name} picture pin: {from} → {to}"
 msgstr "{name} picture pin: {from} → {to}"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineChips.tsx
 msgid "{name}, {count, plural, one {# scene} other {# scenes}}"
 msgstr "{name}, {count, plural, one {# scene} other {# scenes}}"
 
@@ -158,7 +158,7 @@ msgid "{offscreen, plural, one {# change is off-screen} other {# changes are off
 msgstr "{offscreen, plural, one {# change is off-screen} other {# changes are off-screen}}"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineChips.tsx
 msgid "{openCount, plural, one {# open finding} other {# open findings}}"
 msgstr "{openCount, plural, one {# open finding} other {# open findings}}"
 
@@ -173,7 +173,7 @@ msgid "{part}: {title}"
 msgstr "{part}: {title}"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineChips.tsx
 msgid "{proposedCount, plural, one {# proposed change} other {# proposed changes}}"
 msgstr "{proposedCount, plural, one {# proposed change} other {# proposed changes}}"
 
@@ -213,7 +213,7 @@ msgid "{title} moved to the start of {parent}"
 msgstr "{title} moved to the start of {parent}"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineChips.tsx
 msgid "{title}, pinned to {day}"
 msgstr "{title}, pinned to {day}"
 
@@ -240,7 +240,7 @@ msgstr "Act"
 #. Changes a timeline scene can be given from the keyboard. Interpolated values: title, name, count, delta, other, part, day are scene titles, part words or numbers.
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
 #: apps/desktop/src/components/timeline/SceneChanges.tsx
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/timeline-edits.ts
 msgid "Added to the proposed changes. Nothing is written until you apply."
 msgstr "Added to the proposed changes. Nothing is written until you apply."
 
@@ -510,7 +510,7 @@ msgid "Discard all"
 msgstr "Discard all"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/use-timeline-drag.ts
 msgid "Drag cancelled. Nothing was proposed."
 msgstr "Drag cancelled. Nothing was proposed."
 
@@ -750,7 +750,7 @@ msgid "Mark ‘{title}’ as a flashback"
 msgstr "Mark ‘{title}’ as a flashback"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineChips.tsx
 msgid "marked, the arrow keys propose a new day"
 msgstr "marked, the arrow keys propose a new day"
 
@@ -1004,12 +1004,12 @@ msgid "Proposed changes"
 msgstr "Proposed changes"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineChips.tsx
 msgid "proposed for {to}"
 msgstr "proposed for {to}"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/timeline-edits.ts
 msgid "Proposed moving the pin of “{title}” to {when}. Nothing is written until you apply."
 msgstr "Proposed moving the pin of “{title}” to {when}. Nothing is written until you apply."
 
@@ -1235,8 +1235,7 @@ msgid "That is not a whole number of days the timeline can hold."
 msgstr "That is not a whole number of days the timeline can hold."
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/timeline-edits.ts
 msgid "The binder does not allow the scene there."
 msgstr "The binder does not allow the scene there."
 
@@ -1255,18 +1254,17 @@ msgid "The project calendar below"
 msgstr "The project calendar below"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/use-timeline-keys.ts
 msgid "The proposed change to this pin is removed."
 msgstr "The proposed change to this pin is removed."
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/use-timeline-keys.ts
 msgid "The proposed change to this scene is removed."
 msgstr "The proposed change to this scene is removed."
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/timeline-edits.ts
 msgid "The scene is already there."
 msgstr "The scene is already there."
 
@@ -1294,7 +1292,7 @@ msgid "There is no calendar yet. Pick an example above, or paste a definition, t
 msgstr "There is no calendar yet. Pick an example above, or paste a definition, to use one."
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/use-timeline-keys.ts
 msgid "There is no lane to change to. Group the timeline by point of view or by mode first."
 msgstr "There is no lane to change to. Group the timeline by point of view or by mode first."
 
@@ -1349,7 +1347,7 @@ msgid "This project's calendar cannot be used, so days show as day numbers. Open
 msgstr "This project's calendar cannot be used, so days show as day numbers. Open Calendar to see what to fix."
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/use-timeline-keys.ts
 msgid "This scene has no day yet. Use Set day to give it one."
 msgstr "This scene has no day yet. Use Set day to give it one."
 
