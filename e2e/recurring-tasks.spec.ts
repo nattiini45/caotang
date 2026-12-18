@@ -4,7 +4,7 @@ import type { TaskRecord } from '../apps/desktop/src/app/task-store.js';
 
 import { countedEndpoint } from './agent-run-support.js';
 import type { FakeReply } from './endpoint.js';
-import { binderTitle, chooseInterfaceLanguage, closeSettings, createProject, idbGet, idbKeys, idbPut, newScene, openSettings, projectTrace, waitForSaved } from './support.js';
+import { binderTitle, chooseInterfaceLanguage, closeSettings, createProject, idbGet, idbKeys, idbPut, newScene, openProjectRow, openSettings, projectTrace, waitForSaved } from './support.js';
 
 /**
  * Recurring tasks as a writer meets them (agent-harness.md §12): a task made in the agent drawer, a scan that starts by itself when
@@ -54,9 +54,7 @@ async function openAgent(page: Page): Promise<void> {
 async function reopen(page: Page, name: string, openLabel = 'Open', shell: 'classic' | 'modern' = 'classic'): Promise<void> {
   await waitForSaved(page);
   await page.reload();
-  const row = page.getByRole('listitem').filter({ hasText: name });
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await row.getByRole('button', { name: openLabel }).click();
+  await openProjectRow(page, name, { openLabel });
   if (shell === 'classic') await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
   else await expect(page.getByTestId('shell')).toHaveAttribute('data-state', 'modern');
 }

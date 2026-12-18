@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { binderTitle, bodyOf, idOf, projectIdOf, projectWithScene, secondTab, storeNewerText, treeOf, writerText } from './support.js';
+import { binderTitle, bodyOf, idOf, openProjectRow, projectIdOf, projectWithScene, secondTab, storeNewerText, treeOf, writerText } from './support.js';
 
 /**
  * A stopped tab keeps its words in this browser (unsent-copy.ts, persistence.ts), and the project offers them back once it opens
@@ -41,19 +41,9 @@ async function refuse(page: Page, kind: 'store' | 'copy', on: boolean): Promise<
   );
 }
 
-/**
- * Opens a project from the projects screen once its row is on the list. The list loads after the heading shows, and under a loaded
- * full-suite run that gap is longer than a fixed wait, so the row is waited for by what it shows, not by time.
- */
-async function openFromProjects(page: Page, name: string): Promise<void> {
-  const row = page.getByRole('listitem').filter({ hasText: name });
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await row.getByRole('button', { name: 'Open', exact: true }).click();
-}
-
 /** Opens the project from the projects screen and returns its offer of the kept words, once it shows. */
 async function offerOf(page: Page, name: string): Promise<Locator> {
-  await openFromProjects(page, name);
+  await openProjectRow(page, name);
   const offer = page.getByTestId('unsent-words');
   await expect(offer).toContainText('Kept from a stopped tab', { timeout: 20_000 });
   return offer;

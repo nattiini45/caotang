@@ -3,8 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { DEMO_INSTRUCTIONS, DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
 import { answerWith } from './agent-run-support.js';
 import { planThenAnswer, type FakeRequest } from './endpoint.js';
-import { agent } from './agent-page.js';
-import { createProject, openSettings, waitForSaved } from './support.js';
+import { sendIntent } from './agent-page.js';
+import { createProject, openSettings, reopenProject, waitForSaved } from './support.js';
 
 /**
  * Agent instructions (context-assembly.md §2, layer LI): the writer's CAOTANG.md and the notes the agent keeps. The panel edits the file and
@@ -19,14 +19,6 @@ async function openInstructions(page: Page) {
   const panel = page.getByRole('dialog', { name: 'Agent instructions' });
   await expect(panel).toBeVisible();
   return panel;
-}
-
-async function reopenProject(page: Page, name: string): Promise<void> {
-  await page.reload();
-  const row = page.getByRole('listitem').filter({ hasText: name });
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await row.getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
 }
 
 test('a rule saved in the panel survives a reload and reaches the model in the next request, ahead of the project summary', async ({ page }) => {
@@ -44,13 +36,12 @@ test('a rule saved in the panel survives a reload and reaches the model in the n
   await panel.getByRole('button', { name: 'Done' }).click();
   await waitForSaved(page);
 
-  await reopenProject(page, 'Rules Book');
+  await reopenProject(page, 'Rules Book', { shell: 'classic' });
   panel = await openInstructions(page);
   await expect(panel.getByRole('textbox', { name: 'Your instructions to the agent' })).toHaveValue(`British spelling.\n${RULE}\n`);
   await panel.getByRole('button', { name: 'Done' }).click();
 
-  await agent(page).open();
-  await agent(page).send('What is in my project?');
+  await sendIntent(page, 'What is in my project?', { open: true });
   await expect.poll(() => seen.length).toBeGreaterThanOrEqual(1);
   const first = seen[0]?.user ?? '';
   expect(first).toContain('# Instructions');
@@ -128,7 +119,7 @@ test('a memory note is added, edited and forgotten behind a question, survives a
   await panel.getByRole('button', { name: 'Done' }).click();
   await waitForSaved(page);
 
-  await reopenProject(page, 'Notes Book');
+  await reopenProject(page, 'Notes Book', { shell: 'classic' });
   panel = await openInstructions(page);
   await expect(panel.getByTestId('memory-note-dialogue-tags')).toContainText('Use "said" for tags.');
   await expect(panel.getByTestId('instructions-budget')).toContainText('in your instructions and the memory index');

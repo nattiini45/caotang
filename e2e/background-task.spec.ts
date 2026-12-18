@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { agent } from './agent-page.js';
+import { agent, sendIntent } from './agent-page.js';
 import { planThenAnswer } from './endpoint.js';
 import { newFolderChapter as newChapter, newTypedScene as newScene, answerWith } from './agent-run-support.js';
 import { binderTitle, createProject, idOf, projectTrace } from './support.js';
@@ -23,8 +23,6 @@ async function fiveScenes(page: Page, project: string, synopsis: string): Promis
   for (const title of SCENES) await newScene(page, title, `${title} has some text.`);
   await agent(page).open();
 }
-
-const sendIntent = (page: Page, intent: string): Promise<void> => agent(page).send(intent);
 
 test('a five-call plan goes to the background while the writer keeps typing, and the ready task is reviewed and applied', async ({ page }) => {
   await fiveScenes(page, 'Background Book', 'A synopsis drafted in the background.');

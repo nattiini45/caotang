@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
-import { agent } from './agent-page.js';
+import { sendIntent } from './agent-page.js';
 import { openSample as openSampleWith, openSettings, synopsisOf } from './support.js';
 
 /**
@@ -12,8 +12,6 @@ import { openSample as openSampleWith, openSettings, synopsisOf } from './suppor
  */
 
 const openSample = (page: Page): Promise<void> => openSampleWith(page, { report: true });
-const sendIntent = (page: Page, intent: string): Promise<void> => agent(page).send(intent);
-
 const modes = (page: Page) => page.getByRole('group', { name: 'Mode' });
 
 test('the mode control is a radio group named by its visible label, Ask is on, and a pick moves the choice', async ({ page }) => {

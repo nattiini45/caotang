@@ -1,18 +1,12 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { binderRow, binderTitle, bodyOf, createProject, downloadOf, FOLDER_ACCESS_ONLY, idOf, newScene, projectTrace, projectWithScene, trace, waitForSaved } from './support.js';
+import { binderRow, binderTitle, bodyOf, createProject, downloadOf, FOLDER_ACCESS_ONLY, idOf, leaveProject, newScene, projectTrace, projectWithScene, trace, waitForSaved } from './support.js';
 
 /**
  * Projects outlive a tab: they are kept in the browser's store, listed, opened, exported as a
  * bundle, imported back, and removed only after the writer confirms. Undo reaches the last
  * change, and the typed text is one step of it.
  */
-
-/** Leave the open project for the projects screen, the way the Projects button does. */
-async function leaveProject(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Projects' }).click();
-  await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
-}
 
 test('a scene survives a reload: the project is listed, and it opens with the text as it was typed', async ({ page }) => {
   await projectWithScene(page, 'Keeps Me', 'Opening', 'It was a dark and stormy night.');

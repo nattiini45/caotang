@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
 
-import { agent } from './agent-page.js';
+import { sendIntent } from './agent-page.js';
 import { bodyByTitle as bodyOf, chooseInterfaceLanguage, downloadOf, openSample } from './support.js';
 
 /**
@@ -11,8 +11,6 @@ import { bodyByTitle as bodyOf, chooseInterfaceLanguage, downloadOf, openSample 
  * writes nothing. Settings lists the rule and removes it, and the same draft then reaches a card. A folder marked as hidden is named in
  * the card's list of what the prompt left out. The sample project is opened by the first-run card's read-only demo.
  */
-
-const sendIntent = (page: Page, intent: string): Promise<void> => agent(page).send(intent);
 
 /** Opens Settings › Agent, by the section's name. */
 async function agentSettings(page: Page): Promise<Locator> {

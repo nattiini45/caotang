@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { agent } from './agent-page.js';
+import { sendIntent } from './agent-page.js';
 import { sampleWith } from './agent-run-support.js';
 import { FAKE_ENDPOINT, endpointRoute, fakeEndpoint, planThenAnswer } from './endpoint.js';
 import { addCustomEndpoint } from './provider-setup-support.js';
@@ -14,9 +14,6 @@ import { binderTitle, idOf, loose, openSample, projectTrace, waitForSaved } from
  */
 
 const FRIEND_PROSE = 'The ferry came in on the evening tide, low in the water and slow to answer the rope.';
-
-/** An intent sent from the agent panel, to the active provider. */
-const sendIntent = (page: Page, intent: string): Promise<void> => agent(page).send(intent);
 
 test('the synopsis the demo batch will write is in the plan card before Approve is clicked, and nothing is written yet', async ({ page }) => {
   // The first-run card offers the demo intents, and a choice opens the sample and runs it. The agent panel's own choices are gone

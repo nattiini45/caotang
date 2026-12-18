@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { agent } from './agent-page.js';
+import { sendIntent } from './agent-page.js';
 import { answerWith } from './agent-run-support.js';
 import { planThenAnswer } from './endpoint.js';
-import { createProject, newScene, projectTrace, waitForSaved } from './support.js';
+import { createProject, newScene, projectTrace, reopenProject, waitForSaved } from './support.js';
 
 /**
  * A run a reload cut short (agent-harness §5.1, "Durable runs and resume"). The model is a fake endpoint (endpoint.ts). The run is
@@ -28,28 +28,13 @@ async function projectWithScene(page: Page, name: string): Promise<void> {
   await waitForSaved(page);
 }
 
-/** Opens the agent drawer (a new project starts with it shut) and sends `intent`. */
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  await agent(page).open();
-  await agent(page).send(intent);
-}
-
-/** Reloads the page mid-plan and opens the project again. */
-async function reloadAndReopen(page: Page, name: string): Promise<void> {
-  await page.reload();
-  const row = page.getByRole('listitem').filter({ hasText: name });
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await row.getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
-
 test('a run reloaded on its plan card is offered back, and resuming shows the card again for its own approval', async ({ page }) => {
   await projectWithScene(page, 'Resume Book');
-  await sendIntent(page, INTENT);
+  await sendIntent(page, INTENT, { open: true });
   const card = page.getByTestId('plan-card');
   await expect(card.getByRole('heading', { name: 'Plan, 2 steps' })).toBeVisible();
 
-  await reloadAndReopen(page, 'Resume Book');
+  await reopenProject(page, 'Resume Book', { shell: 'classic' });
 
   // The card is a region with real buttons, and says what happened in words.
   const interrupted = page.getByTestId('interrupted-run');
@@ -77,10 +62,10 @@ test('a run reloaded on its plan card is offered back, and resuming shows the ca
 
 test('Discard log removes the card and keeps the project as it is', async ({ page }) => {
   await projectWithScene(page, 'Discard Book');
-  await sendIntent(page, INTENT);
+  await sendIntent(page, INTENT, { open: true });
   await expect(page.getByTestId('plan-card').getByRole('heading', { name: 'Plan, 2 steps' })).toBeVisible();
 
-  await reloadAndReopen(page, 'Discard Book');
+  await reopenProject(page, 'Discard Book', { shell: 'classic' });
   const interrupted = page.getByTestId('interrupted-run');
   await expect(interrupted).toBeVisible();
   await interrupted.getByRole('button', { name: 'Discard log' }).click();
@@ -89,6 +74,6 @@ test('Discard log removes the card and keeps the project as it is', async ({ pag
   expect(await projectTrace(page)).not.toContain('notes.append');
 
   // A reload finds nothing to offer.
-  await reloadAndReopen(page, 'Discard Book');
+  await reopenProject(page, 'Discard Book', { shell: 'classic' });
   await expect(page.getByTestId('interrupted-run')).toHaveCount(0);
 });

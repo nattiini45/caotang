@@ -4,6 +4,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
 
+import { newFolderChapter as newChapter } from './agent-run-support.js';
 import { binderTitle, bodyOf, card, compile, createProject, idOf, loose, trace, waitForSaved } from './support.js';
 import { textEntry, zipEntries } from './zip-entries.js';
 
@@ -26,13 +27,6 @@ async function nameIt(page: Page, title: string): Promise<void> {
   await expect(field).toBeFocused();
   await field.fill(title);
   await page.keyboard.press('Enter');
-}
-
-/** A chapter, from the binder's own New folder button. With no part selected, a new folder goes beside the selected chapter, into the manuscript. */
-async function newChapter(page: Page, title: string): Promise<void> {
-  await page.getByRole('button', { name: 'New folder' }).click();
-  await nameIt(page, title);
-  await expect(binderTitle(page, title)).toBeVisible();
 }
 
 /**

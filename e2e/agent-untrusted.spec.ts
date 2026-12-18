@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { agent } from './agent-page.js';
+import { sendIntent } from './agent-page.js';
 import { call, connectStoryBible, loaded, SEARCH_LORE, WRITE_NOTE } from './story-bible-flow.js';
 import { answerWith } from './agent-run-support.js';
 import type { FakeAnswer, FakeReply } from './endpoint.js';
@@ -48,8 +48,6 @@ async function fixtureServer(page: Page): Promise<void> {
     },
   });
 }
-
-const sendIntent = (page: Page, intent: string): Promise<void> => agent(page).send(intent);
 
 async function statusOf(page: Page, title: string): Promise<string | null> {
   return (await treeOf(page)).find((row) => row.title === title)?.status ?? null;

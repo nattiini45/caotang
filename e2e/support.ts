@@ -119,13 +119,33 @@ export async function makeUnder(page: Page, under: string, item: string): Promis
   await binderMenu(page, under === 'Manuscript' ? await firstChapter(page) : under, item);
 }
 
-/** Reloads, opens the project from the projects screen (the row naming `name`, when given), and waits for its binder. */
-export async function reopenProject(page: Page, name?: string): Promise<void> {
-  await page.reload();
+/**
+ * Presses Open on the project row naming `name` in the projects list, waiting for the row to load. The list loads after the heading
+ * shows, and under a loaded full-suite run that gap is longer than a fixed wait, so the row is waited for by what it shows, not by time.
+ */
+export async function openProjectRow(page: Page, name?: string, opts: { openLabel?: string } = {}): Promise<void> {
   const row = name === undefined ? page.locator('.project-row') : page.locator('.project-row', { hasText: name });
   await expect(row).toBeVisible({ timeout: 20_000 });
-  await row.getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible({ timeout: 20_000 });
+  await row.getByRole('button', { name: opts.openLabel ?? 'Open' }).click();
+}
+
+/**
+ * Reloads, opens the project from the projects screen (the row naming `name`, when given), and waits for its shell: the binder tree
+ * of Classic or the bar of Modern, unless `shell` names the one the spec expects.
+ */
+export async function reopenProject(page: Page, name?: string, opts: { shell?: 'classic' | 'modern' | 'either' } = {}): Promise<void> {
+  await page.reload();
+  await openProjectRow(page, name);
+  const shell = opts.shell ?? 'either';
+  if (shell === 'classic') await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  else if (shell === 'modern') await expect(page.getByTestId('shell')).toHaveAttribute('data-state', 'modern');
+  else await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible({ timeout: 20_000 });
+}
+
+/** Leaves the open project for the projects screen, the way the Projects button does. */
+export async function leaveProject(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
 }
 
 /**

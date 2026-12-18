@@ -10,7 +10,7 @@
 import { chromium, expect, test, type Locator, type Page } from '@playwright/test';
 
 import { savedStatus, saveToFolder, writeFolderFile } from './folder-support.js';
-import { binderTitle, closeSettings, createProject, FOLDER_ACCESS_ONLY, openSettings, projectWithScene, waitForSaved, writerText } from './support.js';
+import { binderTitle, closeSettings, createProject, FOLDER_ACCESS_ONLY, leaveProject, openSettings, projectWithScene, waitForSaved, writerText } from './support.js';
 
 test.skip(({ browserName }) => browserName !== 'chromium', FOLDER_ACCESS_ONLY);
 
@@ -100,8 +100,7 @@ async function folderProject(page: Page, folder: string, name: string, text: str
 
 /** Removes the project from this browser, from the projects list. */
 async function removeFromBrowser(page: Page, name: string): Promise<void> {
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
+  await leaveProject(page);
   await page.getByRole('button', { name: `Remove ${name} from this browser` }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(page.getByRole('listitem').filter({ hasText: name })).toHaveCount(0);
