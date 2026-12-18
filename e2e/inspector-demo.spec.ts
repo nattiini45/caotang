@@ -59,36 +59,28 @@ test('notes with an agent divider open as a read view, where the divider is a se
   await expect(page.getByRole('textbox', { name: 'Notes', exact: true })).toHaveValue(/Check the ferry timetable\./);
 });
 
-test('the demo draft in a project with no scene called The Friend says no draft was made, and the scene keeps its text', async ({
-  page,
-}) => {
-  test.setTimeout(90_000);
-  await projectWithScene(page, 'No Friend Here', 'The Landing', 'The ferry was late.');
+const MISSING_DEMOS = [
+  { title: 'the demo draft in a project with no scene called The Friend says no draft was made, and the scene keeps its text', project: 'No Friend Here', scene: 'The Landing', text: 'The ferry was late.', intent: 'Draft the opening scene', report: 'No draft was made, so nothing changed.', named: 'Drafted the opening scene', keepsScene: true },
+  { title: 'the demo synopses in a project with no scenes called The Landing or The Storm say none were written, and claim no fill', project: 'No Landing Here', scene: 'Other scene', text: 'The quay was empty.', intent: 'Fill in the synopses', report: 'No synopses were written, so nothing changed.', named: 'Filled the synopses', keepsScene: false },
+] as const;
 
-  // A reload leaves nothing selected, so the inspector offers the demo intents again.
-  await reopenProject(page, 'No Friend Here');
-  await page.getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: 'Draft the opening scene', exact: true }).click();
+for (const row of MISSING_DEMOS) {
+  test(row.title, async ({ page }) => {
+    test.setTimeout(90_000);
+    await projectWithScene(page, row.project, row.scene, row.text);
 
-  // The turn's report says what happened: the draft was refused before any card, and nothing was drafted.
-  await expect(page.locator('.agent-report-text')).toContainText('No draft was made, so nothing changed.');
-  await expect(page.getByText('Drafted the opening scene')).toHaveCount(0);
-  await expect(page.getByTestId('checkpoint')).toHaveCount(0);
+    // A reload leaves nothing selected, so the inspector offers the demo intents again.
+    await reopenProject(page, row.project);
+    await page.getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: row.intent, exact: true }).click();
 
-  await binderTitle(page, 'The Landing').click();
-  await expect(page.getByRole('textbox', { name: 'Document text' })).toHaveText('The ferry was late.');
-});
+    // The turn's report says what happened: the draft was refused before any card, and nothing was drafted.
+    await expect(page.locator('.agent-report-text')).toContainText(row.report);
+    await expect(page.getByText(row.named)).toHaveCount(0);
+    await expect(page.getByTestId('checkpoint')).toHaveCount(0);
 
-test('the demo synopses in a project with no scenes called The Landing or The Storm say none were written, and claim no fill', async ({
-  page,
-}) => {
-  test.setTimeout(90_000);
-  await projectWithScene(page, 'No Landing Here', 'Other scene', 'The quay was empty.');
-
-  // A reload leaves nothing selected, so the inspector offers the demo intents again.
-  await reopenProject(page, 'No Landing Here');
-  await page.getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: 'Fill in the synopses', exact: true }).click();
-
-  await expect(page.locator('.agent-report-text')).toContainText('No synopses were written, so nothing changed.');
-  await expect(page.getByText('Filled the synopses')).toHaveCount(0);
-  await expect(page.getByTestId('checkpoint')).toHaveCount(0);
-});
+    if (row.keepsScene) {
+      await binderTitle(page, row.scene).click();
+      await expect(page.getByRole('textbox', { name: 'Document text' })).toHaveText(row.text);
+    }
+  });
+}

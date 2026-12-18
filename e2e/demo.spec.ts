@@ -163,19 +163,17 @@ async function chapterOfThreeScenes(page: Page): Promise<void> {
 
 // The open agent drawer takes at most 30% of the centre column (styles.css `.agent.is-open`), so the corkboard's second row stays
 // reachable: the panel-closed drag is the control, and the panel-open drag the case it guards.
-test('the third card drags with the agent panel closed', async ({ page }) => {
-  await chapterOfThreeScenes(page);
-  await card(page, 'Gamma').locator('.card-grip').dragTo(card(page, 'Alpha'), { targetPosition: { x: 4, y: 40 } });
-  await expect(page.locator('.cards .card-title')).toHaveText(['Gamma', 'Alpha', 'Beta']);
-});
-
-test('the third card drags with the agent panel open', async ({ page }) => {
-  await chapterOfThreeScenes(page);
-  await page.getByRole('button', { name: 'Agent', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Hide the agent' })).toBeVisible();
-  await card(page, 'Gamma').locator('.card-grip').dragTo(card(page, 'Alpha'), { targetPosition: { x: 4, y: 40 } });
-  await expect(page.locator('.cards .card-title')).toHaveText(['Gamma', 'Alpha', 'Beta']);
-});
+for (const panel of ['closed', 'open'] as const) {
+  test(`the third card drags with the agent panel ${panel}`, async ({ page }) => {
+    await chapterOfThreeScenes(page);
+    if (panel === 'open') {
+      await page.getByRole('button', { name: 'Agent', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Hide the agent' })).toBeVisible();
+    }
+    await card(page, 'Gamma').locator('.card-grip').dragTo(card(page, 'Alpha'), { targetPosition: { x: 4, y: 40 } });
+    await expect(page.locator('.cards .card-title')).toHaveText(['Gamma', 'Alpha', 'Beta']);
+  });
+}
 
 /** One paragraph of a WordprocessingML part: its style, if it names one, and the text its runs carry. */
 interface Paragraph {

@@ -539,20 +539,46 @@ test('a chord for an element the line cannot be says so on the status line and c
   await expect(source(page)).toHaveValue('INT. HOUSE - DAY');
 });
 
-test('AltGraph with a digit, Ctrl+Alt and a held chord change nothing', async ({ page }) => {
-  await sourceWith(page, 'Anna waits.');
-  const fire = (init: KeyInit) => keydown(source(page), { code: 'Digit3', key: '3', ...init });
-  const own = await ownModifiers(page);
-  // AltGraph is down: on Windows layouts that is Ctrl+Alt, and the layout types a character with it.
-  expect(await fire({ ...own, modifierAltGraph: true })).toBe(false);
-  expect(await fire({ ctrlKey: true, altKey: true, modifierAltGraph: true })).toBe(false);
-  expect(await fire({ ctrlKey: true, altKey: true })).toBe(false);
-  expect(await fire({ ...own, repeat: true })).toBe(false);
-  await expect(source(page)).toHaveValue('Anna waits.');
-  // The chord itself, sent the same way, is taken.
-  expect(await fire(own)).toBe(true);
-  await expect(source(page)).toHaveValue('@Anna waits.');
-});
+/** A chord keydown that must be refused, and the chord itself when the same keys are the writer's own. */
+const ALT_GRAPH_CHORDS = [
+  {
+    title: 'AltGraph with a digit, Ctrl+Alt and a held chord change nothing',
+    code: 'Digit3',
+    key: '3',
+    refused: (own: KeyInit): KeyInit[] => [
+      // AltGraph is down: on Windows layouts that is Ctrl+Alt, and the layout types a character with it.
+      { ...own, modifierAltGraph: true }, { ctrlKey: true, altKey: true, modifierAltGraph: true }, { ctrlKey: true, altKey: true }, { ...own, repeat: true },
+    ],
+    taken: '@Anna waits.',
+  },
+  {
+    title: 'AltGraph with S, and the route chords with a key held down, change nothing and move no focus',
+    code: 'KeyS',
+    key: 'S',
+    refused: (own: KeyInit): KeyInit[] => [
+      // Polish: AltGr+S types ś, and Windows reports AltGr as Ctrl+Alt.
+      { ctrlKey: true, altKey: true, modifierAltGraph: true }, { ...own, modifierAltGraph: true }, { ...own, repeat: true },
+    ],
+    taken: undefined,
+  },
+] as const;
+
+for (const row of ALT_GRAPH_CHORDS) {
+  test(row.title, async ({ page }) => {
+    await sourceWith(page, 'Anna waits.');
+    const fire = (init: KeyInit) => keydown(source(page), { code: row.code, key: row.key, ...init });
+    const own = await ownModifiers(page);
+    for (const init of row.refused(own)) expect(await fire(init)).toBe(false);
+    if (row.taken !== undefined) {
+      // The chord itself, sent the same way, is taken.
+      expect(await fire(own)).toBe(true);
+      await expect(source(page)).toHaveValue(row.taken);
+    } else {
+      await expect(source(page)).toBeFocused();
+      await expect(source(page)).toHaveValue('Anna waits.');
+    }
+  });
+}
 
 test('the element-menu chord reads the printed letter through the layout, and a composing Ctrl+E opens nothing', async ({ page }) => {
   await sourceWith(page, 'Anna waits.');
@@ -630,16 +656,4 @@ test('the synopsis chord focuses the scene\'s synopsis in the inspector, and wha
   await binderTitle(page, 'Untitled scene').click();
   await expect(page.locator('#inspector-synopsis')).toHaveValue('Marcus comes home.');
   await expectSaved(page, 'INT. HOUSE - DAY', true);
-});
-
-test('AltGraph with S, and the route chords with a key held down, change nothing and move no focus', async ({ page }) => {
-  await sourceWith(page, 'Anna waits.');
-  const fire = (init: KeyInit) => keydown(source(page), { code: 'KeyS', key: 'S', ...init });
-  const own = await ownModifiers(page);
-  // Polish: AltGr+S types ś, and Windows reports AltGr as Ctrl+Alt.
-  expect(await fire({ ctrlKey: true, altKey: true, modifierAltGraph: true })).toBe(false);
-  expect(await fire({ ...own, modifierAltGraph: true })).toBe(false);
-  expect(await fire({ ...own, repeat: true })).toBe(false);
-  await expect(source(page)).toBeFocused();
-  await expect(source(page)).toHaveValue('Anna waits.');
 });

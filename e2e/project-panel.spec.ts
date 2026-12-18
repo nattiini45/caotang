@@ -71,28 +71,27 @@ test('Escape keeps the author the writer typed: the focused field saves before t
   await expect(page.getByRole('textbox', { name: 'Author' })).toHaveValue('Escaped Author');
 });
 
-test('Escape does not drop a value the command refused: the panel closes, and the status line says which field was not saved', async ({
-  page,
-}) => {
-  const panel = await projectPanel(page, 'Refused Book');
-  await panel.getByRole('textbox', { name: 'Language' }).fill('not a language tag!');
-  await page.keyboard.press('Escape');
+const REFUSED = [
+  { title: 'Escape does not drop a value the command refused: the panel closes, and the status line says which field was not saved', project: 'Refused Book', close: 'Escape' },
+  { title: 'Done with a refused value closes the panel, and the status line says which field was not saved', project: 'Done Refused', close: 'Done' },
+] as const;
 
-  await expect(panel).toHaveCount(0);
-  await expect(page.getByRole('alert').filter({ hasText: 'Language was not saved' })).toContainText('language tag');
-  // The refused value was not written, so the old one is what the panel shows next.
-  await page.getByRole('button', { name: 'Refused Book' }).click();
-  await expect(page.getByRole('textbox', { name: 'Language' })).toHaveValue('en');
-});
+for (const { title, project, close } of REFUSED) {
+  test(title, async ({ page }) => {
+    const panel = await projectPanel(page, project);
+    await panel.getByRole('textbox', { name: 'Language' }).fill('not a language tag!');
+    if (close === 'Escape') await page.keyboard.press('Escape');
+    else await panel.getByRole('button', { name: 'Done' }).click();
 
-test('Done with a refused value closes the panel, and the status line says which field was not saved', async ({ page }) => {
-  const panel = await projectPanel(page, 'Done Refused');
-  await panel.getByRole('textbox', { name: 'Language' }).fill('not a language tag!');
-  await panel.getByRole('button', { name: 'Done' }).click();
-
-  await expect(panel).toHaveCount(0);
-  await expect(page.getByRole('alert').filter({ hasText: 'Language was not saved' })).toContainText('language tag');
-});
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByRole('alert').filter({ hasText: 'Language was not saved' })).toContainText('language tag');
+    if (close === 'Escape') {
+      // The refused value was not written, so the old one is what the panel shows next.
+      await page.getByRole('button', { name: project }).click();
+      await expect(page.getByRole('textbox', { name: 'Language' })).toHaveValue('en');
+    }
+  });
+}
 
 test('closing the panel returns focus to the project name that opened it', async ({ page }) => {
   await createProject(page, 'Focus Book');
