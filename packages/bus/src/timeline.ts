@@ -222,32 +222,52 @@ function idList(value: unknown, index: number, field: string): Result<string[], 
   return ok([...(value as string[])]);
 }
 
+type FieldAccept = (value: unknown) => boolean;
+
+/** One group of fields a patch or an expect shares a value shape with, and the refusal it gives for a wrong one. */
+interface FieldGroup {
+  readonly keys: readonly string[];
+  readonly accepts: FieldAccept;
+  readonly refusal: (key: string, value: unknown) => string;
+}
+
+const isNumberOrNull: FieldAccept = (value) => value === null || typeof value === 'number';
+const isStringOrNull: FieldAccept = (value) => value === null || typeof value === 'string';
+const isTrueOrNull: FieldAccept = (value) => value === null || value === true;
+
+const PATCH_FIELD_GROUPS: readonly FieldGroup[] = [
+  { keys: ['dayOffset', 'durationDays'], accepts: isNumberOrNull, refusal: (key, value) => `patch.${key} must be a number, or null to clear it, got ${showValue(value)}` },
+  { keys: ['pov', 'storyPart'], accepts: isStringOrNull, refusal: (key, value) => `patch.${key} must be a string, or null to clear it, got ${showValue(value)}` },
+  { keys: ['mainStory'], accepts: isTrueOrNull, refusal: (_key, value) => `patch.mainStory must be true, or null to clear it, got ${showValue(value)}` },
+  { keys: ['timelineMode'], accepts: (value) => typeof value === 'string', refusal: (_key, value) => `patch.timelineMode must be a timeline mode, got ${showValue(value)}` },
+];
+
+const EXPECT_FIELD_GROUPS: readonly FieldGroup[] = [
+  { keys: ['dayOffset', 'durationDays'], accepts: isNumberOrNull, refusal: (key, value) => `expect.${key} must be the number the plan read, or null when it was not set, got ${showValue(value)}` },
+  { keys: ['pov', 'storyPart', 'timelineMode'], accepts: isStringOrNull, refusal: (key, value) => `expect.${key} must be the value the plan read, or null when it was not set, got ${showValue(value)}` },
+  { keys: ['mainStory'], accepts: isTrueOrNull, refusal: (_key, value) => `expect.mainStory must be true when the mark was set, or null when it was not, got ${showValue(value)}` },
+];
+
+/** Copies the groups' keys from 'raw' into 'into', refusing the first value a group does not accept. */
+function copyFieldGroups(raw: Record<string, unknown>, groups: readonly FieldGroup[], index: number, field: string, into: Record<string, unknown>): Result<true, CommandError> {
+  for (const group of groups) {
+    for (const key of group.keys) {
+      const value = raw[key];
+      if (value === undefined) continue;
+      if (!group.accepts(value)) return badOp(index, group.refusal(key, value), undefined, `${field}.${key}`);
+      into[key] = value;
+    }
+  }
+  return ok(true);
+}
+
 function parsePatch(raw: unknown, index: number): Result<TimelineMetaPatch, CommandError> {
   if (!isRecord(raw)) return badOp(index, `patch must be an object of scene fields, got ${showValue(raw)}`, 'pass patch as an object with the fields to change', 'patch');
   const closed = closedKeys(raw, TIMELINE_META_PATCH_KEYS, index, 'patch');
   if (!closed.ok) return closed;
-  const patch: TimelineMetaPatch = {};
-  for (const key of ['dayOffset', 'durationDays'] as const) {
-    const value = raw[key];
-    if (value === undefined) continue;
-    if (value !== null && typeof value !== 'number') return badOp(index, `patch.${key} must be a number, or null to clear it, got ${showValue(value)}`, undefined, `patch.${key}`);
-    patch[key] = value;
-  }
-  for (const key of ['pov', 'storyPart'] as const) {
-    const value = raw[key];
-    if (value === undefined) continue;
-    if (value !== null && typeof value !== 'string') return badOp(index, `patch.${key} must be a string, or null to clear it, got ${showValue(value)}`, undefined, `patch.${key}`);
-    (patch as Record<string, unknown>)[key] = value;
-  }
-  if (raw['mainStory'] !== undefined) {
-    const value = raw['mainStory'];
-    if (value !== null && value !== true) return badOp(index, `patch.mainStory must be true, or null to clear it, got ${showValue(value)}`, undefined, 'patch.mainStory');
-    patch.mainStory = value;
-  }
-  if (raw['timelineMode'] !== undefined) {
-    if (typeof raw['timelineMode'] !== 'string') return badOp(index, `patch.timelineMode must be a timeline mode, got ${showValue(raw['timelineMode'])}`, undefined, 'patch.timelineMode');
-    patch.timelineMode = raw['timelineMode'] as TimelineModeName;
-  }
+  const patch: Record<string, unknown> = {};
+  const fields = copyFieldGroups(raw, PATCH_FIELD_GROUPS, index, 'patch', patch);
+  if (!fields.ok) return fields;
   for (const key of ['after_add', 'after_remove'] as const) {
     if (raw[key] === undefined) continue;
     const list = idList(raw[key], index, `patch.${key}`);
@@ -255,37 +275,22 @@ function parsePatch(raw: unknown, index: number): Result<TimelineMetaPatch, Comm
     patch[key] = list.value;
   }
   if (Object.keys(patch).length === 0) return badOp(index, 'patch names no field to change', `a meta op patches at least one of ${TIMELINE_META_PATCH_KEYS.join(', ')}`, 'patch');
-  return ok(patch);
+  return ok(patch as TimelineMetaPatch);
 }
 
 function parseMetaExpect(raw: unknown, patch: TimelineMetaPatch, index: number): Result<TimelineMetaExpect, CommandError> {
   if (!isRecord(raw)) return badOp(index, `expect must be an object of the values the plan read, got ${showValue(raw)}`, 'pass expect with every field the patch changes', 'expect');
   const closed = closedKeys(raw, TIMELINE_META_EXPECT_KEYS, index, 'expect');
   if (!closed.ok) return closed;
-  const expect: TimelineMetaExpect = {};
-  for (const key of ['dayOffset', 'durationDays'] as const) {
-    const value = raw[key];
-    if (value === undefined) continue;
-    if (value !== null && typeof value !== 'number') return badOp(index, `expect.${key} must be the number the plan read, or null when it was not set, got ${showValue(value)}`, undefined, `expect.${key}`);
-    expect[key] = value;
-  }
-  for (const key of ['pov', 'storyPart', 'timelineMode'] as const) {
-    const value = raw[key];
-    if (value === undefined) continue;
-    if (value !== null && typeof value !== 'string') return badOp(index, `expect.${key} must be the value the plan read, or null when it was not set, got ${showValue(value)}`, undefined, `expect.${key}`);
-    (expect as Record<string, unknown>)[key] = value;
-  }
-  if (raw['mainStory'] !== undefined) {
-    const value = raw['mainStory'];
-    if (value !== null && value !== true) return badOp(index, `expect.mainStory must be true when the mark was set, or null when it was not, got ${showValue(value)}`, undefined, 'expect.mainStory');
-    expect.mainStory = value;
-  }
+  const expect: Record<string, unknown> = {};
+  const fields = copyFieldGroups(raw, EXPECT_FIELD_GROUPS, index, 'expect', expect);
+  if (!fields.ok) return fields;
   if (raw['after'] !== undefined) {
     if (raw['after'] !== null) {
       const list = idList(raw['after'], index, 'expect.after');
       if (!list.ok) return list;
-      expect.after = list.value;
-    } else expect.after = null;
+      expect['after'] = list.value;
+    } else expect['after'] = null;
   }
   for (const key of Object.keys(patch) as (keyof TimelineMetaPatch)[]) {
     const needed = PATCH_FIELD_OF_EXPECT[key];
@@ -300,7 +305,7 @@ function parseMetaExpect(raw: unknown, patch: TimelineMetaPatch, index: number):
       );
     }
   }
-  return ok(expect);
+  return ok(expect as TimelineMetaExpect);
 }
 
 function parseWhen(raw: unknown, index: number, field: string): Result<TimelinePictureWhen, CommandError> {
@@ -320,63 +325,63 @@ function parseWhen(raw: unknown, index: number, field: string): Result<TimelineP
   return ok(when);
 }
 
-function parseOp(entry: unknown, index: number): Result<TimelineOp, CommandError> {
-  if (!isRecord(entry)) return badOp(index, `an op must be an object, got ${showValue(entry)}`, `each op is one of ${OP_NAMES.join(', ')}`);
-  const name = entry['op'];
-  if (typeof name !== 'string' || !(OP_NAMES as readonly string[]).includes(name)) {
-    return badOp(index, `op must be one of ${OP_NAMES.join(', ')}, got ${showValue(name)}`, undefined, 'op');
+type OpParser = (entry: Record<string, unknown>, index: number) => Result<TimelineOp, CommandError>;
+
+function parseMetaOp(entry: Record<string, unknown>, index: number): Result<TimelineOp, CommandError> {
+  const closed = closedKeys(entry, ['op', 'nodeId', 'patch', 'expect'], index, 'the op');
+  if (!closed.ok) return closed;
+  const nodeId = textField(entry, 'nodeId', index);
+  if (!nodeId.ok) return nodeId;
+  const patch = parsePatch(entry['patch'], index);
+  if (!patch.ok) return patch;
+  const expect = parseMetaExpect(entry['expect'], patch.value, index);
+  if (!expect.ok) return expect;
+  return ok({ op: 'meta', nodeId: nodeId.value, patch: patch.value, expect: expect.value });
+}
+
+function parseMoveOp(entry: Record<string, unknown>, index: number): Result<TimelineOp, CommandError> {
+  const closed = closedKeys(entry, ['op', 'nodeId', 'newParentId', 'index', 'expect'], index, 'the op');
+  if (!closed.ok) return closed;
+  const nodeId = textField(entry, 'nodeId', index);
+  if (!nodeId.ok) return nodeId;
+  const newParentId = textField(entry, 'newParentId', index);
+  if (!newParentId.ok) return newParentId;
+  const at = entry['index'];
+  if (!wholeNumber(at) || at < 0) return badOp(index, `index must be a whole number, zero or more, got ${showValue(at)}`, 'index counts the new parent’s children without the moved node', 'index');
+  const expect = entry['expect'];
+  if (!isRecord(expect)) return badOp(index, `expect must be {parentId, index}, got ${showValue(expect)}`, 'carry where the node was when the move was proposed', 'expect');
+  const expectClosed = closedKeys(expect, ['parentId', 'index'], index, 'expect');
+  if (!expectClosed.ok) return expectClosed;
+  const parentId = textField(expect, 'parentId', index);
+  if (!parentId.ok) return parentId;
+  if (!wholeNumber(expect['index']) || expect['index'] < 0) return badOp(index, `expect.index must be a whole number, zero or more, got ${showValue(expect['index'])}`, undefined, 'expect.index');
+  return ok({ op: 'move', nodeId: nodeId.value, newParentId: newParentId.value, index: at, expect: { parentId: parentId.value, index: expect['index'] } });
+}
+
+function parseShiftOp(entry: Record<string, unknown>, index: number): Result<TimelineOp, CommandError> {
+  const closed = closedKeys(entry, ['op', 'delta', 'nodeIds', 'expect'], index, 'the op');
+  if (!closed.ok) return closed;
+  const delta = entry['delta'];
+  if (!wholeNumber(delta) || delta === 0) return badOp(index, `delta must be a whole number of days other than zero, got ${showValue(delta)}`, 'a shift of zero days changes nothing', 'delta');
+  if (Math.abs(delta) > 2 * DAY_OFFSET_LIMIT) return badOp(index, `delta ${delta} is further than any day offset can move`, undefined, 'delta');
+  const raw = entry['nodeIds'];
+  if (Array.isArray(raw) && raw.length > TIMELINE_SHIFT_NODES_MAX) {
+    return opError('limit-exceeded', index, `nodeIds has ${raw.length} entries, limit ${TIMELINE_SHIFT_NODES_MAX}`, `shift at most ${TIMELINE_SHIFT_NODES_MAX} scenes in one op`, 'nodeIds');
   }
-  if (name === 'meta') {
-    const closed = closedKeys(entry, ['op', 'nodeId', 'patch', 'expect'], index, 'the op');
-    if (!closed.ok) return closed;
-    const nodeId = textField(entry, 'nodeId', index);
-    if (!nodeId.ok) return nodeId;
-    const patch = parsePatch(entry['patch'], index);
-    if (!patch.ok) return patch;
-    const expect = parseMetaExpect(entry['expect'], patch.value, index);
-    if (!expect.ok) return expect;
-    return ok({ op: 'meta', nodeId: nodeId.value, patch: patch.value, expect: expect.value });
-  }
-  if (name === 'move') {
-    const closed = closedKeys(entry, ['op', 'nodeId', 'newParentId', 'index', 'expect'], index, 'the op');
-    if (!closed.ok) return closed;
-    const nodeId = textField(entry, 'nodeId', index);
-    if (!nodeId.ok) return nodeId;
-    const newParentId = textField(entry, 'newParentId', index);
-    if (!newParentId.ok) return newParentId;
-    const at = entry['index'];
-    if (!wholeNumber(at) || at < 0) return badOp(index, `index must be a whole number, zero or more, got ${showValue(at)}`, 'index counts the new parent’s children without the moved node', 'index');
-    const expect = entry['expect'];
-    if (!isRecord(expect)) return badOp(index, `expect must be {parentId, index}, got ${showValue(expect)}`, 'carry where the node was when the move was proposed', 'expect');
-    const expectClosed = closedKeys(expect, ['parentId', 'index'], index, 'expect');
-    if (!expectClosed.ok) return expectClosed;
-    const parentId = textField(expect, 'parentId', index);
-    if (!parentId.ok) return parentId;
-    if (!wholeNumber(expect['index']) || expect['index'] < 0) return badOp(index, `expect.index must be a whole number, zero or more, got ${showValue(expect['index'])}`, undefined, 'expect.index');
-    return ok({ op: 'move', nodeId: nodeId.value, newParentId: newParentId.value, index: at, expect: { parentId: parentId.value, index: expect['index'] } });
-  }
-  if (name === 'shift') {
-    const closed = closedKeys(entry, ['op', 'delta', 'nodeIds', 'expect'], index, 'the op');
-    if (!closed.ok) return closed;
-    const delta = entry['delta'];
-    if (!wholeNumber(delta) || delta === 0) return badOp(index, `delta must be a whole number of days other than zero, got ${showValue(delta)}`, 'a shift of zero days changes nothing', 'delta');
-    if (Math.abs(delta) > 2 * DAY_OFFSET_LIMIT) return badOp(index, `delta ${delta} is further than any day offset can move`, undefined, 'delta');
-    const raw = entry['nodeIds'];
-    if (Array.isArray(raw) && raw.length > TIMELINE_SHIFT_NODES_MAX) {
-      return opError('limit-exceeded', index, `nodeIds has ${raw.length} entries, limit ${TIMELINE_SHIFT_NODES_MAX}`, `shift at most ${TIMELINE_SHIFT_NODES_MAX} scenes in one op`, 'nodeIds');
-    }
-    const nodeIds = idList(raw, index, 'nodeIds');
-    if (!nodeIds.ok) return nodeIds;
-    if (nodeIds.value.length === 0) return badOp(index, 'nodeIds names no scene to shift', 'name the dated scenes the shift moves', 'nodeIds');
-    if (new Set(nodeIds.value).size !== nodeIds.value.length) return badOp(index, 'nodeIds names a scene more than once', 'give each scene once', 'nodeIds');
-    const expect = entry['expect'];
-    if (!isRecord(expect)) return badOp(index, `expect must be {fingerprint}, got ${showValue(expect)}`, 'carry the fingerprint of the scenes’ days, from shiftFingerprint', 'expect');
-    const expectClosed = closedKeys(expect, ['fingerprint'], index, 'expect');
-    if (!expectClosed.ok) return expectClosed;
-    const fingerprint = textField(expect, 'fingerprint', index);
-    if (!fingerprint.ok) return fingerprint;
-    return ok({ op: 'shift', delta, nodeIds: nodeIds.value, expect: { fingerprint: fingerprint.value } });
-  }
+  const nodeIds = idList(raw, index, 'nodeIds');
+  if (!nodeIds.ok) return nodeIds;
+  if (nodeIds.value.length === 0) return badOp(index, 'nodeIds names no scene to shift', 'name the dated scenes the shift moves', 'nodeIds');
+  if (new Set(nodeIds.value).size !== nodeIds.value.length) return badOp(index, 'nodeIds names a scene more than once', 'give each scene once', 'nodeIds');
+  const expect = entry['expect'];
+  if (!isRecord(expect)) return badOp(index, `expect must be {fingerprint}, got ${showValue(expect)}`, 'carry the fingerprint of the scenes’ days, from shiftFingerprint', 'expect');
+  const expectClosed = closedKeys(expect, ['fingerprint'], index, 'expect');
+  if (!expectClosed.ok) return expectClosed;
+  const fingerprint = textField(expect, 'fingerprint', index);
+  if (!fingerprint.ok) return fingerprint;
+  return ok({ op: 'shift', delta, nodeIds: nodeIds.value, expect: { fingerprint: fingerprint.value } });
+}
+
+function parsePictureWhenOp(entry: Record<string, unknown>, index: number): Result<TimelineOp, CommandError> {
   const closed = closedKeys(entry, ['op', 'linkId', 'when', 'expect'], index, 'the op');
   if (!closed.ok) return closed;
   const linkId = textField(entry, 'linkId', index);
@@ -391,6 +396,23 @@ function parseOp(entry: unknown, index: number): Result<TimelineOp, CommandError
   const expectedWhen = parseWhen(expect['when'], index, 'expect.when');
   if (!expectedWhen.ok) return expectedWhen;
   return ok({ op: 'picture-when', linkId: linkId.value, when: when.value, expect: { when: expectedWhen.value } });
+}
+
+/** The parser for each op name: the routing table 'parseOp' reads after it has checked the name is one of them. */
+const OP_PARSERS: Readonly<Record<(typeof OP_NAMES)[number], OpParser>> = {
+  meta: parseMetaOp,
+  move: parseMoveOp,
+  shift: parseShiftOp,
+  'picture-when': parsePictureWhenOp,
+};
+
+function parseOp(entry: unknown, index: number): Result<TimelineOp, CommandError> {
+  if (!isRecord(entry)) return badOp(index, `an op must be an object, got ${showValue(entry)}`, `each op is one of ${OP_NAMES.join(', ')}`);
+  const name = entry['op'];
+  if (typeof name !== 'string' || !(OP_NAMES as readonly string[]).includes(name)) {
+    return badOp(index, `op must be one of ${OP_NAMES.join(', ')}, got ${showValue(name)}`, undefined, 'op');
+  }
+  return OP_PARSERS[name as (typeof OP_NAMES)[number]](entry, index);
 }
 
 /** The ops of a batch, shape-checked: closed keys, 1 to {@link TIMELINE_OPS_MAX} ops, every `expect` entry a patch needs. State is not read. */
@@ -494,6 +516,275 @@ function describeValue(value: unknown, titleOf: (id: string) => string): string 
   return String(value);
 }
 
+/** One node of the projection's private tree copy: the tree fields plus the kind a move's checks read. */
+type ProjectionNode = OrderedTreeNode & { readonly type: string; readonly kind?: string; readonly title: string };
+
+/** The running counts of one projection; `total` is computed when the batch is returned. */
+type ProjectionCounts = {
+  days: number;
+  durations: number;
+  modes: number;
+  povs: number;
+  parts: number;
+  orderings: number;
+  moves: number;
+  shifts: number;
+  shiftedScenes: number;
+  pins: number;
+};
+
+/** The private working state of one batch projection: the copied tree and declarations, and what the ops changed so far. */
+interface ProjectionState {
+  readonly snapshot: ValidationSnapshot;
+  readonly tree: ProjectionNode[];
+  readonly byId: Map<string, ProjectionNode>;
+  readonly original: Map<string, TimelineNodePlace>;
+  readonly titleOf: (id: string) => string;
+  readonly context: SceneMetaContext;
+  readonly baseMeta: Readonly<Record<string, SceneMetaRecord>> | undefined;
+  readonly first: Map<string, SceneMetaRecord | undefined>;
+  readonly current: Map<string, SceneMetaRecord | undefined>;
+  readonly pinsBefore: Map<string, TimelinePictureWhen>;
+  readonly pinsAfter: Map<string, TimelinePictureWhen>;
+  readonly touched: string[];
+  readonly seen: Set<string>;
+  readonly counts: ProjectionCounts;
+  readonly shifts: { delta: number; count: number }[];
+  readonly partChanges: { nodeId: string; part: DeclaredStoryPart | 'main' | null }[];
+}
+
+function metaOf(state: ProjectionState, id: string): SceneMetaRecord | undefined {
+  return state.current.has(id) ? state.current.get(id) : metaOfRecord(state.baseMeta, id);
+}
+
+function putMeta(state: ProjectionState, id: string, record: SceneMetaRecord | undefined): void {
+  if (!state.first.has(id)) state.first.set(id, metaOfRecord(state.baseMeta, id));
+  state.current.set(id, record !== undefined && isEmptySceneMeta(record) ? undefined : record);
+}
+
+function touch(state: ProjectionState, id: string): void {
+  if (!state.seen.has(id)) {
+    state.seen.add(id);
+    state.touched.push(id);
+  }
+}
+
+function pinOf(state: ProjectionState, linkId: string): TimelinePictureWhen {
+  return state.pinsAfter.has(linkId) ? state.pinsAfter.get(linkId)! : (state.pinsBefore.get(linkId) ?? null);
+}
+
+function noCoherence(index: number): Result<never, CommandError> {
+  return opError('not-found', index, 'no coherence file is open for this project, so there are no scene declarations to change', 'open the project with its coherence file loaded');
+}
+
+/** The patch keys that count one change each, and the count they bump. */
+const PATCH_COUNT_FIELDS: readonly (readonly [keyof TimelineMetaPatch, keyof ProjectionCounts])[] = [
+  ['dayOffset', 'days'],
+  ['durationDays', 'durations'],
+  ['timelineMode', 'modes'],
+  ['pov', 'povs'],
+];
+
+/** A `picture-when` op: checks the placement and the pin the plan read, then records the new pin. */
+function applyPictureWhenOp(state: ProjectionState, op: Extract<TimelineOp, { op: 'picture-when' }>, index: number): Result<true, CommandError> {
+  // A day pin belongs to the placement, not the scene (pictures.md §2.1, timeline.md §9.1), so moving one never touches a day.
+  const link = (state.snapshot.manifest.assetLinks ?? []).find((candidate) => candidate.id === op.linkId);
+  if (link === undefined) {
+    return opError('not-found', index, `no picture placement with id "${op.linkId}"`, 'read the timeline again and propose the pin from what it shows', 'linkId');
+  }
+  const held = pinOf(state, op.linkId);
+  if (!sameWhen(op.expect.when, held)) {
+    return opError(
+      'revision-conflict',
+      index,
+      `the day pin of this placement changed since this was proposed: it was ${describeWhen(op.expect.when)} and is now ${describeWhen(held)}`,
+      'read the picture again and propose the pin from its current value',
+      'expect.when',
+    );
+  }
+  if (!sameWhen(op.when, held)) {
+    state.pinsAfter.set(op.linkId, op.when === null ? null : { ...op.when });
+    state.counts.pins += 1;
+  }
+  return ok(true);
+}
+
+/** A `meta` op: checks each `expect` field the plan read, applies the patch, and records the counts and the story-part summary. */
+function applyMetaOp(state: ProjectionState, op: Extract<TimelineOp, { op: 'meta' }>, index: number): Result<true, CommandError> {
+  const node = state.byId.get(op.nodeId);
+  if (node === undefined || (node.type !== 'document' && node.type !== 'folder')) {
+    return opError('not-found', index, `no document or folder with id "${op.nodeId}"`, HINT_READ_TREE, 'nodeId');
+  }
+  if (state.snapshot.coherence === undefined) return noCoherence(index);
+  const record = metaOf(state, op.nodeId);
+  const read: Record<(typeof TIMELINE_META_EXPECT_KEYS)[number], string | number | string[] | true | null> = {
+    dayOffset: record?.dayOffset ?? null,
+    durationDays: record?.durationDays ?? null,
+    timelineMode: record?.timelineMode === undefined || record.timelineMode === 'linear' ? null : record.timelineMode,
+    pov: record?.pov ?? null,
+    storyPart: record?.storyPart ?? null,
+    mainStory: record?.mainStory ?? null,
+    after: record?.after === undefined ? null : [...record.after],
+  };
+  for (const key of TIMELINE_META_EXPECT_KEYS) {
+    const wanted = op.expect[key];
+    if (wanted === undefined) continue;
+    const expected = key === 'timelineMode' && wanted === 'linear' ? null : wanted;
+    const actual = read[key];
+    const agrees = key === 'after' ? sameList(expected as string[] | null, actual as string[] | null) : expected === actual;
+    if (!agrees) {
+      return opError(
+        'revision-conflict',
+        index,
+        `‘${node.title}’ changed since this was proposed: its ${FIELD_WORDS[key]} was ${describeValue(expected, state.titleOf)} and is now ${describeValue(actual, state.titleOf)}`,
+        'read the scene again and propose the change from its current values',
+        `expect.${key}`,
+        { nodeId: op.nodeId, field: key, expected, actual },
+      );
+    }
+  }
+  const result = applySceneMetaPatch(op.nodeId, record, op.patch as ScenePatch, state.context);
+  if (!result.ok) return badOp(index, `${result.error} (‘${node.title}’)`, undefined, 'patch');
+  putMeta(state, op.nodeId, result.meta);
+  touch(state, op.nodeId);
+  for (const [key, counter] of PATCH_COUNT_FIELDS) {
+    if (op.patch[key] !== undefined) state.counts[counter] += 1;
+  }
+  if (op.patch.storyPart !== undefined || op.patch.mainStory !== undefined) {
+    state.counts.parts += 1;
+    state.partChanges.push({ nodeId: op.nodeId, part: op.patch.mainStory === true ? 'main' : (op.patch.storyPart ?? null) });
+  }
+  if (op.patch.after_add !== undefined || op.patch.after_remove !== undefined) state.counts.orderings += 1;
+  return ok(true);
+}
+
+/** A `shift` op: checks each scene's day and the fingerprint, checks the landing days, then moves every day. */
+function applyShiftOp(state: ProjectionState, op: Extract<TimelineOp, { op: 'shift' }>, index: number): Result<true, CommandError> {
+  if (state.snapshot.coherence === undefined) return noCoherence(index);
+  const pairs: { nodeId: string; dayOffset: number }[] = [];
+  for (const id of op.nodeIds) {
+    const node = state.byId.get(id);
+    if (node === undefined || (node.type !== 'document' && node.type !== 'folder')) {
+      return opError('not-found', index, `no document or folder with id "${id}"`, HINT_READ_TREE, 'nodeIds');
+    }
+    const day = metaOf(state, id)?.dayOffset;
+    if (day === undefined) {
+      return badOp(index, `‘${node.title}’ has no day, so a shift cannot move it`, 'a shift moves dated scenes only; leave undated scenes out of the set', 'nodeIds');
+    }
+    pairs.push({ nodeId: id, dayOffset: day });
+  }
+  if (shiftFingerprint(pairs) !== op.expect.fingerprint) {
+    return opError(
+      'revision-conflict',
+      index,
+      `the days of the ${pairs.length} ${pairs.length === 1 ? 'scene' : 'scenes'} in this shift changed since it was proposed`,
+      'read the scenes again and propose the shift from their current days',
+      'expect.fingerprint',
+      { scenes: pairs.length },
+    );
+  }
+  for (const pair of pairs) {
+    const moved = pair.dayOffset + op.delta;
+    if (!isDayOffset(moved)) {
+      return badOp(
+        index,
+        `shifting ‘${state.titleOf(pair.nodeId)}’ from day ${pair.dayOffset} by ${op.delta} would land on day ${moved}, outside −${DAY_OFFSET_LIMIT.toLocaleString('en-US')} to ${DAY_OFFSET_LIMIT.toLocaleString('en-US')}`,
+        'shift by fewer days, or leave that scene out of the set',
+        'delta',
+      );
+    }
+  }
+  for (const pair of pairs) {
+    const record = metaOf(state, pair.nodeId)!;
+    putMeta(state, pair.nodeId, { ...record, dayOffset: pair.dayOffset + op.delta });
+    touch(state, pair.nodeId);
+  }
+  state.counts.shifts += 1;
+  state.counts.shiftedScenes += pairs.length;
+  state.shifts.push({ delta: op.delta, count: pairs.length });
+  return ok(true);
+}
+
+/** A `move` op: checks the destination, the cycle rule and the position the plan read, then moves the node. */
+function applyMoveOp(state: ProjectionState, op: Extract<TimelineOp, { op: 'move' }>, index: number): Result<true, CommandError> {
+  const node = state.byId.get(op.nodeId);
+  if (node === undefined) return opError('not-found', index, `no node with id "${op.nodeId}"`, HINT_READ_TREE, 'nodeId');
+  if (isFixedRootId(node.id)) {
+    return badOp(index, `"${node.id}" is a fixed root and cannot be moved`, 'move the nodes inside the fixed roots instead', 'nodeId');
+  }
+  const parent = state.byId.get(op.newParentId);
+  if (parent === undefined) return opError('not-found', index, `no node with id "${op.newParentId}"`, HINT_READ_TREE, 'newParentId');
+  if (parent.id === 'root') {
+    return badOp(index, 'the project root is not a place for a node: the binder shows only the manuscript and research', 'move the node under "manuscript" or "research", or under a folder inside one of them', 'newParentId');
+  }
+  if (parent.type !== 'root' && parent.type !== 'folder') {
+    return badOp(index, `new parent "${parent.id}" is a ${parent.type} and cannot hold children`, 'move into a folder or the manuscript, not into a document', 'newParentId');
+  }
+  const isBoard = parent.type === 'folder' && parent.kind === 'storyboard';
+  if (node.type === 'shot' && !isBoard) {
+    return badOp(index, `a shot must sit in a storyboard folder, and "${parent.id}" is not one`, 'move the shot into a storyboard folder, or leave it where it is', 'newParentId');
+  }
+  if (node.type !== 'shot' && isBoard) {
+    return badOp(index, `"${parent.id}" is a storyboard, and a storyboard holds only shots, so "${node.id}" (a ${node.type}) cannot move into it`, 'move it beside the storyboard instead', 'newParentId');
+  }
+  // The comic book's rules binder.move checks (comics.md §2), so a timeline move cannot build a structure binder.move refuses: a
+  // comic page stays in a comic book, and a comic book holds only its pages and its comic-script document.
+  if (node.type === 'comic-page' && !isComicFolder(parent)) {
+    return badOp(index, `a comic page must sit in a comic book, and "${parent.id}" is not one`, 'move the page into a comic book, or leave it where it is', 'newParentId');
+  }
+  if (isComicFolder(parent) && node.type !== 'comic-page' && !isComicScript(node)) {
+    return badOp(
+      index,
+      `"${parent.id}" is a comic book, and a comic book holds only its pages and its script, so "${node.id}" (a ${node.type}) cannot move into it`,
+      'move it beside the comic book instead',
+      'newParentId',
+    );
+  }
+  for (let cursor: typeof node | undefined = parent, hops = 0; cursor !== undefined && hops <= state.tree.length; hops += 1) {
+    if (cursor.id === node.id) {
+      return opError('cycle', index, `cannot move ‘${node.title}’ into "${parent.id}", which is itself or a descendant of it`, 'move the node to a sibling branch', 'newParentId');
+    }
+    cursor = cursor.parentId === null ? undefined : state.byId.get(cursor.parentId);
+  }
+
+  const siblingIds = state.tree.filter((sibling) => sibling.parentId === node.parentId).sort((a, b) => a.order - b.order).map((sibling) => sibling.id);
+  const at = siblingIds.indexOf(node.id);
+  if (node.parentId !== op.expect.parentId || at !== op.expect.index) {
+    const was = op.expect.parentId === null ? 'the top' : `‘${state.titleOf(op.expect.parentId)}’`;
+    const now = node.parentId === null ? 'the top' : `‘${state.titleOf(node.parentId)}’`;
+    return opError(
+      'revision-conflict',
+      index,
+      `‘${node.title}’ moved since this was proposed: it was at position ${op.expect.index} under ${was} and is now at position ${at} under ${now}`,
+      'read the binder again and propose the move from the current order',
+      'expect',
+      { nodeId: op.nodeId, expected: op.expect, actual: { parentId: node.parentId, index: at } },
+    );
+  }
+
+  const position = Math.min(op.index, state.tree.filter((sibling) => sibling.parentId === parent.id && sibling.id !== node.id).length);
+  const order = siblingOrderInTree(state.tree, parent.id, position, node.id);
+  node.parentId = parent.id;
+  node.order = order;
+  touch(state, node.id);
+  state.counts.moves += 1;
+  return ok(true);
+}
+
+/** Applies one op to the projection: the switch routes each op to its handler, and the first refusal ends the batch. */
+function applyTimelineOp(state: ProjectionState, op: TimelineOp, index: number): Result<true, CommandError> {
+  switch (op.op) {
+    case 'picture-when':
+      return applyPictureWhenOp(state, op, index);
+    case 'meta':
+      return applyMetaOp(state, op, index);
+    case 'shift':
+      return applyShiftOp(state, op, index);
+    case 'move':
+      return applyMoveOp(state, op, index);
+  }
+}
+
 /**
  * Validates a whole batch against the snapshot and returns what it leaves. The first op that fails ends the projection, because every later op
  * is read against the ones before it: the error names the op (`ops[i]`, `details.opIndex`). A stale `expect` is a `revision-conflict` naming the scene
@@ -501,7 +792,7 @@ function describeValue(value: unknown, titleOf: (id: string) => string): string 
  */
 export function projectTimelineBatch(snapshot: ValidationSnapshot, ops: readonly TimelineOp[]): Result<TimelineProjection, CommandError> {
   const rank = new Map<string | null, number>();
-  const tree = snapshot.manifest.tree.map((node) => {
+  const tree: ProjectionNode[] = snapshot.manifest.tree.map((node) => {
     const position = (rank.get(node.parentId) ?? 0) + 1;
     rank.set(node.parentId, position);
     // A snapshot that carries no orders (a test fixture) reads each sibling set in tree order.
@@ -512,14 +803,6 @@ export function projectTimelineBatch(snapshot: ValidationSnapshot, ops: readonly
   const titleOf = (id: string): string => byId.get(id)?.title ?? id;
 
   const baseMeta = snapshot.coherence?.sceneMeta;
-  const first = new Map<string, SceneMetaRecord | undefined>();
-  const current = new Map<string, SceneMetaRecord | undefined>();
-  const metaOf = (id: string): SceneMetaRecord | undefined => (current.has(id) ? current.get(id) : metaOfRecord(baseMeta, id));
-  const putMeta = (id: string, record: SceneMetaRecord | undefined): void => {
-    if (!first.has(id)) first.set(id, metaOfRecord(baseMeta, id));
-    current.set(id, record !== undefined && isEmptySceneMeta(record) ? undefined : record);
-  };
-
   const documentIds = new Set(tree.filter((node) => node.type === 'document').map((node) => node.id));
   const context: SceneMetaContext = {
     entries: snapshot.manifest.codex ?? [],
@@ -530,205 +813,30 @@ export function projectTimelineBatch(snapshot: ValidationSnapshot, ops: readonly
   // The picture pins the batch moves (timeline.md §9.1): the link's `when` as the snapshot holds it, and as the batch leaves it. The
   // links are read here and never written — the apply owns the manifest, as it does for every other op.
   const pinsBefore = new Map<string, TimelinePictureWhen>();
-  const pinsAfter = new Map<string, TimelinePictureWhen>();
   for (const link of snapshot.manifest.assetLinks ?? []) pinsBefore.set(link.id, link.when ?? null);
-  const pinOf = (linkId: string): TimelinePictureWhen => (pinsAfter.has(linkId) ? pinsAfter.get(linkId)! : (pinsBefore.get(linkId) ?? null));
 
-  const touched: string[] = [];
-  const seen = new Set<string>();
-  const touch = (id: string): void => {
-    if (!seen.has(id)) {
-      seen.add(id);
-      touched.push(id);
-    }
+  const state: ProjectionState = {
+    snapshot,
+    tree,
+    byId,
+    original,
+    titleOf,
+    context,
+    baseMeta,
+    first: new Map(),
+    current: new Map(),
+    pinsBefore,
+    pinsAfter: new Map(),
+    touched: [],
+    seen: new Set(),
+    counts: { days: 0, durations: 0, modes: 0, povs: 0, parts: 0, orderings: 0, moves: 0, shifts: 0, shiftedScenes: 0, pins: 0 },
+    shifts: [],
+    partChanges: [],
   };
-  const counts = { days: 0, durations: 0, modes: 0, povs: 0, parts: 0, orderings: 0, moves: 0, shifts: 0, shiftedScenes: 0, pins: 0 };
-  const shifts: { delta: number; count: number }[] = [];
-  const partChanges: { nodeId: string; part: DeclaredStoryPart | 'main' | null }[] = [];
-
-  const noCoherence = (index: number): Result<never, CommandError> =>
-    opError('not-found', index, 'no coherence file is open for this project, so there are no scene declarations to change', 'open the project with its coherence file loaded');
 
   for (const [index, op] of ops.entries()) {
-    if (op.op === 'picture-when') {
-      // A day pin belongs to the placement, not the scene (pictures.md §2.1, timeline.md §9.1), so moving one never touches a day.
-      const link = (snapshot.manifest.assetLinks ?? []).find((candidate) => candidate.id === op.linkId);
-      if (link === undefined) {
-        return opError('not-found', index, `no picture placement with id "${op.linkId}"`, 'read the timeline again and propose the pin from what it shows', 'linkId');
-      }
-      const held = pinOf(op.linkId);
-      if (!sameWhen(op.expect.when, held)) {
-        return opError(
-          'revision-conflict',
-          index,
-          `the day pin of this placement changed since this was proposed: it was ${describeWhen(op.expect.when)} and is now ${describeWhen(held)}`,
-          'read the picture again and propose the pin from its current value',
-          'expect.when',
-        );
-      }
-      if (!sameWhen(op.when, held)) {
-        pinsAfter.set(op.linkId, op.when === null ? null : { ...op.when });
-        counts.pins += 1;
-      }
-      continue;
-    }
-
-    if (op.op === 'meta') {
-      const node = byId.get(op.nodeId);
-      if (node === undefined || (node.type !== 'document' && node.type !== 'folder')) {
-        return opError('not-found', index, `no document or folder with id "${op.nodeId}"`, HINT_READ_TREE, 'nodeId');
-      }
-      if (snapshot.coherence === undefined) return noCoherence(index);
-      const record = metaOf(op.nodeId);
-      const read: Record<(typeof TIMELINE_META_EXPECT_KEYS)[number], string | number | string[] | true | null> = {
-        dayOffset: record?.dayOffset ?? null,
-        durationDays: record?.durationDays ?? null,
-        timelineMode: record?.timelineMode === undefined || record.timelineMode === 'linear' ? null : record.timelineMode,
-        pov: record?.pov ?? null,
-        storyPart: record?.storyPart ?? null,
-        mainStory: record?.mainStory ?? null,
-        after: record?.after === undefined ? null : [...record.after],
-      };
-      for (const key of TIMELINE_META_EXPECT_KEYS) {
-        const wanted = op.expect[key];
-        if (wanted === undefined) continue;
-        const expected = key === 'timelineMode' && wanted === 'linear' ? null : wanted;
-        const actual = read[key];
-        const agrees = key === 'after' ? sameList(expected as string[] | null, actual as string[] | null) : expected === actual;
-        if (!agrees) {
-          return opError(
-            'revision-conflict',
-            index,
-            `‘${node.title}’ changed since this was proposed: its ${FIELD_WORDS[key]} was ${describeValue(expected, titleOf)} and is now ${describeValue(actual, titleOf)}`,
-            'read the scene again and propose the change from its current values',
-            `expect.${key}`,
-            { nodeId: op.nodeId, field: key, expected, actual },
-          );
-        }
-      }
-      const result = applySceneMetaPatch(op.nodeId, record, op.patch as ScenePatch, context);
-      if (!result.ok) return badOp(index, `${result.error} (‘${node.title}’)`, undefined, 'patch');
-      putMeta(op.nodeId, result.meta);
-      touch(op.nodeId);
-      if (op.patch.dayOffset !== undefined) counts.days += 1;
-      if (op.patch.durationDays !== undefined) counts.durations += 1;
-      if (op.patch.timelineMode !== undefined) counts.modes += 1;
-      if (op.patch.pov !== undefined) counts.povs += 1;
-      if (op.patch.storyPart !== undefined || op.patch.mainStory !== undefined) {
-        counts.parts += 1;
-        partChanges.push({ nodeId: op.nodeId, part: op.patch.mainStory === true ? 'main' : (op.patch.storyPart ?? null) });
-      }
-      if (op.patch.after_add !== undefined || op.patch.after_remove !== undefined) counts.orderings += 1;
-      continue;
-    }
-
-    if (op.op === 'shift') {
-      if (snapshot.coherence === undefined) return noCoherence(index);
-      const pairs: { nodeId: string; dayOffset: number }[] = [];
-      for (const id of op.nodeIds) {
-        const node = byId.get(id);
-        if (node === undefined || (node.type !== 'document' && node.type !== 'folder')) {
-          return opError('not-found', index, `no document or folder with id "${id}"`, HINT_READ_TREE, 'nodeIds');
-        }
-        const day = metaOf(id)?.dayOffset;
-        if (day === undefined) {
-          return badOp(index, `‘${node.title}’ has no day, so a shift cannot move it`, 'a shift moves dated scenes only; leave undated scenes out of the set', 'nodeIds');
-        }
-        pairs.push({ nodeId: id, dayOffset: day });
-      }
-      if (shiftFingerprint(pairs) !== op.expect.fingerprint) {
-        return opError(
-          'revision-conflict',
-          index,
-          `the days of the ${pairs.length} ${pairs.length === 1 ? 'scene' : 'scenes'} in this shift changed since it was proposed`,
-          'read the scenes again and propose the shift from their current days',
-          'expect.fingerprint',
-          { scenes: pairs.length },
-        );
-      }
-      for (const pair of pairs) {
-        const moved = pair.dayOffset + op.delta;
-        if (!isDayOffset(moved)) {
-          return badOp(
-            index,
-            `shifting ‘${titleOf(pair.nodeId)}’ from day ${pair.dayOffset} by ${op.delta} would land on day ${moved}, outside −${DAY_OFFSET_LIMIT.toLocaleString('en-US')} to ${DAY_OFFSET_LIMIT.toLocaleString('en-US')}`,
-            'shift by fewer days, or leave that scene out of the set',
-            'delta',
-          );
-        }
-      }
-      for (const pair of pairs) {
-        const record = metaOf(pair.nodeId)!;
-        putMeta(pair.nodeId, { ...record, dayOffset: pair.dayOffset + op.delta });
-        touch(pair.nodeId);
-      }
-      counts.shifts += 1;
-      counts.shiftedScenes += pairs.length;
-      shifts.push({ delta: op.delta, count: pairs.length });
-      continue;
-    }
-
-    const node = byId.get(op.nodeId);
-    if (node === undefined) return opError('not-found', index, `no node with id "${op.nodeId}"`, HINT_READ_TREE, 'nodeId');
-    if (isFixedRootId(node.id)) {
-      return badOp(index, `"${node.id}" is a fixed root and cannot be moved`, 'move the nodes inside the fixed roots instead', 'nodeId');
-    }
-    const parent = byId.get(op.newParentId);
-    if (parent === undefined) return opError('not-found', index, `no node with id "${op.newParentId}"`, HINT_READ_TREE, 'newParentId');
-    if (parent.id === 'root') {
-      return badOp(index, 'the project root is not a place for a node: the binder shows only the manuscript and research', 'move the node under "manuscript" or "research", or under a folder inside one of them', 'newParentId');
-    }
-    if (parent.type !== 'root' && parent.type !== 'folder') {
-      return badOp(index, `new parent "${parent.id}" is a ${parent.type} and cannot hold children`, 'move into a folder or the manuscript, not into a document', 'newParentId');
-    }
-    const isBoard = parent.type === 'folder' && parent.kind === 'storyboard';
-    if (node.type === 'shot' && !isBoard) {
-      return badOp(index, `a shot must sit in a storyboard folder, and "${parent.id}" is not one`, 'move the shot into a storyboard folder, or leave it where it is', 'newParentId');
-    }
-    if (node.type !== 'shot' && isBoard) {
-      return badOp(index, `"${parent.id}" is a storyboard, and a storyboard holds only shots, so "${node.id}" (a ${node.type}) cannot move into it`, 'move it beside the storyboard instead', 'newParentId');
-    }
-    // The comic book's rules binder.move checks (comics.md §2), so a timeline move cannot build a structure binder.move refuses: a
-    // comic page stays in a comic book, and a comic book holds only its pages and its comic-script document.
-    if (node.type === 'comic-page' && !isComicFolder(parent)) {
-      return badOp(index, `a comic page must sit in a comic book, and "${parent.id}" is not one`, 'move the page into a comic book, or leave it where it is', 'newParentId');
-    }
-    if (isComicFolder(parent) && node.type !== 'comic-page' && !isComicScript(node)) {
-      return badOp(
-        index,
-        `"${parent.id}" is a comic book, and a comic book holds only its pages and its script, so "${node.id}" (a ${node.type}) cannot move into it`,
-        'move it beside the comic book instead',
-        'newParentId',
-      );
-    }
-    for (let cursor: typeof node | undefined = parent, hops = 0; cursor !== undefined && hops <= tree.length; hops += 1) {
-      if (cursor.id === node.id) {
-        return opError('cycle', index, `cannot move ‘${node.title}’ into "${parent.id}", which is itself or a descendant of it`, 'move the node to a sibling branch', 'newParentId');
-      }
-      cursor = cursor.parentId === null ? undefined : byId.get(cursor.parentId);
-    }
-
-    const siblingIds = tree.filter((sibling) => sibling.parentId === node.parentId).sort((a, b) => a.order - b.order).map((sibling) => sibling.id);
-    const at = siblingIds.indexOf(node.id);
-    if (node.parentId !== op.expect.parentId || at !== op.expect.index) {
-      const was = op.expect.parentId === null ? 'the top' : `‘${titleOf(op.expect.parentId)}’`;
-      const now = node.parentId === null ? 'the top' : `‘${titleOf(node.parentId)}’`;
-      return opError(
-        'revision-conflict',
-        index,
-        `‘${node.title}’ moved since this was proposed: it was at position ${op.expect.index} under ${was} and is now at position ${at} under ${now}`,
-        'read the binder again and propose the move from the current order',
-        'expect',
-        { nodeId: op.nodeId, expected: op.expect, actual: { parentId: node.parentId, index: at } },
-      );
-    }
-
-    const position = Math.min(op.index, tree.filter((sibling) => sibling.parentId === parent.id && sibling.id !== node.id).length);
-    const order = siblingOrderInTree(tree, parent.id, position, node.id);
-    node.parentId = parent.id;
-    node.order = order;
-    touch(node.id);
-    counts.moves += 1;
+    const applied = applyTimelineOp(state, op, index);
+    if (!applied.ok) return applied;
   }
 
   const nodeChanges: { nodeId: string; before: TimelineNodePlace; after: TimelineNodePlace }[] = [];
@@ -739,29 +847,29 @@ export function projectTimelineBatch(snapshot: ValidationSnapshot, ops: readonly
     }
   }
   const metaChanges: { nodeId: string; before: SceneMetaRecord | undefined; after: SceneMetaRecord | undefined }[] = [];
-  for (const [nodeId, before] of first) {
-    const after = current.get(nodeId);
+  for (const [nodeId, before] of state.first) {
+    const after = state.current.get(nodeId);
     if (JSON.stringify(before ?? null) !== JSON.stringify(after ?? null)) metaChanges.push({ nodeId, before, after });
   }
   const linkChanges: { linkId: string; before: TimelinePictureWhen; after: TimelinePictureWhen }[] = [];
-  for (const [linkId, after] of pinsAfter) {
+  for (const [linkId, after] of state.pinsAfter) {
     const before = pinsBefore.get(linkId) ?? null;
     if (!sameWhen(before, after)) linkChanges.push({ linkId, before, after });
   }
 
   return ok({
     tree,
-    sceneMeta: current,
+    sceneMeta: state.current,
     metaChanges,
     nodeChanges,
     linkChanges,
     counts: {
-      ...counts,
-      total: counts.days + counts.durations + counts.modes + counts.povs + counts.parts + counts.orderings + counts.moves + counts.shifts + counts.pins,
+      ...state.counts,
+      total: state.counts.days + state.counts.durations + state.counts.modes + state.counts.povs + state.counts.parts + state.counts.orderings + state.counts.moves + state.counts.shifts + state.counts.pins,
     },
-    touchedIds: touched,
-    shifts,
-    partChanges,
+    touchedIds: state.touched,
+    shifts: state.shifts,
+    partChanges: state.partChanges,
   });
 }
 
