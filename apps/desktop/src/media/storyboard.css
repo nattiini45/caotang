@@ -16,12 +16,21 @@
   gap: 10px;
 }
 
-.sb-bar .muted {
+.sb-bar .muted,
+.sb-notes,
+.sb-editor .eyebrow,
+.sb-notices .field-note,
+.sb-notices .findings,
+.sb-image .field-label,
+.sb-coverage .field-label,
+.sb-prompt .field-label,
+.sb-checks {
   margin: 0;
 }
 
-/* The card size and the New shot button, at the end of the bar (zoom is shared with the corkboard, ui-modules §3.2). */
-.sb-bar-controls {
+/* The card size and the New shot button, at the end of the bar (zoom is shared with the corkboard, ui-modules §3.2), and the head of a prompt pack shot. */
+.sb-bar-controls,
+.pp-shot-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -87,10 +96,6 @@
   overflow: hidden;
 }
 
-.sb-notes {
-  margin: 0;
-}
-
 .sb-foot {
   flex-wrap: wrap;
   gap: var(--space-3);
@@ -137,10 +142,6 @@
   border-radius: var(--radius);
   background: var(--raised);
   box-shadow: var(--elev-1);
-}
-
-.sb-editor .eyebrow {
-  margin: 0;
 }
 
 .sb-editor select,
@@ -195,11 +196,6 @@
   background: var(--raised);
 }
 
-.sb-notices .field-note,
-.sb-notices .findings {
-  margin: 0;
-}
-
 .sb-lightbox {
   position: fixed;
   inset: 0;
@@ -238,10 +234,6 @@
   border-radius: var(--radius-sm);
 }
 
-.sb-lightbox-close {
-  position: relative;
-}
-
 .sb-editor-column {
   display: flex;
   flex-direction: column;
@@ -259,12 +251,6 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--raised);
-}
-
-.sb-image .field-label,
-.sb-coverage .field-label,
-.sb-prompt .field-label {
-  margin: 0;
 }
 
 .sb-image label,
@@ -338,15 +324,4 @@
 .sb-references:focus {
   outline: var(--focus-width) solid var(--line);
   outline-offset: var(--focus-offset);
-}
-
-.sb-checks {
-  margin: 0;
-}
-
-@media (max-width: 900px) {
-  .sb-prompt-grid,
-  .sb-reference {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }

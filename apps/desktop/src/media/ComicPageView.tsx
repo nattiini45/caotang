@@ -18,20 +18,16 @@ import { accessibleText } from '../i18n/accessible-text.js';
 import { plural, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 
 import './comic-page.css';
 
 import {
-  BANGERS_FAMILY,
-  COMIC_NEUE_FAMILY,
   FULL_RECT,
   TEMPLATE_IDS,
   isTemplateId,
   loadComicPage,
-  planPhotoReturn,
   type ComicPage,
-  type PhotoReturnPlan,
   type Point,
   type Rect,
 } from '@caotang/comic';
@@ -41,16 +37,15 @@ import { isImeEnter, layoutLetter } from '../app/keymap.js';
 import type { ProjectSession } from '../app/session.js';
 import { explain } from '../components/actions.js';
 import { ConfirmDialog, EmptyState, useReport, useSession } from '../components/shared.js';
-import { ComicPhotoReturn, emptyReview, pictureLabelOf, type PhotoReturnEntry, type PhotoReview } from './ComicPhotoReturn.js';
-import { BalloonInspector, PanelInspector, balloonKindLabelOf, templateLabelOf } from './ComicInspectors.js';
-import { BalloonShape, Handles, PanelArt } from './ComicShapes.js';
+import { ComicPhotoReturn, type PhotoReview } from './ComicPhotoReturn.js';
+import { BalloonInspector, PanelInspector, templateLabelOf } from './ComicInspectors.js';
+import { ComicSheet } from './comic/ComicSheet.js';
+import { useComicLetteringFaces } from './comic/useComicLettering.js';
+import { useComicPhotoReturn } from './comic/useComicPhotoReturn.js';
 import {
   arrowStepOf,
-  draggedRectOf,
   draggedTo,
   droppedPage,
-  sameShape,
-  shapeDrag,
   shapeRect,
   withShapeMoved,
   withShapeRect,
@@ -67,7 +62,6 @@ import {
   movedPanelRect,
   pagePlaceOf,
   pageSourceLinksOf,
-  rectOfLive,
   scriptFromPagesCommand,
   scriptLinkOf,
   setBookDirectionCommand,
@@ -76,9 +70,6 @@ import {
   withPanelAdded,
   withPanelPicture,
   withTemplate,
-  type DrawnBalloon,
-  type DrawnPanel,
-  type DrawnRect,
   type ScriptFromPagesCommand,
 } from './comic-model.js';
 import { IMPORT_SOURCE, fileTargetHandlers, takeChosenFiles, usePictureImporter } from './picture-hooks.js';
@@ -88,31 +79,6 @@ export interface ComicPageViewProps {
   readonly session: ProjectSession;
   /** The comic page node. */
   readonly node: TreeNode;
-}
-
-/** Registers the vendored lettering faces for the editor, best effort: when a face cannot load, the CSS fallback stack renders the balloons anyway. */
-function useComicLetteringFaces(): void {
-  const started = useRef(false);
-  useEffect(() => {
-    if (started.current) return;
-    started.current = true;
-    const add = async (family: string, load: () => Promise<{ default: string }>): Promise<void> => {
-      try {
-        const { default: url } = await load();
-        const response = await fetch(url);
-        if (!response.ok) return;
-        const face = new FontFace(family, await response.arrayBuffer());
-        await face.load();
-        document.fonts.add(face);
-      } catch {
-        // A face that did not load falls back to the CSS stack, so the page still renders.
-      }
-    };
-    void Promise.all([
-      add(COMIC_NEUE_FAMILY, () => import('@caotang/font-comic-lettering/ComicNeue-Regular.woff?url')),
-      add(BANGERS_FAMILY, () => import('@caotang/font-comic-lettering/Bangers-Regular.woff?url')),
-    ]);
-  }, []);
 }
 
 export function ComicPageView({ session, node }: ComicPageViewProps): ReactNode {
@@ -148,6 +114,7 @@ export function ComicPageView({ session, node }: ComicPageViewProps): ReactNode 
     setNotice(message);
     report({ text: message, tone: 'error' });
   };
+  const sheetFiles = useComicPhotoReturn({ session, importer, bookPages, fail, onReview: setReview });
 
   /** One guarded `comic.setPage`: the whole new page over the stored value (or `expect`), which a page that changed since refuses. */
   const writePage = (target: TreeNode, next: ComicPage, expect?: unknown): string | null => {
@@ -251,57 +218,6 @@ export function ComicPageView({ session, node }: ComicPageViewProps): ReactNode 
     commit(withPanelPicture(fresh, panelId, assetId, FULL_RECT));
   };
 
-  const planRefusalText = (plan: Extract<PhotoReturnPlan, { ok: false }>, count: number): string => {
-    const parts = plan.refusals.map((refusal) => {
-      if (refusal.reason === 'no-number') return t`${{ name: isolate(refusal.name) }} has no page number in its file name, like 0012.jpg`;
-      if (refusal.reason === 'duplicate-page') return t`${{ name: isolate(refusal.name) }} names page ${{ number: refusal.pageNumber ?? 0 }}, and another file in this batch already names it`;
-      return t`${{ name: isolate(refusal.name) }} names page ${{ number: refusal.pageNumber ?? 0 }}, which this book does not have (${{ count }} pages)`;
-    });
-    return `${t`Nothing was imported.`} ${parts.join(' ')}`;
-  };
-
-  /** The numbered photo return: one reviewed batch, each photograph the page's source by its file-name number. */
-  const startPhotoReturn = async (files: readonly File[], assignments: readonly { readonly name: string; readonly pageNumber: number }[]): Promise<void> => {
-    const result = await importer.importFiles(files, { source: IMPORT_SOURCE });
-    if (result.status !== 'imported') {
-      if (result.message !== undefined) fail(result.message);
-      return;
-    }
-    const skipped = new Set(result.skipped.map((skip) => skip.name));
-    const byName = new Map<string, string>();
-    let index = 0;
-    for (const file of files) {
-      if (skipped.has(file.name)) continue;
-      const assetId = result.assetIds[index];
-      index += 1;
-      if (assetId !== undefined) byName.set(file.name, assetId);
-    }
-    const entries: PhotoReturnEntry[] = [];
-    for (const assignment of assignments) {
-      const assetId = byName.get(assignment.name);
-      const target = bookPages[assignment.pageNumber - 1];
-      if (assetId === undefined || target === undefined) continue;
-      const outcome = session.dispatch('asset.link', { assetId, target: { kind: 'node', nodeId: target.id }, role: 'source' });
-      if (!outcome.ok) {
-        fail(explain(outcome.error));
-        continue;
-      }
-      const record = (session.state.manifest.assets ?? []).find((candidate) => candidate.id === assetId);
-      entries.push({ pageId: target.id, pageNumber: assignment.pageNumber, assetId, name: assignment.name, label: pictureLabelOf(record) });
-    }
-    if (entries.length > 0) setReview(emptyReview(entries, tree));
-  };
-
-  const sheetFiles = async (files: readonly File[]): Promise<void> => {
-    if (files.length === 0 || bookPages.length === 0) return;
-    const plan = planPhotoReturn(files.map((file) => file.name), bookPages.length);
-    if (!plan.ok) {
-      fail(planRefusalText(plan, bookPages.length));
-      return;
-    }
-    await startPhotoReturn(files, plan.assignments);
-  };
-
   /* ---------------------------------------------------------------- *
    * Toolbar gestures
    * ---------------------------------------------------------------- */
@@ -368,19 +284,6 @@ export function ComicPageView({ session, node }: ComicPageViewProps): ReactNode 
   const sources = sourceLinks.length;
   const summary = t`${plural(panels, { one: '# panel', other: '# panels' })}, ${plural(balloons, { one: '# balloon', other: '# balloons' })}, ${plural(pictures, { one: '# picture', other: '# pictures' })}`;
 
-  /** Where a shape is drawn: where the drag holds it, else where the page has it. */
-  const rectOf = (target: ShapeRef, shape: DrawnRect): DrawnRect => {
-    const dragged = draggedRectOf(drag, target);
-    return dragged === undefined ? shape : rectOfLive(drawn, dragged);
-  };
-
-  const panelLabel = (panel: DrawnPanel): string => {
-    const state = panel.assetId === undefined ? t`empty` : t`with panel art`;
-    return t`Panel ${{ number: panel.number }} of ${{ count: drawn.panels.length }}, ${{ state: state }} — drag to move, Shift with the arrow keys resizes, Alt with up and down changes the reading order, Delete removes, B adds a balloon`;
-  };
-
-  const balloonLabel = (panel: DrawnPanel, balloon: DrawnBalloon): string =>
-    t`Balloon ${{ number: panel.balloons.findIndex((candidate) => candidate.id === balloon.id) + 1 }} of ${{ count: panel.balloons.length }} on panel ${{ panelNumber: panel.number }}, ${{ kind: balloonKindLabelOf(balloon.kind) }} — drag to move, T edits the text, Delete removes`;
 
   return (
     <section className="media-view comic-view" aria-label={accessibleText(t`Comic page ${{ title: isolate(page.title) }}`)}>
@@ -471,129 +374,23 @@ export function ComicPageView({ session, node }: ComicPageViewProps): ReactNode 
         </p>
       </ConfirmDialog>
       <div className="comic-sheet-wrap" {...fileTargetHandlers((files) => void sheetFiles(files))}>
-        <svg
-          ref={svgRef}
-          className="comic-sheet"
-          viewBox={`0 0 ${drawn.width} ${drawn.height}`}
-          role="img"
-          aria-label={summary}
-          preserveAspectRatio="xMidYMin meet"
-          tabIndex={-1}
-        >
-          <defs>
-            {drawn.panels.map((panel) => (
-              <clipPath key={panel.id} id={`comic-clip-${page.id}-${panel.id}`}>
-                <rect x={panel.x} y={panel.y} width={panel.width} height={panel.height} />
-              </clipPath>
-            ))}
-          </defs>
-          <rect className="comic-trim" x={0} y={0} width={drawn.width} height={drawn.height} />
-          <rect className="comic-live" x={drawn.live.x} y={drawn.live.y} width={drawn.live.width} height={drawn.live.height} />
-          {drawn.panels.map((drawnPanel) => {
-            const panel = loaded.panels.find((candidate) => candidate.id === drawnPanel.id);
-            const target: ShapeRef = { kind: 'panel', panelId: drawnPanel.id };
-            const rect = rectOf(target, drawnPanel);
-            const isSelected = sameShape(selected, target);
-            return (
-              <g
-                key={drawnPanel.id}
-                className={`comic-panel-g${isSelected ? ' is-selected' : ''}`}
-                tabIndex={0}
-                role="button"
-                aria-label={panel === undefined ? t`Panel ${{ number: drawnPanel.number }}` : panelLabel(drawnPanel)}
-                onFocus={(event) => {
-                  if (event.target === event.currentTarget) setSelected(target);
-                }}
-                onPointerDown={(event) => {
-                  if (panel !== undefined) beginDrag(event, (at) => shapeDrag(target, panel.rect, null, at), target);
-                }}
-                onPointerMove={onDragMove}
-                onPointerUp={onDragEnd}
-                onKeyDown={(event) => {
-                  if (panel !== undefined) onShapeKey(event, target, panel.rect);
-                }}
-                {...fileTargetHandlers((files) => void placePictureOnPanel(drawnPanel.id, files), true)}
-              >
-                <title>{t`Panel ${{ number: drawnPanel.number }}`}</title>
-                {panel !== undefined && panel.assetId !== undefined ? (
-                  <PanelArt session={session} assetId={panel.assetId} crop={panel.crop} panel={rect} clipId={`comic-clip-${page.id}-${panel.id}`} version={version} />
-                ) : (
-                  <rect className="comic-panel-placeholder" x={rect.x} y={rect.y} width={rect.width} height={rect.height} />
-                )}
-                {panel !== undefined && panel.assetId === undefined ? (
-                  <foreignObject className="comic-panel-note is-empty" x={rect.x} y={rect.y} width={rect.width} height={rect.height}>
-                    <div className="comic-panel-empty">
-                      <Trans>This panel is empty. Drop, paste or choose a picture to add art.</Trans>
-                    </div>
-                  </foreignObject>
-                ) : null}
-                <rect
-                  className={`comic-panel-frame${panel?.border === 'none' ? ' is-borderless' : panel?.border === 'bold' ? ' is-bold' : ''}`}
-                  x={rect.x}
-                  y={rect.y}
-                  width={rect.width}
-                  height={rect.height}
-                />
-                <text className="comic-panel-number" x={rect.x + 2} y={rect.y + 7}>
-                  {drawnPanel.number}
-                </text>
-                {isSelected && panel !== undefined ? <Handles rect={rect} onStart={(event, edges) => beginDrag(event, (at) => shapeDrag(target, panel.rect, edges, at))} /> : null}
-              </g>
-            );
-          })}
-          {drawn.panels.map((drawnPanel) => {
-            const panel = loaded.panels.find((candidate) => candidate.id === drawnPanel.id);
-            if (panel === undefined) return null;
-            return panel.balloons.map((balloon) => {
-              const drawnBalloon = drawnPanel.balloons.find((candidate) => candidate.id === balloon.id);
-              if (drawnBalloon === undefined) return null;
-              const target: ShapeRef = { kind: 'balloon', panelId: panel.id, balloonId: balloon.id };
-              const rect = rectOf(target, drawnBalloon);
-              const isSelected = sameShape(selected, target);
-              return (
-                <g
-                  key={balloon.id}
-                  className={`comic-balloon-g${isSelected ? ' is-selected' : ''}`}
-                  tabIndex={0}
-                  role="button"
-                  aria-label={balloonLabel(drawnPanel, drawnBalloon)}
-                  onFocus={(event) => {
-                    if (event.target === event.currentTarget) setSelected(target);
-                  }}
-                  onPointerDown={(event) => beginDrag(event, (at) => shapeDrag(target, balloon.rect, null, at), target)}
-                  onPointerMove={onDragMove}
-                  onPointerUp={onDragEnd}
-                  onKeyDown={(event) => onShapeKey(event, target, balloon.rect)}
-                >
-                  <BalloonShape balloon={drawnBalloon} rect={rect} />
-                  {/* The press target: the outline and lettering take no pointer events, and WebKit does not hit-test a
-                      foreignObject whose content opts out, so without this the balloon cannot be grabbed there. */}
-                  <rect className="comic-balloon-hit" x={rect.x} y={rect.y} width={rect.width} height={rect.height} aria-hidden="true" />
-                  {drawnBalloon.tail !== undefined && isSelected ? (
-                    <circle
-                      className="comic-tail-handle"
-                      cx={drawnBalloon.tail.tip[0]}
-                      cy={drawnBalloon.tail.tip[1]}
-                      r={2.4}
-                      tabIndex={-1}
-                      aria-label={t`Tail target — drag to aim it, or use the tail buttons below the page`}
-                      onPointerDown={(event) => beginDrag(event, (at) => ({ kind: 'tail', panelId: panel.id, balloonId: balloon.id, current: at }))}
-                    />
-                  ) : null}
-                  {isSelected ? <Handles rect={rect} onStart={(event, edges) => beginDrag(event, (at) => shapeDrag(target, balloon.rect, edges, at))} /> : null}
-                  <foreignObject x={drawnBalloon.textBox.x} y={drawnBalloon.textBox.y} width={drawnBalloon.textBox.width} height={drawnBalloon.textBox.height}>
-                    <div
-                      className={`comic-balloon-text${drawnBalloon.fontRole === 'sfx' ? ' is-sfx' : ''}${drawnBalloon.italic ? ' is-italic' : ''}`}
-                      dir="auto"
-                    >
-                      {balloon.text}
-                    </div>
-                  </foreignObject>
-                </g>
-              );
-            });
-          })}
-        </svg>
+        <ComicSheet
+          session={session}
+          pageId={page.id}
+          loaded={loaded}
+          drawn={drawn}
+          selected={selected}
+          drag={drag}
+          version={version}
+          svgRef={svgRef}
+          summary={summary}
+          onSelect={setSelected}
+          beginDrag={beginDrag}
+          onDragMove={onDragMove}
+          onDragEnd={onDragEnd}
+          onShapeKey={onShapeKey}
+          placePictureOnPanel={placePictureOnPanel}
+        />
         {review === null ? null : (
           <ComicPhotoReturn session={session} review={review} onReview={setReview} onClose={() => setReview(null)} commitPage={commitReviewPage} />
         )}

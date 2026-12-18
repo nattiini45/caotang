@@ -5,34 +5,33 @@
  * carries, so a line's id survives edits of its words.
  */
 
-import { t, plural } from '@lingui/core/macro';
+import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useDeferredValue, type ReactNode } from 'react';
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 
-import { parseEpisode, readShowMeta, showFolderOf, speechRateOf, type ScriptCue, type ScriptLine, type ScriptSegment } from '@caotang/script';
-import { AUTOSAVE_DEBOUNCE_MS, getBody, getRevision, type TreeNode } from '@caotang/store';
+import { parseEpisode, readShowMeta, showFolderOf, speechRateOf } from '@caotang/script';
+import { AUTOSAVE_DEBOUNCE_MS, type TreeNode } from '@caotang/store';
 import { isolate } from '@caotang/i18n';
 
 import type { ProjectSession } from '../app/session.js';
-import { documentSaveState } from '../app/save-conflict.js';
-import { publishEditorReady } from '../app/editor-ready.js';
 import type { RevealRequest } from '../components/EditorPane.js';
 import { DocumentModes } from '../components/DocumentModes.js';
-import { useReport, useSession } from '../components/shared.js';
-import { useStoreRebase } from '../components/use-store-rebase.js';
+import { useSession } from '../components/shared.js';
 import { accessibleText } from '../i18n/accessible-text.js';
 import { LineEditor } from './LineEditor.js';
 import { avLineEditSections, replaceAvLineText } from './line-edit-model.js';
 import { SourceField } from './SourceField.js';
 import { avScriptSegments } from './source-decor.js';
 import { useCodexEntries } from './hooks.js';
-import { avCoverageByLineOf, type CoveringShot } from './coverage-model.js';
-import { saveLineOf } from './screenplay-model.js';
+import { avCoverageByLineOf } from './coverage-model.js';
+import { useMediaDocument } from './document-session.js';
+import { InspectorSection, SaveFooter } from './MediaChrome.js';
 
 import './script-view.css';
-import { durationIso, episodeHasEstimate, episodeRows, caretAfterMint, episodeTextOnSave, scriptClock, segmentHasEstimate, segmentStartEstimates, cueOffsetHasEstimate, unwrittenEpisodeFlushOf, type EpisodeRow } from './script-view-model.js';
+import { episodeHasEstimate, caretAfterMint, episodeTextOnSave, scriptClock, segmentStartEstimates, unwrittenEpisodeFlushOf } from './script-view-model.js';
+import { SegmentView, untimedSentence } from './script/ScriptReading.js';
 
 /* lingui-set comment="The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers." */
 export interface ScriptViewProps {
@@ -48,25 +47,15 @@ const NOOP = (): void => undefined;
 export function ScriptView({ session, node, reveal = null, onRevealHandled = NOOP }: ScriptViewProps): ReactNode {
   useLingui();
   useSession(session);
-  const report = useReport();
-  const reportRef = useRef(report);
-  useEffect(() => {
-    reportRef.current = report;
-  });
   const docId = node.id;
-  const viewRef = useRef<HTMLElement>(null);
-  const stored = getBody(session.state, docId);
-  const revision = getRevision(session.state, docId);
   const [mode, setMode] = useState<Mode>('episode');
-  const [draft, setDraft] = useState(stored);
-  const [opened] = useState(() => ({ body: stored, revision }));
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   const idle = useRef<ReturnType<typeof setTimeout> | null>(null);
   const caretAt = useRef<number | null>(null);
-  const draftRef = useRef(draft);
-  useEffect(() => {
-    draftRef.current = draft;
-  }, [draft]);
+  const stopIdle = (): void => {
+    if (idle.current !== null) clearTimeout(idle.current);
+    idle.current = null;
+  };
 
   const codex = useCodexEntries(session);
   const show = showFolderOf(session.state, docId);
@@ -76,6 +65,23 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
   useEffect(() => {
     vocabularyRef.current = vocabulary;
   }, [vocabulary]);
+  // Leaving the view is a save point too: mint what the idle timer would have minted, then flush that body.
+  const { draft, setDraft, rebase, viewRef } = useMediaDocument({
+    session,
+    docId,
+    flushLineOf: unwrittenEpisodeFlushOf,
+    reseat: true,
+    onLeave: () => {
+      stopIdle();
+      const kept = episodeTextOnSave(draftRef.current, vocabularyRef.current);
+      if (kept.text !== draftRef.current) session.autosave.noteEdit(docId, kept.text);
+    },
+    beforeApply: stopIdle,
+  });
+  const draftRef = useRef(draft);
+  useEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
 
   const deferred = useDeferredValue(draft);
   const parsed = useMemo(
@@ -95,38 +101,6 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
     session.autosave.noteEdit(docId, kept.text);
     return kept.text;
   };
-
-  useEffect(() => {
-    session.autosave.open(docId, opened);
-    return () => {
-      if (idle.current !== null) clearTimeout(idle.current);
-      idle.current = null;
-      // Leaving the view is a save point too: mint what the idle timer would have minted, then flush that body.
-      const kept = episodeTextOnSave(draftRef.current, vocabularyRef.current);
-      if (kept.text !== draftRef.current) session.autosave.noteEdit(docId, kept.text);
-      void session.autosave.flush(docId).then((reports) => {
-        const line = unwrittenEpisodeFlushOf(reports);
-        if (line !== null) reportRef.current({ text: line, tone: 'error' });
-      });
-    };
-  }, [session, docId, opened]);
-
-  const rebase = useStoreRebase({
-    session,
-    docId,
-    initial: opened,
-    apply: async (mark, current) => {
-      if (!current()) return false;
-      if (idle.current !== null) clearTimeout(idle.current);
-      idle.current = null;
-      await session.autosave.reseat(docId, mark);
-      setDraft(mark.body);
-    },
-    failed: (error) => report({ text: t`The text could not be brought up to date: ${{ reason: error instanceof Error ? error.message : String(error) }}`, tone: 'error' }),
-  });
-  useEffect(() => {
-    if (rebase.state !== 'loading' && viewRef.current !== null) publishEditorReady(viewRef.current);
-  }, [rebase.state]);
 
   useLayoutEffect(() => {
     const at = caretAt.current;
@@ -250,129 +224,16 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
           </dl>
           {parsed.totals.untimed.length === 0 ? null : <p className="field-note">{untimedSentence(parsed.totals.untimed.length)}</p>}
           {notices.length === 0 ? null : (
-            <section className="inspector-section">
-              <h3 className="field-label"><Trans>The reader kept these as written</Trans></h3>
+            <InspectorSection title={<Trans>The reader kept these as written</Trans>}>
               <ul className="findings">
                 {notices.map((notice, index) => <li key={`${index}-${notice}`}>{notice}</li>)}
               </ul>
-            </section>
+            </InspectorSection>
           )}
         </aside>
       </div>
 
-      <footer className="editor-status" aria-label={t`Episode status`}>
-        <span className={`editor-save${documentSaveState(save) === 'conflict' ? ' load-banner' : ''}`} aria-live="polite" data-testid="document-save-state" data-state={documentSaveState(save)}>
-          {saveLineOf(save)}
-        </span>
-      </footer>
+      <SaveFooter label={t`Episode status`} save={save} />
     </section>
-  );
-}
-
-function untimedSentence(count: number): string {
-  return t`${plural(count, { one: '# segment is untimed and is left out of the total.', other: '# segments are untimed and are left out of the total.' })}`;
-}
-
-function SegmentView({ segment, startEstimated, codexNames, coverageByLine }: { readonly segment: ScriptSegment; readonly startEstimated: boolean; readonly codexNames: ReadonlyMap<string, string>; readonly coverageByLine: ReadonlyMap<number, readonly CoveringShot[]> }): ReactNode {
-  const estimated = segmentHasEstimate(segment);
-  return (
-    <section className="av-segment" aria-label={segment.title === '' ? undefined : segment.title}>
-      <header className="av-segment-head">
-        <h3>{segment.title === '' ? <Trans>Opening</Trans> : segment.title}</h3>
-        <div className="av-segment-time">
-          {segment.startSec === undefined ? null : <Time seconds={segment.startSec} label={<Trans>segment start</Trans>} estimated={startEstimated} prefix={<Trans>start</Trans>} />}
-          {segment.durationSec === undefined ? (
-            <span className="badge av-untimed"><Trans>Untimed</Trans></span>
-          ) : (
-            <Time seconds={segment.durationSec} label={<Trans>segment duration</Trans>} estimated={estimated} prefix={<Trans>duration</Trans>} />
-          )}
-        </div>
-      </header>
-      {segment.lines.length === 0 && segment.cues.length === 0 ? (
-        <p className="muted"><Trans>No lines yet.</Trans></p>
-      ) : (
-        <ol className="av-rows">
-          {episodeRows(segment).map((row) => <RowView key={`${row.kind}-${row.bodyLine}`} row={row} segment={segment} codexNames={codexNames} coverageByLine={coverageByLine} />)}
-        </ol>
-      )}
-    </section>
-  );
-}
-
-function RowView({ row, segment, codexNames, coverageByLine }: { readonly row: EpisodeRow; readonly segment: ScriptSegment; readonly codexNames: ReadonlyMap<string, string>; readonly coverageByLine: ReadonlyMap<number, readonly CoveringShot[]> }): ReactNode {
-  if (row.kind === 'cue') return <CueView cue={row.cue} offsetEstimated={cueOffsetHasEstimate(segment, row.cue)} coverage={coverageByLine.get(row.cue.line) ?? []} />;
-  return <LineView line={row.line} codexNames={codexNames} coverage={coverageByLine.get(row.line.line) ?? []} />;
-}
-
-function speakerOf(line: ScriptLine, codexNames: ReadonlyMap<string, string>): string {
-  const resolved = line.speaker === undefined ? undefined : (codexNames.get(line.speaker) ?? line.speaker);
-  if (line.kind === 'narration') return resolved ?? t`Narration`;
-  return resolved ?? line.label ?? '';
-}
-
-function LineView({ line, codexNames, coverage }: { readonly line: ScriptLine; readonly codexNames: ReadonlyMap<string, string>; readonly coverage: readonly CoveringShot[] }): ReactNode {
-  if (line.kind === 'text') {
-    return (
-      <li className="av-row is-text">
-        <div className="av-row-body">
-          <p>{line.text}</p>
-          <CoverageMarks shots={coverage} />
-        </div>
-      </li>
-    );
-  }
-  return (
-    <li className="av-row is-line">
-      <div className="av-row-body">
-        <p className="av-speaker">{speakerOf(line, codexNames)}</p>
-        {line.modifiers.length === 0 ? null : <p className="av-modifiers">{line.modifiers.join(' · ')}</p>}
-        <p className="av-text">{line.text}</p>
-        <CoverageMarks shots={coverage} />
-      </div>
-      {line.durationSec === undefined ? null : <Time seconds={line.durationSec} label={<Trans>line duration</Trans>} estimated={!line.declared} />}
-    </li>
-  );
-}
-
-function CoverageMarks({ shots }: { readonly shots: readonly CoveringShot[] }): ReactNode {
-  if (shots.length === 0) return null;
-  return (
-    <p className="av-coverage">
-      <span className="visually-hidden"><Trans>Covered by</Trans> </span>
-      {shots.map((shot) => (
-        <span key={shot.id} className="badge av-covered" title={shot.title}>
-          {shot.number === undefined ? shot.title : t`Shot ${{ number: shot.number }}`}
-        </span>
-      ))}
-    </p>
-  );
-}
-
-function CueView({ cue, offsetEstimated, coverage }: { readonly cue: ScriptCue; readonly offsetEstimated: boolean; readonly coverage: readonly CoveringShot[] }): ReactNode {
-  return (
-    <li className="av-row is-cue">
-      <div className="av-row-body">
-        <p className="av-cue-kind">{cue.kind}</p>
-        {cue.modifiers.length === 0 ? null : <p className="av-modifiers">{cue.modifiers.join(' · ')}</p>}
-        <p className="av-text">{cue.text}</p>
-        {cue.under ? <p className="av-under"><Trans>under the speech</Trans></p> : null}
-        <CoverageMarks shots={coverage} />
-      </div>
-      <div className="av-cue-times">
-        <Time seconds={cue.atSec} label={<Trans>cue offset</Trans>} estimated={offsetEstimated} prefix={<Trans>at</Trans>} />
-        {cue.forSec === undefined ? null : <Time seconds={cue.forSec} label={<Trans>cue duration</Trans>} prefix={<Trans>for</Trans>} />}
-      </div>
-    </li>
-  );
-}
-
-function Time({ seconds, label, estimated = false, prefix }: { readonly seconds: number; readonly label: ReactNode; readonly estimated?: boolean; readonly prefix?: ReactNode }): ReactNode {
-  return (
-    <time className="av-time" dateTime={durationIso(seconds)} data-estimated={estimated || undefined}>
-      {estimated ? <span className="visually-hidden"><Trans>estimated</Trans> </span> : null}
-      {prefix === undefined ? null : <span className="av-time-prefix">{prefix} </span>}
-      {estimated ? <span aria-hidden="true">≈</span> : null}{scriptClock(seconds)}
-      <span className="visually-hidden"> {label}</span>
-    </time>
   );
 }

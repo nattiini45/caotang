@@ -45,7 +45,21 @@
   margin: 0 0 1.2em;
 }
 
-.sp-title-key {
+.sp-title-key,
+.sp-scene-number,
+.dlg-lines .is-choice,
+.src-layer .tok-paren,
+.src-layer .tok-transition,
+.src-layer .tok-centered,
+.src-layer .tok-break,
+.src-layer .tok-synopsis,
+.src-layer .tok-note,
+.src-layer .tok-decl,
+.src-layer .tok-comment,
+.src-layer .tok-tag,
+.sp-page-sheet .sp-line-more,
+.sp-page-sheet .sp-line-continued,
+.sp-page-sheet .sp-line-pageNumber {
   color: var(--muted);
 }
 
@@ -223,12 +237,9 @@
   cursor: pointer;
 }
 
-.sp-scene-link:hover {
+.sp-scene-link:hover,
+.dlg-finding:hover {
   background: var(--panel);
-}
-
-.sp-scene-number {
-  color: var(--muted);
 }
 
 /* ------------------------------------------------------------------ *
@@ -274,7 +285,8 @@
   background: var(--panel);
 }
 
-.dlg-canvas {
+.dlg-canvas,
+.sb-lightbox-close {
   position: relative;
 }
 
@@ -388,10 +400,6 @@
   cursor: pointer;
 }
 
-.dlg-finding:hover {
-  background: var(--panel);
-}
-
 .dlg-detail .inspector-meta {
   margin-bottom: var(--space-2);
 }
@@ -403,10 +411,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-}
-
-.dlg-lines .is-choice {
-  color: var(--muted);
 }
 
 .dlg-line-id {
@@ -461,7 +465,9 @@
 @media (max-width: 900px) {
   .sp-layout,
   .dlg-layout,
-  .sb-workspace.has-editor {
+  .sb-workspace.has-editor,
+  .sb-prompt-grid,
+  .sb-reference {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -527,7 +533,8 @@
 .src-layer .tok-knot,
 .src-layer .tok-stitch,
 .src-layer .tok-speaker,
-.src-layer .tok-section {
+.src-layer .tok-section,
+.sp-page-sheet .sp-line-scene {
   font-weight: 700;
 }
 
@@ -535,20 +542,9 @@
   text-decoration: underline;
 }
 
-.src-layer .tok-paren,
-.src-layer .tok-transition,
-.src-layer .tok-centered,
-.src-layer .tok-break,
 .src-layer .tok-synopsis,
-.src-layer .tok-note,
-.src-layer .tok-decl,
 .src-layer .tok-comment,
-.src-layer .tok-tag {
-  color: var(--muted);
-}
-
-.src-layer .tok-synopsis,
-.src-layer .tok-comment {
+.comic-balloon-text.is-italic {
   font-style: italic;
 }
 
@@ -610,16 +606,6 @@
 .sp-page-sheet .sp-line.is-linked:focus-visible {
   outline: var(--focus-width) solid var(--accent, currentColor);
   outline-offset: 1px;
-}
-
-.sp-page-sheet .sp-line-scene {
-  font-weight: 700;
-}
-
-.sp-page-sheet .sp-line-more,
-.sp-page-sheet .sp-line-continued,
-.sp-page-sheet .sp-line-pageNumber {
-  color: var(--muted);
 }
 
 /* The import actions above the binder tree, and the Inspector's container settings. */
