@@ -1,4 +1,11 @@
-/** Document-file codec — [project-format.md §3](docs/architecture/project-format.md): node-local front matter, a verbatim body. */
+/**
+ * Document-file codec — [project-format.md §3](docs/architecture/project-format.md).
+ *
+ * §3 has three load-bearing claims: front matter holds node-local facts only
+ * (no `parentId`, no `order`), the body never carries a title heading, and the
+ * body is the irreplaceable content. Plus the writer's own promise: stable key
+ * order and a folded `>-` synopsis so diffs stay minimal.
+ */
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -226,6 +233,9 @@ describe('document file', () => {
 });
 
 describe('folded block scalars', () => {
+  // Pinned when a no-op `\n(?!\n)` -> `\n` replacement was dropped from the
+  // folding step: the output must be exactly what the join and the trailing
+  // space strip produce.
   const fold = (yaml: string): string | null | undefined =>
     parseFrontMatterFields(yaml).get('synopsis')?.scalar;
 

@@ -1,6 +1,17 @@
 /**
- * Section 5.1's retention ladder — [command-bus.md](docs/architecture/command-bus.md) 5.1. Each limit is tested on both edges.
- * A document's oldest row is its pinned baseline, so the fixtures for rules 2 and 3 use one row per document.
+ * Section 5.1's retention ladder - [command-bus.md](docs/architecture/command-bus.md) 5.1.
+ *
+ * Every test names the sentence it defends, and the shape of the assertion
+ * follows the sentence: a limit is tested on **both** edges, two limits that
+ * disagree are tested on the case where they disagree, and the store sweep is
+ * tested by looking for what survived rather than for a success path.
+ *
+ * One trap runs through this file, and most of the fixtures below dodge it
+ * deliberately. **The oldest row of a document is its pinned baseline**, so a
+ * single-document fixture cannot test the cap or the age limit at all: the one row
+ * the limit would reach first is the one rule 5 protects. Fixtures that test rules
+ * 2 and 3 therefore use one row per document, and only the rule 5 tests reuse a
+ * document.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -19,7 +30,7 @@ import { closeOpenedStores, openTestStore } from '../src/testing.js';
 
 const DB = 'caotang-retention-test';
 const DAY = 86_400_000;
-/** A fixed "today": the clock is injected. */
+/** A fixed "today" - the clock is injected precisely so this is a constant. */
 const TODAY = Date.parse('2026-10-03T00:00:00.000Z');
 /** A window long enough that the age limit never fires, so a cap test is a cap test. */
 const NEVER = 3650;
@@ -51,13 +62,15 @@ describe('rule 2 - cap: 100 checkpoints per project, oldest evicted first', () =
 
     expect(plan.retain).toHaveLength(100);
     // Revisions 0 and 1 are each their document's first snapshot, so rule 5 holds them and the cap reaches the next one.
+    // them and the cap reaches the next one instead.
     expect(plan.overCap.map((r) => r.revision)).toEqual([2]);
     expect(keys(plan.pinned)).toEqual([key(rows[0]!), key(rows[1]!)].sort());
     expect(plan.capMet).toBe(true);
   });
 
   it('takes the oldest, not the lowest revision - capturedAt decides', () => {
-    // Revision 9 is older than revision 0; two documents, so neither row is a baseline and the cap can reach either.
+    // Revision 9 is older than revision 0, so rule 2's "oldest" evicts 9 first.
+    // Two documents, so neither row is a baseline and the cap can reach either.
     const young = row('a', 0, 1);
     const old = row('b', 9, 40);
     const plan = planSnapshotEviction([young, old], TODAY, { checkpointCap: 1, checkpointDays: NEVER });
@@ -113,7 +126,8 @@ describe('rule 5 - first-snapshot-per-doc preserved while any later snapshot exi
   });
 
   it('survives rule 3: a baseline older than the window is still a baseline', () => {
-    // Rule 5 says "never evicted", against both other limits: a baseline evicted on a timer is not a baseline.
+    // Rule 5 says "never evicted", against both other limits, and its own stated
+    // reason agrees - a baseline evicted on a timer is not a baseline.
     const baseline = row('a', 1, 400);
     const later = row('a', 2, 1);
     const plan = planSnapshotEviction([baseline, later], TODAY);
@@ -124,7 +138,7 @@ describe('rule 5 - first-snapshot-per-doc preserved while any later snapshot exi
   });
 
   it('reads the conditional rather than assuming it: alone, the same row ages out', () => {
-    // The pin holds *while a later snapshot exists*; without one the row is an ordinary 40-day-old checkpoint.
+    // The pin holds *while a later snapshot exists*. Strip the later one and the
     const baseline = row('a', 1, 40);
     const together = planSnapshotEviction([baseline, row('a', 2, 2)], TODAY);
     expect(together.expired).toHaveLength(0);
@@ -135,7 +149,8 @@ describe('rule 5 - first-snapshot-per-doc preserved while any later snapshot exi
   });
 
   it('does not cascade: trimming a document’s later rows does not cost it its baseline', () => {
-    // A ladder that re-derived baselines per round would drop a@1 here, after a@2 went.
+    // The re-derive-per-round ladder would drop a@1 here, after a@2 went, and
+    // rule 5's stated purpose is exactly what that destroys.
     const rows = [row('a', 1, 40), row('a', 2, 2), row('a', 3, 1)];
     const plan = planSnapshotEviction(rows, TODAY, { checkpointCap: 1, checkpointDays: 30 });
 
@@ -145,7 +160,8 @@ describe('rule 5 - first-snapshot-per-doc preserved while any later snapshot exi
 
 describe('the cap against the pins - the one case where the cap is not met', () => {
   it('reports capMet false when baselines hold rows the cap would have evicted', () => {
-    // a@1 and b@1 are pinned and 45+ days old: neither rule 2 nor rule 3 can take them, so the cap of 1 is left with 2 rows.
+    // a@1 and b@1 are both pinned and both 45+ days old. Rule 3 cannot take them,
+    // rule 2 cannot take them, and the cap of 1 is left with 2 rows.
     const rows = [row('a', 1, 50), row('a', 2, 40), row('a', 3, 30), row('b', 1, 45), row('b', 2, 35)];
     const plan = planSnapshotEviction(rows, TODAY, { checkpointCap: 1, checkpointDays: 30 });
 
@@ -165,6 +181,7 @@ describe('the cap against the pins - the one case where the cap is not met', () 
           const plan = planSnapshotEviction(rows, TODAY, { checkpointCap: cap, checkpointDays: NEVER });
 
           // Whatever the pins do, every retained row is either inside the cap or a baseline: the whole of rule 2's reach.
+          // is a baseline. That is the whole of rule 2's reach.
           const allPinned = plan.retain.every((r) => plan.pinned.some((p) => key(p) === key(r)));
           expect(plan.capMet).toBe(allPinned ? plan.retain.length <= cap : true);
           if (plan.capMet) expect(plan.retain.length).toBeLessThanOrEqual(cap);
@@ -179,14 +196,17 @@ describe('rule 6 - orphan cleanup on eviction', () => {
     const rows = [row('a', 1, 40), row('a', 2, 2), row('b', 1, 1)];
     const plan = planSnapshotEviction(rows, TODAY, { checkpointCap: 1, checkpointDays: 30 });
 
-    // b@1 is a document's only snapshot, so not a baseline and the cap reaches it; a@2 is its document's non-baseline.
+    // b@1 is a document's only snapshot, so it is not a baseline and the cap
+    // reaches it; a@2 is evicted as the non-baseline of its document.
     expect(keys(plan.evict)).toEqual(keys(plan.orphans));
     expect(plan.orphans).toHaveLength(2);
   });
 
   it('no retained row is ever listed as an orphan', () => {
-    // Every stored row is its own last reference in v0.1, so rule 6's cleanup is the eviction list; this is the tripwire for
-    // the day rows start being shared.
+    // Every stored row is its own last reference in v0.1 (see the file header), so
+    // rule 6's cleanup is exactly the eviction list. When a later version makes the activity
+    // log durable and rows start being shared, this is the tripwire that says the
+    // assumption has expired.
     const rows = [row('a', 1, 40), row('a', 2, 2), row('a', 3, 1), row('b', 1, 1), row('b', 2, 99)];
     const plan = planSnapshotEviction(rows, TODAY, { checkpointCap: 2, checkpointDays: 30 });
 
@@ -218,8 +238,11 @@ describe('the plan is a pure function - 5.1s "headless-testable"', () => {
   });
 
   it('converges to the cap over repeated sweeps - rule 8s "the cap is real"', () => {
-    // Four documents of three rows, cap 3: the first sweep leaves the four baselines (capMet false); with no *later* snapshot
-    // left rule 5 no longer holds them, so the next sweep reaches the cap, one sweep late.
+    // Four documents, three rows each, cap 3. The first sweep leaves the four
+    // baselines and reports capMet false, because rule 5 holds all four. Once each
+    // document is down to its baseline there is no *later* snapshot, so the
+    // conditional in rule 5 no longer holds it, and the next sweep reaches the cap.
+    // The cap is therefore real over time and only one sweep late.
     const rows = Array.from({ length: 12 }, (_, i) => row(`doc${i % 4}`, i, 40 - i));
     const config = { checkpointCap: 3, checkpointDays: NEVER };
 
@@ -274,7 +297,8 @@ describe('the sweep - one transaction over the real store', () => {
 
     const left = await readBodySnapshots(db, 'p_1');
     expect(keys(left)).toEqual(keys(plan.retain));
-    // Only a@1 survives: it is a@2's baseline, and nothing protects b@1, a document's only snapshot, from a cap of 1.
+    // Only a@1 survives: it is a@2's baseline, and b@1 is a document's only
+    // snapshot, so nothing protects it from a cap of 1.
     expect(keys(left)).toEqual([key(rows[0]!)]);
   });
 
@@ -296,7 +320,14 @@ describe('the sweep - one transaction over the real store', () => {
   });
 
   it('a sweep that fails part-way leaves every snapshot the project had', async () => {
-    // The one-transaction claim is about a failure, so `abortAfterWrites` aborts the sweep part-way; two rows must be in the plan.
+    // The file header claims the deletes go in one transaction "so a sweep that
+    // fails part-way leaves every snapshot the project had", and names section
+    // 4's one-transaction rule as the reason. That claim is about what survives
+    // a *failure*, so it cannot be shown by a sweep that succeeds -
+    // `abortAfterWrites` is the corpus's own hook for making an abort observable
+    // part-way (memory-idb.ts), and runtime-store.test.ts uses it on section 4's
+    // identical claim. Two rows must be in the plan, or the abort lands after
+    // the only delete and proves nothing about the ones before it.
     const db = new MemoryIndexedDb();
     const store = await openTestStore(db, DB);
     const rows = [row('a', 1, 40), row('a', 2, 2), row('a', 3, 1), row('b', 1, 1), row('b', 2, 99)];
@@ -309,6 +340,7 @@ describe('the sweep - one transaction over the real store', () => {
     await expect(evictSnapshots(store, 'p_1', TODAY, config)).rejects.toThrow();
 
     // Raw storage, so a read-path bug cannot hide a write that did or did not land.
+    // Read storage rather than the store's own read path, so a bug in that path
     expect(db.rawRecords(DB, SNAPSHOT_STORE)).toHaveLength(rows.length);
   });
 
@@ -327,7 +359,10 @@ describe('the sweep - one transaction over the real store', () => {
 describe('rule 8 - the numbers Settings > Data will show', () => {
   it('reports count, the size estimate, the span and the document count', async () => {
     const db = await openStore();
-    // Key order and capture order disagree: a span read off the first and last key would say 1 and 3 days, not 5 and 1.
+    // Deliberately arranged so primary-key order and capture order disagree.
+    // `readBodySnapshots` returns [projectId, docId, revision], so a span read off
+    // `rows[0]` and `rows[rows.length - 1]` would report 1 day and 3 days here
+    // instead of the true 5 and 1 - a revision is not a clock.
     await writeBodySnapshot(db, { ...row('a', 1, 1, 'abcde'), capturedAt: TODAY - 1 * DAY });
     await writeBodySnapshot(db, { ...row('a', 2, 5, 'xyz'), capturedAt: TODAY - 5 * DAY });
     await writeBodySnapshot(db, { ...row('b', 1, 3, '1234'), capturedAt: TODAY - 3 * DAY });

@@ -1,4 +1,11 @@
-/** Binary files through the artifact port: the text contract, except a text read of a binary file is refused. */
+/**
+ * Binary files through the artifact port.
+ *
+ * The DOCX and EPUB renderers write their output under `exports/` through
+ * `ArtifactFs`, so the port has to carry bytes. The contract is the text
+ * contract's, with two differences: a binary read of a text file gives its UTF-8
+ * bytes, and a text read of a binary file is refused rather than decoded lossily.
+ */
 
 import { describe, expect, it } from 'vitest';
 import { MemoryArtifactFs, ArtifactNotFoundError, joinPath } from '../src/index.js';

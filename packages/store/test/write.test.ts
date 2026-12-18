@@ -1,6 +1,9 @@
 /**
- * Write-path contract tests — [project-format.md §1/§4](docs/architecture/project-format.md): atomic replacement, the
- * backup ladder, and an append-only sessions.jsonl.
+ * Write-path contract tests — [project-format.md §1/§4](docs/architecture/project-format.md).
+ *
+ * §4 is where the interesting promises live: atomic replacement, the rolling
+ * `caotang.json.bak.N` ladder, and the rule that `sessions.jsonl` is append-only
+ * and never rewritten by an artifact write.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -97,6 +100,8 @@ describe('artifact write path', () => {
     const fs = new MemoryArtifactFs();
     const state = project();
 
+    // Four writes ⇒ four manifests, so the ladder is full and the first one
+    // must have fallen off the end.
     await writeProject(fs, state, { now: T0 });
     const v0 = await fs.read(MANIFEST_FILE);
     await writeProject(fs, state, { now: T1 });
@@ -111,6 +116,7 @@ describe('artifact write path', () => {
       SNAPSHOT_COUNT,
     );
 
+    // Each generation holds a genuinely older manifest, in ladder order.
     const ladder = await Promise.all([1, 2, 3].map((n) => fs.read(snapshotFile(n))));
     expect(ladder[0]).toContain('2026-09-28T01:30:00.000Z'); // T3 — the one just replaced
     expect(ladder[2]).toContain('2026-09-28T01:10:00.000Z'); // T1
@@ -184,7 +190,10 @@ describe('artifact write path', () => {
     );
   });
 
-  // A manifest that cannot be read is not a manifest that is absent (§5's ladder).
+  // The snapshot ladder's own first step. A manifest that cannot be *read* is not
+  // the same fact as a manifest that is not there: reading it that way overwrote
+  // `caotang.json` with no snapshot of it, which is the one loss §5's recovery
+  // ladder exists to prevent, caused by the ladder itself.
   it('refuses the save when the manifest cannot be read, rather than treating the failure as a first write', async () => {
     const fs = new (class extends MemoryArtifactFs {
       override async read(path: string): Promise<string> {
@@ -195,11 +204,19 @@ describe('artifact write path', () => {
 
     await expect(writeProject(fs, project(), { now: T0 })).rejects.toThrow('the disk is on fire');
 
+    // Nothing was written over the manifest it could not read, and no snapshot
+    // of a manifest that was never read was invented.
     expect(await fs.exists(MANIFEST_FILE)).toBe(false);
     expect(await fs.exists(snapshotFile(1))).toBe(false);
   });
 });
 
+/**
+ * codex.md §3: "Written on every entry save via the same atomic write path as
+ * documents" — the file is the entry's copy of itself outside the manifest, and
+ * §5.4's rebuild scans for it. A write path that skips it produces a recovery
+ * pass looking for files nothing ever creates.
+ */
 describe('codex redundancy files (codex.md §3)', () => {
   it('writes one redundancy file per entry, before the manifest', async () => {
     // `report.written` is sorted, so the order of the writes themselves is recorded here.
@@ -217,6 +234,8 @@ describe('codex redundancy files (codex.md §3)', () => {
     expect(parsed.frontMatter.name).toBe('Elena Voss');
     expect(parsed.frontMatter.attachments).toEqual(['n_3W8RN2TQ6C']);
     expect(parsed.description).toBe("The lighthouse keeper's daughter.");
+    // Same ordering rule as documents: a crash leaves an importable orphan, not
+    // a manifest entry pointing at nothing.
     expect(order).toContain(MANIFEST_FILE);
     expect(order.indexOf('codex/c_5H8QK2M9RT.md')).toBeLessThan(order.indexOf(MANIFEST_FILE));
   });
@@ -256,7 +275,9 @@ describe('codex redundancy files (codex.md §3)', () => {
   });
 
   it('does not prune at all when the manifest carries no codex array', async () => {
-    // An absent array means the codex was never loaded, not that the folder is empty.
+    // An absent array means the codex was never loaded into this state — which
+    // is not evidence that the folder is empty, and deleting on that evidence
+    // would be data loss.
     const fs = new MemoryArtifactFs();
     const state = project();
     delete state.manifest.codex;
@@ -270,6 +291,15 @@ describe('codex redundancy files (codex.md §3)', () => {
 });
 
 /** Each case loads and then writes: a load-only test cannot see a prune, and a prune-only test cannot see a decline. */
+/**
+ * A redundancy file the loader **declined** to import survives the write.
+ *
+ * Every test here runs `readProject` and then `writeProject` on the state it
+ * returned. That span is the slice: the finding was that the test named for
+ * this property stopped at the load boundary, where the file is on disk under
+ * any implementation, so it was green while the very next save deleted it. A
+ * load-only test cannot see a prune, and a prune-only test cannot see a decline.
+ */
 describe('codex/ — a file the loader declined is not a file the writer owns', () => {
   const STRAY = 'codex/c_VANSHED002.md';
   /** A hand edit gone wrong: the file is there, its front matter is not. */
@@ -297,6 +327,8 @@ describe('codex/ — a file the loader declined is not a file the writer owns', 
 
     const loaded = await readProject(fs, { now: T1 });
 
+    // Not `orphanCodex` (that is what got *imported*) and not `notices` (that is
+    // what got said): the set is the machine-readable half of the same decision.
     expect(loaded.orphanCodex).toEqual([]);
     expect([...loaded.state.declinedCodexFiles]).toEqual(['c_VANSHED002.md']);
   });
@@ -315,6 +347,9 @@ describe('codex/ — a file the loader declined is not a file the writer owns', 
   });
 
   it('still prunes a deleted entry — the protection is per-file, not a blanket', async () => {
+    // A guard that protects everything passes the three tests above. This is the
+    // one that says the prune is still a prune: same folder, same load, one
+    // unreadable file and one file whose entry the author deleted.
     const fs = await folderWithStrayFile();
     const loaded = await readProject(fs, { now: T1 });
     loaded.state.manifest.codex = [];
@@ -327,7 +362,10 @@ describe('codex/ — a file the loader declined is not a file the writer owns', 
   });
 
   it('prunes a file whose front matter names another id, and says so at load', async () => {
-    // The text is imported and written back under the id it carries, so pruning the stray file loses nothing.
+    // The other un-owned file a review listed. Deliberately still pruned: the text is
+    // imported under the id the front matter carries and written back at that
+    // id, so nothing is lost, and leaving the stray file would make a §5.4
+    // rebuild import it a second time as a duplicate.
     const fs = new MemoryArtifactFs();
     const state = project();
     state.manifest.codex = [];
@@ -344,18 +382,23 @@ describe('codex/ — a file the loader declined is not a file the writer owns', 
     expect(
       loaded.notices.some((n) => n.message.includes('removed on the next save')),
     ).toBe(true);
+    // Not a decline: this file *was* read, so nothing about it is unreadable.
     expect([...loaded.state.declinedCodexFiles]).toEqual([]);
 
     const report = await writeProject(fs, loaded.state, { now: T2 });
 
     expect(report.pruned).toEqual(['codex/c_VANSHED002.md']);
     expect(await fs.exists('codex/c_VANSHED002.md')).toBe(false);
+    // And the text survived, under the id it carries.
     expect(parseCodexFile(await fs.read('codex/c_5H8QK2M9RT.md')).description).toBe(
       "The lighthouse keeper's daughter.",
     );
   });
 
   it('leaves a codex/ file that is not an entry file alone, across load and write', async () => {
+    // `codex/notes.md` is not an entry file (§1 unknown file) and the prune has
+    // never touched it — asserted in the suite above as well, because that is
+    // the other half of "the load said no and the writer listened".
     const fs = await folderWithStrayFile();
     fs.putFile('codex/notes.md', "a person's scratch file\n");
 
@@ -367,7 +410,17 @@ describe('codex/ — a file the loader declined is not a file the writer owns', 
   });
 });
 
-/** §2 step 4 imports an orphan `docs/*.md` as a Recovered document, so a deleted document's file must go with it. */
+/**
+ * `docs/` — the same prune, and the reason it exists.
+ *
+ * `codex/` got a prune and `docs/` did not, and the asymmetry was harmless
+ * until `project.deleteNode` landed: §2 step 4 *imports* an orphan `docs/*.md` as a
+ * Recovered document, so a deletion whose file stayed behind came back on the next
+ * open — detached from its parent, stripped of the status and labels that lived in
+ * the manifest the deletion removed. These tests are about the load-then-save span,
+ * because that is the only span in which the defect is visible: a write-only test
+ * would pass with no prune at all.
+ */
 describe('docs/ — a deleted document takes its file with it', () => {
   const AUTHORED = 'docs/chapter-one.md';
   const AUTHORED_BODY = "a file the author dropped in\n";
@@ -394,12 +447,16 @@ describe('docs/ — a deleted document takes its file with it', () => {
 
     expect(report.pruned).toEqual(['docs/n_STRM000000.md']);
     expect(await fs.exists('docs/n_STRM000000.md')).toBe(false);
-    // The document that stayed already holds its text, so it is not written again (write.ts rule 3).
+    // The document that stayed is not written again, because its text is already in its file (write.ts rule 3), so the
+    // prune is not a `docs/` wipe with one file in it: the file is still there, and `written` names only what changed.
     expect(report.written).not.toContain('docs/n_3W8RN2TQ6C.md');
     expect(await fs.exists('docs/n_3W8RN2TQ6C.md')).toBe(true);
   });
 
   it('does not resurrect the deletion on the next open', async () => {
+    // THE property. Without the prune this is a Recovered document with the title
+    // from its front matter and none of the tree's structure, which is a
+    // half-restored state rather than an error anything reports.
     const { fs, state } = await folderWithTwoDocuments();
     removeNode(state, 'n_STRM000000');
     await writeProject(fs, state, { now: T1 });
@@ -419,12 +476,17 @@ describe('docs/ — a deleted document takes its file with it', () => {
 
     const report = await writeProject(fs, state, { now: T1 });
 
+    // §1's unknown-files rule, applied inside the same loop: the prune only claims
+    // a name that could have been a document.
     expect(await fs.read(AUTHORED)).toBe(AUTHORED_BODY);
     expect(report.pruned).toEqual(['docs/n_STRM000000.md']);
   });
 
   it('still adopts a hand-added document on load, so the prune cannot destroy one', async () => {
-    // §2 step 4 imports every orphan `docs/*.md`, so by the first save the author's file is an owned document.
+    // The safety argument for having no "declined" set here, the way `codex/` needs
+    // one: §2 step 4 imports *every* orphan `docs/*.md`, so by the time anything is
+    // written the author's file is a document in the manifest and the prune sees it
+    // as owned. Two saves, because the first one is what adopts it.
     const { fs } = await folderWithTwoDocuments();
     fs.putFile('docs/n_HANDADD001.md', [
       '---',
@@ -456,7 +518,8 @@ describe('artifact read path', () => {
 
   it('raises a typed recovery-ready error when there is no manifest at all', async () => {
     const fs = new MemoryArtifactFs();
-    // A missing manifest is the §5 ladder's first case, so it is the same typed error as a corrupt one.
+    // A missing manifest is the §5 ladder's first case, so it surfaces as the
+    // same typed error as a corrupt one — with the path the ladder will walk.
     await expect(readProject(fs)).rejects.toBeInstanceOf(ManifestUnreadableError);
     await expect(readProject(fs)).rejects.toThrow(/no caotang\.json/);
   });
@@ -493,7 +556,8 @@ describe('artifact read path', () => {
   it('keeps the body when front matter is unreadable — the manifest still governs', async () => {
     const fs = new MemoryArtifactFs();
     await writeProject(fs, project(), { now: T0 });
-    // Plain Markdown pasted into `docs/`, with no fence at all.
+    // Plain Markdown pasted into `docs/` — no fence at all. The body is still
+    // the author's words, so it is kept and the manifest keeps the structure.
     fs.putFile('docs/n_3W8RN2TQ6C.md', 'just markdown, no front matter at all\n');
 
     const loaded = await readProject(fs);

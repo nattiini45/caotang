@@ -1,6 +1,34 @@
 /**
- * Who a copy is for — `write.ts` `WriteOptions.copyFor`: a `user` copy refuses a declined, non-UTF-8 file it cannot hold;
- * an `internal` copy (the desktop's safety bundle, which a failed adopt restores) mirrors what the state holds.
+ * Who a copy is for — `write.ts` `WriteOptions.copyFor`.
+ *
+ * ## The problem this option answers
+ *
+ * A file the load declined because its bytes are not UTF-8 text has no text to
+ * carry: there is nothing to write it from. A copy that cannot hold it used to
+ * leave it out silently, which is the one loss codex.md §3 calls "the direct
+ * countermeasure to the Manuskript corpus" — so the write now *refuses* instead
+ * (zip.ts's test names the refusal).
+ *
+ * The refusal is right for a copy the writer takes home. It is wrong for the
+ * desktop's **safety bundle**: the 'use-folder' flow holds this browser's copy
+ * in memory as a bundle before it removes the copy, so that an adopt which
+ * fails can put it back. That bundle is not the writer's backup — it is the
+ * app's own safety net — and a project that holds one unreadable file would
+ * make the adopt impossible: the export would refuse, the writer could not
+ * choose the folder's version, and the browser's copy would stay where it is
+ * for ever.
+ *
+ * So the write takes one option, and the default is the refusal:
+ *
+ * - a **`user`** copy refuses, because it has to carry the whole project;
+ * - an **`internal`** copy mirrors what the state holds: a codex file the load
+ *   could not read has no entry and no text, so the copy leaves it out; a
+ *   document the load held has no body, so the copy writes the empty body the
+ *   browser's own copy shows. Both are named in the report — the codex file as
+ *   one the copy leaves out, the document as one the copy holds empty.
+ *
+ * The author's own file is never touched by either: a save in place leaves the
+ * file exactly as it is, and an internal copy writes into a copy of its own.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -36,7 +64,10 @@ function project(): ProjectState {
   });
 }
 
-/** The same book with a screenplay, whose own file is `.fountain` beside the older `.md` name (paths.ts `bodyNamesOf`). */
+/**
+ * The same book with a screenplay in it. A screenplay's file is its own (`.fountain`), and the `.md` a
+ * save wrote before the kind had one of its own is the older name beside it (paths.ts `bodyNamesOf`).
+ */
 function screenplayProject(): ProjectState {
   return projectWith({
     title: 'Keeper',
@@ -61,7 +92,11 @@ async function folderWith(...unreadable: string[]): Promise<MemoryArtifactFs> {
 const folderWithUnreadableCodex = (): Promise<MemoryArtifactFs> => folderWith(STRAY_CODEX);
 const folderWithUnreadableFiles = (): Promise<MemoryArtifactFs> => folderWith(STRAY_CODEX, `docs/${HELD}.md`);
 
-/** The screenplay's own file gone and its older `.md` unreadable: the load falls back to the `.md` and declines it. */
+/**
+ * A folder whose screenplay's own file is gone and whose older `.md` the load cannot read. The load
+ * falls back to the older name (the dual read), declines that one, and never looks at the screenplay's
+ * own file: it is not in the folder.
+ */
 async function folderWithHeldScreenplay(): Promise<MemoryArtifactFs> {
   const fs = await savedFolder(screenplayProject(), T0);
   await fs.remove(`docs/${SCREENPLAY}.fountain`);
@@ -75,6 +110,8 @@ describe('a copy the writer takes home refuses a file it cannot hold', () => {
     const loaded = await readProject(fs, { now: T1 });
     expect([...loaded.state.declinedCodexFiles]).toEqual(['c_VANSHED002.md']);
 
+    // The codex refusal names the codex file, so this cannot be the document
+    // refusal of step 1 firing first: the folder's documents are readable.
     await expect(writeProject(new MemoryArtifactFs(), loaded.state, { now: T1 })).rejects.toThrow(
       /codex file .* is not UTF-8/,
     );
@@ -107,6 +144,9 @@ describe('an internal copy mirrors what the state holds', () => {
     const report = await writeProject(target, loaded.state, { now: T1, copyFor: 'internal' });
 
     expect(await target.exists(STRAY_CODEX)).toBe(false);
+    // The report names every file whose text the copy does not carry — this one,
+    // and the held document below, which the copy holds empty rather than
+    // leaving out.
     expect(report.omitted).toEqual([STRAY_CODEX]);
     expect(report.emptied).toEqual([`docs/${HELD}.md`]);
   });
@@ -118,10 +158,12 @@ describe('an internal copy mirrors what the state holds', () => {
     const target = new MemoryArtifactFs();
     const report = await writeProject(target, loaded.state, { now: T1, copyFor: 'internal' });
 
+    // The copy holds the document as an empty shell: it is not left out of the copy.
     expect(report.emptied).toContain(`docs/${HELD}.md`);
     expect(report.omitted).not.toContain(`docs/${HELD}.md`);
     expect(await target.exists(`docs/${HELD}.md`)).toBe(true);
-    // A manifest naming a document the copy does not hold would be a fatal load.
+    // The copy names a document, so it has to hold a file for it: a copy whose
+    // manifest names a document it does not hold is a fatal load.
     const copied = await readProject(target, { now: T1 });
     expect(copied.report.ok).toBe(true);
     expect(copied.state.documents.get(HELD)?.body).toBe('');
@@ -130,21 +172,31 @@ describe('an internal copy mirrors what the state holds', () => {
   it('names the file the load declined, and not the file it writes in its place', async () => {
     const fs = await folderWithHeldScreenplay();
     const loaded = await readProject(fs, { now: T1 });
+    // The load fell back to the older name and declined that one. The screenplay's own file was
+    // never in the folder, so nothing about it was ever read.
     expect(loaded.state.declinedDocFiles.has(`${SCREENPLAY}.md`)).toBe(true);
     expect(loaded.state.declinedDocFiles.has(`${SCREENPLAY}.fountain`)).toBe(false);
 
     const target = new MemoryArtifactFs();
     const report = await writeProject(target, loaded.state, { now: T1, copyFor: 'internal' });
 
-    // The copy writes the screenplay's own file, empty, so it loads.
+    // The copy names the screenplay, so it holds a file for it: the copy writes the screenplay's own
+    // file, empty, and the copy loads.
     expect(report.written).toContain(`docs/${SCREENPLAY}.fountain`);
     expect(await target.exists(`docs/${SCREENPLAY}.fountain`)).toBe(true);
     const copied = await readProject(target, { now: T1 });
     expect(copied.report.ok).toBe(true);
 
     // That file is not the declined one, so nothing is emptied; the declined `.md` is left out, and named once.
+    // But that file is not a file the load declined, so the copy does not hold it empty in place of
+    // the author's text, and it does not say it does: a save of the copy writes the empty text to
+    // that new name, not over the file the author wrote.
     expect(report.emptied ?? []).toEqual([]);
+    // The author's file is the one the load declined, and the copy leaves it out: the copy says so
+    // once, for the one file, and not for two.
     expect(report.omitted).toEqual([`docs/${SCREENPLAY}.md`]);
+    // The author's file is left exactly as it is: the copy does not write it, and the report does
+    // not name it among the files it wrote.
     expect(report.written).not.toContain(`docs/${SCREENPLAY}.md`);
     expect(await target.exists(`docs/${SCREENPLAY}.md`)).toBe(false);
   });
@@ -170,6 +222,8 @@ describe('an internal copy mirrors what the state holds', () => {
 
   it('is the writer’s choice, not the default: a user copy of the same project still refuses', async () => {
     const loaded = await readProject(await folderWithUnreadableCodex(), { now: T1 });
+    // The codex-only folder, so the refusal is provably the codex one (step 2c)
+    // and not the document refusal of step 1 firing first.
     await expect(exportProjectZip(loaded.state, { now: T1 })).rejects.toThrow(/codex file .* is not UTF-8/);
   });
 });

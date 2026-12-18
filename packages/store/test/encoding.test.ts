@@ -1,4 +1,12 @@
-/** The encoding report a load carries for files whose bytes are not UTF-8 text (read.ts `encodingIssues`, encoding.ts). */
+/**
+ * The encoding report a load carries for files whose bytes are not UTF-8 text
+ * (read.ts `encodingIssues`, encoding.ts). Detection changes nothing the load
+ * does — a non-UTF-8 file is still held or declined exactly as before — it adds
+ * a structured record of which files were held and what their bytes look like,
+ * so a caller can act on them (preview, convert) rather than dead-ending on a
+ * notice. `decodeForPreview` is the decode half of that flow, exercised here on
+ * its own.
+ */
 import { describe, expect, it } from 'vitest';
 import { zipSync } from 'fflate';
 
@@ -76,7 +84,8 @@ describe('guessEncoding names what a non-UTF-8 file plausibly is', () => {
 
   it('declines to name binary bytes, and bytes cp1252 leaves undefined', () => {
     expect(guessEncoding(BINARY)).toBe('unknown');
-    // 0x81 is one of the five code points cp1252 does not define.
+    // 0x81 is one of the five code points cp1252 does not define; a file
+    // carrying it is something else (another encoding, or not text at all).
     expect(guessEncoding(Uint8Array.from([0x66, 0x6f, 0x6f, 0x81, 0x62, 0x61, 0x72]))).toBe('unknown');
   });
 });
@@ -94,7 +103,9 @@ describe('decodeForPreview decodes a file for the convert flow’s preview step'
   it('honours the UTF-16 byte-order marks and guesses UTF-16 without one', () => {
     expect(decodeForPreview(utf16('The ferry.', 'le', true))).toEqual({ encoding: 'utf-16le', text: 'The ferry.' });
     expect(decodeForPreview(utf16('The ferry.', 'be', true))).toEqual({ encoding: 'utf-16be', text: 'The ferry.' });
-    // Pure-ASCII UTF-16 is valid UTF-8, so only text that already failed strict UTF-8 reaches the parity guess.
+    // Without a BOM the NUL-parity guess is what names it — and only a text whose
+    // non-ASCII bytes already failed strict UTF-8 reaches the guess. Pure-ASCII
+    // UTF-16 is valid UTF-8 (NUL is a code point), so it decodes as UTF-8 here.
     expect(decodeForPreview(utf16('The café was late, as always.', 'le', false))).toEqual({
       encoding: 'utf-16le',
       text: 'The café was late, as always.',
@@ -296,7 +307,9 @@ describe('detectEncoding scores the candidate encodings side by side', () => {
     const detection = detectEncoding(BIG5);
     expect(detection.best).toBe('big5');
     expect(detection.candidates[0]?.encoding).toBe('big5');
-    // The byte histogram cannot rule these bytes out of windows-1252; scoring the decode can.
+    // The single guess calls these bytes windows-1252 — they carry no byte it
+    // can rule out. Scoring the decode is what tells a Han text from a Western
+    // one the histogram cannot see.
     expect(guessEncoding(BIG5)).toBe('windows-1252');
     expect(decodeAs(BIG5, 'big5').text).toMatch(/[\u4e00-\u9fff]/);
   });

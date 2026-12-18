@@ -1,9 +1,15 @@
 /**
- * A rebase onto a lower revision (editor-engine §9): the scheduler's base must follow the store down, or every flush is refused.
- * An undo no longer produces one (it writes the body back, so the revision rises); the contract is the scheduler's own.
+ * A rebase onto a lower revision (editor-engine §9). A store that reports a revision below the one the scheduler holds
+ * must have its base follow it down, or the next write is sent against a revision the store no longer holds and is
+ * refused on every flush.
  *
- * `open` re-seeds a quiet slot to the revision it is given, even a lower one; `reseat` only raises the base (`Math.max`), so
- * the second test pins that a view reaching for `reseat` here fails in this file rather than in the app.
+ * An undo no longer produces one: it writes the body back as a write, so the revision rises (commands.ts
+ * `compensateBody`, project-format §4). The contract here is the scheduler's own, for any store that reports a lower
+ * revision.
+ *
+ * `open` re-seeds a quiet slot to the revision it is given, even a lower one. `reseat` only raises the base
+ * (autosave.ts, `Math.max`), so it is the wrong call for a rebase onto a lower revision. The second test pins that, so a
+ * view that reaches for `reseat` there fails here rather than in the app.
  */
 
 import { describe, expect, it } from 'vitest';

@@ -1,6 +1,12 @@
 /**
- * The codex redundancy file (codex.md §3): front matter plus the description as the body. The file is what survives a damaged
- * manifest, so the tests read each entry back from the file alone rather than snapshot the serializer.
+ * Codex redundancy-file codec — [codex.md §3](docs/architecture/codex.md).
+ *
+ * codex.md §3 is explicit: "`codex/<id>.md` — YAML front matter `{id, name,
+ * type, includePolicy, caseSensitive, aliases, exclude, attachments, keywords}`
+ * + body = `description` Markdown." The file exists so that "each entry is
+ * individually meaningful and survives manifest corruption", so the tests below
+ * are written as a survival property — write it, parse nothing, read it back from
+ * the file alone — rather than as a serializer snapshot.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -51,12 +57,16 @@ describe('codex redundancy file', () => {
 
   it('round-trips every field and the description body verbatim', () => {
     const parsed = parseCodexFile(serializeCodexFile(entry, description));
-    // No provenance in the fixture, so the read gets the K4 defaults.
+    // The fixture carries no provenance, so the file has no `sources` key and a
+    // read of it gets the K4 defaults: origin 'manual' (the stated default) and no
+    // citations.
     expect(parsed.frontMatter).toEqual({ ...entry, origin: 'manual', sources: [] });
     expect(parsed.description).toBe(description);
   });
 
-  // codex.md §10 K4: a recovery restores from this file, so the origin and the citations come back as written.
+  // codex.md §10 K4. A recovered agent entry keeps its provenance: the origin and the
+  // citations come back as written, quote and all, because the redundancy file is
+  // what a recovery restores from (codex.md §3).
   it('round-trips provenance: origin and every citation field survive the file', () => {
     const citations = [
       { docId: 'n_3W8RN2TQ6C', quote: 'The ferry was late,', from: 0, to: 19, extractedAt: '2026-10-01T00:00:00.000Z' },
@@ -91,12 +101,15 @@ describe('codex redundancy file', () => {
   });
 
   it('preserves a multi-line description byte-for-byte', () => {
+    // A description with trailing spaces and CRLF: the irreplaceable half of
+    // the file, exactly as document bodies are treated (§3).
     const awkward = 'line one  \r\nline two\t\r\n\r\n  indented';
     const parsed = parseCodexFile(serializeCodexFile(entry, awkward));
     expect(parsed.description).toBe(awkward);
   });
 
-  // Same contract as a document body (document-file.test.ts).
+  // Same contract as a document body (see document-file.test.ts): a description
+  // that ends in a newline comes back with that newline, not one fewer.
   it.each([
     ['one trailing newline', 'The lighthouse keeper.\n'],
     ['two trailing newlines', 'The lighthouse keeper.\n\n'],

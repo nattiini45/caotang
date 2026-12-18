@@ -107,7 +107,13 @@ describe('manifest validation', () => {
   });
 });
 
-// §2: `tree[].id` is "n_" + 10 base32 and also a filename, so the format is enforced at load, not trusted from the generator.
+/**
+ * §2's field table fixes `tree[].id` as `"n_" + 10 base32`, unique, with
+ * `root`/`manuscript`/`research` reserved. An id is also a filename, so a
+ * manifest carrying `id: "chapter-1"` would resolve to a file the writer can
+ * never name — the format contract has to be enforced at load, not trusted from
+ * the generator.
+ */
 describe('tree[].id format (§2 field table)', () => {
   it.each(['garbage', 'chapter-1', 'n_SHORT', 'n_TOOLONG0123456', 'c_3W8RN2TQ6C', 'p_3W8RN2TQ6C'])(
     'rejects the id %s, which is not "n_" + 10 Crockford base32 chars',

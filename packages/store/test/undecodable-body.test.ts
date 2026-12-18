@@ -1,6 +1,9 @@
 /**
- * A file whose bytes are not UTF-8 text. The state holds text only (state.ts), so the loader holds such a file in place
- * rather than decoding it lossily: the load keeps the file, says which one it is, and no save writes over it (write.ts).
+ * A file whose bytes are not UTF-8 text. The state holds text only (state.ts), so the
+ * loader holds such a file in place rather than decoding it lossily: the load keeps
+ * the file, says which one it is, and no save writes over it (write.ts). Before this
+ * the loader threw on the first one, so a Windows-1252 chapter stopped a project from
+ * opening at all.
  */
 import { describe, expect, it } from 'vitest';
 import { zipSync } from 'fflate';
@@ -26,7 +29,10 @@ async function writtenProject(): Promise<{ fs: MemoryArtifactFs; docId: string }
   return { fs: await savedFolder(state, NOW), docId: state.manifest.tree.at(-1)!.id };
 }
 
-/** The file the writer left, with {@link BODY} replaced by Windows-1252 bytes (a lone 0xE9 `é` is not UTF-8). */
+/**
+ * The file the writer left, with {@link BODY} replaced by Windows-1252 bytes: `é` is
+ * 0xE9 there, and 0xE9 on its own is not UTF-8. The front matter stays as written.
+ */
 function withWindows1252Body(text: string): Uint8Array {
   const at = text.indexOf(BODY);
   if (at < 0) throw new Error('the fixture body is not in the file');
@@ -49,6 +55,7 @@ describe('a body that is not UTF-8 text is held in place (read.ts readUtf8)', ()
 
     const notice = loaded.notices.find((n) => n.path === path);
     expect(notice?.message).toContain('not UTF-8');
+    // The node stays in the tree, with no body record: the state holds no text for it.
     expect(loaded.state.manifest.tree.some((n) => n.id === docId)).toBe(true);
     expect(loaded.state.documents.has(docId)).toBe(false);
     expect(loaded.state.declinedDocFiles.has(`${docId}.md`)).toBe(true);
@@ -64,7 +71,8 @@ describe('a body that is not UTF-8 text is held in place (read.ts readUtf8)', ()
     await writeProject(fs, loaded.state, { now: NOW });
     expect(Buffer.from(fs.snapshotBytes()[path]!).equals(Buffer.from(original))).toBe(true);
 
-    // A target that does not hold the file would get an empty body, so an export and a copy refuse.
+    // A target that does not hold the file cannot be given the empty body the state
+    // would otherwise write, so both an export and a copy into a new folder refuse.
     await expect(writeProject(new MemoryArtifactFs(), loaded.state, { now: NOW })).rejects.toThrow(
       'it will not write an empty document in its place',
     );

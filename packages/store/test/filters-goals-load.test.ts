@@ -1,11 +1,35 @@
 /**
- * `filters[]` and `goals[]` on load — binder-filters §4, goals-progress §2.2/§3/§9.3 (validate-furniture.ts).
+ * `filters[]` and `goals[]` on load — binder-filters §4, goals-progress §2.2/§3/§9.3.
  *
- * A malformed entry is dropped with a warning and the load goes on: "a broken saved query must never block a project load", and an
- * unknown comparator or metric drops the goal. A required field (a filter's `id`, a goal's `comparator`) takes the entry with it,
- * because the serializer writes it unconditionally; a malformed optional field (an unknown criterion key, a `deadline`, a `resetDay`)
- * is dropped alone, because it has a documented meaning when absent. Ids and the §9.3 session-goal invariants are checked as the bus
- * checks them, since an entry the bus refuses to update or undo is one the writer can never edit again.
+ * Both arrays hold the author's own saved work, and neither was checked when a
+ * `caotang.json` was opened. A manifest carrying `"filters": {}` reached the
+ * writer as an object with no `.map` on it, so every save of that project died;
+ * a goal missing its `comparator` reached the serializer, which wrote the bare
+ * word `undefined` into the file and made the next open unparseable.
+ *
+ * **The convention locked here is the one `recipes[]` already sets in
+ * validate.ts**: a malformed entry is *dropped with a warning* and the load
+ * goes on. A refusal would be the wrong answer in both cases, and the specs say
+ * so in the same words — binder-filters §4 ("a broken saved query must never
+ * block a project load") and goals-progress §3 ("unknown comparator/metric →
+ * goal dropped with load warning"). A saved query is a view over the tree, not
+ * the tree: a project whose one filter is broken still has documents, and
+ * refusing to open it would turn a cosmetic fault into a lost project.
+ *
+ * The two halves of the rule are kept apart, because the two kinds of field
+ * cost different things: a **required** field the entry cannot do without (a
+ * filter's `id`, a goal's `comparator`) takes the entry with it, because the
+ * serializer writes those unconditionally; an **optional** field that is
+ * malformed (a filter's unknown criterion key, a goal's `deadline` or
+ * `resetDay`) is dropped on its own and the entry is kept, because the field
+ * has a documented meaning when absent.
+ *
+ * The ids are checked as the bus checks them (`q_`/`g_` + 10 Crockford chars)
+ * and must be unique in their array, because an entry the bus would refuse to
+ * update or undo is one the author can never edit or delete again. A weekly or
+ * monthly goal also has to keep goals-progress §9.3's invariants — it attaches
+ * to the manuscript root, counts words, is `at-least` and takes no deadline —
+ * for the same reason: every `project.saveGoal` refuses one that does not.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -174,6 +198,9 @@ describe('goals[] on load (goals-progress §2.2 and §3)', () => {
 
 describe('a manifest whose filters or goals are malformed still saves', () => {
   it('loads, saves, and the file it wrote is JSON a next open can read', async () => {
+    // The whole point: neither array was checked on load, so the values below
+    // reached the writer, and the save either died on them or wrote a manifest
+    // the next open could not parse.
     const fs = new MemoryArtifactFs();
     await writeProject(fs, createProjectState(base()), { now: T });
     const manifest = JSON.parse(await fs.read(MANIFEST_FILE)) as Record<string, unknown>;

@@ -1,7 +1,22 @@
 /**
- * The §5 recovery contract — [project-format.md §5](docs/architecture/project-format.md). Each test asserts the distinguishing fact
- * of its step, and two properties recur because they are how a recovery quietly destroys data: recovering must not write, and
- * committing must not rotate the corrupt bytes to `bak.1`, the first rung the next open tries.
+ * The §5 recovery contract — [project-format.md §5](docs/architecture/project-format.md).
+ *
+ * §5 is the promise that makes the single-manifest design survivable, and it is
+ * the part of the format that is only ever exercised when something has already
+ * gone wrong. These tests are the standing evidence that it works, so each one
+ * states which spec step it is proving and asserts the *distinguishing* fact —
+ * that generation 2 wins when generation 1 is dead, that the rebuilt project
+ * re-loads through the ordinary loader, that the corruption is preserved rather
+ * than rotated into the ladder.
+ *
+ * Two properties are asserted repeatedly because they are the two ways a
+ * recovery implementation can quietly destroy data:
+ *
+ *   - **Recovering must not write.** A loader that rewrites a manifest it
+ *     disliked would turn a recoverable project into an unrecoverable one.
+ *   - **Committing must not poison the ladder.** The corrupt bytes have to land
+ *     in `caotang.json.corrupt-<ts>` and *not* be rotated to `bak.1`, which is the
+ *     first rung the next open tries.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -25,6 +40,11 @@ const T1 = new Date('2026-09-29T02:10:00.000Z');
 const CORRUPT = '{"app": "caotang", "formatVersion": 1, "tree": [';
 
 /** Writes the project `times`, named `Keeper v<i>` each time, so a test cannot read bak.1 and pass for bak.2. */
+/**
+ * Write a project `times` under a different name each time, so every generation
+ * on the ladder is distinguishable by name. Without that, a test asserting
+ * "recovered from bak.2" would also pass if it had quietly read bak.1.
+ */
 async function ladder(times: number): Promise<MemoryArtifactFs> {
   const fs = new MemoryArtifactFs();
   for (let i = 0; i < times; i += 1) {
@@ -55,6 +75,7 @@ describe('§5 step 0 — a healthy manifest needs no recovery', () => {
     expect(offer.requiresConsent).toBe(false);
     expect(offer.source).toEqual({ kind: 'manifest', path: MANIFEST_FILE });
     expect(nameOf(offer)).toBe('Keeper v0');
+    // The whole point of separating "walk the ladder" from "commit": not one byte.
     expect(fs.snapshot()).toEqual(before);
   });
 });
@@ -88,7 +109,9 @@ describe('§5 step 1 — the bak.1 → bak.2 → bak.3 scan-back ladder', () => 
   });
 
   it('treats a schema-invalid snapshot as dead, not as a loadable manifest', async () => {
-    // A generation that parses but fails validation fails the ladder too, or it would hand back a project the next load cannot open.
+    // §2: "Loader rejects unknown parents (or routes to recovery, §5)". A
+    // generation that parses but fails validation has to fail the ladder too, or
+    // the ladder would hand back a project the next load cannot open.
     const fs = await ladder(3);
     const broken = JSON.parse(await fs.read('caotang.json.bak.1')) as { tree: { parentId: string }[] };
     broken.tree[1]!.parentId = 'n_MISSING0001';
@@ -172,7 +195,9 @@ describe('§5 step 2 — rebuild from front matter, with consent', () => {
 
     expect(offer.requiresConsent).toBe(true);
     expect(offer.source).toEqual({ kind: 'rebuild' });
-    // §5.2: the loss list is part of the result, not something a UI must compose.
+    // §5.2: "Folder structure and vocabulary are lost … the report says exactly
+    // that." The loss list is part of the result, not something a UI must know
+    // to compose.
     expect(offer.loss.join(' ')).toContain('Folder structure');
     expect(offer.loss.join(' ')).toContain('Vocabulary');
     expect(offer.recoveredDocuments).toEqual(['n_ZZPHAN0001.md', 'n_ZZPHAN0002.md']);
@@ -221,7 +246,9 @@ describe('§5 step 2 — rebuild from front matter, with consent', () => {
     await commitRecovery(fs, await offerOf(fs, 'needs-consent'), { now: T1 });
     const reloaded = await readProject(fs, { now: T1 });
 
-    // What the rebuild produced is indistinguishable from a project that was simply written.
+    // The round-trip property that makes a rebuild usable rather than a one-off:
+    // what the rebuild produced is indistinguishable from a project that was
+    // simply written, so the next open takes the ordinary path.
     expect(reloaded.orphans).toEqual([]);
     expect(reloaded.orphanCodex).toEqual([]);
     expect(reloaded.state.documents.get('n_ZZPHAN0001')?.body).toBe('The ferry was late.');
@@ -261,6 +288,9 @@ describe('§5 step 3 — commit writes a new manifest and preserves the corrupt 
 
     await commitRecovery(fs, await offerOf(fs), { now: T1 });
 
+    // Had the write rotated the corrupt caotang.json before replacing it, the
+    // corruption would now sit at bak.1 — the first rung the next open tries —
+    // and the good generation would have been pushed down and off the end.
     for (const [path, contents] of Object.entries(fs.snapshot())) {
       if (!path.includes('.bak.')) continue;
       expect(contents, `${path} must not hold the corruption`).not.toContain(CORRUPT);

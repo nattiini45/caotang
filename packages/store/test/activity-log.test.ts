@@ -1,8 +1,43 @@
 /**
- * §8's activity row over every apply the store ships ([command-bus.md §8](docs/architecture/command-bus.md)). The
- * pipeline already refuses an apply that reports nothing; this file checks what the row says: human titles, not ids;
- * the title the command produced, not the one the node had; and the nodes whose content changed. Every name in
- * `createProjectCommandRegistry()` must appear in the cases exactly once.
+ * §8's activity row, over every apply the store actually ships.
+ *
+ * ## What this file is, and where the refusal is
+ *
+ * An apply reports `{ affected, summary }`, and `execute()` **refuses**
+ * a dispatch that reported nothing, so that half of §8 is already enforced at
+ * runtime: a store apply that forgot to report cannot return `ok`. That is why
+ * this file is not a test of *whether* the applies report — the pipeline's own
+ * refusal fails such a test loudly, and `commands.test.ts` would be full of red if
+ * one had.
+ *
+ * What runtime cannot check is the part that actually goes wrong: a row that is
+ * *present* and *technically* valid while saying the wrong thing. The three
+ * properties asserted here are all invisible to the type checker and to the
+ * pipeline's refusal:
+ *
+ * 1. **§8's "human titles, not bare ids."** The `affectedOf` helper falls back to
+ *    the id when an id does not resolve, so a validator that admitted a bad id
+ *    would produce a row full of raw ids and still pass every type check. Every
+ *    affected title must differ from its own id.
+ * 2. **The title is the one the command produced, not the one the node had.**
+ *    A rename's row is the interesting case: a title read from the *pre*-apply
+ *    snapshot — which is all the bus can reach — would be the title the node used
+ *    to have, describing a different command. The bus holds a stale snapshot by
+ *    design, so this is the property that proves the title came from the apply.
+ * 3. **The affected set is the nodes whose content changed, not the nodes the
+ *    request named.** A delete's row is the other end: the removed subtree's
+ *    titles cannot be resolved at all after the effect, because the nodes are
+ *    gone, so a row that lists them is only possible if the apply captured them
+ *    while it still could.
+ *
+ * ## The registry is the checklist
+ *
+ * The cases below are typed out — params have to be — and the **coverage
+ * assertion is the guard**: every name in `createProjectCommandRegistry()` must
+ * appear here exactly once. A new apply therefore cannot be added without deciding
+ * what its row says, and cannot be added by forgetting, which is the whole failure
+ * mode this file exists to close. That is the same shape as the permission matrix guard,
+ * which takes its names from the registry instead of listing them.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -83,7 +118,11 @@ type Seed = 'coherence' | 'skill' | 'memory' | 'macro' | 'hall' | 'hook' | 'pict
 interface Case {
   readonly name: CommandName;
   readonly params: Record<string, unknown>;
-  /** The affected titles, sorted by the test. */
+  /**
+   * The affected titles, sorted by the test. **Titles, not ids**, because the
+   * title is §8's requirement and the id is the mechanical half; a `binder.create`
+   * mints an id no table could know.
+   */
   readonly titles: readonly string[];
   /** The affected ids, when the table can know them. */
   readonly ids?: readonly string[];
@@ -237,7 +276,8 @@ const CASES: readonly Case[] = [
     digestMentions: 'Chapter 2',
   },
   {
-    // The post-apply title, not the one the node had.
+    // The post-apply title. A row naming "The Letter" would describe the tree as it
+    // was before this command, and would still satisfy every type check.
     name: 'binder.rename',
     params: { nodeId: OTHER, title: 'The Letter (revised)' },
     titles: ['The Letter (revised)'],
@@ -294,7 +334,8 @@ const CASES: readonly Case[] = [
     seed: 'coherence',
   },
   {
-    // coherence.md §7.1, §8: a run leaves the history with the untouched findings it made.
+    // coherence.md §7.1, §8: a run leaves the history with the untouched findings it made. The findings name no
+    // scene in the row, because the run is a set of derived state rather than a change to one document.
     name: 'coherence.discardRun',
     params: { runId: RUN_ID },
     titles: [],
@@ -364,7 +405,9 @@ const CASES: readonly Case[] = [
     digestMentions: 'characters 0-8',
   },
   {
-    // The batch: affected is the nodes this batch attached to.
+    // The batch: affected is the nodes this batch attached to, and a `create` with
+    // no `attachTo` changes no node at all. The other half of that — the empty
+    // case — is the second codex.upsert below, because the two are the same claim.
     name: 'codex.upsert',
     params: {
       entries: [
@@ -389,13 +432,22 @@ const CASES: readonly Case[] = [
     digestMentions: 'Elena',
   },
   {
-    // The pre-delete titles, captured while the nodes existed, and the subtree listed whole.
+    // The pre-delete titles. None of these three nodes resolves after the effect,
+    // so a row listing them is only possible from a capture taken while they
+    // existed — and the subtree is listed whole, not just the node named.
     name: 'project.deleteNode',
     params: { nodeId: CHAPTER_ONE },
     titles: ['Chapter 1', 'The Landing', 'The Storm'],
     digestMentions: 'Chapter 1',
   },
   // The view events name a node and affect none: `affected: []` is a claim, so it is asserted.
+  // The three view events. They carry the store's registry because the bus's own
+  // registry is what `createProjectCommandRegistry()` spreads, and they are here
+  // rather than in the bus suite for the reason that matters: **`affected: []` for
+  // all three is a claim, and a claim with no test is a comment the next slice
+  // rewrites.** Each of them names a node — `view.setScroll`'s `nodeId` especially
+  // — so "a view event affects no node" is exactly the kind of statement that
+  // decays into a bare id in a field §8 says must hold a human title.
   {
     name: 'view.setSelection',
     params: { nodeIds: [STORM] },
@@ -427,7 +479,8 @@ const CASES: readonly Case[] = [
     titles: [],
     digestMentions: 'showed a container on the corkboard',
   },
-  // Project export: the six applies that need no injected port.
+  // Project export: the six applies that need no injected port. Each reports the row §8 asks for. The seventh,
+  // `project.importAsset`, is implemented only with the asset port, and its row is asserted in commands-project.test.ts.
   {
     name: 'project.rename',
     params: { title: 'The Lantern Keeper' },
@@ -466,7 +519,8 @@ const CASES: readonly Case[] = [
     titles: [],
     digestMentions: 'deleted the recipe "Manuscript"',
   },
-  // The saved-filter and goal commands (binder-filters §5, goals-progress §4).
+  // The saved-filter and goal commands (binder-filters §5, goals-progress §4). Each names a list, not a node, so the row
+  // has no affected entries; the two deletes act on the filter and the goal the fixture seeds.
   {
     name: 'binder.saveFilter',
     params: { filter: { name: 'Sea drafts', criteria: { keywordsAny: ['sea'] } } },
@@ -534,7 +588,8 @@ const CASES: readonly Case[] = [
     titles: ['Introduction'],
     digestMentions: 'applied the study hall',
   },
-  // Removing a hall (halls.md §5.2): it names the project, not a node, and the digest says what went.
+  // Removing a hall (halls.md §5.2): it names the project, not a node, and the digest says what went. A project with no hall is refused as a
+  // change that changes nothing, so this case needs one.
   {
     name: 'hall.clear',
     params: {},
@@ -694,6 +749,10 @@ describe('§8 — the activity row for every shipped store apply', () => {
   it('covers the registry exactly: a new apply cannot be added without a row to assert', () => {
     const registry = createProjectCommandRegistry({ clock });
     // The checklist is over the names that **carry an apply**, not over every name.
+    // The store registry is the bus's own plus the thirteen project applies, so the
+    // two ways to be wrong are separate: a name with an apply and no case (a new
+    // command, unasserted — the defect this file is about), and a name with a case and no
+    // apply (a case asserting something that cannot run).
     const implemented = Object.entries(registry)
       .filter(([, entry]) => typeof entry.apply === 'function')
       .map(([name]) => name)
@@ -708,6 +767,18 @@ describe('§8 — the activity row for every shipped store apply', () => {
     expect(new Set(covered).size).toBe(covered.length);
 
     // Named, so a name that gains an apply fails here and demands a row.
+    // The unimplemented names are the exporter pair, and naming them here is what stops this list from quietly
+    // becoming shorter: if the exporter landed, this assertion fails and demands a row for it. There are also
+    // four names that register only when their injected half is supplied (`mcp.invoke` and `mcp.readResource`, extensibility §6, and the
+    // storyboard module's three shot commands), so with nothing injected they are unimplemented too, and the
+    // rows they write are asserted in their own test files (mcp-invoke-injection, shot-commands).
+    // `project.importAsset` registers only with the asset port injected (commands-project.ts), so it is
+    // unimplemented here for the same reason `mcp.invoke` is. Its row is asserted with the port in its own test file.
+    // `shot.importImage` registers only with both the asset port and the storyboard port, so it
+    // is unimplemented here too. Its row is asserted with both ports in `commands-shot-image.test.ts`.
+    // `source.import` and `source.importBatch` register only with the source port, so they are unimplemented here as well; their rows are asserted with the port in `commands-sources-import.test.ts`. `source.retext` registers only with the source port too; its row is asserted with the port in `commands-sources-retext.test.ts`. The three `extension.*` commands are never part of a project registry at all — their applies are the app's own host's (extensions.md §4), asserted in the desktop's `extensions-commands.test.ts` — so they are descriptor-only here. `asset.import` and `asset.importBatch` register only with the asset port, so they are unimplemented here too; their rows
+    // are asserted with the port in `pictures-import.test.ts`. `binder.importTree` (the import preview's commit) registers only
+    // with the asset port for the same reason; its row is asserted with the port in `commands-import.test.ts`.
     expect(withoutApply).toEqual([
       'asset.import',
       'asset.importBatch',
@@ -749,7 +820,8 @@ describe('§8 — the activity row for every shipped store apply', () => {
       expect(row.summary).toContain(testCase.digestMentions);
       expect(row.summary).not.toBe(testCase.name);
 
-      // §8: "human titles, not bare ids".
+      // §8: "human titles, not bare ids" — the property `affectedOf`'s fallback
+      // exists to make visible, and the one the type checker cannot see.
       expect(row.affected.map((a) => a.title).sort()).toEqual([...testCase.titles].sort());
       for (const affected of row.affected) {
         expect(affected.title).not.toBe(affected.nodeId);
@@ -758,7 +830,8 @@ describe('§8 — the activity row for every shipped store apply', () => {
         expect(row.affected.map((a) => a.nodeId).sort()).toEqual([...testCase.ids].sort());
       }
 
-      // §3: the same declaration, both consumers.
+      // §3: the same declaration, both consumers. `toBe` and not `toEqual` —
+      // the pipeline hands out one array, and a second assembly is the drift.
       expect(h.notified.at(-1)?.affected).toBe(row.affected);
     });
   }
@@ -770,6 +843,9 @@ describe('§8 — the activity row for every shipped store apply', () => {
       }),
     );
     // The empty list is a real answer: an unattached codex entry changes no node's rendered content.
+    // rendered content, so §3 has nothing for a subscriber to re-render. What it
+    // must NOT do is list the entry's own (absent) attachments or the nodes the
+    // batch happened to touch.
     expect(h.row('codex.upsert').affected).toEqual([]);
   });
 
@@ -778,7 +854,11 @@ describe('§8 — the activity row for every shipped store apply', () => {
     // 'sea' is on the fixture node already, so this command writes nothing.
     await h.run(cmd('binder.setMeta', { nodeId: LANDING, patch: { keywords_add: ['sea'] } }));
     const row = h.row('binder.setMeta');
-    // A digest built from the keys it was handed would claim a keyword was added.
+    // The reachable-empty branch: §9 admits this command, and a digest built from
+    // the keys it was handed would claim a keyword was added. The wording is the
+    // whole digest and not a part of it — the empty branch names no field,
+    // because a patch can change nothing in any of them and "the keywords"
+    // would be a claim about a field the patch never mentioned.
     expect(row.summary).toBe('left "The Landing" unchanged');
     expect(row.affected.map((a) => a.title)).toEqual(['The Landing']);
   });
@@ -787,6 +867,9 @@ describe('§8 — the activity row for every shipped store apply', () => {
     const h = harnessOver(fixture());
     await h.run(cmd('codex.attach', { entryId: ENTRY, attachTo: [LANDING], detachFrom: [] }));
     // The same command again: the id is already attached, so nothing changed and §3 has nothing to re-render.
+    // §3 has nothing to re-render. The entry's attachment list is unchanged, and
+    // listing it would tell every subscriber to re-render a node that looks the
+    // same — the "the delta, not the request" rule, asserted where it bites.
     await h.run(cmd('codex.attach', { entryId: ENTRY, attachTo: [LANDING], detachFrom: [] }));
     const rows = h.log.entries().filter((entry) => entry.command === 'codex.attach');
     expect(rows).toHaveLength(2);
@@ -799,7 +882,8 @@ describe('§8 — the activity row for every shipped store apply', () => {
     const h = harnessOver(fixture());
     await h.run(cmd('notes.set', { nodeId: STORM, notes: 'Rain all night.' }));
     const row = h.row('notes.set');
-    // §8 reserves 'mcp' for the v0.2 client and says "default 'native'".
+    // §8 reserves 'mcp' for the v0.2 client and says "default 'native'". Stamped,
+    // so a reader never infers it from the absence of a tag.
     expect(row.source).toBe('native');
     // The cost is the gateway's to measure, so a 0 here would be a measurement nobody took.
     expect(row.tokensSpent).toBeUndefined();
@@ -807,7 +891,8 @@ describe('§8 — the activity row for every shipped store apply', () => {
 
   it('a refused command writes no row at all', () => {
     const h = harnessOver(fixture());
-    // `binder.setSynopsis` caps at 2000 chars, so this is refused at `validate`.
+    // `binder.setSynopsis` caps at 2000 chars, so this is refused at `validate` —
+    // before the effect, and before any apply could have reported.
     const result = h.execute(cmd('binder.setSynopsis', { nodeId: STORM, synopsis: 'x'.repeat(2001) }));
     expect(result.ok).toBe(false);
     // §8's "one entry per *executed* command": a row means the bus did something.
@@ -816,6 +901,7 @@ describe('§8 — the activity row for every shipped store apply', () => {
 });
 
 /** The fixture, in miniature: a tree with real titles and a codex entry, and one saved filter and one goal to delete. */
+/** The fixture, in miniature: a tree with real titles and a codex entry. */
 function fixture(): ProjectState {
   const state = projectWith({
     now: OPENED,
@@ -829,6 +915,7 @@ function fixture(): ProjectState {
     ],
     codex: [{ id: ENTRY, name: 'Elena', description: 'The keeper.' }],
   });
+  // One saved filter and one goal, so the two delete cases have a record to remove.
   state.manifest.filters = [
     { id: 'q_FIXTURE001', name: 'Drafts', criteria: { statusId: 'draft' }, createdAt: OPENED.toISOString(), updatedAt: OPENED.toISOString() },
   ];
