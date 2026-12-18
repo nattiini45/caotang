@@ -58,7 +58,7 @@ describe('the user guide matches what the app does', () => {
   it('says a folder this browser does not keep saves back to the folder, and only a different version is an unsaveable copy', () => {
     // The project lifecycle: adopt() keeps the folder's id unless this browser already holds it, and saveFolder refuses only a copy in the
     // folder of the book it was copied from (integrity-model `folderProjectRoute` 'original'); any other project is asked about.
-    const lifecycle = ['project-bundle', 'folder-save', 'folder-open'].map((name) => read(`apps/desktop/src/app/${name}.ts`)).join('\n');
+    const lifecycle = ['project-bundle', 'folder-save/save', 'folder-open'].map((name) => read(`apps/desktop/src/app/${name}.ts`)).join('\n');
     expect(lifecycle).toMatch(/if \(taken\.has\(originalId\) \|\| \(await hasScopedRules\(originalId\)\)\)/);
     // The second disjunct is #520: an id that already has folder-scoped allow rules on this machine is re-keyed on open, so an
     // imported or copied project never inherits another instance's approvals — the guide says the same in Settings › Agent.

@@ -20100,7 +20100,7 @@ msgid "The project cover"
 msgstr "Das Projektcover"
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/folder-save.ts
+#: apps/desktop/src/app/folder-save/save.ts
 msgid "The project folder changed outside Caotang or is in use. Reopen it before saving."
 msgstr "Der Projektordner wurde außerhalb von Caotang geändert oder wird gerade verwendet. Öffne ihn vor dem Speichern erneut."
 
@@ -21223,7 +21223,7 @@ msgid "this copy"
 msgstr "diese Kopie"
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/folder-save.ts
+#: apps/desktop/src/app/folder-save/outcome.ts
 msgid "This copy cannot be saved into that folder. It is a second copy of the book the folder holds, and saving it there would change the folder’s book into this copy. Nothing was written. Save this copy to a new folder, or export a backup."
 msgstr "Diese Kopie kann nicht in diesen Ordner gespeichert werden. Sie ist eine zweite Kopie des Buches, das der Ordner enthält, und das Speichern dort würde das Buch des Ordners in diese Kopie verwandeln. Es wurde nichts geschrieben. Speichern Sie diese Kopie in einen neuen Ordner oder exportieren Sie ein Backup."
 
