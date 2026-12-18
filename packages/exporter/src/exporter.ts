@@ -18,7 +18,7 @@
  * anything is reserved; the DOCX and EPUB renderers and the PDF's font are dynamically imported, so those files render in the queue.
  */
 
-import { ApplyRefusal, DEFAULT_RECIPE_NAME, type CommandError } from '@caotang/bus';
+import { ApplyRefusal, type CommandError } from '@caotang/bus';
 import { ArtifactNotFoundError, identifierUrn, type ArtifactFs, type ProjectState } from '@caotang/store';
 import type { AssetRecord } from '@caotang/video-prompt-pack';
 import type { ComicLetteringFontLoader, FontLoader } from '@caotang/pdf-fonts';
@@ -30,18 +30,12 @@ import type { ComicRasterizer } from './comic-raster.js';
 import { createEmitter, isSkippedRendered, splitRendered, type ByteArtifacts, type Emitter, type EmitFailure } from './emit.js';
 import type { ExportJob } from './export-job.js';
 import { publishBusPlan, requestOfDispatch, type ExportDispatch } from './bus.js';
-import {
-  ExportUnavailableError,
-  MediaRefusedError,
-  NoPersistentIdentifierError,
-  UnknownExportFormatError,
-  UnknownRecipeError,
-} from './errors.js';
-import { flatten, type FlattenResult } from './flatten.js';
-import { artifactName, hasTextProof, isBinaryFormat, readsImages } from './format-registry.js';
-import { SCENE_STYLE_ROWS, droppedStyleNotes, type SceneStyleRow } from './scene-style.js';
+import { MediaRefusedError, NoPersistentIdentifierError, UnknownExportFormatError } from './errors.js';
+import { artifactName, hasTextProof } from './format-registry.js';
+import { type SceneStyleRow } from './scene-style.js';
 import type { CoherenceReportWords } from './coherence-report.js';
-import { renderMedia } from './media.js';
+import { draftOf, planMedia } from './compile-plan.js';
+import { recipesOf, resolveRequest } from './recipes.js';
 import { definedOf, pdfFontLoaders } from './media/shared.js';
 import { boilerplateFor } from './boilerplate.js';
 import { citationPlanOf, readsCitations } from './citations.js';
@@ -55,7 +49,6 @@ import {
   type BusPlan,
   type CompilePlan,
   type EpubFacts,
-  type MediaPlan,
   type PlanRequest,
   type ProsePdfPlan,
   type RenderedFile,
@@ -63,7 +56,7 @@ import {
 import { proseFilesOf } from './prose-render.js';
 import type { RenderInput } from './render-input.js';
 import { layoutProsePdf, type ProsePdfOptions } from './render-prose-pdf.js';
-import { DEFAULT_TEMPLATE_ID, fileStem, resolveTemplate, type ExportTemplate } from './template.js';
+import { fileStem } from './template.js';
 import {
   isExportFormat,
   isMediaFormat,
@@ -74,16 +67,14 @@ import {
   type ExportFile,
   type ExportFormat,
   type ExportPreviewFacts,
-  type ExportPreviewRequest,
   type ExportMetadataInput,
-  type ExportRecipe,
   type ExportResult,
   type Exporter,
   type ExporterClock,
-  type MediaFormat,
 } from './types.js';
 
 export { EXPORT_MIME } from './format-registry.js';
+export { recipesOf };
 export type { ExportDispatch } from './bus.js';
 
 export interface ExporterOptions {
@@ -221,40 +212,8 @@ export interface ExporterService extends Exporter {
   refusalOf(state: ProjectState, dispatch: ExportDispatch, at: number): CommandError | undefined;
 }
 
-/** The recipe a project that predates recipes holds (exporter.md §4). Its name is the bus's, which the bus checks an export against. */
-const DEFAULT_RECIPE: ExportRecipe = {
-  name: DEFAULT_RECIPE_NAME,
-  includeRootIds: ['manuscript'],
-  format: 'docx',
-  templateId: DEFAULT_TEMPLATE_ID,
-  options: {},
-};
-
-const NO_ASSETS: ReadonlyMap<string, AssetRecord> = new Map();
-
 const systemClock: ExporterClock = { now: () => Date.now() };
 
-/**
- * The recipes a project holds (exporter.md §2): the manifest's `recipes[]`, read from the state each compile. A project
- * that predates recipes holds the one default; a project whose recipes were all deleted holds none, and says so. A
- * recipe whose format this build does not compile is left out, because it could not be run.
- */
-export function recipesOf(state: ProjectState): readonly ExportRecipe[] {
-  const stored = state.manifest.recipes;
-  if (stored === undefined) return [DEFAULT_RECIPE];
-  const recipes: ExportRecipe[] = [];
-  for (const recipe of stored) {
-    if (!isExportFormat(recipe.format)) continue;
-    recipes.push({
-      name: recipe.name,
-      includeRootIds: [...recipe.includeRootIds],
-      format: recipe.format,
-      ...(recipe.templateId === undefined ? {} : { templateId: recipe.templateId }),
-      ...(recipe.options === undefined ? {} : { options: { ...recipe.options } }),
-    });
-  }
-  return recipes;
-}
 
 export function createExporter(options: ExporterOptions): ExporterService {
   const clock = options.clock ?? systemClock;
@@ -282,7 +241,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
 
     if (isMediaFormat(request.format)) {
       const language = metadata.language?.trim();
-      return planMedia(state, request, {
+      return planMedia(options, readAsset, state, request, {
         format: request.format,
         title,
         author,
@@ -292,7 +251,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
       });
     }
 
-    const { template, flat, tocIncluded, notes: draftNotes } = draftOf(state, request);
+    const { template, flat, tocIncluded, notes: draftNotes } = draftOf(options, state, request);
     const chapterCount = flat.chapterCount;
     const notes: string[] = [...draftNotes];
     let epub: EpubFacts | undefined;
@@ -407,124 +366,8 @@ export function createExporter(options: ExporterOptions): ExporterService {
     };
   };
 
-  /**
-   * Stages 1 and 2 of a prose compile, and the facts of its log row that follow from them. The plan and {@link ExporterService.preview} both
-   * call this, so the Draft is built from the same flatten, the same template and the same options as the compile, and cannot disagree with it.
-   */
-  const draftOf = (
-    state: ProjectState,
-    request: Pick<PlanRequest, 'selection' | 'format' | 'templateId' | 'options'>,
-  ): {
-    readonly template: ExportTemplate;
-    readonly titlePage: boolean;
-    readonly flat: FlattenResult;
-    readonly tocIncluded: boolean;
-    readonly notes: readonly string[];
-  } => {
-    const { template, note: templateNote } = resolveTemplate(request.templateId);
-    const titlePage = request.options.titlePage ?? template.titlePage;
-    const wantToc = request.options.toc ?? template.toc;
 
-    const styleRows = options.sceneStyles ?? SCENE_STYLE_ROWS;
-    const flat = flatten(state, request.selection, { titlePage, sceneStyles: styleRows });
-    // EPUB always carries a contents document (nav.xhtml, §3a), so its flag is on
-    // whenever it has a chapter or a part to list; the other formats follow the recipe.
-    const headings = flat.chapterCount + flat.partCount;
-    // An article has no contents list: the `html` writer writes one file per document, each its own piece.
-    const tocIncluded = request.format === 'epub' ? headings > 0 : request.format !== 'txt' && request.format !== 'html' && wantToc && headings > 0;
 
-    const notes: string[] = [...flat.notes];
-    if (templateNote !== undefined) notes.push(templateNote);
-    notes.push(...droppedStyleNotes(flat.blocks, request.format, styleRows));
-    return { template, titlePage, flat, tocIncluded, notes };
-  };
-
-  /** A media format's plan: its renderer runs now, because every media renderer is synchronous. */
-  const planMedia = (
-    state: ProjectState,
-    request: PlanRequest,
-    common: { readonly format: MediaFormat; readonly title: string; readonly author: string; readonly date: string; readonly language?: string; readonly identifier?: string },
-  ): MediaPlan => {
-    // A prompt pack's templateId names a vendor, not a layout template, so only the other media formats resolve one.
-    const resolved = resolveTemplate(request.format === 'promptpack' ? undefined : request.templateId);
-    const titlePage = request.options.titlePage ?? resolved.template.titlePage;
-    const output = renderMedia({
-      state,
-      format: common.format,
-      includeRootIds: request.selection.includeRootIds,
-      title: common.title,
-      author: common.author,
-      date: common.date,
-      titlePage,
-      base: request.base,
-      ...(request.templateId === undefined ? {} : { vendor: request.templateId }),
-      // The recipe's character limit reaches the dialogue table (dialogue-narrative.md §4), as CSV or as a spreadsheet.
-      charLimit: request.options.charLimit ?? null,
-      // The teleprompter's wrap width in characters (av-script.md §5). Absent is the compile's own default. Only `teleprompter` reads it.
-      teleprompterWidth: request.options.teleprompterWidth ?? null,
-      // Only the shot list (CSV or XLSX) and the prompt pack name stored images, so only they ask for them: a folder whose images
-      // cannot be listed refuses those three formats, and a script or a dialogue table still compiles.
-      assets: readsImages(common.format) ? (options.assets?.(state) ?? NO_ASSETS) : NO_ASSETS,
-      // The contact sheet reads its pictures' bytes when its file renders, from the same store the cover is read from.
-      readAsset,
-      // The recipe's own options: the screenplay PDF's scene numbers and continuation marks (screenplay.md §5.3), the paper and the
-      // faces, the comic's bleed, crop marks and reading direction, and Colour emoji, whose absence is each format's own default.
-      ...definedOf(request.options, [
-        'sceneNumbers',
-        'continued',
-        'pageSize',
-        'scriptFont',
-        'paperFrames',
-        'bleed',
-        'cropMarks',
-        'timelinePictures',
-        'readingDirection',
-        'colourEmoji',
-      ]),
-      // The host's fonts, picture converters and comic rasterizer.
-      ...definedOf(options, [
-        'processPicture',
-        'loadComicFont',
-        'rasterizeComic',
-        'comicRasterSignal',
-        'loadFallbackFont',
-        'loadBoldFallbackFont',
-        'loadEmojiFont',
-        'loadColourEmoji',
-        'loadArabicFont',
-        'loadHebrewFont',
-        'loadIndicFonts',
-        'transcodePicture',
-      ]),
-      ...(common.format !== 'comic-epub' || common.identifier === undefined ? {} : { identifier: common.identifier }),
-      ...(common.language === undefined ? {} : { language: common.language }),
-      ...(options.reportWords === undefined ? {} : { reportWords: options.reportWords() }),
-      at: request.at,
-    });
-    const notes = [...output.notes];
-    if (resolved.note !== undefined) notes.push(resolved.note);
-    const entry: Omit<CompileLogEntry, 'output'> = {
-      at: new Date(request.at).toISOString(),
-      recipe: request.recipe,
-      format: common.format,
-      blockCount: output.blockCount,
-      chapterCount: output.chapterCount,
-      sceneCount: output.sceneCount,
-      wordCount: output.wordCount,
-      skippedDocs: [...output.skippedDocs],
-      tocIncluded: false,
-      notes,
-    };
-    return { kind: 'media', format: common.format, entry, title: common.title, at: request.at, files: output.files };
-  };
-
-  /** A recipe the state holds, by name. An unknown name is refused with the names that exist, so the caller can correct it. */
-  const recipeNamed = (state: ProjectState, name: string): ExportRecipe => {
-    const all = recipesOf(state);
-    const found = all.find((recipe) => recipe.name === name);
-    if (found === undefined) throw new UnknownRecipeError(name, all.map((recipe) => recipe.name));
-    return found;
-  };
 
   const exporter: ExporterService = {
     async compile(selection, format, templateId) {
@@ -578,7 +421,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
     preview(request) {
       const state = options.readState();
       try {
-        const resolved = resolveRequest(state, request);
+        const resolved = resolveRequest(options, state, request);
         const planRequest: PlanRequest = { ...resolved.plan, at: clock.now() };
         if (isMediaFormat(resolved.format)) {
           // A media format does not flatten into blocks of its own: it renders in the plan, so its gates refuse here and the entry has its counts.
@@ -586,7 +429,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
           return { kind: 'media', ...factsOf(resolved.format, entry) };
         }
         // The Draft stops short of the plan's artifact checks (an EPUB's identifier, its cover): it is the content, which the compile would write.
-        const { flat, titlePage, tocIncluded, notes } = draftOf(state, planRequest);
+        const { flat, titlePage, tocIncluded, notes } = draftOf(options, state, planRequest);
         return {
           kind: 'draft',
           blocks: flat.blocks,
@@ -602,7 +445,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
       const state = options.readState();
       try {
         // The request resolves as the compile's does, so a request the compile would refuse is refused here too, whatever its format.
-        const resolved = resolveRequest(state, request);
+        const resolved = resolveRequest(options, state, request);
         // A binary container has no Proof here, and nothing is rendered for it.
         if (!hasTextProof(resolved.format)) return { kind: 'none', format: resolved.format };
         // The compile's own plan and renderer: the Proof is the file the compile would write.
@@ -654,56 +497,10 @@ export function createExporter(options: ExporterOptions): ExporterService {
    * raise (the format, the recipe, the binary byte store, and each gate of the plan), and the plan itself. Nothing is reserved or written.
    */
   function planForBus(state: ProjectState, request: ExportCommandRequest): BusPlan {
-    const { format, base, plan: planRequest } = resolveRequest(state, request);
+    const { format, base, plan: planRequest } = resolveRequest(options, state, request);
     return { format, base, compiled: plan(state, { ...planRequest, at: request.at }) };
   }
 
-  /**
-   * Everything a bus compile decides from its request, before it plans: the format, the recipe, the nodes, the template, the options and
-   * the file stem. The compile and {@link ExporterService.preview} both resolve through this, so a recipe is read the same way by each. Each
-   * refusal it raises is raised before anything is reserved or written.
-   */
-  function resolveRequest(
-    state: ProjectState,
-    request: ExportPreviewRequest,
-  ): { readonly format: ExportFormat; readonly base: string; readonly plan: Omit<PlanRequest, 'at'> } {
-    if (!isExportFormat(request.format)) throw new UnknownExportFormatError(request.format);
-    const format = request.format;
-    if (isBinaryFormat(format) && options.bytes === undefined) throw new ExportUnavailableError(format);
-
-    // A recipe supplies the selection, template and options; the command's own
-    // format is the output format, so one recipe can be compiled to any format.
-    const recipe = request.recipeName === undefined ? undefined : recipeNamed(state, request.recipeName);
-    // A part names its nodes itself, so only a whole-manuscript compile takes its selection from the recipe. A recipe on a part
-    // supplies the options and the template, and the part is still the nodes the command named.
-    const includeRootIds =
-      request.selection.kind === 'nodes'
-        ? [...request.selection.includeRootIds]
-        : recipe !== undefined
-          ? recipe.includeRootIds
-          : ['manuscript'];
-    requireKnownNodes(state, includeRootIds);
-    const label = request.recipeName ?? (request.selection.kind === 'manuscript' ? 'manuscript' : 'selection');
-    // A whole-manuscript compile under a named recipe is named by the recipe, except the default one: that recipe is the book itself,
-    // so its file is the book's title, which is what a compile without a recipe has always been named. A part is named for what it
-    // holds, so a recipe does not rename it.
-    const namedByRecipe = recipe !== undefined && request.selection.kind === 'manuscript' && recipe.name !== DEFAULT_RECIPE.name;
-    const untitled = boilerplateFor(state.manifest.project.language).untitled;
-    const base = namedByRecipe ? fileStem(recipe.name) : fileStem(outputTitle(state, includeRootIds, state.manifest.project.name), untitled);
-
-    return {
-      format,
-      base,
-      plan: {
-        selection: { includeRootIds: [...includeRootIds] },
-        format,
-        templateId: request.templateId ?? recipe?.templateId,
-        options: recipe?.options ?? {},
-        recipe: label,
-        base,
-      },
-    };
-  }
 
   function compileForBus(state: ProjectState, request: ExportCommandRequest): ExportCommandOutcome {
     const busPlan = planForBus(state, request);
