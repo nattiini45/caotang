@@ -1,14 +1,14 @@
-import { addDocument, getBody, type ProjectState, type RuntimeStore } from '../../packages/store/src/index.js';
+import { getBody, type ProjectState, type RuntimeStore } from '../../packages/store/src/index.js';
 import { isDraftCall, isPlannerCall, userTextOf, type MockScript } from '../../packages/gateway/src/mock/index.js';
 import { createMcpClient, createMockWire, type McpClient, type WireFactory, type WirePromptResult } from '../../packages/mcp-client/src/index.js';
 
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
-import { AgentController } from '../../apps/desktop/src/app/agent.js';
+import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
+import type { AgentController } from '../../apps/desktop/src/app/agent.js';
 import type { ProviderService } from '../../apps/desktop/src/app/providers.js';
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
 import { restoreTarget, type RestorableTurn } from '../../apps/desktop/src/app/slash-model.js';
 
-import { idOfTitle, planOf, plannerReply, standInDomEvents } from './agent-rig.js';
+import { addScreenplayScene, agentOn, idOfTitle, planOf, plannerReply, standInDomEvents } from './agent-rig.js';
 import { expect, scriptedProviders, sleep, test } from './fixtures.js';
 
 /**
@@ -28,11 +28,6 @@ interface Rig {
   readonly close: () => Promise<void>;
 }
 
-/** A scene whose draft needs no preview before its card is approved (agent-model §5.2). */
-function withScene(state: ProjectState, title: string): void {
-  addDocument(state, { parentId: 'manuscript', title, kind: 'screenplay', body: '', now: new Date() });
-}
-
 async function rig(store: RuntimeStore, scripts: readonly MockScript[], prepare: (state: ProjectState) => void = () => undefined, mcp?: McpClient): Promise<Rig> {
   const state = sampleProjectState();
   prepare(state);
@@ -41,8 +36,8 @@ async function rig(store: RuntimeStore, scripts: readonly MockScript[], prepare:
   let requests = 0;
   const gateway = { ...base, complete: (...args: Parameters<typeof base.complete>) => (requests += 1, base.complete(...args)) };
   const providers = { ...scripted, gateway } as unknown as ProviderService;
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null, ...(mcp === undefined ? {} : { mcp: { client: mcp } }) });
-  return { controller: new AgentController(session, providers), session, state, requests: () => requests, close: () => session.close() };
+  const { session, controller } = agentOn(state, store, providers, mcp === undefined ? {} : { mcp });
+  return { controller, session, state, requests: () => requests, close: () => session.close() };
 }
 
 /** An MCP client with one server, Story, on `wire`: connected and its review approved. */
@@ -84,7 +79,7 @@ const drafts = (text: string, marker: string): MockScript => ({
 });
 
 test('/draft builds the plan from the typed title, runs no planner, and still stops at its card', async ({ store, track }) => {
-  const { controller, state, requests } = track(await rig(store, [drafts('The ferry rowed on.', 'Brief: Open the scene.')], (s) => withScene(s, 'The Ferry')));
+  const { controller, state, requests } = track(await rig(store, [drafts('The ferry rowed on.', 'Brief: Open the scene.')], (s) => addScreenplayScene(s, 'The Ferry')));
   expect(controller.sendLine('/draft "The Ferry" -- Open the scene.')).toEqual({ kind: 'sent' });
   await settled(controller, 'leave');
   // The card waits for the writer: a command is not an approval.
@@ -334,7 +329,7 @@ test('an unavailable MCP command is literal provider text only with the explicit
 });
 
 test('/restore with no finished turn says so, and /restore last offers the existing confirmation for the newest turn that wrote', async ({ store, track }) => {
-  const { controller, state } = track(await rig(store, [drafts('The ferry rowed on.', 'Brief: Open the scene.')], (s) => withScene(s, 'The Ferry')));
+  const { controller, state } = track(await rig(store, [drafts('The ferry rowed on.', 'Brief: Open the scene.')], (s) => addScreenplayScene(s, 'The Ferry')));
   expect(controller.sendLine('/restore')).toEqual({ kind: 'kept' });
   expect(controller.snapshot().command?.title).toContain('No finished turn has a checkpoint');
   controller.sendLine('/draft "The Ferry" -- Open the scene.');

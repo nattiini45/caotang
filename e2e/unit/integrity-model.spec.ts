@@ -6,7 +6,6 @@ import {
   MemoryIndexedDb,
   ProjectRefusedError,
   SESSIONS_FILE,
-  ZIP_ENGINE,
   addDocument,
   driftOf,
   exportProjectZip,
@@ -18,17 +17,12 @@ import {
   readProjectState,
   readSessions,
   serializeSessionsLog,
-  writeDocumentBody,
   writeProject,
   writeProjectState,
-  type ArtifactFs,
-  type CodexEntry,
-  type ProjectState,
   type RuntimeStore,
   type SessionRecord,
 } from '../../packages/store/src/index.js';
-import { codexEntry } from '../../packages/store/src/testing.js';
-import { emptyCoherenceFile, type Finding } from '../../packages/coherence/src/index.js';
+import { emptyCoherenceFile } from '../../packages/coherence/src/index.js';
 
 import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { copyState, shadowOf } from '../../apps/desktop/src/app/persistence-plan.js';
@@ -54,7 +48,6 @@ import {
   completeRecovery,
   exportBundle,
   folderChanges,
-  folderOverwriteSnapshotFor,
   importBundle,
   openDemoSample,
   openElsewhere,
@@ -66,13 +59,38 @@ import {
   saveFolder,
   takeLeaveSuggestion,
   noteLeaveSuggestion,
-  type FolderSaveOutcome,
   type OpenOutcome,
 } from '../../apps/desktop/src/app/lifecycle.js';
 import { FOLDER_BACKUP_KEEP, backupStamp, isBackupStamp, pruneFolderBackups, watchSave } from '../../apps/desktop/src/app/folder-guard.js';
-import { folderArtifactFs, type DirectoryHandleLike } from '../../apps/desktop/src/app/fs-access.js';
+import { folderArtifactFs } from '../../apps/desktop/src/app/fs-access.js';
 
-import { expect, expectKind, IDS, project, test, type Closable } from './fixtures.js';
+import { expect, expectKind, IDS, project, test, type Track } from './fixtures.js';
+import {
+  answerYes,
+  askedDiffers,
+  backupOf,
+  carriedFolder,
+  confirmFolderOverwrite,
+  corruptBundle,
+  damagedFolder,
+  deleteDocument,
+  documentIdsOf,
+  expectLeaseFree,
+  expectOwnPreviews,
+  failedAdopt,
+  folderOf,
+  folderSession,
+  namedEntry,
+  openFinding,
+  openedFolder,
+  refusedSave,
+  sceneFile,
+  sceneRefusal,
+  sessionLine,
+  sessionOf,
+  stopByStaleWrite,
+  withUnreadableLog,
+} from './folder-rig.js';
 import { mapStorage } from './map-storage.js';
 import { standInPageEvents } from './page-events.js';
 import { changeAfterWrite, memoryFolderNamed, sameFolderAgain, type MemoryFolder } from './memory-folder.js';
@@ -131,65 +149,72 @@ const folder = (overrides: Partial<FolderSaveFacts>): FolderSaveFacts => ({
   ...overrides,
 });
 
+type Verdict = ReturnType<typeof folderSaveVerdict>;
+
+/** Checks `folderSaveVerdict` for each facts/verdict row, over the default facts. */
+function expectVerdicts(rows: ReadonlyArray<readonly [Partial<FolderSaveFacts>, Verdict]>): void {
+  for (const [facts, verdict] of rows) expect(folderSaveVerdict(folder(facts))).toBe(verdict);
+}
+
 test.describe('a save to a folder is written only over the copy this session holds', () => {
   test('the copy this session last loaded or saved is written over', () => {
-    expect(folderSaveVerdict(folder({}))).toBe('write');
+    expectVerdicts([[{}, 'write']]);
   });
 
   test('a folder with no manifest is written, since there is nothing in it to lose', () => {
-    expect(folderSaveVerdict(folder({ onDisk: null, baseline: null }))).toBe('write');
+    expectVerdicts([[{ onDisk: null, baseline: null }, 'write']]);
   });
 
   test('a caotang.json another program removed after this session loaded it is refused as changed, not recreated, and the writer can replace it', () => {
-    // The session held a manifest in this folder (baseline set), and the folder has none now: a removal is a change.
-    expect(folderSaveVerdict(folder({ onDisk: null }))).toBe('changed');
-    expect(folderSaveVerdict(folder({ onDisk: null, overwriteConfirmed: true }))).toBe('write');
-    // A removed manifest with a changed document is still the manifest's question first (the files are named in it).
-    expect(folderSaveVerdict(folder({ onDisk: null, filesChanged: true }))).toBe('changed');
-    // The lock is still asked before the removal: a locked folder is a different question.
-    expect(folderSaveVerdict(folder({ onDisk: null, locked: true }))).toBe('locked');
+    expectVerdicts([
+      // The session held a manifest in this folder (baseline set), and the folder has none now: a removal is a change.
+      [{ onDisk: null }, 'changed'],
+      [{ onDisk: null, overwriteConfirmed: true }, 'write'],
+      // A removed manifest with a changed document is still the manifest's question first (the files are named in it).
+      [{ onDisk: null, filesChanged: true }, 'changed'],
+      // The lock is still asked before the removal: a locked folder is a different question.
+      [{ onDisk: null, locked: true }, 'locked'],
+    ]);
   });
 
   test('a manifest another program changed after this session saw it is refused, and the writer can replace it', () => {
-    expect(folderSaveVerdict(folder({ onDisk: '{"v":2}' }))).toBe('changed');
-    expect(folderSaveVerdict(folder({ onDisk: '{"v":2}', overwriteConfirmed: true }))).toBe('write');
+    expectVerdicts([
+      [{ onDisk: '{"v":2}' }, 'changed'],
+      [{ onDisk: '{"v":2}', overwriteConfirmed: true }, 'write'],
+    ]);
   });
 
   test('a folder whose project this session never loaded or saved is a question, not a write', () => {
-    expect(folderSaveVerdict(folder({ baseline: null }))).toBe('unknown');
-    expect(folderSaveVerdict(folder({ baseline: null, overwriteConfirmed: true }))).toBe('write');
+    expectVerdicts([
+      [{ baseline: null }, 'unknown'],
+      [{ baseline: null, overwriteConfirmed: true }, 'write'],
+    ]);
   });
 
   test('a folder the MCP server holds is refused until the writer says to save anyway, and the lock is checked first', () => {
-    expect(folderSaveVerdict(folder({ locked: true }))).toBe('locked');
-    expect(folderSaveVerdict(folder({ locked: true, lockConfirmed: true }))).toBe('write');
-    expect(folderSaveVerdict(folder({ locked: true, onDisk: '{"v":2}' }))).toBe('locked');
+    expectVerdicts([
+      [{ locked: true }, 'locked'],
+      [{ locked: true, lockConfirmed: true }, 'write'],
+      [{ locked: true, onDisk: '{"v":2}' }, 'locked'],
+    ]);
   });
 
   test('a document or codex file another program changed is refused as files, even when the manifest is the same', () => {
-    expect(folderSaveVerdict(folder({ filesChanged: true }))).toBe('files');
-    expect(folderSaveVerdict(folder({ filesChanged: true, overwriteConfirmed: true }))).toBe('write');
-    // With the manifest changed, the manifest's own question comes first; the files are named in that question too (lifecycle `folderChanges`).
-    expect(folderSaveVerdict(folder({ onDisk: '{"v":2}', filesChanged: true }))).toBe('changed');
+    expectVerdicts([
+      [{ filesChanged: true }, 'files'],
+      [{ filesChanged: true, overwriteConfirmed: true }, 'write'],
+      // With the manifest changed, the manifest's own question comes first; the files are named in that question too (lifecycle `folderChanges`).
+      [{ onDisk: '{"v":2}', filesChanged: true }, 'changed'],
+    ]);
   });
 
   test('a folder with no manifest is refused as files when a document this session held has changed, and written otherwise', () => {
-    expect(folderSaveVerdict(folder({ onDisk: null, baseline: null, filesChanged: true }))).toBe('files');
-    expect(folderSaveVerdict(folder({ onDisk: null, baseline: null, filesChanged: false }))).toBe('write');
+    expectVerdicts([
+      [{ onDisk: null, baseline: null, filesChanged: true }, 'files'],
+      [{ onDisk: null, baseline: null, filesChanged: false }, 'write'],
+    ]);
   });
 });
-
-/** Deletes the document `id` from `state`, body and tree node, as a delete in the tab leaves it. */
-function deleteDocument(state: ProjectState, id: string): void {
-  state.documents.delete(id);
-  state.manifest.tree = state.manifest.tree.filter((node) => node.id !== id);
-}
-
-/** A codex entry with the fields a folder's codex file names (the store's own fields), for the names a change is given. */
-function namedEntry(id: string, name: string): CodexEntry {
-  const at = '2026-10-08T09:00:00.000Z';
-  return codexEntry({ id, name, description: 'The lighthouse keeper’s daughter.', createdAt: at, updatedAt: at });
-}
 
 test.describe('a change to a document is named by its title, and a file this copy does not hold is described', () => {
   const state = project();
@@ -252,13 +277,6 @@ test.describe('a demo run reuses the writer’s sample', () => {
 // The project lease, against a lock manager that behaves as the browser's does
 // ---------------------------------------------------------------------------
 
-/** Fails unless the project's lease is free now: a lease is granted at once, and given back. */
-async function expectLeaseFree(projectId: string): Promise<void> {
-  const lease = await acquireProjectLease(projectId);
-  expect(lease).not.toBeNull();
-  lease?.release();
-}
-
 test.describe('the project lease', () => {
   test('where the browser has no Web Locks, the lease is granted, and releasing it twice is harmless', async () => {
     await withLocks(async () => {
@@ -310,37 +328,6 @@ test.describe('the project lease', () => {
 // ---------------------------------------------------------------------------
 // What a session reports: its save state, its copy, its folder
 // ---------------------------------------------------------------------------
-
-/** What the `track` fixture is: closes what it is given when the test ends. */
-type Track = <T extends Closable>(value: T) => T;
-
-/**
- * A session on a fresh in-memory store, as the lifecycle makes one, with the page's visibility and page-hide events stood in for. It is
- * closed when the test ends.
- */
-async function sessionOf(state: ProjectState, track: Track): Promise<{ session: ProjectSession; store: RuntimeStore }> {
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  await writeProjectState(store, state);
-  const session = track(new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: shadowOf(state) }));
-  return { session, store };
-}
-
-/** Another tab stores newer text for Scene A first, so this session's write of it is refused and the session stops. */
-async function stopByStaleWrite(session: ProjectSession, store: RuntimeStore): Promise<void> {
-  await writeDocumentBody(store, {
-    projectId: session.projectId,
-    docId: IDS.sceneA,
-    body: 'Another tab, saved first',
-    expectedRevision: 0,
-  });
-  session.dispatch('doc.write', { docId: IDS.sceneA, body: 'This tab, typed' });
-  await session.settle();
-  expect(session.saveState()).toBe('conflict');
-}
-
-/** One open finding on Scene A. The cast is the store's own record of a finding, which is all a save or a dismissal reads. */
-const openFinding = (): Finding =>
-  ({ id: 'f_AAAAAAAAAA', status: 'open', updatedAt: '2026-10-01T09:00:00.000Z', evidence: [{ docId: IDS.sceneA }] }) as unknown as Finding;
 
 const globals = globalThis as unknown as Record<string, unknown>;
 const page = standInPageEvents();
@@ -519,19 +506,6 @@ test.describe('what a session reports', () => {
 // The recovery offer for a bundle whose caotang.json will not load
 // ---------------------------------------------------------------------------
 
-/** A bundle of the fixture project with its `caotang.json` cut short, and a backup of the good one beside it when asked. */
-async function corruptBundle(options: { backup: boolean; documents: boolean }): Promise<Uint8Array> {
-  const exported = await exportProjectZip(project());
-  const { unzipSync, zipSync } = await ZIP_ENGINE.load();
-  const entries = unzipSync(exported.bytes);
-  const good = entries['caotang.json'];
-  if (good === undefined) throw new Error('the fixture bundle has no caotang.json');
-  if (options.backup) entries['caotang.json.bak.1'] = good;
-  entries['caotang.json'] = new TextEncoder().encode('{"formatVersion": 1, "project": ');
-  if (!options.documents) for (const name of Object.keys(entries)) if (name.startsWith('docs/')) delete entries[name];
-  return zipSync(entries);
-}
-
 test.describe('a bundle whose caotang.json will not load is offered its recovery, and nothing is written until the writer says yes', () => {
   test('a bundle with an older copy of its manifest offers that copy, and naming it is the offer', async ({ store }) => {
     const outcome: OpenOutcome = await importBundle(store, await corruptBundle({ backup: true, documents: true }), 'Fixture.caotang');
@@ -576,18 +550,6 @@ test.describe('a bundle whose caotang.json will not load is offered its recovery
 // ---------------------------------------------------------------------------
 // The recovery of a folder whose caotang.json will not load
 // ---------------------------------------------------------------------------
-
-/**
- * A folder whose caotang.json is cut short, with the good manifest kept as bak.1: what a folder looks like after a torn save. The
- * second write is what rotates the first manifest into the backup.
- */
-async function damagedFolder(): Promise<DirectoryHandleLike> {
-  const root = await folderOf('Fixture Book');
-  const fs = folderArtifactFs(root);
-  await writeProject(fs, project());
-  await fs.writeAtomic(MANIFEST_FILE, '{"formatVersion": 1, "project": ');
-  return root;
-}
 
 test.describe('a folder whose caotang.json will not load is offered its recovery, and the folder is checked before anything is written', () => {
   test('a folder with an older copy is offered it, and accepting keeps the damaged copy in the folder and opens the copy', async ({ store }) => {
@@ -804,122 +766,24 @@ test.describe('the save indicator says what is safe, and what to do', () => {
   });
 
   test('a stop caused by another tab’s upgrade says so, and says what to do; newer text in another tab keeps its words', () => {
-    expect(saveStateWords('conflict', 'updated')).toEqual({
-      text: 'Caotang was updated in another tab, so this tab cannot save. Export a backup, then reload this tab.',
-      offersBackup: false,
-    });
-    expect(saveStateWords('conflict', 'newer-text')).toEqual({ text: 'Another tab has newer text', offersBackup: false });
+    for (const [reason, words] of [
+      ['updated', { text: 'Caotang was updated in another tab, so this tab cannot save. Export a backup, then reload this tab.', offersBackup: false }],
+      ['newer-text', { text: 'Another tab has newer text', offersBackup: false }],
+    ] as const) expect(saveStateWords('conflict', reason)).toEqual(words);
   });
 
   test('the other states say what they are, and offer nothing', () => {
-    expect(saveStateWords('saved')).toEqual({ text: 'All changes saved in this browser', offersBackup: false });
-    expect(saveStateWords('saving')).toEqual({ text: 'Saving…', offersBackup: false });
-    expect(saveStateWords('conflict')).toEqual({ text: 'Another tab has newer text', offersBackup: false });
+    for (const [state, words] of [
+      ['saved', { text: 'All changes saved in this browser', offersBackup: false }],
+      ['saving', { text: 'Saving…', offersBackup: false }],
+      ['conflict', { text: 'Another tab has newer text', offersBackup: false }],
+    ] as const) expect(saveStateWords(state)).toEqual(words);
   });
 });
 
 // ---------------------------------------------------------------------------
 // Saving to a folder, against an in-memory folder that follows the handle contract
 // ---------------------------------------------------------------------------
-
-/** A fixture scene's file as another program writes it: front matter naming the scene, then `body`. */
-function sceneFile(id: string, title: string, body: string): string {
-  return `---\nid: ${id}\ntitle: ${title}\n---\n\n${body}\n`;
-}
-
-/** The refusal of a save that would write over the fixture scene `id`, which another program changed; `extra` says when it was seen. */
-function sceneRefusal(id: string, title: string, extra: { partial?: true; after?: true } = {}): FolderSaveOutcome {
-  const label = `the document “${title}”`;
-  return {
-    kind: 'refused',
-    reason: 'files',
-    files: [{ label, change: 'changed' }],
-    previewFiles: [{ path: `docs/${id}.md`, label, change: 'changed' }],
-    ...extra,
-  };
-}
-
-/** The ids of a state's documents, as a session's folder baseline names them. */
-function documentIdsOf(state: ProjectState): string[] {
-  return state.manifest.tree.filter((node) => node.type === 'document').map((node) => node.id);
-}
-
-/** A folder named `name` holding `state`, as a save of it leaves it. */
-async function folderOf(name: string, state: ProjectState = project()): Promise<MemoryFolder> {
-  const root = memoryFolderNamed(name);
-  await writeProject(folderArtifactFs(root), state);
-  return root;
-}
-
-type Differs = Extract<OpenOutcome, { kind: 'differs' }>['differs'];
-
-/** Opens a folder whose book differs from the project this browser keeps: the question the open asks. */
-async function askedDiffers(store: RuntimeStore, root: DirectoryHandleLike): Promise<Differs> {
-  const asked = await openFolder(store, root);
-  expectKind(asked, 'differs', 'the open should ask which version to keep');
-  return asked.differs;
-}
-
-/** `differs` with a session line no reader accepts, so a "use the folder's version" answer fails after it removed this browser's copy. */
-function withUnreadableLog(differs: Differs): Differs {
-  return { ...differs, folderLog: [{ startedAt: 'not a time' } as unknown as SessionRecord] };
-}
-
-/** Opens a folder that must open as a project, and returns what opened. */
-async function openedFolder(store: RuntimeStore, root: DirectoryHandleLike): Promise<Extract<OpenOutcome, { kind: 'opened' }>['opened']> {
-  const outcome = await openFolder(store, root);
-  expectKind(outcome, 'opened', 'expected the folder to open');
-  return outcome.opened;
-}
-
-/**
- * A session whose project is in an in-memory folder, with the folder's copy as its baseline, as opening the folder leaves it. It is
- * closed when the test ends.
- */
-async function folderSession(track: Track, state: ProjectState = project()): Promise<{ session: ProjectSession; root: MemoryFolder; store: RuntimeStore }> {
-  const root = await folderOf('Fixture Book', state);
-  // The session is opened from the folder as the lifecycle opens one, so its folder copy holds the digests and titles a folder open takes.
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const { session } = await openedFolder(store, root);
-  return { session: track(session), root, store };
-}
-
-type Refusal = Extract<FolderSaveOutcome, { kind: 'refused' }>;
-
-/** A save to `root` that must be refused: the question it asks the writer. */
-async function refusedSave(session: ProjectSession, root: DirectoryHandleLike): Promise<Refusal> {
-  const outcome = await saveFolder(session, root);
-  expectKind(outcome, 'refused', 'the save should ask before overwriting');
-  return outcome;
-}
-
-/** The writer's yes to `question`: the save again, over the folder as the question saw it. */
-function answerYes(session: ProjectSession, root: DirectoryHandleLike, question: Refusal): Promise<FolderSaveOutcome> {
-  const overwriteSnapshot = folderOverwriteSnapshotFor(question);
-  if (overwriteSnapshot === undefined) throw new Error('the refusal should retain its overwrite snapshot');
-  return saveFolder(session, root, { overwriteConfirmed: true, overwriteSnapshot });
-}
-
-/** A save the folder's current state asks about, and the writer's yes to it. */
-async function confirmFolderOverwrite(session: ProjectSession, root: DirectoryHandleLike): Promise<FolderSaveOutcome> {
-  return answerYes(session, root, await refusedSave(session, root));
-}
-
-/** Fails unless the previews of `question` are one per entry, each showing the folder text written at its own path. */
-async function expectOwnPreviews(session: ProjectSession, root: DirectoryHandleLike, question: Refusal, entries: Array<{ path: string; text: string }>): Promise<void> {
-  const { previews } = await previewFolderChanges(session, root, question.previewFiles ?? []);
-  expect(previews).toHaveLength(entries.length);
-  for (const entry of entries) {
-    expect(previews.find((item) => item.path === entry.path)?.lines).toContainEqual({ kind: 'folder', text: entry.text });
-  }
-}
-
-/** The folder a confirmed save kept what it replaced in; fails unless the save was made and kept one. */
-function backupOf(outcome: FolderSaveOutcome): string {
-  expectKind(outcome, 'saved', 'the confirmed save should be made');
-  if (outcome.backup === undefined) throw new Error('the confirmed save should keep a backup');
-  return outcome.backup;
-}
 
 test.describe('saving to a folder: what is written, and what is left alone', () => {
   for (const destination of ['folder', 'bundle'] as const) {
@@ -1513,21 +1377,25 @@ test.describe('a folder reopened in this browser keeps its project id', () => {
 // A folder holding another project: whose project a folder holds decides the question.
 test.describe('a save into a folder holding a project: another project, the original of a copy, or this project’s own earlier save', () => {
   test('the route: no id, this project, the book a copy was made from, and any other project', () => {
-    expect(folderProjectRoute({ folderId: undefined, ownId: 'p_A', copiedFrom: null })).toBe('none');
-    expect(folderProjectRoute({ folderId: 'p_A', ownId: 'p_A', copiedFrom: null })).toBe('own');
-    expect(folderProjectRoute({ folderId: 'p_A', ownId: 'p_A', copiedFrom: 'p_B' })).toBe('own');
-    expect(folderProjectRoute({ folderId: 'p_B', ownId: 'p_A', copiedFrom: 'p_B' })).toBe('original');
-    expect(folderProjectRoute({ folderId: 'p_C', ownId: 'p_A', copiedFrom: 'p_B' })).toBe('other');
-    expect(folderProjectRoute({ folderId: 'p_C', ownId: 'p_A', copiedFrom: null })).toBe('other');
+    for (const [facts, route] of [
+      [{ folderId: undefined, ownId: 'p_A', copiedFrom: null }, 'none'],
+      [{ folderId: 'p_A', ownId: 'p_A', copiedFrom: null }, 'own'],
+      [{ folderId: 'p_A', ownId: 'p_A', copiedFrom: 'p_B' }, 'own'],
+      [{ folderId: 'p_B', ownId: 'p_A', copiedFrom: 'p_B' }, 'original'],
+      [{ folderId: 'p_C', ownId: 'p_A', copiedFrom: 'p_B' }, 'other'],
+      [{ folderId: 'p_C', ownId: 'p_A', copiedFrom: null }, 'other'],
+    ] as const) expect(folderProjectRoute(facts)).toBe(route);
   });
 
   test('the verdict: this project’s own earlier save with no baseline is “earlier”, never “unknown”, and a yes writes it', () => {
-    expect(folderSaveVerdict(folder({ baseline: null, sameProject: true }))).toBe('earlier');
-    expect(folderSaveVerdict(folder({ baseline: null, sameProject: false }))).toBe('unknown');
-    expect(folderSaveVerdict(folder({ baseline: null, sameProject: true, overwriteConfirmed: true }))).toBe('write');
-    // The lock is still asked first, and a folder with a baseline is checked against it as before.
-    expect(folderSaveVerdict(folder({ baseline: null, sameProject: true, locked: true }))).toBe('locked');
-    expect(folderSaveVerdict(folder({ sameProject: true, onDisk: '{"v":2}' }))).toBe('changed');
+    expectVerdicts([
+      [{ baseline: null, sameProject: true }, 'earlier'],
+      [{ baseline: null, sameProject: false }, 'unknown'],
+      [{ baseline: null, sameProject: true, overwriteConfirmed: true }, 'write'],
+      // The lock is still asked first, and a folder with a baseline is checked against it as before.
+      [{ baseline: null, sameProject: true, locked: true }, 'locked'],
+      [{ sameProject: true, onDisk: '{"v":2}' }, 'changed'],
+    ]);
   });
 
   test('a folder holding another project asks (unknown), and “Save over it” writes this project there with a backup of the caotang.json', async ({ track }) => {
@@ -1630,9 +1498,11 @@ test.describe('a save into a folder holding a project: another project, the orig
 // project asks, rather than copying without a word.
 test.describe('a folder whose version differs from this browser\'s asks which to keep', () => {
   test('the route: a project this browser does not keep opens new, the same book opens as its own, and a different one asks', () => {
-    expect(folderOpenRoute({ storedHasId: false, sameBook: false })).toBe('new');
-    expect(folderOpenRoute({ storedHasId: true, sameBook: true })).toBe('own');
-    expect(folderOpenRoute({ storedHasId: true, sameBook: false })).toBe('ask');
+    for (const [facts, route] of [
+      [{ storedHasId: false, sameBook: false }, 'new'],
+      [{ storedHasId: true, sameBook: true }, 'own'],
+      [{ storedHasId: true, sameBook: false }, 'ask'],
+    ] as const) expect(folderOpenRoute(facts)).toBe(route);
   });
 
   test('the digests a "keep this browser\'s version" save checks name only the files both hold that differ', () => {
@@ -1699,8 +1569,7 @@ test.describe('a folder whose version differs from this browser\'s asks which to
   test('"Use the folder\'s version" that fails to open puts this browser\'s copy back, words and history, under the same id', async () => {
     const { store, root, id } = await differingFolder('Folder Fails');
     const historyBefore = await readSessions(store, id);
-    const asked = await askedDiffers(store, root);
-    await expect(answerFolderDiffers(store, withUnreadableLog(asked), 'use-folder')).rejects.toThrow();
+    await failedAdopt(store, root);
 
     expect(await listProjectIds(store)).toEqual([id]);
     const kept = await readProjectState(store, id);
@@ -1739,8 +1608,7 @@ test.describe('a folder whose version differs from this browser\'s asks which to
   test('"Use the folder\'s version" that fails to open puts back the copy with the files the load held', async () => {
     await withAppDb(async () => {
       const { store, root, id, held } = await heldCopy('Held Book');
-      const asked = await askedDiffers(store, root);
-      await expect(answerFolderDiffers(store, withUnreadableLog(asked), 'use-folder')).rejects.toThrow();
+      await failedAdopt(store, root);
 
       const restored = await openProject(store, id);
       // The file is named again, and the state holds no text for it.
@@ -1768,8 +1636,7 @@ test.describe('a folder whose version differs from this browser\'s asks which to
       heldState.declinedText.delete(`codex/${declined}`);
       await writeProjectState(store, heldState, { now: new Date() });
 
-      const asked = await askedDiffers(store, root);
-      await expect(answerFolderDiffers(store, withUnreadableLog(asked), 'use-folder')).rejects.toThrow();
+      await failedAdopt(store, root);
 
       const restored = await openProject(store, id);
       expect(restored.state.declinedCodexFiles.has(declined)).toBe(true);
@@ -1817,8 +1684,7 @@ test.describe('a folder whose version differs from this browser\'s asks which to
       copy.session.dispatch('doc.write', { docId: IDS.sceneA, body: 'Typed in the copy after its save' });
       await copy.session.close();
 
-      const differs = await askedDiffers(store, copyRoot);
-      await expect(answerFolderDiffers(store, withUnreadableLog(differs), 'use-folder')).rejects.toThrow();
+      await failedAdopt(store, copyRoot);
 
       const restored = await openProject(store, copyId);
       expect(restored.state.documents.get(IDS.sceneA)?.body).toBe('Typed in the copy after its save');
@@ -2047,22 +1913,20 @@ test.describe('an open’s notices are whole sentences in the writer’s words',
   });
 
   test('a reason an error carries is made a sentence: a capital first and a full stop last', () => {
-    expect(sentenceOf('the folder could not be written')).toBe('The folder could not be written.');
-    expect(sentenceOf('Already a sentence.')).toBe('Already a sentence.');
-    expect(sentenceOf('  ')).toBe('');
+    for (const [raw, sentence] of [
+      ['the folder could not be written', 'The folder could not be written.'],
+      ['Already a sentence.', 'Already a sentence.'],
+      ['  ', ''],
+    ] as const) expect(sentenceOf(raw)).toBe(sentence);
   });
 
   test('a dropped field the file carries on several items is named once, with how many times it occurs', () => {
-    expect(droppedFieldsSentence(['x', 'x', 'x'])).toBe(
-      'The file has 3 fields Caotang keeps but does not use: “\u2068x\u2069” 3 times. They are dropped on the next save.',
-    );
-    expect(droppedFieldsSentence(['x', 'colour', 'x'])).toBe(
-      'The file has 3 fields Caotang keeps but does not use: “\u2068x\u2069” 2 times and “\u2068colour\u2069”. They are dropped on the next save.',
-    );
-    expect(droppedFieldsSentence(['colour'])).toBe(
-      'The file has a field Caotang keeps but does not use: “\u2068colour\u2069”. It is dropped on the next save.',
-    );
-    expect(droppedFieldsSentence([])).toBeNull();
+    for (const [fields, sentence] of [
+      [['x', 'x', 'x'], 'The file has 3 fields Caotang keeps but does not use: “\u2068x\u2069” 3 times. They are dropped on the next save.'],
+      [['x', 'colour', 'x'], 'The file has 3 fields Caotang keeps but does not use: “\u2068x\u2069” 2 times and “\u2068colour\u2069”. They are dropped on the next save.'],
+      [['colour'], 'The file has a field Caotang keeps but does not use: “\u2068colour\u2069”. It is dropped on the next save.'],
+      [[], null],
+    ] as const) expect(droppedFieldsSentence([...fields])).toBe(sentence);
   });
 });
 
@@ -2070,23 +1934,29 @@ test.describe('an open’s notices are whole sentences in the writer’s words',
 // A stored project carries on a folder's session log
 // ---------------------------------------------------------------------------
 
-/** A session line for the log, `n` minutes into the day, so each line is its own. */
-function sessionLine(n: number): SessionRecord {
-  const at = new Date(Date.UTC(2026, 9, 14, 9, n)).toISOString();
-  return { startedAt: at, endedAt: at, wordsWritten: n, docIds: [] };
-}
-
-/** A folder holding the fixture and the session `lines`, opened once into `store` and closed, so the store holds those lines too. */
-async function carriedFolder(store: RuntimeStore, lines: SessionRecord[]): Promise<{ root: MemoryFolder; fs: ArtifactFs; projectId: string }> {
-  const root = await folderOf('Fixture Book');
-  const fs = folderArtifactFs(root);
-  await fs.writeAtomic(SESSIONS_FILE, serializeSessionsLog(lines));
-  const first = await openedFolder(store, root);
-  await first.session.close();
-  return { root, fs, projectId: first.session.projectId };
-}
-
 test.describe('a stored project opened from its folder carries on the folder’s session log (carryFolderSessions)', () => {
+  /**
+   * Reopens the folder after another machine wrote `log` to its sessions file: the store keeps `stored`, and a save leaves `saved`
+   * in the folder's file.
+   */
+  async function expectCarried(
+    store: RuntimeStore,
+    initial: readonly SessionRecord[],
+    log: readonly SessionRecord[],
+    stored: readonly SessionRecord[],
+    saved: readonly SessionRecord[],
+  ): Promise<void> {
+    const { root, fs, projectId } = await carriedFolder(store, [...initial]);
+    expect(await readSessions(store, projectId)).toEqual(initial);
+    await fs.writeAtomic(SESSIONS_FILE, serializeSessionsLog([...log]));
+    const again = await openedFolder(store, root);
+    expect(again.copiedFrom).toBeNull();
+    expect(await readSessions(store, projectId)).toEqual(stored);
+    await expect(saveFolder(again.session, root)).resolves.toEqual({ kind: 'saved' });
+    expect(await fs.read(SESSIONS_FILE)).toBe(serializeSessionsLog([...saved]));
+    await again.session.close();
+  }
+
   test('a folder holding more lines than the store, which start with the store’s, gives the store its extra lines', async ({ store }) => {
     const { root, fs, projectId } = await carriedFolder(store, [sessionLine(1)]);
     expect(await readSessions(store, projectId)).toEqual([sessionLine(1)]);
@@ -2102,18 +1972,9 @@ test.describe('a stored project opened from its folder carries on the folder’s
   });
 
   test('a folder whose log differs from the store’s saves: every line of both is kept, and the folder’s own lines stay first', async ({ store }) => {
-    const { root, fs, projectId } = await carriedFolder(store, [sessionLine(1)]);
-
-    // Another machine wrote two sittings the browser never saw, so neither log is the start of the other.
-    await fs.writeAtomic(SESSIONS_FILE, serializeSessionsLog([sessionLine(7), sessionLine(8)]));
-    const again = await openedFolder(store, root);
-    expect(again.copiedFrom).toBeNull();
-    // The store keeps its own line and takes the folder's, in the folder's order, after it.
-    expect(await readSessions(store, projectId)).toEqual([sessionLine(1), sessionLine(7), sessionLine(8)]);
-    // The save writes the folder's lines as they are, then the line the folder lacks. Nothing is refused.
-    await expect(saveFolder(again.session, root)).resolves.toEqual({ kind: 'saved' });
-    expect(await fs.read(SESSIONS_FILE)).toBe(serializeSessionsLog([sessionLine(7), sessionLine(8), sessionLine(1)]));
-    await again.session.close();
+    // Another machine wrote two sittings the browser never saw, so neither log is the start of the other. The store keeps its own line
+    // and takes the folder's, in the folder's order, after it; the save writes the folder's lines as they are, then the line it lacks.
+    await expectCarried(store, [sessionLine(1)], [sessionLine(7), sessionLine(8)], [sessionLine(1), sessionLine(7), sessionLine(8)], [sessionLine(7), sessionLine(8), sessionLine(1)]);
   });
 
   test('a damaged line in the folder’s log is kept where it is, and the save appends nothing the folder already holds', async ({ store }) => {
@@ -2130,30 +1991,14 @@ test.describe('a stored project opened from its folder carries on the folder’s
   });
 
   test('a session the folder holds twice and the store once is carried once, so both logs then hold it twice', async ({ store }) => {
-    const { root, fs, projectId } = await carriedFolder(store, [sessionLine(1)]);
-
-    // The folder's log holds the same sitting twice: each line the store holds answers for one of them only.
-    const twice = serializeSessionsLog([sessionLine(1), sessionLine(1), sessionLine(2)]);
-    await fs.writeAtomic(SESSIONS_FILE, twice);
-    const again = await openedFolder(store, root);
-    expect(await readSessions(store, projectId)).toEqual([sessionLine(1), sessionLine(1), sessionLine(2)]);
-    // The save finds every line of the store in the folder, so it appends nothing.
-    await expect(saveFolder(again.session, root)).resolves.toEqual({ kind: 'saved' });
-    expect(await fs.read(SESSIONS_FILE)).toBe(twice);
-    await again.session.close();
+    // The folder's log holds the same sitting twice: each line the store holds answers for one of them only, and the save finds every
+    // line of the store in the folder, so it appends nothing.
+    await expectCarried(store, [sessionLine(1)], [sessionLine(1), sessionLine(1), sessionLine(2)], [sessionLine(1), sessionLine(1), sessionLine(2)], [sessionLine(1), sessionLine(1), sessionLine(2)]);
   });
 
   test('a session the store holds twice and the folder once is written once more by the save', async ({ store }) => {
-    const { root, fs, projectId } = await carriedFolder(store, [sessionLine(1), sessionLine(1)]);
-    expect(await readSessions(store, projectId)).toEqual([sessionLine(1), sessionLine(1)]);
-
     // Another machine kept one copy of that sitting and added its own.
-    await fs.writeAtomic(SESSIONS_FILE, serializeSessionsLog([sessionLine(1), sessionLine(3)]));
-    const again = await openedFolder(store, root);
-    expect(await readSessions(store, projectId)).toEqual([sessionLine(1), sessionLine(1), sessionLine(3)]);
-    await expect(saveFolder(again.session, root)).resolves.toEqual({ kind: 'saved' });
-    expect(await fs.read(SESSIONS_FILE)).toBe(serializeSessionsLog([sessionLine(1), sessionLine(3), sessionLine(1)]));
-    await again.session.close();
+    await expectCarried(store, [sessionLine(1), sessionLine(1)], [sessionLine(1), sessionLine(3)], [sessionLine(1), sessionLine(1), sessionLine(3)], [sessionLine(1), sessionLine(3), sessionLine(1)]);
   });
 
   test('a log another program rewrites while the save writes it refuses the save, and the other program’s log is left as it wrote it', async ({ store }) => {

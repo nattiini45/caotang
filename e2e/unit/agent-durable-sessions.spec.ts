@@ -1,15 +1,15 @@
 import { MemoryIndexedDb, appendRunEvents, createRun, openRuntimeStore, readAgentSessions, readRunEvents, readRuns, saveAgentSession, writeProjectState, type RuntimeStore } from '../../packages/store/src/index.js';
 import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore, originOf } from '../../packages/gateway/src/index.js';
 import { createMockProvider, isPlannerCall, userTextOf } from '../../packages/gateway/src/mock/index.js';
-import { AgentController } from '../../apps/desktop/src/app/agent.js';
+import type { AgentController } from '../../apps/desktop/src/app/agent.js';
 import { sessionMarkdown } from '../../apps/desktop/src/app/agent-session-model.js';
 import { AGENT_SESSION_STORE, RUN_STORE, transact } from '../../packages/store/src/runtime/store.js';
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
+import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
 import type { ProviderService } from '../../apps/desktop/src/app/providers.js';
 
 import { expect, test } from './fixtures.js';
-import { gate, standInDomEvents } from './agent-rig.js';
+import { agentOn, gate, standInDomEvents } from './agent-rig.js';
 
 standInDomEvents();
 
@@ -29,9 +29,9 @@ async function fixture() {
   const providers = { gateway, active: () => profile, demoProfile: async () => profile, persist: async () => undefined } as unknown as ProviderService;
   const sessions: ProjectSession[] = [];
   const controller = () => {
-    const session = new ProjectSession({ state, store, projectId: state.manifest.project.id, shadow: null });
+    const { session, controller: agent } = agentOn(state, store, providers);
     sessions.push(session);
-    return new AgentController(session, providers);
+    return agent;
   };
   const runs = () => readRuns(store, state.manifest.project.id);
   const conversations = () => readAgentSessions(store, state.manifest.project.id);
