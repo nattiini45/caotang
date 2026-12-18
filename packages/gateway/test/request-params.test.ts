@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { ProfileError, resolveRoute } from '../src/index.js';
 import type { ChatRequest, NewProfile, RequestParams, ThinkingLevel, ToolDef } from '../src/types.js';
-import { addEndpoint, collect, finish, harness, KEY, ScriptedFetch, sseResponse, userMessage } from './helpers.js';
+import { addEndpoint, collect, harness, KEY, ScriptedFetch, userMessage, endpointHarness, stopResponse } from './helpers.js';
 
 const TOOL: ToolDef = {
   name: 'doc.read',
@@ -17,7 +17,7 @@ const TOOL: ToolDef = {
 
 /** Sends one request through a fresh gateway and returns the body that went on the wire. */
 async function bodyFor(profile: Partial<NewProfile>, req: Parameters<ReturnType<typeof harness>['gateway']['complete']>[0]) {
-  const h = harness({ net: new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])) });
+  const h = harness({ net: new ScriptedFetch().push(stopResponse) });
   await addEndpoint(h, profile);
   await collect(h.gateway.complete(req));
   return { body: h.net.bodyOf(0) as Record<string, unknown>, url: h.net.calls[0]?.url, h };
@@ -319,14 +319,15 @@ describe('resolveRoute with a profile’s params', () => {
 
 describe('profile params in the store', () => {
   it('stores, shows and clears a profile’s params and temperature', async () => {
-    const h = harness();
-    const view = await addEndpoint(h, { ...GENERIC, temperature: 0.6, params: { temperature: true, toolStrict: false, effort: { low: 'low', max: ' xhigh ' }, deny: [' top_p ', 'top_p', ''] } });
-    expect(view.params).toEqual({ temperature: true, toolStrict: false, effort: { low: 'low', max: 'xhigh' }, deny: ['top_p'] });
-    const cleared = await h.profiles.update(view.id, { params: null, temperature: null });
+    const h = await endpointHarness([], {
+      profile: { ...GENERIC, temperature: 0.6, params: { temperature: true, toolStrict: false, effort: { low: 'low', max: ' xhigh ' }, deny: [' top_p ', 'top_p', ''] } },
+    });
+    expect(h.profile.params).toEqual({ temperature: true, toolStrict: false, effort: { low: 'low', max: 'xhigh' }, deny: ['top_p'] });
+    const cleared = await h.profiles.update(h.profile.id, { params: null, temperature: null });
     expect(cleared.params).toBeUndefined();
     expect(cleared.temperature).toBeUndefined();
     // An absent field keeps what is saved.
-    const kept = await h.profiles.update(view.id, { params: { toolStrict: true } });
+    const kept = await h.profiles.update(h.profile.id, { params: { toolStrict: true } });
     expect((await h.profiles.update(kept.id, { name: 'renamed' })).params).toEqual({ toolStrict: true });
   });
 
@@ -381,11 +382,10 @@ describe('profile params in the store', () => {
   });
 
   it('a refused params update leaves the stored rules untouched', async () => {
-    const h = harness();
-    const view = await addEndpoint(h, { ...GENERIC, params: { temperature: true, deny: ['top_p'] } });
+    const h = await endpointHarness([], { profile: { ...GENERIC, params: { temperature: true, deny: ['top_p'] } } });
     const patch = { params: [] as unknown as RequestParams };
-    await expect(h.profiles.update(view.id, patch)).rejects.toMatchObject({ code: 'invalid', field: 'params' });
-    expect(h.profiles.get(view.id)?.params).toEqual({ temperature: true, deny: ['top_p'] });
+    await expect(h.profiles.update(h.profile.id, patch)).rejects.toMatchObject({ code: 'invalid', field: 'params' });
+    expect(h.profiles.get(h.profile.id)?.params).toEqual({ temperature: true, deny: ['top_p'] });
   });
 
   it('treats params with nothing set as no override', async () => {

@@ -6,11 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ProviderError} from '../src/index.js';
 import { createGateway, type GatewayTraceEvent } from '../src/index.js';
-import { addEndpoint, collect, delta, deltasOf, finish, flush, harness, KEY, ScriptedFetch, sseResponse, userMessage, type Harness } from './helpers.js';
-
-function jsonResponse(status: number, body: unknown): Response {
-  return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-}
+import { addEndpoint, collect, delta, deltasOf, finish, flush, harness, KEY, ScriptedFetch, sseResponse, userMessage, type Harness, jsonResponse, endpointHarness } from './helpers.js';
 
 const typesOf = (events: readonly GatewayTraceEvent[]): string[] => events.map((e) => e.type);
 
@@ -68,13 +64,12 @@ describe('private, route-bound requests', () => {
   });
 
   it.each(['before lookup', 'after lookup'] as const)('refuses a replaced sealed tenant header %s, with no provider attempt', async (timing) => {
-    const h = harness();
-    const profile = await addEndpoint(h, { customHeaders: { 'x-tenant': 'sample-tenant' } });
-    const route = h.gateway.resolveRequestRoute({ profileId: profile.id });
+    const h = await endpointHarness([], { profile: { customHeaders: { 'x-tenant': 'sample-tenant' } } });
+    const route = h.gateway.resolveRequestRoute({ profileId: h.profile.id });
     expect(route).toBeDefined();
     if (route === undefined) return;
-    const credentialRevision = await h.gateway.credentialRevision(profile.id);
-    const replace = () => h.keys.putPayload(profile.id, { apiKey: KEY, customHeaders: { 'x-tenant': 'different-tenant' } }, 'https://api.example.com');
+    const credentialRevision = await h.gateway.credentialRevision(h.profile.id);
+    const replace = () => h.keys.putPayload(h.profile.id, { apiKey: KEY, customHeaders: { 'x-tenant': 'different-tenant' } }, 'https://api.example.com');
     const events: GatewayTraceEvent[] = [];
     const gateway = createGateway({
       profiles: h.profiles, fetch: h.net.fn, clock: h.clock, observe: (event) => events.push(event),
@@ -89,7 +84,7 @@ describe('private, route-bound requests', () => {
     });
     if (timing === 'before lookup') await replace();
     const { error } = await collect(gateway.complete({
-      ...userMessage('This prose must not be sent.'), turnId: 'changed-credentials', profileId: profile.id,
+      ...userMessage('This prose must not be sent.'), turnId: 'changed-credentials', profileId: h.profile.id,
       expectedRoute: { ...route.expected, credentialRevision },
     }));
     expect(error).toMatchObject({ message: expect.stringContaining('provider credentials changed') });
@@ -102,12 +97,11 @@ describe('private, route-bound requests', () => {
   });
 
   it.each([true, false])('refuses a role revoked during credential lookup (stamped: %s)', async (stamped) => {
-    const h = harness();
-    const profile = await addEndpoint(h);
+    const h = await endpointHarness();
     let allowed = true;
     const gateway = createGateway({
       profiles: h.profiles, fetch: h.net.fn, clock: h.clock,
-      roles: { resolve: () => ({ profileId: profile.id }), allowed: () => allowed ? [profile.id] : [] },
+      roles: { resolve: () => ({ profileId: h.profile.id }), allowed: () => allowed ? [h.profile.id] : [] },
       keys: {
         ...h.keys,
         async revealPayload(id) {
@@ -273,14 +267,13 @@ describe('an observer that throws', () => {
       () => jsonResponse(500, 'boom'),
       () => sseResponse([delta('hi'), finish('stop', { prompt_tokens: 5, completion_tokens: 1 }), '[DONE]']),
     );
-    const h = harness({ net, ...(observe === undefined ? {} : { observe }) });
-    const profile = await addEndpoint(h);
+    const h = await endpointHarness([], { net, ...(observe === undefined ? {} : { observe }) });
     const pending = collect(h.gateway.complete({ ...userMessage('x'), turnId: 't', role: 'chat' }));
     await flush();
     h.clock.advance(1_000);
     const result = await pending;
     // profile ids are minted at random, so they are named by what they are
-    const anon = (value: unknown): string => JSON.stringify(value).split(profile.id).join('<profile>');
+    const anon = (value: unknown): string => JSON.stringify(value).split(h.profile.id).join('<profile>');
     return { chunks: result.chunks, error: result.error, ledger: anon(h.gateway.ledger.snapshot()), log: anon(h.gateway.requestLog.entries()) };
   }
 

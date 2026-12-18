@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { GatewayTraceEvent } from '../src/index.js';
-import { addEndpoint, collect, finish, flush, harness, ScriptedFetch, sseResponse, userMessage } from './helpers.js';
+import { collect, flush, harness, userMessage, endpointHarness, stopResponse } from './helpers.js';
 
 describe('caller admission at actual dispatch', () => {
   it('refuses an initial endpoint attempt without fetch or ledger spend', async () => {
-    const h = harness();
-    await addEndpoint(h);
+    const h = await endpointHarness();
     const refusal = new Error('The caller read boundary changed.');
     const { error } = await collect(h.gateway.complete(userMessage('Read the opening.'), undefined, () => { throw refusal; }));
     expect(error).toBe(refusal);
@@ -23,8 +22,7 @@ describe('caller admission at actual dispatch', () => {
   });
 
   it('rechecks after retry backoff and retains only the attempt already sent', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => new Response('Try later.', { status: 503 })) });
-    await addEndpoint(h);
+    const h = await endpointHarness([() => new Response('Try later.', { status: 503 })]);
     const refusal = new Error('The caller read boundary changed.');
     let admitted = true;
     let checks = 0;
@@ -44,8 +42,7 @@ describe('caller admission at actual dispatch', () => {
 
   it('keeps the local callback out of the provider request and trace payload', async () => {
     const events: GatewayTraceEvent[] = [];
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])), observe: (event) => events.push(event) });
-    await addEndpoint(h);
+    const h = await endpointHarness([stopResponse], { observe: (event) => events.push(event) });
     let checks = 0;
     const { error } = await collect(h.gateway.complete(userMessage('Read the opening.'), undefined, () => { checks += 1; }));
     expect(error).toBeUndefined();
@@ -59,8 +56,7 @@ describe('caller admission at actual dispatch', () => {
 
 describe('completeOnce carries the late send hook', () => {
   it('refuses a one-shot request at actual send without fetch or ledger spend', async () => {
-    const h = harness();
-    await addEndpoint(h);
+    const h = await endpointHarness();
     const refusal = new Error('The caller read boundary changed.');
     await expect(h.gateway.completeOnce(userMessage('Read the opening.'), undefined, () => { throw refusal; })).rejects.toBe(refusal);
     expect(h.net.calls).toEqual([]);
@@ -68,8 +64,7 @@ describe('completeOnce carries the late send hook', () => {
   });
 
   it('fires the hook at the actual send of a one-shot request', async () => {
-    const h = harness({ net: new ScriptedFetch().push(() => sseResponse([finish('stop'), '[DONE]'])) });
-    await addEndpoint(h);
+    const h = await endpointHarness([stopResponse]);
     let checks = 0;
     const message = await h.gateway.completeOnce(userMessage('Read the opening.'), undefined, () => { checks += 1; });
     expect(message.role).toBe('assistant');

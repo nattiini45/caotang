@@ -10,7 +10,7 @@ import { estimateTokens as codexEstimate } from '@caotang/codex';
 
 import { DEFAULT_MAX_OUTPUT_TOKENS, estimateTokens } from '../src/index.js';
 import { parseModels } from '../src/adapters/models.js';
-import { addEndpoint, harness, ScriptedFetch } from './helpers.js';
+import { addEndpoint, harness, ScriptedFetch, jsonResponse, endpointHarness } from './helpers.js';
 
 describe('one token estimator for the app (context-assembly §3)', () => {
   it('the gateway’s estimate is the codex estimate itself, not a copy of it', () => {
@@ -19,10 +19,6 @@ describe('one token estimator for the app (context-assembly §3)', () => {
     expect(estimateTokens('abcde')).toBe(2);
   });
 });
-
-function jsonResponse(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-}
 
 describe('the wire reads what a provider states about a model (§3)', () => {
   it('reads the output cap, and a per-token price scaled to the profile’s unit of USD per 1,000 tokens', () => {
@@ -60,12 +56,10 @@ describe('the wire reads what a provider states about a model (§3)', () => {
 
 describe('modelLimits (context-assembly §5)', () => {
   it('reports the documented default output cap, and no window, for a model the provider says nothing about', async () => {
-    const net = new ScriptedFetch().push(() => jsonResponse(200, { data: [{ id: 'model-x' }] }));
-    const h = harness({ net });
-    const profile = await addEndpoint(h);
-    await h.gateway.listModels(profile.id);
+    const h = await endpointHarness([() => jsonResponse(200, { data: [{ id: 'model-x' }] })]);
+    await h.gateway.listModels(h.profile.id);
 
-    const limits = h.gateway.modelLimits(profile.id);
+    const limits = h.gateway.modelLimits(h.profile.id);
 
     expect(limits).toEqual({ maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS });
     expect(limits).not.toHaveProperty('contextWindow');
@@ -73,14 +67,11 @@ describe('modelLimits (context-assembly §5)', () => {
   });
 
   it('reports the window and the price the provider states for the profile’s model', async () => {
-    const net = new ScriptedFetch().push(() =>
-      jsonResponse(200, { data: [{ id: 'model-x', context_length: 8_192, pricing: { prompt: '0.000001', completion: '0.000002' } }] }),
-    );
-    const h = harness({ net });
-    const profile = await addEndpoint(h);
-    await h.gateway.listModels(profile.id);
+    const h = await endpointHarness([() =>
+      jsonResponse(200, { data: [{ id: 'model-x', context_length: 8_192, pricing: { prompt: '0.000001', completion: '0.000002' } }] })]);
+    await h.gateway.listModels(h.profile.id);
 
-    const limits = h.gateway.modelLimits(profile.id);
+    const limits = h.gateway.modelLimits(h.profile.id);
 
     expect(limits.contextWindow).toBe(8_192);
     expect(limits.pricePer1k?.prompt).toBeCloseTo(0.001);
@@ -89,33 +80,29 @@ describe('modelLimits (context-assembly §5)', () => {
   });
 
   it('the profile’s own output cap and price win over what the provider states', async () => {
-    const net = new ScriptedFetch().push(() =>
-      jsonResponse(200, { data: [{ id: 'model-x', max_completion_tokens: 8_000, pricing: { prompt: '0.000001', completion: '0.000002' } }] }),
-    );
-    const h = harness({ net });
-    const profile = await addEndpoint(h, { maxOutputTokens: 1_000, pricePer1k: { prompt: 5, completion: 7 } });
-    await h.gateway.listModels(profile.id);
+    const h = await endpointHarness([() =>
+      jsonResponse(200, { data: [{ id: 'model-x', max_completion_tokens: 8_000, pricing: { prompt: '0.000001', completion: '0.000002' } }] })], { profile: { maxOutputTokens: 1_000, pricePer1k: { prompt: 5, completion: 7 } } });
+    await h.gateway.listModels(h.profile.id);
 
     // The provider's own cap is still reported, as the model's: a request is sent with the profile's.
-    expect(h.gateway.modelLimits(profile.id)).toEqual({ maxOutputTokens: 1_000, modelMaxOutputTokens: 8_000, pricePer1k: { prompt: 5, completion: 7 } });
+    expect(h.gateway.modelLimits(h.profile.id)).toEqual({ maxOutputTokens: 1_000, modelMaxOutputTokens: 8_000, pricePer1k: { prompt: 5, completion: 7 } });
   });
 
   it('reports the output cap the model advertises beside the cap a request is sent with', async () => {
-    const net = new ScriptedFetch().push(() => jsonResponse(200, { data: [{ id: 'model-x', max_completion_tokens: 32_000 }] }));
-    const h = harness({ net });
-    const profile = await addEndpoint(h);
-    await h.gateway.listModels(profile.id);
+    const h = await endpointHarness([() => jsonResponse(200, { data: [{ id: 'model-x', max_completion_tokens: 32_000 }] })]);
+    await h.gateway.listModels(h.profile.id);
 
-    const limits = h.gateway.modelLimits(profile.id);
+    const limits = h.gateway.modelLimits(h.profile.id);
     expect(limits.maxOutputTokens).toBe(DEFAULT_MAX_OUTPUT_TOKENS);
     expect(limits.modelMaxOutputTokens).toBe(32_000);
   });
 
   it('an Anthropic profile reports the preset row’s window before any listing, and the row’s price', async () => {
-    const h = harness();
-    const profile = await addEndpoint(h, { preset: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', defaultModel: 'claude-sonnet-5-5' });
+    const h = await endpointHarness([], {
+      profile: { preset: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', defaultModel: 'claude-sonnet-5-5' },
+    });
 
-    const limits = h.gateway.modelLimits(profile.id);
+    const limits = h.gateway.modelLimits(h.profile.id);
 
     expect(limits.contextWindow).toBe(1_000_000);
     expect(limits.pricePer1k).toEqual({ prompt: 0.002, completion: 0.01 });
@@ -127,38 +114,38 @@ describe('modelLimits (context-assembly §5)', () => {
     const net = new ScriptedFetch()
       .push(() => jsonResponse(200, { data: [{ id: 'claude-sonnet-5-5', max_input_tokens: null, max_tokens: 0 }] }))
       .push(() => jsonResponse(200, { data: [{ id: 'claude-sonnet-5-5', max_input_tokens: 200_000, max_tokens: 64_000 }] }));
-    const h = harness({ net });
-    const profile = await addEndpoint(h, { preset: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', defaultModel: 'claude-sonnet-5-5' });
+    const h = await endpointHarness([], {
+      net,
+      profile: { preset: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', defaultModel: 'claude-sonnet-5-5' },
+    });
 
-    await h.gateway.listModels(profile.id);
-    expect(h.gateway.modelLimits(profile.id).contextWindow).toBe(1_000_000);
+    await h.gateway.listModels(h.profile.id);
+    expect(h.gateway.modelLimits(h.profile.id).contextWindow).toBe(1_000_000);
 
-    await h.gateway.listModels(profile.id);
-    expect(h.gateway.modelLimits(profile.id).contextWindow).toBe(200_000);
+    await h.gateway.listModels(h.profile.id);
+    expect(h.gateway.modelLimits(h.profile.id).contextWindow).toBe(200_000);
   });
 
   it('an Anthropic id the table does not name has no window until the listing states one', async () => {
-    const h = harness();
-    const profile = await addEndpoint(h, { preset: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', defaultModel: 'claude-future-9-9' });
+    const h = await endpointHarness([], {
+      profile: { preset: 'anthropic', baseUrl: 'https://api.anthropic.com/v1', defaultModel: 'claude-future-9-9' },
+    });
 
-    expect(h.gateway.modelLimits(profile.id)).not.toHaveProperty('contextWindow');
+    expect(h.gateway.modelLimits(h.profile.id)).not.toHaveProperty('contextWindow');
   });
 
   it('reports the window of the model it is asked about, not the profile’s default one', async () => {
-    const net = new ScriptedFetch().push(() => jsonResponse(200, { data: [{ id: 'model-x', context_length: 8_192 }, { id: 'other', context_length: 4_096 }] }));
-    const h = harness({ net });
-    const profile = await addEndpoint(h);
-    await h.gateway.listModels(profile.id);
+    const h = await endpointHarness([() => jsonResponse(200, { data: [{ id: 'model-x', context_length: 8_192 }, { id: 'other', context_length: 4_096 }] })]);
+    await h.gateway.listModels(h.profile.id);
 
-    expect(h.gateway.modelLimits(profile.id, 'other').contextWindow).toBe(4_096);
-    expect(h.gateway.modelLimits(profile.id).contextWindow).toBe(8_192);
+    expect(h.gateway.modelLimits(h.profile.id, 'other').contextWindow).toBe(4_096);
+    expect(h.gateway.modelLimits(h.profile.id).contextWindow).toBe(8_192);
   });
 
   it('guesses nothing before the provider has been listed: no window and no price, only the default cap', async () => {
-    const h = harness();
-    const profile = await addEndpoint(h);
+    const h = await endpointHarness();
 
-    expect(h.gateway.modelLimits(profile.id)).toEqual({ maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS });
+    expect(h.gateway.modelLimits(h.profile.id)).toEqual({ maxOutputTokens: DEFAULT_MAX_OUTPUT_TOKENS });
     expect(h.net.calls).toHaveLength(0);
   });
 
@@ -178,24 +165,25 @@ describe('modelLimits (context-assembly §5)', () => {
 
 describe('the host pin reaches listings and limits (provider-gateway §2)', () => {
   it('a Cohere profile pointed at api.openai.com lists over OpenAI’s wire, not Cohere’s table', async () => {
-    const net = new ScriptedFetch().push(() => jsonResponse(200, { data: [{ id: 'gpt-6.1-sol' }] }));
-    const h = harness({ net });
-    const profile = await addEndpoint(h, { preset: 'cohere', baseUrl: 'https://api.openai.com/v1', defaultModel: 'gpt-6.1-sol' });
+    const h = await endpointHarness([() => jsonResponse(200, { data: [{ id: 'gpt-6.1-sol' }] })], {
+      profile: { preset: 'cohere', baseUrl: 'https://api.openai.com/v1', defaultModel: 'gpt-6.1-sol' },
+    });
 
-    const models = await h.gateway.listModels(profile.id);
+    const models = await h.gateway.listModels(h.profile.id);
 
     // The route is OpenAI's Responses one, so the listing is OpenAI's /models — Cohere's compatibility
     // layer has no listing route, but the pin means this profile is not speaking Cohere at all.
-    expect(net.calls).toHaveLength(1);
-    expect(net.calls[0]?.url).toBe('https://api.openai.com/v1/models');
+    expect(h.net.calls).toHaveLength(1);
+    expect(h.net.calls[0]?.url).toBe('https://api.openai.com/v1/models');
     expect(models.map((model) => model.id)).toEqual(['gpt-6.1-sol']);
   });
 
   it('a generic profile at api.anthropic.com gets Anthropic’s row: window, price and advertised cap', async () => {
-    const h = harness();
-    const profile = await addEndpoint(h, { preset: 'generic', baseUrl: 'https://api.anthropic.com/v1', defaultModel: 'claude-sonnet-5-5' });
+    const h = await endpointHarness([], {
+      profile: { preset: 'generic', baseUrl: 'https://api.anthropic.com/v1', defaultModel: 'claude-sonnet-5-5' },
+    });
 
-    const limits = h.gateway.modelLimits(profile.id);
+    const limits = h.gateway.modelLimits(h.profile.id);
 
     // The generic '*' row states none of these; the pinned Anthropic row does.
     expect(limits.contextWindow).toBe(1_000_000);

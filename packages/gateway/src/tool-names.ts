@@ -14,7 +14,7 @@
  * `[a-zA-Z0-9_-]` becomes `_`, and a name longer than 64 characters is cut to 64. A form that collides
  * with another name in the same request takes a numbered suffix, so the map is always one-to-one and
  * reversible. A wire name the codec never issued (a model inventing a tool) comes back unchanged, and the harness
- * refuses it as an unknown tool, as before.
+ * refuses it as an unknown tool.
  */
 
 import type { StreamParser } from './adapters/types.js';

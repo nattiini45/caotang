@@ -11,7 +11,7 @@ import { effectiveOutput } from '../src/adapters/effort.js';
 import type { AdapterContext, BodyInput } from '../src/adapters/types.js';
 import { createGateway, createKeyStore, createManualClock, createMemoryVaultPort, createProfileStore, type FetchLike, type ManualClock } from '../src/index.js';
 import type { MockProvider } from '../src/mock/index.js';
-import type { ChatChunk, ChatRequest, NewProfile } from '../src/types.js';
+import type { ChatChunk, ChatRequest, NewProfile, ProfileView } from '../src/types.js';
 
 /** What a test may change about the input an adapter's `buildBody` is given. */
 export interface BodyOver {
@@ -119,6 +119,12 @@ export function sseResponse(payloads: readonly unknown[], init: { status?: numbe
   });
 }
 
+/** A JSON answer: a string body is sent as written (a provider's plain-text error), anything else as its JSON. */
+export function jsonResponse(status: number, body: unknown, headers: Record<string, string> = {}): Response {
+  const text = typeof body === 'string' ? body : JSON.stringify(body);
+  return new Response(text, { status, headers: { 'content-type': 'application/json', ...headers } });
+}
+
 /** An SSE body the test writes into and closes by hand, for timing and abort tests. */
 export interface OpenSse {
   readonly response: Response;
@@ -186,6 +192,8 @@ export interface HarnessOptions {
   observe?: Parameters<typeof createGateway>[0]['observe'];
   /** the adaptive request limit's start and ceiling, as `GatewayOptions.concurrency` */
   concurrency?: Parameters<typeof createGateway>[0]['concurrency'];
+  /** §6's task-role resolver, as `GatewayOptions.roles` */
+  roles?: Parameters<typeof createGateway>[0]['roles'];
 }
 
 /**
@@ -212,6 +220,7 @@ export function harness(options: HarnessOptions = {}): Harness {
     ...(options.mock === undefined ? {} : { mock: options.mock }),
     ...(options.observe === undefined ? {} : { observe: options.observe }),
     ...(options.concurrency === undefined ? {} : { concurrency: options.concurrency }),
+    ...(options.roles === undefined ? {} : { roles: options.roles }),
   });
   return { clock, keys, profiles, net, gateway };
 }
@@ -227,6 +236,19 @@ export async function addEndpoint(h: Harness, overrides: Partial<NewProfile> = {
     ...overrides,
   });
 }
+
+/** A harness whose network answers with `responders`, in order, and one endpoint profile (`options.profile` over `addEndpoint`'s). */
+export async function endpointHarness(
+  responders: readonly Responder[] = [],
+  options: HarnessOptions & { readonly profile?: Partial<NewProfile> } = {},
+): Promise<Harness & { readonly profile: ProfileView }> {
+  const { profile: overrides, ...rest } = options;
+  const h = harness({ ...rest, net: (rest.net ?? new ScriptedFetch()).push(...responders) });
+  return { ...h, profile: await addEndpoint(h, overrides) };
+}
+
+/** A stream that only finishes: the answer every queued or follow-up call in a timing test gets. */
+export const stopResponse = (): Response => sseResponse([finish('stop'), '[DONE]']);
 
 /** Consumes a stream to the end, keeping whatever arrived before any error. */
 export async function collect(source: AsyncIterable<ChatChunk>): Promise<{ chunks: ChatChunk[]; error?: unknown }> {
