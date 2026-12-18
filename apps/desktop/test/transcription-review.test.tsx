@@ -6,11 +6,7 @@
  * dialog itself (`src/media/TranscriptionReviewDialog.tsx`). No provider key, no DOM, no bus dispatch.
  */
 
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
-import type { ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import type {
   PictureTranscriptionHost,
@@ -19,11 +15,10 @@ import type {
   PictureTranscriptionReviewResult,
 } from '@caotang/harness';
 import type { AssetTranscription, ParagraphAnchor, ReadAssetLink, ReadAssetRecord } from '@caotang/pictures';
-import { addDocument, createEmptyManifest, createProjectState, getBody, type ProjectState } from '@caotang/store';
+import { addDocument, getBody, type ProjectState } from '@caotang/store';
 
 import { TranscriptionReviewBroker } from '../src/app/transcription-review.js';
 import type { ProjectSession } from '../src/app/session.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
 import { TranscriptionReviewDialog } from '../src/media/TranscriptionReviewDialog.js';
 import {
   answerOf,
@@ -32,6 +27,9 @@ import {
   diffSpansOf,
   ghostSegmentsOf,
 } from '../src/media/transcription-review-model.js';
+import { renderMarkup, words } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
+import { projectFixture } from './support/project.js';
 
 const NOW = new Date('2026-10-30T09:00:00.000Z');
 const P1 = 'a_PAGE00001';
@@ -97,6 +95,12 @@ function anchorAt(body: string, needle: string, ordinal: number): ParagraphAncho
 }
 
 const BODY = 'First page text.\n\nSecond page text.';
+
+/** The `source` links of the two pages of a new-document batch into `body`. */
+const pageLinks = (body: string, first = 'First page text.'): ReadAssetLink[] => [
+  sourceLink('l_LINK000001', P1, DOC, anchorAt(body, first, 0), 10),
+  sourceLink('l_LINK000002', P2, DOC, anchorAt(body, 'Second page text.', 1), 20),
+];
 
 /* ------------------------------------------------------------------ *
  * The broker
@@ -196,8 +200,7 @@ describe('TranscriptionReviewBroker', () => {
 
 describe('approvedTextOf', () => {
   const links: readonly ReadAssetLink[] = [
-    sourceLink('l_LINK000001', P1, DOC, anchorAt(BODY, 'First page text.', 0), 10),
-    sourceLink('l_LINK000002', P2, DOC, anchorAt(BODY, 'Second page text.', 1), 20),
+    ...pageLinks(BODY),
     // A link of another role into the same document is not a section boundary.
     { id: 'l_LINK000003', assetId: P3, target: { kind: 'paragraph', nodeId: DOC, anchor: anchorAt(BODY, 'First', 0) }, role: 'reference', order: 30 },
   ];
@@ -227,12 +230,8 @@ describe('approvedTextOf', () => {
 
 describe('approvedTextFromSource against a project state with two pages', () => {
   function stateWithDocument(): ProjectState {
-    const state = createProjectState(createEmptyManifest('Fixture', NOW));
-    addDocument(state, { parentId: 'manuscript', title: 'Transcription', body: BODY, now: NOW, id: DOC });
-    state.manifest.assetLinks = [
-      sourceLink('l_LINK000001', P1, DOC, anchorAt(BODY, 'First page text.', 0), 10),
-      sourceLink('l_LINK000002', P2, DOC, anchorAt(BODY, 'Second page text.', 1), 20),
-    ];
+    const state = projectFixture({ now: NOW, docs: [{ title: 'Transcription', body: BODY, id: DOC }] });
+    state.manifest.assetLinks = pageLinks(BODY);
     return state;
   }
   const sourceOf = (state: ProjectState) => ({ bodyOf: (docId: string) => getBody(state, docId), links: state.manifest.assetLinks });
@@ -254,10 +253,7 @@ describe('approvedTextFromSource against a project state with two pages', () => 
     // And an edit inside the first page’s paragraph, with the next source link re-resolved as the store’s
     // anchor machinery does on edit, moves that page’s boundary with it.
     record.body = 'First page text, rewritten.\n\nSecond page text.';
-    state.manifest.assetLinks = [
-      sourceLink('l_LINK000001', P1, DOC, anchorAt(record.body, 'First page text, rewritten.', 0), 10),
-      sourceLink('l_LINK000002', P2, DOC, anchorAt(record.body, 'Second page text.', 1), 20),
-    ];
+    state.manifest.assetLinks = pageLinks(record.body, 'First page text, rewritten.');
     expect(approvedTextFromSource(P1, expectFirst, sourceOf(state))).toBe('First page text, rewritten.\n\n');
   });
 });
@@ -366,7 +362,7 @@ describe('answerOf', () => {
  * ------------------------------------------------------------------ */
 
 describe('TranscriptionReviewDialog', () => {
-  beforeEach(() => activateEnglish());
+  setupEnglish();
 
   const fakeSession = (state: ProjectState): ProjectSession =>
     ({
@@ -378,18 +374,15 @@ describe('TranscriptionReviewDialog', () => {
     }) as unknown as ProjectSession;
 
   function stateWithPicture(): ProjectState {
-    const state = createProjectState(createEmptyManifest('Fixture', NOW));
+    const state = projectFixture({ now: NOW });
     const record = { id: P1, file: `${P1}.png`, mime: 'image/png', caption: 'Page one', sha256: '0'.repeat(64), bytes: 1000, createdAt: NOW.toISOString() } as unknown as ReadAssetRecord;
     state.manifest.assets = [record];
     return state;
   }
 
-  const render = (node: ReactNode): string => renderToStaticMarkup(<I18nProvider i18n={i18n}>{node}</I18nProvider>);
-  const wordsOf = (html: string): string => html.replace(/<[^>]+>/g, ' ').replace(/[\u2066-\u2069]/g, '').replace(/\s+/g, ' ');
-
   it('renders no review content while the broker holds nothing', () => {
     const broker = new TranscriptionReviewBroker();
-    const html = render(<TranscriptionReviewDialog session={fakeSession(stateWithPicture())} broker={broker} />);
+    const html = renderMarkup(<TranscriptionReviewDialog session={fakeSession(stateWithPicture())} broker={broker} />);
     expect(html).not.toContain('Review the transcription');
   });
 
@@ -400,8 +393,8 @@ describe('TranscriptionReviewDialog', () => {
     const proposal = proposalOf(plan, [{ text: 'the [?quick?] brown fox', secondText: 'the quick red fox' }]);
     void broker.review(proposal);
 
-    const html = render(<TranscriptionReviewDialog session={fakeSession(state)} broker={broker} />);
-    const text = wordsOf(html);
+    const html = renderMarkup(<TranscriptionReviewDialog session={fakeSession(state)} broker={broker} />);
+    const text = words(html);
     expect(text).toContain('Review the transcription');
     expect(text).toContain('Historical handwriting is easy to misread');
     expect(text).toContain('Page 1 of 1');
@@ -425,15 +418,12 @@ describe('TranscriptionReviewDialog', () => {
   it('derives the new-document diff section from the document and its source links', () => {
     const state = stateWithPicture();
     addDocument(state, { parentId: 'manuscript', title: 'Transcription', body: BODY, now: NOW, id: DOC });
-    state.manifest.assetLinks = [
-      sourceLink('l_LINK000001', P1, DOC, anchorAt(BODY, 'First page text.', 0), 10),
-      sourceLink('l_LINK000002', P2, DOC, anchorAt(BODY, 'Second page text.', 1), 20),
-    ];
+    state.manifest.assetLinks = pageLinks(BODY);
     const broker = new TranscriptionReviewBroker();
     const plan = planOf([P1], 'new-document', [{ docId: DOC, anchor: anchorAt(BODY, 'First page text.', 0), at: AT }]);
     void broker.review(proposalOf(plan, ['a fresh read of the first page']));
 
-    const text = wordsOf(render(<TranscriptionReviewDialog session={fakeSession(state)} broker={broker} />));
+    const text = words(renderMarkup(<TranscriptionReviewDialog session={fakeSession(state)} broker={broker} />));
     expect(text).toContain('Diff against the approved text');
     expect(text).toContain('First page text');
     // A new-document review offers the optional title.
@@ -444,7 +434,7 @@ describe('TranscriptionReviewDialog', () => {
     const broker = new TranscriptionReviewBroker();
     const plan = planOf([P1], 'new-document'); // expect: null — first transcription of the page
     void broker.review(proposalOf(plan, ['a first read']));
-    const text = wordsOf(render(<TranscriptionReviewDialog session={fakeSession(stateWithPicture())} broker={broker} />));
+    const text = words(renderMarkup(<TranscriptionReviewDialog session={fakeSession(stateWithPicture())} broker={broker} />));
     expect(text).toContain('No earlier approved text is available for this page');
     expect(text).not.toContain('Diff against the approved text');
   });

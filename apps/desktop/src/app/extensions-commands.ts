@@ -89,10 +89,15 @@ export interface ExtensionStaging {
  * host, never a project's session. Kept out of `createProjectCommandRegistry` on purpose — an extension is app state, so a
  * project's registry has no use for these names, and the applies' code does not belong in every project session.
  */
-export function createExtensionCommandRegistry(options: { readonly clock: ApplyClock; readonly port: ExtensionStorePort; readonly staging: ExtensionStaging }): CommandRegistry {
+export function createExtensionCommandRegistry({ clock, port, staging }: { readonly clock: ApplyClock; readonly port: ExtensionStorePort; readonly staging: ExtensionStaging }): CommandRegistry {
   // Over the bus's descriptor registry: every other command is present as its descriptor and refuses as not wired, so this is a
   // whole registry in type and in fact, and exactly the three extension commands are executable through it.
-  return { ...COMMAND_REGISTRY, ...extensionCommandRegistrations({ clock: options.clock, port: options.port, staging: options.staging }) };
+  return {
+    ...COMMAND_REGISTRY,
+    'extension.install': { descriptor: extensionCommands.extensionInstall, apply: extensionInstallApply(port, staging, clock) },
+    'extension.setEnabled': { descriptor: extensionCommands.extensionSetEnabled, apply: extensionSetEnabledApply(port) },
+    'extension.remove': { descriptor: extensionCommands.extensionRemove, apply: extensionRemoveApply(port) },
+  };
 }
 
 export function createExtensionStaging(): ExtensionStaging {
@@ -112,8 +117,6 @@ export function createExtensionStaging(): ExtensionStaging {
     },
   };
 }
-
-type ExtensionApply<P> = CommandApply<P, unknown>;
 
 function recordOf(bundle: ExtensionBundle, files: ReadonlyMap<string, Uint8Array>, enabled: boolean, installedAt: number): StoredExtension {
   const texts: Record<string, string> = {};
@@ -150,7 +153,7 @@ function refuseUnavailableStorage(port: ExtensionStorePort, target: string): voi
   }
 }
 
-function extensionInstallApply(port: ExtensionStorePort, staging: ExtensionStaging, clock: ApplyClock): ExtensionApply<ExtensionInstallParams> {
+function extensionInstallApply(port: ExtensionStorePort, staging: ExtensionStaging, clock: ApplyClock): CommandApply<ExtensionInstallParams> {
   return async (_state, params, context: ApplyContext) => {
     refuseUnavailableStorage(port, 'stagingId');
     const staged = staging.take(params.stagingId);
@@ -181,13 +184,7 @@ function extensionInstallApply(port: ExtensionStorePort, staging: ExtensionStagi
     // click is the activation).
     // The servers go in before the record commits, so a failure here leaves nothing installed rather than an extension whose
     // servers were never made; either way the writer retries the one click.
-    let createdServers: readonly string[] = [];
-    let skippedServers: readonly string[] = [];
-    if (bundle.servers.length > 0) {
-      const outcome = await port.addServers(bundle.servers);
-      createdServers = outcome.created;
-      skippedServers = outcome.skipped;
-    }
+    const servers = bundle.servers.length > 0 ? await port.addServers(bundle.servers) : { created: [], skipped: [] };
     const record = recordOf(bundle, staged.files, existing?.enabled ?? true, existing?.installedAt ?? clock.now());
     await port.put(record);
     const updating = existing !== undefined;
@@ -201,13 +198,13 @@ function extensionInstallApply(port: ExtensionStorePort, staging: ExtensionStagi
       pin: record.pin,
       update: updating,
       skills: bundle.skills.length,
-      serversCreated: createdServers,
-      serversSkipped: skippedServers,
+      serversCreated: servers.created,
+      serversSkipped: servers.skipped,
     };
   };
 }
 
-function extensionSetEnabledApply(port: ExtensionStorePort): ExtensionApply<ExtensionSetEnabledParams> {
+function extensionSetEnabledApply(port: ExtensionStorePort): CommandApply<ExtensionSetEnabledParams> {
   return async (_state, params, context) => {
     refuseUnavailableStorage(port, 'name');
     const installed = await port.list();
@@ -229,7 +226,7 @@ function extensionSetEnabledApply(port: ExtensionStorePort): ExtensionApply<Exte
   };
 }
 
-function extensionRemoveApply(port: ExtensionStorePort): ExtensionApply<ExtensionRemoveParams> {
+function extensionRemoveApply(port: ExtensionStorePort): CommandApply<ExtensionRemoveParams> {
   return async (_state, params, context) => {
     refuseUnavailableStorage(port, 'name');
     const installed = await port.list();
@@ -242,29 +239,4 @@ function extensionRemoveApply(port: ExtensionStorePort): ExtensionApply<Extensio
     context.report({ affected: [], summary: t`removed the extension “${{ name: params.name }}”` });
     return { name: params.name };
   };
-}
-
-/** The apply, narrowed to the registry's state type (the bus does not type project state; see `commands.ts`'s `narrow`). */
-function narrow<P>(apply: ExtensionApply<P>): CommandApply<P, unknown> {
-  return apply as CommandApply<P, unknown>;
-}
-
-/**
- * The extension registrations, for the store's registry. `extension.install` is registered only when the host injects its
- * staging; all three need the storage port, because the store cannot know where an app keeps its settings.
- */
-export function extensionCommandRegistrations(options: {
-  readonly clock: ApplyClock;
-  readonly port?: ExtensionStorePort;
-  readonly staging?: ExtensionStaging;
-}): Partial<CommandRegistry> {
-  const registrations: Partial<CommandRegistry> = {};
-  if (options.port !== undefined) {
-    registrations['extension.setEnabled'] = { descriptor: extensionCommands.extensionSetEnabled, apply: narrow(extensionSetEnabledApply(options.port)) };
-    registrations['extension.remove'] = { descriptor: extensionCommands.extensionRemove, apply: narrow(extensionRemoveApply(options.port)) };
-    if (options.staging !== undefined) {
-      registrations['extension.install'] = { descriptor: extensionCommands.extensionInstall, apply: narrow(extensionInstallApply(options.port, options.staging, options.clock)) };
-    }
-  }
-  return registrations;
 }

@@ -27,8 +27,8 @@
 
 import { plural, t } from '@lingui/core/macro';
 import { DETERMINISTIC_CHECK_IDS, type DeterministicCheckId } from '@caotang/coherence';
-import type { PlanStep } from '@caotang/harness';
 import { recurringRunTable, stepRecurringRun, type RecurringRunState, type RecurringRunEvent } from './recurring-state.js';
+import { messageOf } from '@caotang/ids';
 import { requestInkCompilerFor } from './ink-compiler.js';
 import {
   TASKS_LIMIT,
@@ -38,7 +38,6 @@ import {
   effectiveMode,
   effectiveWhenDue,
   newTaskId,
-  planText,
   readPlanText,
   selfStartProblem,
   usesModel,
@@ -48,112 +47,20 @@ import {
   type TaskRunRecord,
   type TaskSchedule,
   type TasksFile,
-  type Weekday,
-  type WhenDue,
 } from '@caotang/tasks';
 
 import type { AgentController } from './agent.js';
+import { draftOf, planSelfStartNote, selfStartNote, taskOf, type TaskDraft } from './recurring-draft.js';
 import type { ProjectSession } from './session.js';
 import { TaskConsents } from './task-consents.js';
 import { TaskRuns } from './task-runs.js';
+import type { TaskQueueStatus } from './task-store.js';
 import type { TasksStatus } from './tasks-io.js';
 
 /** How often the due tasks are looked at while the tab is visible. */
 export const EVALUATE_EVERY_MS = 60_000;
 
-/** The sentence an instruction saved as `run` gets in the panel: planning it unattended is not built yet. */
-export function selfStartNote(): string {
-  return t`An instruction needs a plan before it can start by itself. Give this task a plan, or run it when it is offered.`;
-}
-
-/** A valid first plan for the editor: a scan step, so a writer who chooses Run a plan starts from steps that parse and can edit them. */
-export function planStarter(): string {
-  return planText([{ tool: 'coherence.scan', params: { scope: { mode: 'changed' } }, expect: t`A scan is recorded` }]);
-}
-
-/** What a plan saved as `run` is told about its allowance: none yet, or voided by an edit. */
-export function planSelfStartNote(consent: 'none' | 'stale' = 'none'): string {
-  return consent === 'none'
-    ? t`This plan is offered when it is due. Allow it to start by itself to stage its drafts in the Inbox for your review.`
-    : t`This task changed since you allowed it to start by itself, so it is offered until you allow it again.`;
-}
-
-/** What the writer fills in to make or change a task. Every field is the text of a control. */
-export interface TaskDraft {
-  readonly name: string;
-  readonly body: TaskBody['kind'];
-  /** The instruction of an `intent` task. */
-  readonly text: string;
-  /** The steps of a `plan` task, as the JSON the writer edits (`planText`). */
-  readonly steps: string;
-  /** What a `scan` task looks at. */
-  readonly scope: 'full' | 'changed';
-  readonly schedule: TaskSchedule['kind'];
-  readonly at: string;
-  readonly day: Weekday;
-  readonly whenDue: WhenDue;
-  readonly permission: TaskPermission;
-  /** The cap on model calls, as typed; empty means none. */
-  readonly maxModelCalls: string;
-}
-
-export const EMPTY_DRAFT: TaskDraft = {
-  name: '',
-  body: 'intent',
-  text: '',
-  steps: '',
-  scope: 'changed',
-  schedule: 'daily',
-  at: '09:00',
-  day: 'mon',
-  whenDue: 'offer',
-  permission: 'ask',
-  maxModelCalls: '',
-};
-
-export function draftOf(task: AgentTask): TaskDraft {
-  return {
-    name: task.name,
-    body: task.body.kind,
-    text: task.body.kind === 'intent' ? task.body.text : '',
-    steps: task.body.kind === 'plan' ? planText(task.body.steps) : '',
-    scope: task.body.kind === 'scan' ? task.body.scope : 'changed',
-    schedule: task.schedule.kind,
-    at: task.schedule.kind === 'daily' || task.schedule.kind === 'weekly' ? task.schedule.at : '09:00',
-    day: task.schedule.kind === 'weekly' ? task.schedule.day : 'mon',
-    whenDue: task.whenDue,
-    permission: task.permission,
-    maxModelCalls: task.maxModelCalls === undefined ? '' : String(task.maxModelCalls),
-  };
-}
-
-/** The task a draft describes. `steps` are the plan's, already read from `draft.steps` by `readPlanText`; `existing` supplies the enabled switch and a scan's checks. */
-export function taskOf(draft: TaskDraft, id: string, existing?: AgentTask, steps: readonly PlanStep[] = []): AgentTask {
-  const body: TaskBody =
-    draft.body === 'intent'
-      ? { kind: 'intent', text: draft.text.trim() }
-      : draft.body === 'scan'
-        ? { kind: 'scan', scope: draft.scope, ...(existing?.body.kind === 'scan' && existing.body.checks !== undefined ? { checks: existing.body.checks } : {}) }
-        : { kind: 'plan', steps };
-  const schedule: TaskSchedule =
-    draft.schedule === 'daily'
-      ? { kind: 'daily', at: draft.at }
-      : draft.schedule === 'weekly'
-        ? { kind: 'weekly', day: draft.day, at: draft.at }
-        : { kind: draft.schedule };
-  // A scan calls no model, so a cap typed before the writer chose a scan is not kept.
-  const cap = draft.body === 'scan' || draft.maxModelCalls.trim() === '' ? undefined : Number(draft.maxModelCalls);
-  return {
-    id,
-    name: draft.name.trim(),
-    enabled: existing?.enabled ?? true,
-    schedule,
-    whenDue: draft.whenDue,
-    body,
-    permission: draft.permission,
-    ...(cap === undefined ? {} : { maxModelCalls: cap }),
-  };
-}
+export { EMPTY_DRAFT, draftOf, planSelfStartNote, planStarter, selfStartNote, taskOf, type TaskDraft } from './recurring-draft.js';
 
 export interface RunView extends TaskRunRecord {
   /** A Restore to before this run can be offered: the app still holds the turn and it wrote something. */
@@ -237,6 +144,28 @@ function defaultEvery(tick: () => void, ms: number): () => void {
 
 const cut = (text: string, limit = 280): string => (text.length <= limit ? text : `${text.slice(0, limit - 1).trimEnd()}…`);
 
+/** The history status a queued run of a recurring task is recorded under, by the queue's status; any other status is `queued`. */
+const STAGED_RUN_STATUS: Partial<Record<TaskQueueStatus, TaskRunRecord['status']>> = {
+  ready: 'ready',
+  applied: 'done',
+  completed: 'done',
+  failed: 'failed',
+  cancelled: 'stopped',
+  interrupted: 'stopped',
+};
+
+/** The queue statuses of a run still staging: a due task is not started again while one is. */
+const STAGING: ReadonlySet<TaskQueueStatus> = new Set<TaskQueueStatus>(['queued', 'starting', 'running', 'cancelling', 'interrupted']);
+
+/**
+ * Where the controller stands with the panel. `opening` reads the histories and consents; the object itself is the attach's identity,
+ * so an attach overtaken by a detach and a new attach (React runs an effect twice in development) does nothing once its reads land.
+ */
+type Attachment =
+  | { readonly kind: 'detached' }
+  | { readonly kind: 'opening' }
+  | { readonly kind: 'attached'; readonly stop: readonly (() => void)[] };
+
 /* lingui-set comment="Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count." */
 
 export class RecurringTasks {
@@ -244,19 +173,16 @@ export class RecurringTasks {
   private consents: TaskConsents | null;
   private readonly listeners = new Set<() => void>();
   private snapshotValue: RecurringSnapshot;
-  private attached = false;
-  /** Counts the attaches, so one that was overtaken by a detach and a new attach (React runs an effect twice in development) does nothing. */
-  private generation = 0;
-  private runsOpening: Promise<TaskRuns> | null = null;
-  private consentsOpening: Promise<TaskConsents> | null = null;
-  /** Consented runs staging in the background queue: recurring task id to queue task id. Settled ones are recorded and removed. */
+  private attachment: Attachment = { kind: 'detached' };
+  /** One read of the histories and consents however many times the panel attaches. */
+  private stores: Promise<readonly [TaskRuns, TaskConsents]> | null = null;
+  /** Records the settled staged runs one pass at a time. */
   private recordWork: Promise<void> = Promise.resolve();
+  /** Consented plans being handed to the background queue, by recurring task id. */
   private readonly starting = new Map<string, AbortController>();
   private readonly disabling = new Set<string>();
+  /** The project's first evaluation has run: a task due on open is offered once per open, not once per attach. */
   private opened = false;
-  private stopTimer: (() => void) | null = null;
-  private stopVisibility: (() => void) | null = null;
-  private stopAgent: (() => void) | null = null;
   /** The tasks the writer has been offered and has not yet run or skipped. */
   private readonly offered = new Set<string>();
   /** The offers a screen reader has been told about. */
@@ -266,6 +192,8 @@ export class RecurringTasks {
   private announcement = '';
   private message: string | null = null;
   private evaluating = false;
+
+  private now = (): Date => (this.options.now ?? (() => new Date()))();
 
   private moveRun(event: RecurringRunEvent): void {
     const previous = this.run;
@@ -293,57 +221,53 @@ export class RecurringTasks {
     for (const listener of this.listeners) listener();
   }
 
+  /** Says why the last action did not do what was asked. */
+  private say(message: string): void {
+    this.message = message;
+    this.bump();
+  }
+
   /** The panel that shows the tasks is on screen: read the histories, look at what is due as the project opens, and keep looking while the tab is visible. */
   async attach(): Promise<void> {
-    if (this.attached) return;
-    this.attached = true;
-    const generation = (this.generation += 1);
-    if (this.runs === null) {
-      // One read of the histories however many times the panel attaches.
-      this.runsOpening ??= TaskRuns.open(this.options.session.projectId);
-      const runs = await this.runsOpening;
-      if (generation !== this.generation) return;
-      this.runs = runs;
+    if (this.attachment.kind !== 'detached') return;
+    const opening: Attachment = { kind: 'opening' };
+    this.attachment = opening;
+    if (this.runs === null || this.consents === null) {
+      const { runs, consents } = this;
+      const projectId = this.options.session.projectId;
+      this.stores ??= (async () => [runs ?? (await TaskRuns.open(projectId)), consents ?? (await TaskConsents.open(projectId))] as const)();
+      const [openedRuns, openedConsents] = await this.stores;
+      if (this.attachment !== opening) return;
+      this.runs = openedRuns;
+      this.consents = openedConsents;
     }
-    if (this.consents === null) {
-      this.consentsOpening ??= TaskConsents.open(this.options.session.projectId);
-      const consents = await this.consentsOpening;
-      if (generation !== this.generation) return;
-      this.consents = consents;
-    }
-    const every = this.options.every ?? defaultEvery;
-    this.stopTimer = every(() => void this.tick(), EVALUATE_EVERY_MS);
+    const stop = [(this.options.every ?? defaultEvery)(() => void this.tick(), EVALUATE_EVERY_MS)];
     // Back in the tab after a while away: look at once rather than at the next minute.
     const onVisible = (): void => void this.tick();
     if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
       document.addEventListener('visibilitychange', onVisible);
-      this.stopVisibility = () => document.removeEventListener('visibilitychange', onVisible);
+      stop.push(() => document.removeEventListener('visibilitychange', onVisible));
     }
     // A turn that ends, or a restore, changes what a run's row can offer.
-    this.stopAgent = this.options.agent.subscribe(() => {
+    stop.push(this.options.agent.subscribe(() => {
       void this.recordSettledStaging();
       this.bump();
-    });
-    const opening = !this.opened;
+    }));
+    this.attachment = { kind: 'attached', stop };
+    const first = !this.opened;
     this.opened = true;
-    await this.evaluate(opening);
+    await this.evaluate(first);
   }
 
   /** The panel is gone. A run already started finishes and is recorded; nothing new starts. */
   detach(): void {
-    this.attached = false;
     for (const abort of this.starting.values()) abort.abort();
-    this.generation += 1;
-    this.stopTimer?.();
-    this.stopTimer = null;
-    this.stopVisibility?.();
-    this.stopVisibility = null;
-    this.stopAgent?.();
-    this.stopAgent = null;
+    if (this.attachment.kind === 'attached') for (const stop of this.attachment.stop) stop();
+    this.attachment = { kind: 'detached' };
   }
 
   private async tick(): Promise<void> {
-    if (!this.attached || !(this.options.visible ?? defaultVisible)()) return;
+    if (this.attachment.kind !== 'attached' || !(this.options.visible ?? defaultVisible)()) return;
     await this.evaluate(false);
   }
 
@@ -373,7 +297,7 @@ export class RecurringTasks {
     try {
       await this.recordSettledStaging();
       const file = this.file();
-      const now = (this.options.now ?? (() => new Date()))();
+      const now = this.now();
       const timeZone = (this.options.timeZone ?? (() => Intl.DateTimeFormat().resolvedOptions().timeZone))();
       const live = new Set(file.tasks.filter((task) => task.enabled && task.problem === undefined).map((task) => task.id));
       for (const id of [...this.offered]) if (!live.has(id)) this.offered.delete(id);
@@ -424,8 +348,7 @@ export class RecurringTasks {
     if (!queued.ok) {
       if (queued.cancelled === true) { this.bump(); return; }
       this.offered.add(task.id);
-      this.message = queued.reason;
-      this.bump();
+      this.say(queued.reason);
       return;
     }
     await this.recordSettledStaging();
@@ -440,10 +363,7 @@ export class RecurringTasks {
       for (const view of this.options.agent.taskViews()) {
         const taskId = view.recurringTaskId;
         if (taskId === null || this.taskById(taskId) === undefined) continue;
-        const status: TaskRunRecord['status'] =
-          view.status === 'ready' ? 'ready' : view.status === 'applied' || view.status === 'completed' ? 'done'
-          : view.status === 'failed' ? 'failed' : view.status === 'cancelled' || view.status === 'interrupted' ? 'stopped' : 'queued';
-        const record = this.recordOf({ id: taskId }, 'due', status, view.statusText, {
+        const record = this.recordOf({ id: taskId }, 'due', STAGED_RUN_STATUS[view.status] ?? 'queued', view.statusText, {
           at: new Date(view.createdAt).toISOString(), queueTaskId: view.id,
           requests: view.used, promptTokens: view.promptTokens, completionTokens: view.completionTokens,
         });
@@ -456,8 +376,7 @@ export class RecurringTasks {
   }
 
   private isStaging(taskId: string): boolean {
-    return this.starting.has(taskId) || this.options.agent.taskViews().some((view) =>
-      view.recurringTaskId === taskId && ['queued', 'starting', 'running', 'cancelling', 'interrupted'].includes(view.status));
+    return this.starting.has(taskId) || this.options.agent.taskViews().some((view) => view.recurringTaskId === taskId && STAGING.has(view.status));
   }
 
   private async cancelStaging(taskId: string): Promise<void> {
@@ -478,16 +397,7 @@ export class RecurringTasks {
     if (task === undefined || this.runs === null) return;
     await this.cancelStaging(id);
     this.offered.delete(id);
-    await this.runs.record({
-      taskId: id,
-      at: (this.options.now ?? (() => new Date()))().toISOString(),
-      status: 'skipped',
-      trigger: 'due',
-      summary: t`Skipped by you.`,
-      requests: 0,
-      promptTokens: 0,
-      completionTokens: 0,
-    });
+    await this.runs.record(this.recordOf(task, 'due', 'skipped', t`Skipped by you.`));
     this.announcement = t`Skipped ${{ name: task.name }}.`;
     this.bump();
   }
@@ -496,32 +406,18 @@ export class RecurringTasks {
     const task = this.taskById(id);
     if (task === undefined || this.runs === null) return;
     this.message = null;
-    if (this.running !== null || this.isStaging(id)) {
-      this.message = t`Another task is running. Run this one when it has finished.`;
-      this.bump();
-      return;
-    }
+    if (this.running !== null || this.isStaging(id)) return this.say(t`Another task is running. Run this one when it has finished.`);
     const problem = task.problem ?? checkTask(task);
-    if (problem !== undefined) {
-      this.message = t`${{ name: task.name }} cannot run: ${problem}`;
-      this.bump();
-      return;
-    }
+    if (problem !== undefined) return this.say(t`${{ name: task.name }} cannot run: ${problem}`);
     const blocked = task.body.kind === 'scan' ? this.scanBlockReason() : null;
-    if (blocked !== null) {
-      this.message = blocked;
-      this.bump();
-      return;
-    }
+    if (blocked !== null) return this.say(blocked);
     this.moveRun({ type: 'start', taskId: id });
     let record: TaskRunRecord;
     try {
       const execution = this.execute(task, trigger);
       if (execution === null) {
         this.moveRun({ type: 'finish', taskId: id });
-        this.message = t`The agent is working on another turn. Run the task when it has finished.`;
-        this.bump();
-        return;
+        return this.say(t`The agent is working on another turn. Run the task when it has finished.`);
       }
       const wasOffered = this.offered.has(id);
       this.offered.delete(id);
@@ -535,7 +431,7 @@ export class RecurringTasks {
       }
       record = completed;
     } catch (error) {
-      record = this.recordOf(task, trigger, 'failed', t`The run stopped unexpectedly: ${{ error: error instanceof Error ? error.message : String(error) }}`);
+      record = this.recordOf(task, trigger, 'failed', t`The run stopped unexpectedly: ${{ error: messageOf(error) }}`);
     }
     this.moveRun({ type: 'record', taskId: id });
     try {
@@ -550,7 +446,7 @@ export class RecurringTasks {
   private recordOf(task: { readonly id: string }, trigger: TaskRunRecord['trigger'], status: TaskRunRecord['status'], summary: string, extra: Partial<TaskRunRecord> = {}): TaskRunRecord {
     return {
       taskId: task.id,
-      at: (this.options.now ?? (() => new Date()))().toISOString(),
+      at: this.now().toISOString(),
       status,
       trigger,
       summary: cut(summary),
@@ -641,8 +537,8 @@ export class RecurringTasks {
     if (refusal !== undefined) return refusal;
     if (existing !== undefined && bodyHash(existing) !== bodyHash(task)) {
       await this.cancelStaging(task.id);
-      const revokeFailure = await this.consents?.revoke(task.id);
-      if (revokeFailure !== undefined && revokeFailure !== null) return revokeFailure;
+      const revokeFailure = (await this.consents?.revoke(task.id)) ?? null;
+      if (revokeFailure !== null) return revokeFailure;
     }
     const failure = await home.save({ ...file, tasks: existing === undefined ? [...file.tasks, task] : file.tasks.map((entry) => (entry.id === task.id ? task : entry)) });
     this.bump();
@@ -668,14 +564,14 @@ export class RecurringTasks {
     const file = this.file();
     if (home === null || !file.tasks.some((task) => task.id === id)) return t`That task is gone.`;
     if (this.running === id) {
-      this.message = t`That task is running. Delete it when it has finished.`;
-      this.bump();
-      return this.message;
+      const running = t`That task is running. Delete it when it has finished.`;
+      this.say(running);
+      return running;
     }
     this.offered.delete(id);
     await this.cancelStaging(id);
-    const revokeFailure = await this.consents?.revoke(id);
-    if (revokeFailure !== undefined && revokeFailure !== null) return revokeFailure;
+    const revokeFailure = (await this.consents?.revoke(id)) ?? null;
+    if (revokeFailure !== null) return revokeFailure;
     const failure = await home.save({ ...file, tasks: file.tasks.filter((task) => task.id !== id) });
     if (failure !== null) { this.bump(); return failure; }
     await this.runs?.forget(id);
@@ -696,7 +592,7 @@ export class RecurringTasks {
     if (task.body.kind !== 'plan' || selfStartProblem(task) !== undefined || task.whenDue !== 'run') {
       return t`Only an eligible plan set to start by itself can be allowed. Model plans also need a call limit.`;
     }
-    const failure = await this.consents.grant(id, bodyHash(task), (this.options.now ?? (() => new Date()))().toISOString());
+    const failure = await this.consents.grant(id, bodyHash(task), this.now().toISOString());
     const current = this.taskById(id);
     if (failure === null && (current === undefined || bodyHash(current) !== expectedHash)) {
       const revokeFailure = await this.consents.revoke(id);

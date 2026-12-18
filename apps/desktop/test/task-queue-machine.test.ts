@@ -2,34 +2,20 @@ import { describe, expect, it, vi } from 'vitest';
 import { i18n } from '@lingui/core';
 
 import type { PlanStep, StageOnlyResult } from '@caotang/harness';
-import type { AppDb } from '../src/app/app-db.js';
 import { TaskQueue, type TaskAgentFactory } from '../src/app/task-queue.js';
 import { TaskStore, asTaskRecord, type TaskRecord } from '../src/app/task-store.js';
 import { viewOf } from '../src/app/task-model.js';
 import type { ProjectState } from '@caotang/store';
 import { messages as german } from '../src/i18n/locales/de/messages.po';
+import { deferred } from './support/async.js';
+import { expectOk } from './support/narrow.js';
+import { memoryDb } from './support/session.js';
 
 const PROJECT = 'p_TASKPROJ01';
 const step: PlanStep = { tool: 'scene.draft', params: { doc: 'Scene', instruction: 'Open.', mode: 'draft' }, expect: 'A draft' };
 
-function deferred() {
-  let resolve = () => {};
-  const promise = new Promise<void>((done) => { resolve = done; });
-  return { promise, resolve };
-}
-
 function setup(agentFor: TaskAgentFactory = () => 'No provider.') {
-  const rows = new Map<string, unknown>();
-  const db: AppDb = {
-    async get<T>(key: string) { return structuredClone(rows.get(key)) as T | undefined; },
-    async put(key, value) { rows.set(key, structuredClone(value)); },
-    async list<T>(prefix: string) {
-      return [...rows].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) as T }));
-    },
-    async delete(key) { rows.delete(key); },
-    close() {},
-  };
-  const store = new TaskStore(db);
+  const store = new TaskStore(memoryDb());
   const saved: TaskRecord[] = [];
   const save = store.save.bind(store);
   const entered = deferred();
@@ -58,8 +44,7 @@ describe('the background task status machine', () => {
     expect(h.queue.snapshot()[0]).toMatchObject({ status: 'running', phase: 'starting' });
     await h.queue.cancel('task_TEST000001');
     expect(h.queue.snapshot()[0]?.phase).toBe('cancelling');
-    const task = h.queue.snapshot()[0];
-    if (task === undefined) throw new Error('The queued task is missing.');
+    const task = h.queue.snapshot()[0]!;
     expect(viewOf(task, {} as ProjectState)).toMatchObject({ status: 'cancelling', statusText: 'Cancelling…', canCancel: false, canResume: false, canDismiss: false });
     i18n.load('de', german);
     i18n.activate('de');
@@ -182,21 +167,10 @@ describe('the background task status machine', () => {
 
 describe('an unattended task whose agent never initializes', () => {
   it('reaches failed from queued, rather than stranding there', async () => {
-    const rows = new Map<string, unknown>();
-    const db: AppDb = {
-      async get<T>(key: string) { return structuredClone(rows.get(key)) as T | undefined; },
-      async put(key, value) { rows.set(key, structuredClone(value)); },
-      async list<T>(prefix: string) {
-        return [...rows].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value: structuredClone(value) as T }));
-      },
-      async delete(key) { rows.delete(key); },
-      close() {},
-    };
-    const store = new TaskStore(db);
-    const queue = new TaskQueue({ projectId: PROJECT, store, agentFor: () => 'No provider.', foregroundBusy: () => false, locksAvailable: () => true, newId: () => 'task_TEST000002' });
+    const queue = new TaskQueue({ projectId: PROJECT, store: new TaskStore(memoryDb()), agentFor: () => 'No provider.', foregroundBusy: () => false, locksAvailable: () => true, newId: () => 'task_TEST000002' });
     await queue.open();
     const queued = await queue.enqueueUnattended('write the scene', 4);
-    if (!queued.ok) throw new Error('enqueue refused');
+    expectOk(queued);
     // The unattended driver fires fail when its provider cannot initialize (agent.ts startUnattended): the machine
     // must carry a queued task to terminal rather than stranding it, because the pump never picks an unattended task up.
     await queue.advanceUnattended(queued.task.id, 'fail');

@@ -12,7 +12,7 @@
 
 import { MODEL_BACKED_TOOLS, contextOverridesOk, estimatedStepCalls, mergePreviews, stagedOf, type ContextOverrides, type PlanStep, type PromptPreview, type StepRevisions } from '@caotang/harness';
 import { LLM_CATEGORIES, type ReviewCheckpoint } from '@caotang/coherence';
-import { isIdWithPrefix, newId } from '@caotang/ids';
+import { isIdWithPrefix, isRecord as isObject, newId } from '@caotang/ids';
 import type { MachineTable } from '@caotang/machine';
 
 import { activeAppDb, type AppDb } from './app-db.js';
@@ -134,13 +134,17 @@ export const taskKey = (projectId: string, id: string): string => `${taskPrefix(
 /** A fresh id: `task_` and ten Crockford base32 characters. */
 export const newTaskId = (): string => newId('task');
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
 const isCategory = (value: unknown): boolean => typeof value === 'string' && (LLM_CATEGORIES as readonly string[]).includes(value);
 const categoriesOk = (value: unknown): boolean => isStrings(value) && value.length > 0 && value.every(isCategory);
 const sameStrings = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((item, index) => item === b[index]);
-const isVerdict = (value: unknown): boolean => value === 'contradictory' || value === 'consistent' || value === 'unclear';
+/** A check that `value` is one of `options`. */
+const oneOf = (...options: readonly unknown[]) => (value: unknown): boolean => options.includes(value);
+const isVerdict = oneOf('contradictory', 'consistent', 'unclear');
+const isOutcome = oneOf('complete', 'partial');
+const isUsageSource = oneOf('reported', 'estimated', 'unknown');
+const isItemState = oneOf('pending', 'staged', 'failed');
 
 function plannedDocumentOk(value: unknown): boolean {
   return isObject(value) && typeof value['docId'] === 'string' && typeof value['title'] === 'string' && isCount(value['estimatedTokens']) && typeof value['truncated'] === 'boolean' && isStrings(value['codexDropped']) && isStrings(value['storyDropped']);
@@ -182,49 +186,55 @@ function reviewApprovalOk(value: unknown): boolean {
 function reviewCheckpointOk(value: unknown): boolean {
   if (!isObject(value)) return false;
   if (!isStrings(value['extractedDocIds']) || !isCount(value['verifiedBatches']) || !isCount(value['promptTokens']) || !isCount(value['completionTokens']) || !isStrings(value['notes']) || !isStrings(value['evaluated'])) return false;
-  if (value['status'] !== 'complete' && value['status'] !== 'partial') return false;
+  if (!isOutcome(value['status'])) return false;
   if (value['verifiedPairs'] !== undefined && !isStrings(value['verifiedPairs'])) return false;
   if (!Array.isArray(value['spans']) || !value['spans'].every(spanOk)) return false;
   if (!Array.isArray(value['verdicts']) || !value['verdicts'].every(verdictOk)) return false;
   const usage = value['usageByPair'];
   if (!isObject(usage) || !Object.values(usage).every((entry) => isObject(entry) && isCount(entry['promptTokens']) && isCount(entry['completionTokens']))) return false;
-  const hasCalls = value['modelCalls'] !== undefined;
-  const hasSource = value['usageSource'] !== undefined;
-  if (hasCalls !== hasSource) return false;
-  if (hasCalls && !isCount(value['modelCalls'])) return false;
-  if (hasSource && value['usageSource'] !== 'reported' && value['usageSource'] !== 'estimated' && value['usageSource'] !== 'unknown') return false;
-  return true;
+  // The call count and its source are stored together or not at all.
+  if (value['modelCalls'] === undefined) return value['usageSource'] === undefined;
+  return isCount(value['modelCalls']) && isUsageSource(value['usageSource']);
 }
 
 function reviewReportOk(value: unknown): boolean {
   if (!isObject(value)) return false;
-  if (typeof value['runId'] !== 'string' || (value['outcome'] !== 'complete' && value['outcome'] !== 'partial') || !isCount(value['findingsCount']) || !isStrings(value['scopeTitles']) || typeof value['routeLabel'] !== 'string') return false;
+  if (typeof value['runId'] !== 'string' || !isOutcome(value['outcome']) || !isCount(value['findingsCount']) || !isStrings(value['scopeTitles']) || typeof value['routeLabel'] !== 'string') return false;
   const usage = value['usage'];
   if (!isObject(usage) || !isCount(usage['modelCalls']) || !isCount(usage['promptTokens']) || !isCount(usage['completionTokens'])) return false;
-  return usage['source'] === 'reported' || usage['source'] === 'estimated' || usage['source'] === 'unknown';
+  return isUsageSource(usage['source']);
 }
+
+/** The review fields a task may carry only as a review or mixed task. */
+const REVIEW_FIELDS: Readonly<Record<string, (value: unknown) => boolean>> = {
+  review: reviewApprovalOk,
+  reviewCheckpoint: reviewCheckpointOk,
+  report: reviewReportOk,
+  reviewPhase: oneOf('extracting', 'verifying', 'publishing'),
+  reviewProgress: (value) => isObject(value) && isCount(value['done']) && isCount(value['total']),
+  reviewRunId: (value) => typeof value === 'string',
+};
+
+/** Each optional field a task record may carry, and the check its value must pass when present. */
+const OPTIONAL_FIELDS: Readonly<Record<string, (value: unknown) => boolean>> = {
+  kind: oneOf('draft', 'review', 'mixed', 'unattended'),
+  ...REVIEW_FIELDS,
+  acknowledged: (value) => typeof value === 'boolean',
+  skills: oneOf('independent'),
+};
 
 function reviewMetadataOk(value: Record<string, unknown>): boolean {
   const kind = value['kind'];
-  if (kind !== undefined && kind !== 'draft' && kind !== 'review' && kind !== 'mixed' && kind !== 'unattended') return false;
-  if (value['review'] !== undefined && !reviewApprovalOk(value['review'])) return false;
-  if (value['reviewCheckpoint'] !== undefined && !reviewCheckpointOk(value['reviewCheckpoint'])) return false;
-  if (value['report'] !== undefined && !reviewReportOk(value['report'])) return false;
-  if (value['reviewPhase'] !== undefined && value['reviewPhase'] !== 'extracting' && value['reviewPhase'] !== 'verifying' && value['reviewPhase'] !== 'publishing') return false;
-  if (value['reviewProgress'] !== undefined && (!isObject(value['reviewProgress']) || !isCount(value['reviewProgress']['done']) || !isCount(value['reviewProgress']['total']))) return false;
-  if (value['reviewRunId'] !== undefined && typeof value['reviewRunId'] !== 'string') return false;
-  if (value['acknowledged'] !== undefined && typeof value['acknowledged'] !== 'boolean') return false;
+  if (!Object.entries(OPTIONAL_FIELDS).every(([field, ok]) => value[field] === undefined || ok(value[field]))) return false;
   if (value['recurringTaskId'] !== undefined) {
     if (typeof value['recurringTaskId'] !== 'string' || !isIdWithPrefix('t', value['recurringTaskId'])) return false;
     if (typeof value['recurringHash'] !== 'string' || !/^[a-f0-9]{64}$/.test(value['recurringHash'])) return false;
     if (value['recurringPermission'] !== 'read-only' && value['recurringPermission'] !== 'ask') return false;
     if (value['reservedCalls'] !== undefined && (!isCount(value['reservedCalls']) || (value['reservedCalls'] as number) + (value['used'] as number) > (value['cap'] as number))) return false;
   } else if (value['recurringHash'] !== undefined || value['recurringPermission'] !== undefined || value['reservedCalls'] !== undefined) return false;
-  if (value['skills'] !== undefined && value['skills'] !== 'independent') return false;
-  if ((kind === 'review' || kind === 'mixed') && !reviewApprovalOk(value['review'])) return false;
-  const carriesReview = value['review'] !== undefined || value['reviewCheckpoint'] !== undefined || value['report'] !== undefined || value['reviewPhase'] !== undefined || value['reviewProgress'] !== undefined || value['reviewRunId'] !== undefined;
-  if (carriesReview && kind !== 'review' && kind !== 'mixed') return false;
-  return true;
+  const reviewing = kind === 'review' || kind === 'mixed';
+  if (reviewing && !reviewApprovalOk(value['review'])) return false;
+  return reviewing || Object.keys(REVIEW_FIELDS).every((field) => value[field] === undefined);
 }
 
 /** A stored value as a task record, or `undefined` when it is not shaped like one. */
@@ -239,13 +249,7 @@ export function asTaskRecord(value: unknown, projectId: string): TaskRecord | un
   }
   if (!['createdAt', 'updatedAt'].every((field) => Number.isFinite(new Date(value[field] as number).getTime()))) return undefined;
   const stepsOk = steps.every((step) => isObject(step) && typeof step['tool'] === 'string' && isObject(step['params']) && typeof step['expect'] === 'string' && (step['contextOverrides'] === undefined || contextOverridesOk(step['contextOverrides'])));
-  const itemsOk = items.every(
-    (item) =>
-      isObject(item) &&
-      typeof item['key'] === 'string' &&
-      isCount(item['step']) &&
-      (item['state'] === 'pending' || item['state'] === 'staged' || item['state'] === 'failed'),
-  );
+  const itemsOk = items.every((item) => isObject(item) && typeof item['key'] === 'string' && isCount(item['step']) && isItemState(item['state']));
   return stepsOk && itemsOk && reviewMetadataOk(value) ? (value as unknown as TaskRecord) : undefined;
 }
 
@@ -345,12 +349,7 @@ export class TaskStore {
   async list(projectId: string): Promise<TaskRecord[]> {
     if (this.db === null) return [];
     const rows = await this.db.list<unknown>(taskPrefix(projectId));
-    const tasks: TaskRecord[] = [];
-    for (const row of rows) {
-      const task = asTaskRecord(row.value, projectId);
-      if (task !== undefined) tasks.push(task);
-    }
-    return tasks.sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
+    return rows.flatMap((row) => asTaskRecord(row.value, projectId) ?? []).sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
   }
 
   async save(task: TaskRecord): Promise<void> {

@@ -18,6 +18,7 @@ import { renderRef } from '../i18n/render-ref.js';
 import { formatterLocale } from '../i18n/format-locale.js';
 
 import { nodeById, type ProjectState } from '@caotang/store';
+import { isRecord } from '@caotang/ids';
 
 export { wordDiff };
 
@@ -72,12 +73,6 @@ export interface ShotsPreviewView {
   readonly lines: readonly string[];
   readonly notes: readonly string[];
 }
-
-/**
- * The tools whose card shows the old and the new text as a word-by-word difference: the notes of a document, a memory note, and CAOTANG.md.
- * Each sends `{doc, before, after}` (agent-harness §3).
- */
-const TEXT_DIFF_TOOLS: ReadonlySet<string> = new Set(['notes.replace', 'memory.write', 'instructions.propose']);
 
 /** What `notes.replace` does to a document's notes, word by word, old to new (agent-harness §3). */
 export interface NotesPreviewView {
@@ -231,10 +226,6 @@ function changeWordsOf(change: string): string {
   return word === undefined ? change : i18n._(word);
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function transcriptionRouteOf(value: unknown): TranscriptionRouteView | undefined {
   if (!isRecord(value) || typeof value['label'] !== 'string' || typeof value['model'] !== 'string') return undefined;
   return { label: value['label'], model: value['model'] };
@@ -253,13 +244,19 @@ function textsOf(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
 }
 
+/** A preview's text field, or `fallback` when it holds no text. */
+const textOf = (value: unknown, fallback = ''): string => (typeof value === 'string' ? value : fallback);
+
+/** A preview's number field, or 0 when it holds no number. */
+const numberOf = (value: unknown): number => (typeof value === 'number' ? value : 0);
+
 function titleOf(state: ProjectState, id: string): string {
   return nodeById(state, id)?.title ?? i18n._(MISSING_NODE);
 }
 
 /** A place in the tree as the restructure preview names it: the node's title, and the title of the node it sits in. */
 function placeOf(slot: Record<string, unknown>): string {
-  const title = typeof slot['title'] === 'string' ? slot['title'] : '';
+  const title = textOf(slot['title']);
   const parent = typeof slot['parentTitle'] === 'string' ? slot['parentTitle'] : null;
   return parent === null ? title : t`${{ title: isolate(title) }}, in ${{ parent: isolate(parent) }}`;
 }
@@ -307,7 +304,7 @@ function wordsOf(field: string, value: unknown, names: ReadonlyMap<string, strin
     }).join('; ');
   }
   if (field !== 'visualRefs') return plainOf(field, value);
-  const ids = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+  const ids = textsOf(value);
   return ids.length === 0 ? '(none)' : ids.map((id) => names.get(id) ?? i18n._(MISSING_PICTURE)).join(', ');
 }
 
@@ -351,43 +348,52 @@ function wordCount(text: string): number {
   return text.trim() === '' ? 0 : text.trim().split(/\s+/u).length;
 }
 
+type PreviewReader = (preview: Record<string, unknown>, state: ProjectState, pictureNames: ReadonlyMap<string, string>) => StepPreviewView | undefined;
+
 /**
- * The card's view of one step's preview, by tool. Undefined for a step whose preview the card does not draw (a read, or a
- * tool with nothing to show beyond its params), so the card shows its params as it always has. `pictureNames` maps each
- * picture's asset id to its file name, for a codex entry's visual references; a picture not in it is named as missing.
+ * The card's word-by-word difference of the old and the new text: the notes of a document, a memory note, or CAOTANG.md. Each tool
+ * sends `{doc, before, after}` (agent-harness §3).
  */
-export function stepPreviewOf(
-  tool: string,
-  preview: unknown,
-  state: ProjectState,
-  pictureNames: ReadonlyMap<string, string> = new Map(),
-): StepPreviewView | undefined {
-  if (!isRecord(preview)) return undefined;
-  if (TEXT_DIFF_TOOLS.has(tool) && typeof preview['before'] === 'string' && typeof preview['after'] === 'string') {
-    return {
-      kind: 'notes',
-      subject: tool === 'memory.write' ? 'memory' : tool === 'instructions.propose' ? 'instructions' : 'notes',
-      doc: typeof preview['doc'] === 'string' ? preview['doc'] : '',
-      segments: wordDiff(preview['before'], preview['after']),
-      wordsBefore: wordCount(preview['before']),
-      wordsAfter: wordCount(preview['after']),
-    };
-  }
-  if (tool === 'synopsis.fill' && Array.isArray(preview['rows'])) {
+const textDiff = (subject: NotesPreviewView['subject']): PreviewReader => (preview) => {
+  if (typeof preview['before'] !== 'string' || typeof preview['after'] !== 'string') return undefined;
+  return {
+    kind: 'notes',
+    subject,
+    doc: textOf(preview['doc']),
+    segments: wordDiff(preview['before'], preview['after']),
+    wordsBefore: wordCount(preview['before']),
+    wordsAfter: wordCount(preview['after']),
+  };
+};
+
+/** A comic tool's preview: the native tool builds this closed, JSON-safe shape from the current project; writer content is rendered as text. */
+const comic = (kind: ComicPreview['kind']): PreviewReader => (preview) => (preview['kind'] === kind ? (preview as unknown as ComicPreview) : undefined);
+
+/** How each tool's preview is read into the card's view. A tool not here has nothing to show beyond its params. */
+const PREVIEW_READERS: ReadonlyMap<string, PreviewReader> = new Map(Object.entries<PreviewReader>({
+  'notes.replace': textDiff('notes'),
+  'memory.write': textDiff('memory'),
+  'instructions.propose': textDiff('instructions'),
+  'comic.derive': comic('comic-derive'),
+  'comic.letter': comic('comic-letter'),
+  'comic.scriptFromPages': comic('comic-script-from-pages'),
+  'synopsis.fill': (preview) => {
+    if (!Array.isArray(preview['rows'])) return undefined;
     const rows = preview['rows'].filter(isRecord).map(
       (row): SynopsisPreviewRow => ({
-        doc: typeof row['doc'] === 'string' ? row['doc'] : '',
+        doc: textOf(row['doc']),
         action: row['action'] === 'create' ? 'create' : 'replace',
-        synopsis: typeof row['synopsis'] === 'string' ? row['synopsis'] : '',
-        words: typeof row['words'] === 'number' ? row['words'] : 0,
+        synopsis: textOf(row['synopsis']),
+        words: numberOf(row['words']),
       }),
     );
     return { kind: 'synopses', rows };
-  }
-  if (tool === 'codex.write' && Array.isArray(preview['entries'])) {
+  },
+  'codex.write': (preview, state, pictureNames) => {
+    if (!Array.isArray(preview['entries'])) return undefined;
     const entries = preview['entries'].filter(isRecord).map(
       (entry): CodexPreviewEntry => ({
-        name: typeof entry['name'] === 'string' ? entry['name'] : '',
+        name: textOf(entry['name']),
         action: entry['action'] === 'update' ? 'update' : 'create',
         // A create's fields sit beside its name, not in `changes`, so they are read off the entry (codex-write.ts createDiff).
         changes: entry['action'] === 'update' ? updateChangesOf(entry['changes'], pictureNames) : createChangesOf(entry, pictureNames),
@@ -397,17 +403,19 @@ export function stepPreviewOf(
       }),
     );
     return { kind: 'codex', entries };
-  }
-  if (tool === 'dialogue.draft' && typeof preview['ink'] === 'string') {
+  },
+  'dialogue.draft': (preview) => {
+    if (typeof preview['ink'] !== 'string') return undefined;
     return {
       kind: 'ink',
-      container: typeof preview['container'] === 'string' ? preview['container'] : '',
+      container: textOf(preview['container']),
       ink: preview['ink'],
       newBeats: textsOf(preview['newBeats']),
       warnings: textsOf(preview['warnings']),
     };
-  }
-  if (tool === 'pictures.transcribe' && Array.isArray(preview['pages']) && isRecord(preview['estimate'])) {
+  },
+  'pictures.transcribe': (preview, _state, pictureNames) => {
+    if (!Array.isArray(preview['pages']) || !isRecord(preview['estimate'])) return undefined;
     const estimate = preview['estimate'];
     const rawRoutes = isRecord(preview['routes']) ? preview['routes'] : {};
     const primary = transcriptionRouteOf(rawRoutes['primary']);
@@ -422,13 +430,13 @@ export function stepPreviewOf(
     return {
       kind: 'transcription',
       into,
-      language: typeof preview['language'] === 'string' ? preview['language'] : 'en',
+      language: textOf(preview['language'], 'en'),
       ...(rawSecond !== undefined && typeof rawSecond['profileId'] === 'string'
         ? { secondRead: { profileId: rawSecond['profileId'], ...(typeof rawSecond['model'] === 'string' ? { model: rawSecond['model'] } : {}) } }
         : {}),
       pages: preview['pages'].filter(isRecord).map((page) => {
-        const assetId = typeof page['assetId'] === 'string' ? page['assetId'] : '';
-        const file = typeof page['file'] === 'string' ? page['file'] : (pictureNames.get(assetId) ?? assetId);
+        const assetId = textOf(page['assetId']);
+        const file = textOf(page['file'], pictureNames.get(assetId) ?? assetId);
         return {
           assetId,
           title: typeof page['caption'] === 'string' && page['caption'].trim() !== '' ? page['caption'] : file,
@@ -439,23 +447,24 @@ export function stepPreviewOf(
       }),
       batchSizes: Array.isArray(preview['batchSizes']) ? preview['batchSizes'].filter((size): size is number => typeof size === 'number') : [],
       warnings: textsOf(preview['warnings']),
-      requests: typeof estimate['requests'] === 'number' ? estimate['requests'] : 0,
-      maxRequests: typeof estimate['maxRequests'] === 'number' ? estimate['maxRequests'] : 0,
-      promptTokens: typeof estimate['promptTokens'] === 'number' ? estimate['promptTokens'] : 0,
-      outputTokens: typeof estimate['outputTokens'] === 'number' ? estimate['outputTokens'] : 0,
+      requests: numberOf(estimate['requests']),
+      maxRequests: numberOf(estimate['maxRequests']),
+      promptTokens: numberOf(estimate['promptTokens']),
+      outputTokens: numberOf(estimate['outputTokens']),
       routes: { primary, ...(second === undefined ? {} : { second }) },
       routeCosts: {
         ...(primaryCost === undefined ? {} : { primary: primaryCost }),
         ...(secondCost === undefined ? {} : { second: secondCost }),
       },
     };
-  }
-  if (tool === 'coherence.review' && Array.isArray(preview['documents']) && isRecord(preview['estimate'])) {
+  },
+  'coherence.review': (preview) => {
+    if (!Array.isArray(preview['documents']) || !isRecord(preview['estimate'])) return undefined;
     const estimate = preview['estimate'];
     const documents = preview['documents'].filter(isRecord).map(
       (doc): ReviewPreviewDocument => ({
-        title: typeof doc['title'] === 'string' ? doc['title'] : '',
-        tokens: typeof doc['tokens'] === 'number' ? doc['tokens'] : 0,
+        title: textOf(doc['title']),
+        tokens: numberOf(doc['tokens']),
         truncated: doc['truncated'] === true,
         left: [...textsOf(doc['codexDropped']), ...textsOf(doc['storyDropped'])],
       }),
@@ -463,31 +472,32 @@ export function stepPreviewOf(
     return {
       kind: 'review',
       documents,
-      extractCalls: typeof estimate['extractCalls'] === 'number' ? estimate['extractCalls'] : 0,
-      verifyCallsAtMost: typeof estimate['verifyCallsAtMost'] === 'number' ? estimate['verifyCallsAtMost'] : 0,
-      totalTokensAtMost: typeof estimate['totalTokensAtMost'] === 'number' ? estimate['totalTokensAtMost'] : 0,
-      maxFindings: typeof preview['maxFindings'] === 'number' ? preview['maxFindings'] : 0,
+      extractCalls: numberOf(estimate['extractCalls']),
+      verifyCallsAtMost: numberOf(estimate['verifyCallsAtMost']),
+      totalTokensAtMost: numberOf(estimate['totalTokensAtMost']),
+      maxFindings: numberOf(preview['maxFindings']),
       overGuard: preview['overGuard'] === true,
-      prompt: typeof preview['promptPreview'] === 'string' ? preview['promptPreview'] : '',
+      prompt: textOf(preview['promptPreview']),
     };
-  }
-  if (tool === 'shots.derive' && typeof preview['folder'] === 'string' && Array.isArray(preview['shots'])) {
+  },
+  'shots.derive': (preview) => {
+    if (typeof preview['folder'] !== 'string' || !Array.isArray(preview['shots'])) return undefined;
     const shots = preview['shots'].filter(isRecord).map(
       (shot): ShotPreviewRow => ({
-        number: typeof shot['number'] === 'number' ? shot['number'] : 0,
-        title: typeof shot['title'] === 'string' ? shot['title'] : '',
-        spec: typeof shot['spec'] === 'string' ? shot['spec'] : '',
+        number: numberOf(shot['number']),
+        title: textOf(shot['title']),
+        spec: textOf(shot['spec']),
       }),
     );
     return { kind: 'shots', folder: preview['folder'], shots, lines: textsOf(preview['lines']), notes: textsOf(preview['notes']) };
-  }
-  if (tool === 'timeline.edit' && preview['kind'] === 'timeline-edit' && Array.isArray(preview['rows']) && isRecord(preview['findingsDelta'])) {
+  },
+  'timeline.edit': (preview) => {
+    if (preview['kind'] !== 'timeline-edit' || !Array.isArray(preview['rows']) || !isRecord(preview['findingsDelta'])) return undefined;
     const delta = preview['findingsDelta'];
-    const text = (value: unknown): string => (typeof value === 'string' ? value : '');
     const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0);
     const findings = (value: unknown): TimelineDeltaFinding[] =>
-      Array.isArray(value) ? value.filter(isRecord).map((finding) => ({ checkId: text(finding['checkId']), severity: text(finding['severity']), message: text(finding['message']) })) : [];
-    const rows = preview['rows'].filter(isRecord).map((row): TimelineCardRow => ({ node: text(row['node']), part: text(row['part']), field: text(row['field']), before: text(row['before']), after: text(row['after']) }));
+      Array.isArray(value) ? value.filter(isRecord).map((finding) => ({ checkId: textOf(finding['checkId']), severity: textOf(finding['severity']), message: textOf(finding['message']) })) : [];
+    const rows = preview['rows'].filter(isRecord).map((row): TimelineCardRow => ({ node: textOf(row['node']), part: textOf(row['part']), field: textOf(row['field']), before: textOf(row['before']), after: textOf(row['after']) }));
     const resolved = findings(delta['resolved']);
     const added = findings(delta['added']);
     const omitted = count(preview['omittedRows']);
@@ -502,26 +512,35 @@ export function stepPreviewOf(
         addedCount: Math.max(count(delta['addedCount']), added.length),
       },
     };
-  }  const comicKind = tool === 'comic.derive' ? 'comic-derive' : tool === 'comic.letter' ? 'comic-letter' : tool === 'comic.scriptFromPages' ? 'comic-script-from-pages' : undefined;
-  if (comicKind !== undefined && preview['kind'] === comicKind) {
-    // The native tool builds this closed, JSON-safe shape from the current project; writer content is rendered as text below.
-    return preview as unknown as ComicPreview;
-  }
-  if (tool === 'binder.restructure' && Array.isArray(preview['tree'])) {
+  },
+  'binder.restructure': (preview) => {
+    if (!Array.isArray(preview['tree'])) return undefined;
     const rows = preview['tree'].filter(isRecord).map((node): TreePreviewRow => {
       const after = isRecord(node['after']) ? node['after'] : {};
       const before = isRecord(node['before']) ? node['before'] : undefined;
-      const change = typeof node['change'] === 'string' ? node['change'] : '';
       return {
-        title: typeof after['title'] === 'string' ? after['title'] : '',
-        change: changeWordsOf(change),
+        title: textOf(after['title']),
+        change: changeWordsOf(textOf(node['change'])),
         from: before === undefined ? t`Not in the project yet` : placeOf(before),
         to: placeOf(after),
       };
     });
     return { kind: 'tree', lines: textsOf(preview['lines']), rows };
-  }
-  return undefined;
+  },
+}));
+
+/**
+ * The card's view of one step's preview, by tool. Undefined for a step whose preview the card does not draw (a read, or a
+ * tool with nothing to show beyond its params), so the card shows its params as it always has. `pictureNames` maps each
+ * picture's asset id to its file name, for a codex entry's visual references; a picture not in it is named as missing.
+ */
+export function stepPreviewOf(
+  tool: string,
+  preview: unknown,
+  state: ProjectState,
+  pictureNames: ReadonlyMap<string, string> = new Map(),
+): StepPreviewView | undefined {
+  return isRecord(preview) ? PREVIEW_READERS.get(tool)?.(preview, state, pictureNames) : undefined;
 }
 
 /**
@@ -542,8 +561,7 @@ export function refusalReasonOf(
 ): string | undefined {
   const refused = steps.find((step) => step.status === 'refused' && step.error !== undefined)?.error;
   if (refused === undefined) return undefined;
-  // I7: a bus refusal carries the same sentence as a ref; the English is the fallback for an old or
-  // untranslated id, never a raw ICU template.
+  // A bus refusal carries its sentence as a ref too; the English is the fallback for an old or untranslated id.
   const message = refused.messageRef === undefined ? refused.message : renderRef(refused.messageRef);
   const hint = refused.correctiveHintRef === undefined ? refused.correctiveHint : renderRef(refused.correctiveHintRef);
   return refusalSentence(message, hint);
@@ -563,8 +581,6 @@ export function formatUsd(value: number, locale = formatterLocale()): string {
 export function costLineOf(
   cost: { readonly promptUsd: number; readonly completionUsd: number; readonly totalUsd: number; readonly includesThinking?: true } | undefined,
 ): string | undefined {
-  // I7: the line is the harness ref, rendered through the active catalogue or compiled English. Its
-  // English is byte-identical to the sentence this function wrote before the ref existed.
   const ref = costLineRef(cost);
   return ref === undefined ? undefined : renderRef(ref);
 }

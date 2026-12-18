@@ -3,30 +3,25 @@
  * profile, the params and temperature a save sends, what "follow the model" shows for the OpenAI and Anthropic rows, and the
  * form's markup. No DOM: the markup is read from a static render.
  */
-import type { ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { resolveRoute } from '@caotang/gateway';
+import { resolveRoute, type RequestParams } from '@caotang/gateway';
 
 import { RequestParamsFields } from '../src/components/RequestParamsFields.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
 import { BLANK_PARAMS, editTemperature, effortSeed, paramsDraftOf, paramsFromDraft, pickTemperatureMode, rowCaps, wireOf, type ParamsDraft } from '../src/app/request-params-form.js';
+import { renderMarkup, words } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
 
-beforeEach(() => activateEnglish());
+setupEnglish();
 
-function markup(node: ReactNode): string {
-  return renderToStaticMarkup(<I18nProvider i18n={i18n}>{node}</I18nProvider>);
-}
+const OPENAI = 'https://api.openai.com/v1';
 
-function words(html: string): string {
-  return html.replace(/<[^>]+>/g, ' ').replace(/[\u2066-\u2069]/g, '').replace(/&gt;/g, '>').replace(/\s+/g, ' ');
-}
+/** The fields a route leaves out of a request: gpt-6.1-sol at OpenAI's own address unless told otherwise. */
+const denylist = (params: RequestParams | undefined, preset = 'openai', baseUrl = OPENAI, model = 'gpt-6.1-sol'): readonly string[] =>
+  resolveRoute({ preset, baseUrl, params }, model).caps.denylist ?? [];
 
 const form = (draft: ParamsDraft, preset: string, model: string, baseUrl = ''): string =>
-  words(markup(<RequestParamsFields draft={draft} preset={preset} baseUrl={baseUrl} model={model} providerName={preset === 'openai' ? 'OpenAI' : 'Anthropic (Claude)'} onChange={() => undefined} />));
+  words(renderMarkup(<RequestParamsFields draft={draft} preset={preset} baseUrl={baseUrl} model={model} providerName={preset === 'openai' ? 'OpenAI' : 'Anthropic (Claude)'} onChange={() => undefined} />), { decodeGt: true });
 
 describe('the request parameters draft', () => {
   it('follows the model on every field when nothing is set, and a save sends nothing', () => {
@@ -48,17 +43,13 @@ describe('the request parameters draft', () => {
   });
 
   it('reads a stored temperature with no flag as sent where the model takes one — and an unrelated save writes back exactly that', () => {
-    // A profile saved before request parameters (or written by the SDK) holds the temperature column and no flag, which
-    // the wire reads as send-where-allowed. The form shows 'send' for it, but the save must write the same shape back:
-    // a params.temperature flag would be an override the writer never asked for.
+    // A flag here would be an override the writer never asked for.
     const draft = paramsDraftOf({ temperature: 0.7 });
     expect(draft).toMatchObject({ temperatureMode: 'send', temperature: '0.7', temperatureForced: false });
     expect(paramsFromDraft(draft)).toEqual({ ok: true, temperature: 0.7 });
   });
 
   it('reads the SDK’s flag-only temperature as its own mode and saves the same shape back', () => {
-    // The valid shape an SDK write produces: the allow flag, no stored number. It is not 'send' with a blank
-    // value — the value field is required under 'send', so reading it that way failed every unrelated save.
     const draft = paramsDraftOf({ params: { temperature: true } });
     expect(draft).toMatchObject({ temperatureMode: 'request', temperature: '', temperatureForced: false });
     expect(paramsFromDraft(draft)).toEqual({ ok: true, params: { temperature: true } });
@@ -74,35 +65,26 @@ describe('the request parameters draft', () => {
   });
 
   it('a flag-only save keeps letting a request’s own temperature through on a row that takes none', () => {
-    // The synthetic request-level behavior the flag-only shape exists for: gpt-6.1-sol denies temperature,
-    // the flag lifts the row's denial, and the value a request asks for is what the caps allow.
+    // gpt-6.1-sol denies temperature, and the flag lifts the row's denial.
     const outcome = paramsFromDraft(paramsDraftOf({ params: { temperature: true } }));
     if (!outcome.ok) throw new Error('the flag-only draft must save');
-    expect(resolveRoute({ preset: 'openai', baseUrl: 'https://api.openai.com/v1', params: outcome.params }, 'gpt-6.1-sol').caps.denylist ?? []).not.toContain(
-      'temperature',
-    );
+    expect(denylist(outcome.params)).not.toContain('temperature');
   });
 
   it('a profile deny of temperature wins over its own allow flag, while the flag alone still lifts the row’s', () => {
     // The owner's precedence decision: an explicit leave-out cannot be overridden by the same profile's allow.
-    const denied = resolveRoute(
-      { preset: 'openai', baseUrl: 'https://api.openai.com/v1', params: { temperature: true, deny: ['temperature'] } },
-      'gpt-6.1-sol',
-    ).caps;
-    expect(denied.denylist).toContain('temperature');
-    const allowed = resolveRoute({ preset: 'openai', baseUrl: 'https://api.openai.com/v1', params: { temperature: true } }, 'gpt-6.1-sol').caps;
-    expect(allowed.denylist ?? []).not.toContain('temperature');
+    expect(denylist({ temperature: true, deny: ['temperature'] })).toContain('temperature');
+    expect(denylist({ temperature: true })).not.toContain('temperature');
   });
 
   it('keeps a stored temperature off a row that takes none after an unrelated save, on a first-party host pin too', () => {
-    // The regression this guards: 'send' used to always write params.temperature: true, which withParams reads as an
-    // override — so renaming the profile put a refused temperature on the wire and every later request failed.
+    // An unrelated save that wrote the override flag would put a refused temperature on the wire.
     const outcome = paramsFromDraft(paramsDraftOf({ temperature: 0.7 }));
     if (!outcome.ok) throw new Error('the stored draft must save');
-    expect(resolveRoute({ preset: 'openai', baseUrl: 'https://api.openai.com/v1', params: outcome.params }, 'gpt-6.1-sol').caps.denylist).toContain('temperature');
-    expect(resolveRoute({ preset: 'generic', baseUrl: 'https://api.openai.com/v1', params: outcome.params }, 'gpt-6.1-sol').caps.denylist).toContain('temperature');
+    expect(denylist(outcome.params)).toContain('temperature');
+    expect(denylist(outcome.params, 'generic')).toContain('temperature');
     // On a row that takes one the same save still sends it: nothing new is denied.
-    expect(resolveRoute({ preset: 'generic', baseUrl: 'https://x.example/v1', params: outcome.params }, 'm').caps.denylist ?? []).not.toContain('temperature');
+    expect(denylist(outcome.params, 'generic', 'https://x.example/v1', 'm')).not.toContain('temperature');
   });
 
   it('writes the override flag only when the writer picks send or types a value, never when the draft only shows one', () => {
@@ -110,9 +92,7 @@ describe('the request parameters draft', () => {
     // Re-picking 'send' is a choice: the flag is written, and the row's denial lifts for this profile.
     const picked = paramsFromDraft(pickTemperatureMode(legacy, 'send'));
     expect(picked).toEqual({ ok: true, params: { temperature: true }, temperature: 0.7 });
-    if (picked.ok) {
-      expect(resolveRoute({ preset: 'generic', baseUrl: 'https://api.openai.com/v1', params: picked.params }, 'gpt-6.1-sol').caps.denylist ?? []).not.toContain('temperature');
-    }
+    if (picked.ok) expect(denylist(picked.params, 'generic')).not.toContain('temperature');
     // So is typing a different value into the field the form already shows as 'send'.
     const edited = paramsFromDraft(editTemperature(legacy, '0.9'));
     expect(edited).toEqual({ ok: true, params: { temperature: true }, temperature: 0.9 });
@@ -143,8 +123,7 @@ describe('the request parameters draft', () => {
   });
 
   it('reads the host-pinned preset’s row for a first-party address (provider-gateway §2)', () => {
-    // A generic endpoint at api.anthropic.com speaks Anthropic's route: its row, not the generic one —
-    // the same pin `resolveRoute` applies to every request.
+    // A generic endpoint at api.anthropic.com speaks Anthropic's route, as `resolveRoute` pins every request.
     const caps = rowCaps('generic', 'https://api.anthropic.com/v1', 'claude-sonnet-5-5');
     expect(caps.effortStyle).toBe('anthropic');
     expect(caps.effortLevels).toEqual(['low', 'medium', 'high', 'xhigh', 'max']);
@@ -189,8 +168,7 @@ describe('the Advanced request parameters form', () => {
   });
 
   it('names the profile’s own leave-out list as the reason temperature stays off, whatever the mode', () => {
-    // The profile's deny wins over its own allow flag (the owner's precedence decision): the note names the
-    // profile's rule, not the model row's, so a forced 'send' on a taking row reads the same suppression.
+    // The profile's deny wins over its own allow flag, so the note names the profile's rule, not the row's.
     const request = form({ ...BLANK_PARAMS, temperatureMode: 'request', deny: 'temperature' }, 'generic', 'm', 'https://x.example/v1');
     expect(request).toContain('The leave-out list below names temperature, so none is sent.');
     const forced = form({ ...BLANK_PARAMS, temperatureMode: 'send', temperature: '0.5', temperatureForced: true, deny: 'temperature' }, 'openai', 'gpt-6.1-sol');
@@ -216,8 +194,7 @@ describe('the Advanced request parameters form', () => {
   });
 
   it('warns that an inherited send is still unsent on a row that takes none, until the send is the writer’s own', () => {
-    // A legacy stored value shows 'send' without the override flag: on a denying row nothing goes out, and the
-    // same help 'follow' shows says so. Once 'send' is the writer's own (the flag is set), the value is sent and the note goes.
+    // A legacy stored value shows 'send' without the override flag; once the flag is set, the value is sent and the note goes.
     const inherited = paramsDraftOf({ temperature: 0.7 });
     const pinned = form(inherited, 'generic', 'gpt-6.1-sol', 'https://api.openai.com/v1');
     expect(pinned).toContain('gpt-6.1-sol takes no temperature, so none is sent.');
