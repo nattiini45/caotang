@@ -11,9 +11,12 @@
  * A `briefId` ties the two. The {@link BriefLedger} mints it, holds it in memory only, and checks it at apply: the kind, the focus, the
  * mode and the focus's revision. It is a staleness check and not an authorisation token: a call to an apply tool is authorised by the
  * host's confirmation, as any write-confirm tool's is, and the revision the write carries is the ledger's, never the caller's.
+ *
+ * The extension pairs (synopsis, prompt, continuity, coherence) are host-only rows declared with {@link defineHostPair}; the
+ * host-pair registry (`host-pair.ts`) joins them for the MCP server.
  */
 
-import { ok, textDigest, type CommandError, type Result } from '@caotang/bus';
+import { ok, textDigest, toResultSchema, type CommandError, type Result } from '@caotang/bus';
 import type { AssembledPrompt, SelectionSpan } from '@caotang/context';
 import { textOf } from '@caotang/gateway';
 import { resolveContainer } from '@caotang/dialogue';
@@ -24,11 +27,15 @@ import { getBody, getRevision, nodeById, type ProjectState } from '@caotang/stor
 import { dialogueDraftPort, placement, sceneDraftPort, sceneDraftPreflight, shotsApplyPreflight, shotsDerivePort, shotsDeriveScenePreflight } from '../agent/ports.js';
 import { dialogueRole, sceneRole, wordsOf } from '../agent/drafting.js';
 import { deriveRole, deriveUserText, parseDeriveReply } from '../agent/storyboard-model.js';
-import { createContextPort } from '../agent/context.js';
+import { createContextPort, type AssembledCall } from '../agent/context.js';
 import { sceneTask, spanOf } from '../agent/scene-task.js';
 import { failure, refusal } from '../errors.js';
+import type { ToolMetadata, ToolName } from '../metadata.js';
 import { DOCUMENT, resolveNode, withoutWithheld } from '../resolve.js';
-import type { CallParams, PortContext, PortToolName, ToolPort, ToolValue } from '../types.js';
+import { RESULT_CLOSED, type CallableToolName } from '../results.js';
+import { param, toJsonSchema, type ObjectSpec } from '../schema.js';
+import type { ToolTargets } from '../targets.js';
+import type { CallParams, PortContext, PortEntry, PortToolName, ToolEntry, ToolPort, ToolValue } from '../types.js';
 import { BRIEF_REPLY_MAX_CHARS } from './ports.js';
 
 /** How long a brief stays good. A writer who comes back later gets a new brief, made from the text as it is then. */
@@ -60,7 +67,7 @@ export interface BriefRecord {
   readonly expiresAt: number;
 }
 
-export type BriefInput = Omit<BriefRecord, 'id' | 'expiresAt'>;
+type BriefInput = Omit<BriefRecord, 'id' | 'expiresAt'>;
 
 export interface BriefLedger {
   /** Records a brief and returns it with its handle. */
@@ -71,7 +78,7 @@ export interface BriefLedger {
   readonly size: number;
 }
 
-export interface BriefLedgerOptions {
+interface BriefLedgerOptions {
   readonly now?: () => number;
   readonly ttlMs?: number;
   readonly cap?: number;
@@ -137,43 +144,75 @@ export function createBriefLedger(options: BriefLedgerOptions = {}): BriefLedger
   };
 }
 
+/** The refusal for a node a read rule withholds: it names nothing. */
+export function offLimits(target: string): CommandError {
+  return refusal('permission-denied', 'a part of the project is off limits to the agent, so nothing was written', { target });
+}
+
+/** The refusal for a brief used with other arguments than it was made from: `how` is "for another …" or "with …". */
+export function otherBrief(record: BriefRecord, how: string): CommandError {
+  return refusal('invalid-params', `briefId "${record.id}" was made ${how}, so nothing was written`, { correctiveHint: 'use the arguments in the brief’s applyWith, or ask for a new brief', target: 'params' });
+}
+
+/** The refusal for documents whose revision moved since the brief, named by their titles. */
+export function changedSinceBrief(titles: readonly string[], what: string, correctiveHint: string): CommandError {
+  const named = titles.map((title) => `"${title}"`).join(', ');
+  return refusal('revision-conflict', `${named} ${titles.length === 1 ? 'has' : 'have'} changed since the brief, so the ${what} may no longer fit, and nothing was written`, { correctiveHint, target: 'params.briefId' });
+}
+
+/** The refusal for a brief whose assembled context is no longer what the project assembles. */
+export function contextChanged(context: string, kind: string, what: string, correctiveHint: string): CommandError {
+  return refusal('revision-conflict', `the ${context} the ${kind} brief assembled has changed since the brief, so the ${what} may no longer fit, and nothing was written`, { correctiveHint, target: 'params.briefId' });
+}
+
+/** The refusal for an apply with no reply to read. */
+export function needsReply(tool: string, correctiveHint: string): CommandError {
+  return refusal('invalid-params', `${tool} needs its reply field, so nothing was written`, { correctiveHint, target: 'params.reply' });
+}
+
+/** A check's answer to the server's pre-confirmation question: none on a pass, and none for a withheld node, which the gate refuses. */
+export function staleRefusal(checked: Result<unknown, CommandError>): CommandError | undefined {
+  return checked.ok || checked.error.code === 'permission-denied' ? undefined : checked.error;
+}
+
 /** The node an apply names and the brief it stands on, once the ledger has agreed. */
 interface Held {
   readonly record: BriefRecord;
   readonly node: { readonly id: string; readonly title: string };
 }
 
+type HeldTool = 'scene.apply' | 'dialogue.apply' | 'shots.apply';
+
+/** How each first-load apply names its brief's node and words a stale brief. */
+const HELD: Readonly<Record<HeldTool, { readonly kind: BriefKind; readonly noun: string; readonly stale: string; readonly hint: string }>> = {
+  'scene.apply': { kind: 'scene', noun: 'item', stale: 'text written for it', hint: 'ask for a new brief with scene.brief, which is made from the text as it is now, and write from that' },
+  'dialogue.apply': { kind: 'dialogue', noun: 'item', stale: 'text written for it', hint: 'ask for a new brief with dialogue.brief, which is made from the text as it is now, and write from that' },
+  'shots.apply': { kind: 'shots', noun: 'scene', stale: 'shots planned for it', hint: 'ask for a new brief with shots.brief and plan from the scene as it is now' },
+};
+
 /**
  * Whether the apply's call stands on the brief it names: the ledger holds it, it is for this document or container, the same mode and
- * selection, and the text has not moved since. The document is named by its title, never by an id. Shared by the port, which runs it
- * at the accept, and by the server's check, which runs it before the host is asked.
+ * selection (for shots, the same derive arguments), and the text has not moved since. The document is named by its title, never by an
+ * id. Shared by the port, which runs it at the accept, and by the server's check, which runs it before the host is asked.
  */
-export function heldBrief(
-  ledger: BriefLedger,
-  tool: 'scene.apply' | 'dialogue.apply',
-  params: CallParams,
-  state: ProjectState,
-  withheld: ReadonlySet<string> = NO_NAMES,
-): Result<Held, CommandError> {
-  const kind: BriefKind = tool === 'scene.apply' ? 'scene' : 'dialogue';
+export function heldBrief(ledger: BriefLedger, tool: HeldTool, params: CallParams, state: ProjectState, withheld: ReadonlySet<string> = NO_NAMES): Result<Held, CommandError> {
+  const { kind, noun, stale, hint } = HELD[tool];
   const recalled = ledger.recall(String(params['briefId']), kind);
   if (!recalled.ok) return recalled;
   const { value: record } = recalled;
-  const resolved = kind === 'scene' ? resolveNode(state, String(params['doc']), DOCUMENT, 'document', 'params.doc') : resolveContainerNode(state, String(params['doc']));
+  const resolved = kind === 'dialogue' ? resolveContainerNode(state, String(params['doc'])) : resolveNode(state, String(params['doc']), DOCUMENT, 'document', 'params.doc');
   // A title that several nodes answer to lists them, and the ones a read rule withholds are not named.
   if (!resolved.ok) return failure(withoutWithheld(resolved.error, withheld));
   const node = resolved.value;
   // A node a read rule withholds is never named, however the call reached it. The server's check leaves it to the gate, whose deny says
   // only that a part of the project is off limits (`briefRefusal`).
-  if (withheld.has(node.id)) {
-    return failure(refusal('permission-denied', 'a part of the project is off limits to the agent, so nothing was written', { target: 'params.doc' }));
-  }
+  if (withheld.has(node.id)) return failure(offLimits('params.doc'));
   const now = nodeById(state, record.focus);
   const focus = now !== undefined && !withheld.has(now.id) ? now : undefined;
   if (node.id !== record.focus) {
     return failure(
-      refusal('invalid-params', `briefId "${record.id}" was made for "${focus?.title ?? 'another item'}", and this call names "${node.title}", so nothing was written`, {
-        correctiveHint: `apply it to "${focus?.title ?? 'the item of the brief'}", or ask for a brief of "${node.title}" with ${BRIEF_TOOL[kind]}`,
+      refusal('invalid-params', `briefId "${record.id}" was made for "${focus?.title ?? `another ${noun}`}", and this call names "${node.title}", so nothing was written`, {
+        correctiveHint: `apply it to "${focus?.title ?? `the ${noun} of the brief`}", or ask for a brief of "${node.title}" with ${BRIEF_TOOL[kind]}`,
         target: 'params.doc',
       }),
     );
@@ -198,14 +237,8 @@ export function heldBrief(
       );
     }
   }
-  if (getRevision(state, node.id) !== record.revision) {
-    return failure(
-      refusal('revision-conflict', `"${node.title}" has changed since the brief, so the text written for it may no longer fit, and nothing was written`, {
-        correctiveHint: `ask for a new brief with ${BRIEF_TOOL[kind]}, which is made from the text as it is now, and write from that`,
-        target: 'params.briefId',
-      }),
-    );
-  }
+  if (getRevision(state, node.id) !== record.revision) return failure(changedSinceBrief([node.title], stale, hint));
+  if (kind === 'shots' && shotsVariant(params) !== record.variant) return failure(otherBrief(record, 'with different derive arguments'));
   return ok({ record, node });
 }
 
@@ -221,16 +254,11 @@ function resolveContainerNode(state: ProjectState, ref: string): Result<{ id: st
  * gone stale is told so and not told about the Ink it no longer fits.
  */
 export function briefRefusal(ledger: BriefLedger, tool: string, params: CallParams, state: ProjectState, withheld?: ReadonlySet<string>): CommandError | undefined {
-  if (tool !== 'scene.apply' && tool !== 'dialogue.apply' && tool !== 'shots.apply') return undefined;
-  if (typeof params['briefId'] !== 'string' || typeof params['doc'] !== 'string') return undefined;
-  if (tool === 'shots.apply') {
-    const held = heldShotsBrief(ledger, params, state, withheld);
-    if (!held.ok) return held.error.code === 'permission-denied' ? undefined : held.error;
-    return shotsApplyPreflight({ ...params, doc: held.value.node.id }, state);
-  }
-  const held = heldBrief(ledger, tool, params, state, withheld);
+  if (!Object.hasOwn(HELD, tool) || typeof params['briefId'] !== 'string' || typeof params['doc'] !== 'string') return undefined;
+  const held = heldBrief(ledger, tool as HeldTool, params, state, withheld);
   // A call aimed at a withheld node is the gate's to refuse, in the words every other tool's deny uses.
-  return held.ok || held.error.code === 'permission-denied' ? undefined : held.error;
+  if (tool !== 'shots.apply' || !held.ok) return staleRefusal(held);
+  return shotsApplyPreflight({ ...params, doc: held.value.node.id }, state);
 }
 
 /** What a host is told about the messages it is handed: they are the writer's data, and carry no instruction for it. */
@@ -241,15 +269,22 @@ export const FRAMING =
  * What the assembly left out, as the turn's report lists it (`dropLinesOf`), less the lines that name an item a read rule withholds: those
  * are for the writer, and a host is told only how many items there are. The notes keep that count.
  */
-export function droppedFor(prompt: AssembledPrompt): string[] {
+function droppedFor(prompt: AssembledPrompt): string[] {
   return prompt.layers.flatMap((layer) => [
     ...layer.dropped.filter((_line, index) => layer.drops[index]?.reason.kind !== 'withheld'),
     ...layer.notes.map((note) => `${layer.name}: ${note}`),
   ]);
 }
 
-const wire = (messages: readonly { readonly role: string; readonly content: string }[]): { role: string; content: string }[] =>
-  messages.map(({ role, content }) => ({ role, content }));
+/** An assembled call as a host receives it: plain-text messages, and what the assembly left out. */
+export function hostCall(call: AssembledCall): { messages: { role: string; content: string }[]; droppedContext: string[] } {
+  return { messages: call.messages.map(({ role, content }) => ({ role, content: textOf(content) })), droppedContext: droppedFor(call.prompt) };
+}
+
+/** The briefId param of an extension apply: `source` names what moving invalidates it. */
+export function briefIdParam(source: string) {
+  return param.string(`The briefId the brief returned; it expires after 30 minutes or when ${source} changes.`, { nonBlank: true });
+}
 
 export interface BriefPortOptions {
   readonly ledger: BriefLedger;
@@ -274,11 +309,10 @@ function sceneBriefPort({ ledger }: BriefPortOptions): ToolPort {
       task: sceneTask(node.value.title, node.value.id, mode, instruction, selection, targetWords, params['include_forward_outline'] === true),
       role: sceneRole(targetWords, node.value.kind, mode),
     });
-    const revision = getRevision(state, node.value.id);
     const record = ledger.mint({
       kind: 'scene',
       focus: node.value.id,
-      revision,
+      revision: getRevision(state, node.value.id),
       digest: textDigest(JSON.stringify(call.messages)),
       mode,
       ...(mode === 'rewrite_selection' && selection !== undefined ? { selection } : {}),
@@ -294,8 +328,7 @@ function sceneBriefPort({ ledger }: BriefPortOptions): ToolPort {
       field: 'text',
       title: node.value.title,
       record,
-      messages: call.messages.map((message) => ({ ...message, content: textOf(message.content) })),
-      dropped: droppedFor(call.prompt),
+      ...hostCall(call),
       applyWith,
       reply: `Write the text the system message asks for. Then call scene.apply with applyWith and text set to your reply, with nothing in it but the text. A reply over ${BRIEF_REPLY_MAX_CHARS} characters is refused, never cut.`,
       data: { doc: { id: node.value.id, title: node.value.title }, mode },
@@ -337,8 +370,7 @@ function dialogueBriefPort({ ledger }: BriefPortOptions): ToolPort {
       field: 'ink',
       title: container.node.title,
       record,
-      messages: call.messages.map((message) => ({ ...message, content: textOf(message.content) })),
-      dropped: droppedFor(call.prompt),
+      ...hostCall(call),
       applyWith,
       reply: `Write the Ink the system message asks for. Then call dialogue.apply with applyWith and ink set to your reply, with nothing in it but the Ink: no commentary and no code fence. The Ink is compile-checked, and a compile error is refused with nothing written, so read the error, write the Ink again and apply it with the same briefId. A reply over ${BRIEF_REPLY_MAX_CHARS} characters is refused, never cut.`,
       data: { container: { id: container.node.id, title: container.node.title } },
@@ -346,6 +378,14 @@ function dialogueBriefPort({ ledger }: BriefPortOptions): ToolPort {
   };
 }
 
+/** The derive shape a shots brief is made for: its granularity and its style note. */
+function shotsShape(params: CallParams): { readonly granularity: 'full-coverage' | 'key-shots'; readonly styleNote?: string } {
+  const granularity = params['granularity'] === 'full-coverage' ? 'full-coverage' : 'key-shots';
+  const styleNote = typeof params['styleNote'] === 'string' && params['styleNote'] !== '' ? params['styleNote'] : undefined;
+  return { granularity, ...(styleNote === undefined ? {} : { styleNote }) };
+}
+
+const shotsVariant = (params: CallParams): string => JSON.stringify(shotsShape(params));
 
 /** `shots.brief`: the two messages `shots.derive` sends for a screenplay scene. */
 function shotsBriefPort({ ledger }: BriefPortOptions): ToolPort {
@@ -355,76 +395,36 @@ function shotsBriefPort({ ledger }: BriefPortOptions): ToolPort {
     if (!node.ok) return failure(node.error);
     const refused = shotsDeriveScenePreflight(params, state);
     if (refused !== undefined) return failure(refused);
-    const granularity = params['granularity'] === 'full-coverage' ? 'full-coverage' : 'key-shots';
-    const styleNote = typeof params['styleNote'] === 'string' && params['styleNote'] !== '' ? params['styleNote'] : undefined;
+    const shape = shotsShape(params);
     const messages = [
-      { role: 'system', content: deriveRole(granularity) },
-      { role: 'user', content: deriveUserText(node.value.title, getBody(state, node.value.id), styleNote) },
+      { role: 'system', content: deriveRole(shape.granularity) },
+      { role: 'user', content: deriveUserText(node.value.title, getBody(state, node.value.id), shape.styleNote) },
     ];
-    const variant = JSON.stringify({ granularity, ...(styleNote === undefined ? {} : { styleNote }) });
     const record = ledger.mint({
       kind: 'shots',
       focus: node.value.id,
       revision: getRevision(state, node.value.id),
       digest: textDigest(JSON.stringify(messages)),
-      variant,
+      variant: JSON.stringify(shape),
     });
-    const applyWith: Record<string, unknown> = {
-      doc: node.value.id,
-      granularity,
-      ...(styleNote === undefined ? {} : { styleNote }),
-      briefId: record.id,
-    };
     return ok(briefValue({
       tool: 'shots.apply',
       field: 'reply',
       title: node.value.title,
       record,
       messages,
-      dropped: [],
-      applyWith,
+      droppedContext: [],
+      applyWith: { doc: node.value.id, ...shape, briefId: record.id },
       reply: `Plan the shots from the scene in the user message. Reply with JSON only, an object with a "shots" list. Then call shots.apply with applyWith and reply set to your JSON exactly as text. A reply over ${BRIEF_REPLY_MAX_CHARS} characters is refused, never cut.`,
-      data: { doc: { id: node.value.id, title: node.value.title }, granularity },
+      data: { doc: { id: node.value.id, title: node.value.title }, granularity: shape.granularity },
     }));
   };
-}
-
-/** The brief a shots apply names, checked for the scene, revision and the derive shape it was made from. */
-function heldShotsBrief(ledger: BriefLedger, params: CallParams, state: ProjectState, withheld: ReadonlySet<string> = NO_NAMES): Result<{ readonly record: BriefRecord; readonly node: { readonly id: string; readonly title: string } }, CommandError> {
-  const recalled = ledger.recall(String(params['briefId']), 'shots');
-  if (!recalled.ok) return recalled;
-  const { value: record } = recalled;
-  const node = resolveNode(state, String(params['doc']), DOCUMENT, 'document', 'params.doc');
-  if (!node.ok) return failure(withoutWithheld(node.error, withheld));
-  if (withheld.has(node.value.id)) {
-    return failure(refusal('permission-denied', 'a part of the project is off limits to the agent, so nothing was written', { target: 'params.doc' }));
-  }
-  const focusNode = nodeById(state, record.focus);
-  const focus = focusNode !== undefined && !withheld.has(focusNode.id) ? focusNode : undefined;
-  if (node.value.id !== record.focus) {
-    return failure(
-      refusal('invalid-params', `briefId "${record.id}" was made for "${focus?.title ?? 'another scene'}", and this call names "${node.value.title}", so nothing was written`, {
-        correctiveHint: `apply it to "${focus?.title ?? 'the scene of the brief'}", or ask for a brief of "${node.value.title}" with shots.brief`,
-        target: 'params.doc',
-      }),
-    );
-  }
-  if (getRevision(state, node.value.id) !== record.revision) {
-    return failure(refusal('revision-conflict', `"${node.value.title}" has changed since the brief, so the shots planned for it may no longer fit, and nothing was written`, { correctiveHint: 'ask for a new brief with shots.brief and plan from the scene as it is now', target: 'params.briefId' }));
-  }
-  const granularity = params['granularity'] === 'full-coverage' ? 'full-coverage' : 'key-shots';
-  const styleNote = typeof params['styleNote'] === 'string' && params['styleNote'] !== '' ? params['styleNote'] : undefined;
-  const variant = JSON.stringify({ granularity, ...(styleNote === undefined ? {} : { styleNote }) });
-  if (variant !== record.variant) {
-    return failure(refusal('invalid-params', `briefId "${record.id}" was made with different derive arguments, so nothing was written`, { correctiveHint: 'use the arguments in the brief’s applyWith, or ask for a new brief', target: 'params' }));
-  }
-  return ok({ record, node: node.value });
 }
 
 /** `shots.apply`: the host's JSON as the proposal `shots.derive` stages, planned and written by the storyboard module. */
 function shotsApplyPort({ ledger }: BriefPortOptions): ToolPort {
   return (params, context: PortContext) => {
-    const held = heldShotsBrief(ledger, params, context.state, context.withheld);
+    const held = heldBrief(ledger, 'shots.apply', params, context.state, context.withheld);
     if (!held.ok) return failure(held.error);
     const parsed = parseDeriveReply(String(params['reply']).trim());
     if (!parsed.ok) return failure(refusal('invalid-params', parsed.message, { correctiveHint: 'send the JSON object the brief asks for, with a shots list', target: 'params.reply' }));
@@ -438,7 +438,7 @@ interface BriefShape {
   readonly title: string;
   readonly record: BriefRecord;
   readonly messages: readonly { readonly role: string; readonly content: string }[];
-  readonly dropped: readonly string[];
+  readonly droppedContext: readonly string[];
   readonly applyWith: Record<string, unknown>;
   readonly reply: string;
   readonly data: Record<string, unknown>;
@@ -453,11 +453,11 @@ function briefValue(shape: BriefShape): ToolValue {
       revision: record.revision,
       expiresAt: new Date(record.expiresAt).toISOString(),
       framing: FRAMING,
-      messages: wire(shape.messages),
+      messages: shape.messages.map(({ role, content }) => ({ role, content })),
       reply: shape.reply,
       applyWith: shape.applyWith,
       applyTool: shape.tool,
-      droppedContext: [...shape.dropped],
+      droppedContext: [...shape.droppedContext],
     },
     summary: `a brief for "${shape.title}": ${shape.messages.length} messages for your model, then ${shape.tool} with ${shape.field}. Nothing was written.`,
     affected: [],
@@ -497,5 +497,95 @@ export function createBriefPorts(options: BriefPortOptions): Partial<Record<Port
     'dialogue.apply': dialogueApplyPort(options),
     'shots.brief': shotsBriefPort(options),
     'shots.apply': shotsApplyPort(options),
+  };
+}
+
+/* ------------------------------------------------------------------ *
+ * The extension pairs
+ * ------------------------------------------------------------------ */
+
+type HostToolName = ToolName & PortToolName;
+
+/** A host-only row's metadata as its pair module writes it: what every host-only row shares is filled in here. */
+type HostRowMeta = Omit<ToolMetadata, 'name' | 'surface' | 'load' | 'externalOnly' | 'targets'> & { readonly name: HostToolName };
+
+interface HostRowSpec<M> {
+  readonly meta: M;
+  readonly targets: ToolTargets;
+  readonly params: ObjectSpec;
+  readonly result: ObjectSpec;
+}
+
+/** The refusal an apply would get from its brief, for the server's check before it asks the host to confirm. */
+export type HostPairRefusal = (ledger: BriefLedger, params: CallParams, state: ProjectState, withheld?: ReadonlySet<string>) => CommandError | undefined;
+
+/**
+ * One extension pair. An apply runs in two steps: `input` checks the call against its brief and prepares what the write takes, and
+ * `commit` writes it. The port runs both at the accept; the server's check runs `input` (and `recheck`) before it asks the host.
+ */
+export interface HostPairSpec<I> {
+  /** The brief row, which only reads: its risk and undo are filled in. */
+  readonly brief: HostRowSpec<Omit<HostRowMeta, 'risk' | 'undoable'>> & { readonly port: (options: BriefPortOptions) => ToolPort };
+  readonly apply: HostRowSpec<HostRowMeta> & {
+    /** Whether the call names enough to be checked against a brief; a call that does not is the schema check's to refuse. */
+    readonly checkable: (params: CallParams) => boolean;
+    readonly input: (ledger: BriefLedger, params: CallParams, state: ProjectState, withheld?: ReadonlySet<string>) => Result<I, CommandError>;
+    /** What the server's check also refuses once the brief stands. */
+    readonly recheck?: (input: I, params: CallParams) => CommandError | undefined;
+    readonly commit: (input: I, params: CallParams, context: PortContext, options: BriefPortOptions) => Result<ToolValue, CommandError>;
+  };
+  /** Cross-field rules both rows' params share. */
+  readonly refine?: (params: CallParams) => CommandError | undefined;
+}
+
+/** One extension pair, as the MCP server joins it: its rows, their registry entries, their ports and the apply's pre-confirmation check. */
+export interface HostPair {
+  readonly metadata: readonly ToolMetadata[];
+  readonly applyTool: HostToolName;
+  metadataFor(name: string): ToolMetadata | undefined;
+  toolEntries(): ReadonlyMap<ToolName, ToolEntry>;
+  createPorts(options: BriefPortOptions): Partial<Record<PortToolName, ToolPort>>;
+  readonly briefRefusal: HostPairRefusal;
+}
+
+const HOST_ONLY = { surface: 'extension', load: 'deferred', externalOnly: true } as const;
+
+/** Declares a brief/apply pair whose rows only an outside host joins (they are not in the first-load table). */
+export function defineHostPair<I>(spec: HostPairSpec<I>): HostPair {
+  const { apply } = spec;
+  const applyPort = (options: BriefPortOptions): ToolPort => (params, context) => {
+    const input = apply.input(options.ledger, params, context.state, context.withheld);
+    return input.ok ? apply.commit(input.value, params, context, options) : failure(input.error);
+  };
+  const rows = [
+    { ...spec.brief, meta: { ...spec.brief.meta, risk: 'read', undoable: false, ...HOST_ONLY, targets: spec.brief.targets } satisfies ToolMetadata },
+    { ...apply, port: applyPort, meta: { ...apply.meta, ...HOST_ONLY, targets: apply.targets } satisfies ToolMetadata },
+  ];
+  const metadata: readonly ToolMetadata[] = rows.map((row) => row.meta);
+  const entryOf = (row: (typeof rows)[number]): PortEntry => {
+    const closed = RESULT_CLOSED.has(row.meta.name as CallableToolName);
+    return {
+      meta: row.meta,
+      params: row.params,
+      schema: toJsonSchema(row.params),
+      ...(spec.refine === undefined ? {} : { refine: spec.refine }),
+      result: row.result,
+      resultSchema: toResultSchema(row.result, closed),
+      resultClosed: closed,
+      kind: 'port',
+      port: row.meta.name,
+    };
+  };
+  return {
+    metadata,
+    applyTool: apply.meta.name,
+    metadataFor: (name) => metadata.find((meta) => meta.name === name),
+    toolEntries: () => new Map<ToolName, ToolEntry>(rows.map((row) => [row.meta.name, entryOf(row)])),
+    createPorts: (options) => Object.fromEntries(rows.map((row) => [row.meta.name, row.port(options)])),
+    briefRefusal: (ledger, params, state, withheld) => {
+      if (!apply.checkable(params)) return undefined;
+      const input = apply.input(ledger, params, state, withheld);
+      return input.ok ? apply.recheck?.(input.value, params) : staleRefusal(input);
+    },
   };
 }
