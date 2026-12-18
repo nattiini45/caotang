@@ -2458,7 +2458,7 @@ msgid "{records, plural, one {# record} other {# records}}"
 msgstr "{records, plural, one {# Eintrag} other {# Einträge}}"
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "{refusal} Select a chapter first, or make one with New folder."
 msgstr "{refusal} Wählen Sie zuerst ein Kapitel aus oder legen Sie mit „Neuer Ordner“ eines an."
 
@@ -3533,7 +3533,7 @@ msgid "A dialogue speaker matches no codex entry"
 msgstr "Ein Dialog-Sprecher passt zu keinem Kodex-Eintrag"
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "A document cannot hold other items."
 msgstr "Ein Dokument kann keine anderen Einträge aufnehmen."
 
@@ -4770,7 +4770,7 @@ msgid "An instruction needs a plan before it can start by itself. Give this task
 msgstr "Eine Anweisung braucht einen Plan, bevor sie automatisch starten kann. Geben Sie dieser Aufgabe einen Plan oder starten Sie sie, wenn sie angeboten wird."
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "An item cannot be moved into itself."
 msgstr "Ein Element kann nicht in sich selbst verschoben werden."
 
@@ -8085,12 +8085,12 @@ msgid "Drop a .zip or .scriv folder here."
 msgstr "Ziehen Sie eine .zip oder einen .scriv-Ordner hierher."
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "Drop it inside a section, not beside it."
 msgstr "Legen Sie es in einen Abschnitt, nicht daneben."
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "Drop onto a row in the binder."
 msgstr "Legen Sie es auf eine Zeile im Binder ab."
 
@@ -16952,7 +16952,7 @@ msgid "Section types, compile formats and compile settings stay out."
 msgstr "Abschnittstypen, Compile-Formate und Compile-Einstellungen bleiben ausgelassen."
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "Sections cannot be moved."
 msgstr "Abschnitte können nicht verschoben werden."
 
@@ -18535,7 +18535,7 @@ msgid "That folder is not empty"
 msgstr "Dieser Ordner ist nicht leer"
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "That is already where it is."
 msgstr "Es ist bereits dort."
 

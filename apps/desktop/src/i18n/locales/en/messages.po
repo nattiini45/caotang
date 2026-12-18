@@ -2458,7 +2458,7 @@ msgid "{records, plural, one {# record} other {# records}}"
 msgstr "{records, plural, one {# record} other {# records}}"
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "{refusal} Select a chapter first, or make one with New folder."
 msgstr "{refusal} Select a chapter first, or make one with New folder."
 
@@ -3533,7 +3533,7 @@ msgid "A dialogue speaker matches no codex entry"
 msgstr "A dialogue speaker matches no codex entry"
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "A document cannot hold other items."
 msgstr "A document cannot hold other items."
 
@@ -4770,7 +4770,7 @@ msgid "An instruction needs a plan before it can start by itself. Give this task
 msgstr "An instruction needs a plan before it can start by itself. Give this task a plan, or run it when it is offered."
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "An item cannot be moved into itself."
 msgstr "An item cannot be moved into itself."
 
@@ -8085,12 +8085,12 @@ msgid "Drop a .zip or .scriv folder here."
 msgstr "Drop a .zip or .scriv folder here."
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "Drop it inside a section, not beside it."
 msgstr "Drop it inside a section, not beside it."
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "Drop onto a row in the binder."
 msgstr "Drop onto a row in the binder."
 
@@ -16952,7 +16952,7 @@ msgid "Section types, compile formats and compile settings stay out."
 msgstr "Section types, compile formats and compile settings stay out."
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "Sections cannot be moved."
 msgstr "Sections cannot be moved."
 
@@ -18535,7 +18535,7 @@ msgid "That folder is not empty"
 msgstr "That folder is not empty"
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "That is already where it is."
 msgstr "That is already where it is."
 
