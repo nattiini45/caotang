@@ -1,9 +1,29 @@
 /**
- * §3.1 and §3.2, read out of the spec and compared to `caotangSchema` column by column: names, groups,
- * content expressions, attrs and their requiredness. A hand-copied table would only prove the copy
- * matches itself. The second half re-derives the two load-bearing measurements (`code_block: text`
- * is unbuildable, `inline+` is lossy) as pinned counterexamples, so a future ProseMirror that changes
- * either fails here.
+ * §3.1 and §3.2, read out of the spec, compared to `caotangSchema`.
+ *
+ * ## Why a guard whose subject is a document has to read that document
+ *
+ * A hand-copied duplicate of §3.1's table would only prove the copy still
+ * matches itself — the failure that lets a pin check
+ * report a stale number as current, and the shape refused for §9's registry.
+ * So this file reads `docs/architecture/editor-engine.md` and compares it to the
+ * schema **column by column**: names, groups, content expressions, attrs, and
+ * the required/optional distinction the table spells out.
+ *
+ * ## What it holds
+ *
+ * Four §3.1 cells rest on measurements — the `doc` row's Group and Content,
+ * `code_block`'s content (`text` is unbuildable), and `paragraph`/`heading`
+ * (`inline+` is lossy). In the schema, `list_item` carries a group, and
+ * `image.src` / `link.href` carry no default because both tables mark them
+ * **required**.
+ *
+ * A decision is only worth making if it cannot be quietly reversed, so the
+ * second half of this file re-derives the two load-bearing measurements from the
+ * schema itself. The rejected readings are held here as **pinned
+ * counterexamples**: if a future ProseMirror makes `inline+` safe, these fail
+ * and say so, rather than the decision quietly becoming the code's own
+ * opinion.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -51,7 +71,13 @@ const cell = (raw: string): string => {
   return stripped === '—' || stripped === '-' ? '' : stripped.replace(/\\\|/g, '|');
 };
 
-/** Split a table row on unescaped pipes only: §3.1's `heading` attrs cell is `level: 1\|2\|…`. */
+/**
+ * Split a markdown table row on **unescaped** pipes only.
+ *
+ * §3.1's `heading` attrs cell is `` `level: 1\|2\|3\|4\|5\|6` ``, so a naive
+ * split shifts every later column by one and the attrs cell arrives as five
+ * fragments. Same hazard, same fix as that change's §9 reader.
+ */
 const splitRow = (line: string): string[] =>
   line
     .split(/(?<!\\)\|/)
@@ -62,8 +88,12 @@ const splitRow = (line: string): string[] =>
 const isDelimiter = (line: string): boolean => /^\|[\s|:-]+\|$/.test(line.trim());
 
 /**
- * The Attrs column is a prose list: `src: string` (required), `alt?: string`. With neither `?` nor
- * `(required)` the requiredness is unstated rather than guessed.
+ * The Attrs column is a prose list: `src: string` (required), `alt?: string`.
+ *
+ * The `?` is an explicit optional marker, `(required)` is an explicit required
+ * one, and `level: 1|2|3|4|5|6` has neither — so requiredness is **unstated**
+ * there rather than guessed. Guessing is how a guard ends up asserting a rule
+ * the spec never wrote, and the point of this file is to report the spec.
  */
 const parseAttrs = (raw: string): SpecAttr[] => {
   const value = cell(raw);
@@ -115,16 +145,30 @@ const specMarks: SpecMarkRow[] = tableRows('### 3.2 Marks', '### 3.3 mdast handl
   attrs: parseAttrs(c[1] ?? ''),
 }));
 
-/** Read off the `NodeType`: `schema.spec.nodes` is an `OrderedMap`, and a lookup by name there is `undefined`. */
+/**
+ * The declared expression, read off the `NodeType`.
+ *
+ * Not off `schema.spec.nodes`: that field is an `OrderedMap`, indexed by
+ * position, not by name — a lookup there returns `undefined` and reads as "the
+ * schema declares no content" for every row at once.
+ */
 const declaredContent = (name: string): string => (caotangSchema.nodes[name]!.spec.content ?? '').trim();
-/** `spec.group` is the declared group; §3.1 gives at most one per node. */
+/**
+ * `NodeType.spec.group` is the declared group, and `undefined` is how a node
+ * with none is spelled. The runtime also carries a `groups` array, but it is not
+ * in the type declarations, and §3.1 gives at most one group per node — so the
+ * declared string is both the typed and the sufficient answer.
+ */
 const declaredGroup = (name: string): string => caotangSchema.nodes[name]!.spec.group ?? '';
 /** Each declared attr, with whether it has a default. */
 const attrsWithDefault = (spec: NodeSpec | MarkSpec): Array<[string, boolean]> =>
   Object.entries(spec.attrs ?? {}).map(([k, v]) => [k, Object.prototype.hasOwnProperty.call(v, 'default')]);
 const declaredAttrs = (name: string): Array<[string, boolean]> => attrsWithDefault(caotangSchema.nodes[name]!.spec);
 
-/** A ProseMirror attr with a default is optional at runtime whatever the table says, so this compares the meaning. */
+/**
+ * A ProseMirror attr with a default is optional at runtime whatever the table
+ * says, so this compares the runtime meaning, not the spelling.
+ */
 const expectRequiredness = (declared: Array<[string, boolean]>, owner: string, attrs: SpecAttr[], where: string): void => {
   for (const attr of attrs) {
     if (attr.requiredness === 'unstated') continue; // the spec does not say; do not guess
@@ -136,8 +180,12 @@ const expectRequiredness = (declared: Array<[string, boolean]>, owner: string, a
 };
 
 /**
- * Rebuild this schema with some node specs changed. Built from each `NodeType.spec`: a cloned
- * `schema.spec` holds an `OrderedMap` and fails with a misleading "missing its top node type".
+ * Rebuild this schema with some node specs changed, for the counterexamples
+ * below. Rebuilding from `NodeType.spec` rather than cloning `schema.spec` is
+ * forced: the latter holds an `OrderedMap`, which does not survive a
+ * structured clone as a `SchemaSpec` and fails with *"Schema is missing its top
+ * node type"* — a misleading error about `doc` for a change that touched
+ * `code_block`.
  */
 const rebuild = (mutate: (nodes: Record<string, NodeSpec>) => void): Schema => {
   const specsOf = <S>(types: Record<string, { spec: S }>): Record<string, S> =>
@@ -188,7 +236,9 @@ describe('§3.1 Nodes — the schema, read column by column out of the spec', ()
   });
 
   it('the content expressions are load-bearing, not decoration', () => {
-    // Each probe is the behavioural consequence of one cell.
+    // The table is a summary; these are the states it summarises. Each probe is
+    // the behavioural consequence of one cell, so a cell edited to say something
+    // the schema does not do fails here as well as above.
     const { doc, paragraph, heading, code_block: codeBlock, list_item: item, bullet_list: bullet } =
       caotangSchema.nodes;
     // `block+` on doc: one block is enough, zero is not.
@@ -219,7 +269,9 @@ describe('§3.2 Marks', () => {
   });
 
   it('a required attr is required at runtime, not merely documented as such', () => {
-    // With a default `create({})` would succeed; without one ProseMirror refuses.
+    // §3.1/§3.2 mark `image.src` and `link.href` required. With a default they
+    // would accept `create({})`; without one ProseMirror refuses. This is the
+    // probe that makes "required" a property of the schema instead of a note.
     expect(() => caotangSchema.nodes.image!.create({})).toThrow(/No value supplied for attribute src/);
     expect(() => caotangSchema.marks.link!.create({})).toThrow(/No value supplied for attribute href/);
   });
@@ -235,16 +287,20 @@ describe('the two load-bearing cells, re-derived so the decision cannot become a
   });
 
   it("§3.1's rejected `inline+` round-trips three real constructs lossily", async () => {
-    // `createAndFill` fills an `inline+` slot with an empty text node, which serializes as a hard break
-    // inside a block container.
+    // `createAndFill` satisfies an `inline+` slot with an empty *text* node, and
+    // an empty text node inside a block container serializes as a hard break.
+    // So `>` came back as `> \` + `>`, `-` as `- \` and `1.` as `1. \` — three
+    // constructs Markdown really contains, moved out of §3.3's exact class.
     const strict = rebuild((nodes) => {
       nodes.paragraph = { ...nodes.paragraph!, content: 'inline+' };
       nodes.heading = { ...nodes.heading!, content: 'inline+' };
     });
     expect(strict.nodes.paragraph!.spec.content).toBe('inline+');
 
-    // A local copy of §5's chain over a schema that must never ship, with the product's own handlers
-    // and options, so only the content expression differs.
+    // The chain below is a local copy of §5's two processors, built here because
+    // the shipped `parse`/`serialize` bind the product schema and this probe is
+    // about a schema that must never ship. It reuses the product's own handler
+    // factories and dialect options, so only the content expression differs.
     const roundTrip = async (body: string): Promise<string> => {
       const load = unified()
         .use(remarkParse)
