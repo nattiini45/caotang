@@ -4667,7 +4667,7 @@ msgstr ""
 msgid "Also known as"
 msgstr ""
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Alt"
 msgstr ""
@@ -5006,7 +5006,7 @@ msgstr ""
 msgid "Arc/plotline"
 msgstr ""
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgid "Arrow keys"
 msgstr ""
 
@@ -7197,7 +7197,7 @@ msgstr ""
 msgid "CSV shot list"
 msgstr ""
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Ctrl"
 msgstr ""
@@ -7449,7 +7449,7 @@ msgstr ""
 msgid "Delete"
 msgstr ""
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Delete"
 msgstr ""
@@ -7924,7 +7924,7 @@ msgctxt "session summary section"
 msgid "Done"
 msgstr ""
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Down"
 msgstr ""
@@ -8378,7 +8378,7 @@ msgstr ""
 msgid "Engine target"
 msgstr ""
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Enter"
 msgstr ""
@@ -8409,7 +8409,7 @@ msgstr ""
 msgid "gateway.invalid.customHeadersObject"
 msgstr ""
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgid "Enter or Space"
 msgstr ""
 
@@ -8533,7 +8533,7 @@ msgid "Errors"
 msgstr ""
 
 #. Modern interface: the search and commands palette (Ctrl+K).
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 #: apps/desktop/src/components/shell/modern/palette.tsx
 msgctxt "keyboard key"
 msgid "Esc"
@@ -11157,7 +11157,7 @@ msgstr ""
 msgid "Leave-outs affect optional context only. Required tool input, conversation history and read permissions do not change."
 msgstr ""
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Left"
 msgstr ""
@@ -16025,7 +16025,7 @@ msgstr ""
 msgid "harness.progress.notesReplace.active"
 msgstr ""
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Right"
 msgstr ""
@@ -17214,7 +17214,7 @@ msgstr ""
 msgid "Shared name"
 msgstr ""
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Shift"
 msgstr ""
@@ -22517,7 +22517,7 @@ msgstr ""
 msgid "Unused files cannot be listed safely, so none was removed: {reason}"
 msgstr ""
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Up"
 msgstr ""

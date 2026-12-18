@@ -497,7 +497,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     // for all of them; no row may single itself out as the only shortcut with a Mac equivalent.
     const keyboard = guide.slice(guide.indexOf('## Keyboard'));
     expect(keyboard).toContain('On a Mac, Cmd takes the place of Ctrl.');
-    expect(read('apps/desktop/src/app/keymap.ts')).toMatch(/return facts\.ctrl \|\| facts\.meta;/);
+    expect(read('apps/desktop/src/app/keymap/resolve.ts')).toMatch(/return facts\.ctrl \|\| facts\.meta;/);
     expect(keyboard).toMatch(/\| Ctrl\+E \| On a screenplay's Source tab, open the element menu for the caret's line\. \|/);
     expect(keyboard).not.toContain('Cmd+E');
     // The screenplay chords are the rows that name their Mac spelling, because Cmd+Shift+digit is not free on a Mac.
@@ -515,7 +515,7 @@ describe('the user guide’s reviewed claims match the code', () => {
   });
 
   it('says shortcuts follow the printed letter, the physical key on a non-Latin layout, and never take AltGr, as the keymap reads them', () => {
-    const keymap = read('apps/desktop/src/app/keymap.ts');
+    const keymap = read('apps/desktop/src/app/keymap/resolve.ts');
     // key first; only one character outside ASCII falls back to the physical KeyX or DigitN.
     expect(keymap).toMatch(/if \(key\.charCodeAt\(0\) < 0x80\) return key\.toLowerCase\(\);/);
     expect(keymap).toMatch(/\/\^\(\?:Key\(\[A-Z\]\)\|Digit\(\[0-9\]\)\)\$\/\.exec\(code\)/);
@@ -528,7 +528,7 @@ describe('the user guide’s reviewed claims match the code', () => {
   });
 
   it('names the agent panel’s Stop, queue and note controls, and their keys, as the panel and the keymap have them', () => {
-    const keymap = read('apps/desktop/src/app/keymap.ts');
+    const keymap = read('apps/desktop/src/app/keymap/labels.ts');
     expect(keymap).toContain("'agent-send': [[], { named: 'enter' }]");
     expect(keymap).toContain("'agent-steer': [['ctrl'], { named: 'enter' }]");
     expect(keymap).toContain("'agent-stop': [[], { named: 'escape' }]");

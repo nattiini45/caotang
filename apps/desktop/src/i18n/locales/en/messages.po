@@ -4667,7 +4667,7 @@ msgstr "Allowed tools:"
 msgid "Also known as"
 msgstr "Also known as"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Alt"
 msgstr "Alt"
@@ -5006,7 +5006,7 @@ msgstr "Approved. The agent is told about it."
 msgid "Arc/plotline"
 msgstr "Arc/plotline"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgid "Arrow keys"
 msgstr "Arrow keys"
 
@@ -7197,7 +7197,7 @@ msgstr "Crops placed"
 msgid "CSV shot list"
 msgstr "CSV shot list"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Ctrl"
 msgstr "Ctrl"
@@ -7449,7 +7449,7 @@ msgstr "Default speaker"
 msgid "Delete"
 msgstr "Delete"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Delete"
 msgstr "Delete"
@@ -7924,7 +7924,7 @@ msgctxt "session summary section"
 msgid "Done"
 msgstr "Done"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Down"
 msgstr "Down"
@@ -8378,7 +8378,7 @@ msgstr "End"
 msgid "Engine target"
 msgstr "Engine target"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Enter"
 msgstr "Enter"
@@ -8409,7 +8409,7 @@ msgstr "Enter a whole number greater than zero."
 msgid "gateway.invalid.customHeadersObject"
 msgstr "Enter custom headers as a name-to-value object."
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgid "Enter or Space"
 msgstr "Enter or Space"
 
@@ -8533,7 +8533,7 @@ msgid "Errors"
 msgstr "Errors"
 
 #. Modern interface: the search and commands palette (Ctrl+K).
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 #: apps/desktop/src/components/shell/modern/palette.tsx
 msgctxt "keyboard key"
 msgid "Esc"
@@ -11157,7 +11157,7 @@ msgstr "Leave with proposed timeline changes?"
 msgid "Leave-outs affect optional context only. Required tool input, conversation history and read permissions do not change."
 msgstr "Leave-outs affect optional context only. Required tool input, conversation history and read permissions do not change."
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Left"
 msgstr "Left"
@@ -16025,7 +16025,7 @@ msgstr "Rewriting notes"
 msgid "harness.progress.notesReplace.active"
 msgstr "Rewriting the notes of “{doc}”"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Right"
 msgstr "Right"
@@ -17214,7 +17214,7 @@ msgstr "Shared limits for the whole run"
 msgid "Shared name"
 msgstr "Shared name"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Shift"
 msgstr "Shift"
@@ -22517,7 +22517,7 @@ msgstr "Unused"
 msgid "Unused files cannot be listed safely, so none was removed: {reason}"
 msgstr "Unused files cannot be listed safely, so none was removed: {reason}"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Up"
 msgstr "Up"

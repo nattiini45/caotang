@@ -4667,7 +4667,7 @@ msgstr "Erlaubte Werkzeuge:"
 msgid "Also known as"
 msgstr "Auch bekannt als"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Alt"
 msgstr "Alt"
@@ -5006,7 +5006,7 @@ msgstr "Genehmigt. Der Agent wird darüber informiert."
 msgid "Arc/plotline"
 msgstr "Handlungsbogen/Handlungsstrang"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgid "Arrow keys"
 msgstr "Pfeiltasten"
 
@@ -7197,7 +7197,7 @@ msgstr "Beschnitte platziert"
 msgid "CSV shot list"
 msgstr "CSV-Einstellungsliste"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Ctrl"
 msgstr "Strg"
@@ -7449,7 +7449,7 @@ msgstr "Standardsprecher"
 msgid "Delete"
 msgstr "Löschen"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Delete"
 msgstr "Entf"
@@ -7924,7 +7924,7 @@ msgctxt "session summary section"
 msgid "Done"
 msgstr "Erledigt"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Down"
 msgstr "Runter"
@@ -8378,7 +8378,7 @@ msgstr "Ende"
 msgid "Engine target"
 msgstr "Engine-Ziel"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Enter"
 msgstr "Eingabe"
@@ -8409,7 +8409,7 @@ msgstr "Geben Sie eine ganze Zahl größer als null ein."
 msgid "gateway.invalid.customHeadersObject"
 msgstr "Geben Sie benutzerdefinierte Header als Name-Wert-Objekt ein."
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgid "Enter or Space"
 msgstr "Eingabetaste oder Leertaste"
 
@@ -8533,7 +8533,7 @@ msgid "Errors"
 msgstr "Fehler"
 
 #. Modern interface: the search and commands palette (Ctrl+K).
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 #: apps/desktop/src/components/shell/modern/palette.tsx
 msgctxt "keyboard key"
 msgid "Esc"
@@ -11157,7 +11157,7 @@ msgstr "Mit vorgeschlagenen Änderungen an der Zeitachse verlassen?"
 msgid "Leave-outs affect optional context only. Required tool input, conversation history and read permissions do not change."
 msgstr "Das Weglassen betrifft nur optionalen Kontext. Erforderliche Eingaben für Werkzeuge, der Gesprächsverlauf und Leseberechtigungen bleiben unverändert."
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Left"
 msgstr "Links"
@@ -16025,7 +16025,7 @@ msgstr "Notizen werden neu geschrieben"
 msgid "harness.progress.notesReplace.active"
 msgstr "Notizen von „{doc}“ werden neu geschrieben"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Right"
 msgstr "Rechts"
@@ -17214,7 +17214,7 @@ msgstr "Gemeinsame Limits für den ganzen Lauf"
 msgid "Shared name"
 msgstr "Gemeinsamer Name"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Shift"
 msgstr "Umschalt"
@@ -22517,7 +22517,7 @@ msgstr "Ungenutzt"
 msgid "Unused files cannot be listed safely, so none was removed: {reason}"
 msgstr "Ungenutzte Dateien können nicht sicher aufgelistet werden, daher wurde keine entfernt: {reason}"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Up"
 msgstr "Hoch"
