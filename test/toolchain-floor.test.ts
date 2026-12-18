@@ -44,6 +44,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { projectLockfile } from './lockfile';
+import { buildAllowlist } from './pnpm-workspace.js';
 
 const repoRoot = resolve(__dirname, '..');
 const manifest = JSON.parse(readFileSync(resolve(repoRoot, 'package.json'), 'utf8')) as {
@@ -51,30 +52,6 @@ const manifest = JSON.parse(readFileSync(resolve(repoRoot, 'package.json'), 'utf
   devDependencies: Record<string, string>;
 };
 
-/**
- * The build allowlist, read from **pnpm-workspace.yaml**.
- *
- * Not from a `pnpm` block in package.json: reading it from there would be a
- * silent wrong answer rather than an error, because pnpm 12 does not read that
- * key at all, so a manifest carrying it would satisfy such a helper while pnpm
- * ignored the entry entirely — and, as measured,
- * failed the install with ERR_PNPM_IGNORED_BUILDS.
- *
- * Parsed by hand because the repo reads its own lockfile by hand for the same
- * reason, and because a YAML parser for one optional list is a dependency this
- * guard does not justify. Absent means "no allowlist", which is a legitimate
- * state, not a parse failure.
- */
-function buildAllowlist(): string[] {
-  const yaml = readFileSync(resolve(repoRoot, 'pnpm-workspace.yaml'), 'utf8');
-  const block = /^onlyBuiltDependencies:\s*$/m.exec(yaml);
-  if (!block) return [];
-  return yaml
-    .slice(block.index + block[0].length)
-    .split(/\r?\n/)
-    .map((line) => /^\s+-\s+(\S+)\s*$/.exec(line)?.[1])
-    .filter((name): name is string => name !== undefined);
-}
 const lockfile = projectLockfile(readFileSync(resolve(repoRoot, 'pnpm-lock.yaml'), 'utf8'));
 
 /**
@@ -305,7 +282,7 @@ describe("the toolchain floor, read out of the lockfile", () => {
     // install script as an *ignored* build (ERR_PNPM_IGNORED_BUILDS). And
     // **esbuild is not installed at all**, since Vite 8 bundles with
     // rolldown/oxc — so this asserts the rule against a list that may be empty.
-    const allowlist = buildAllowlist();
+    const allowlist = [...buildAllowlist().keys()];
     const orphan = allowlist.filter((name) => resolvedVersions(name).length === 0);
     expect(orphan, 'the build allowlist names packages that are not resolved').toEqual([]);
   });
