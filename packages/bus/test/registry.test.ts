@@ -128,6 +128,17 @@ const HOOK_ID = 'h_7K2QX9M4A1';
 /** A shelf source and one annotation of it, for the `source.*` rows (`SOURCE_STATE` below). */
 const SOURCE_ID = 's_7K2QX9M4A1';
 const SOURCE_ANNOTATION_ID = 'h_5T4RW9KZB2';
+/** The anchor both source rows sample: a highlight on that page (sources-and-evidence.md §2.4). */
+const SOURCE_ANCHOR = {
+  address: { page: 0 },
+  from: 4,
+  to: 9,
+  exact: 'ferry',
+  prefix: 'The ',
+  suffix: ' came',
+  sourceSha: 'a'.repeat(64),
+  textSha: 'b'.repeat(64),
+};
 /** A dialogue container, for `dialogue.setMeta`, whose validate refuses any other node. */
 const DIALOGUE_ID = 'n_7J4VQ9XK2D';
 /** Two pictures placed on the landing and a third nothing uses, for the `asset.*` rows (`PICTURE_STATE` below). */
@@ -273,31 +284,13 @@ const ROW_SAMPLE: Partial<Record<CommandName, Record<string, unknown>>> = {
   'source.import': { stagingId: 'stg_ABCDEF0123', fileName: 'paper.pdf', via: 'file' },
   'source.importBatch': { items: [{ stagingId: 'stg_ABCDEF0123', fileName: 'paper.pdf', via: 'drop' }] },
   'source.annotate': {
-    ops: [{ action: 'create', sourceId: SOURCE_ID, kind: 'highlight', anchor: {
-      address: { page: 0 },
-      from: 4,
-      to: 9,
-      exact: 'ferry',
-      prefix: 'The ',
-      suffix: ' came',
-      sourceSha: 'a'.repeat(64),
-      textSha: 'b'.repeat(64),
-    }, note: 'For the crossing', tags: ['crossing'] }],
+    ops: [{ action: 'create', sourceId: SOURCE_ID, kind: 'highlight', anchor: SOURCE_ANCHOR, note: 'For the crossing', tags: ['crossing'] }],
   },
   'source.rename': { sourceId: SOURCE_ID, title: 'Crossing studies' },
   'source.setMeta': { sourceId: SOURCE_ID, patch: { authors: ['Ada Example'], year: 2021, bibliographyKey: 'example2021', tags: ['method'] } },
   'source.delete': { sourceId: SOURCE_ID, deleteCitations: true },
   'source.retext': { sourceId: SOURCE_ID, stagingId: 'stage-1' },
-  'source.reanchor': { annotationId: SOURCE_ANNOTATION_ID, anchor: {
-    address: { page: 0 },
-    from: 4,
-    to: 9,
-    exact: 'ferry',
-    prefix: 'The ',
-    suffix: ' came',
-    sourceSha: 'a'.repeat(64),
-    textSha: 'b'.repeat(64),
-  } },
+  'source.reanchor': { annotationId: SOURCE_ANNOTATION_ID, anchor: SOURCE_ANCHOR },
   // The five comic rows (comics.md §3.2). The book, its page and the script they name are in COMIC_STATE and COMIC_LINKED_STATE.
   'comic.createBook': { parentId: CHAPTER_ONE, title: 'Issue One', settings: { readingDirection: 'rtl' }, pages: 2 },
   'comic.setBook': {
