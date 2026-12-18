@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createObservationTable, covers, observationsFromMessages } from '../../src/tools/source-observations.js';
 import { createSourceReadPorts } from '../../src/tools/source-reads-port.js';
 import { createCitationStore, createSourceCitePort } from '../../src/tools/source-cite-port.js';
+import { makeHarness } from '../fixtures.js';
 import { hostOf, pinned, projection, stateWithSource } from '../sources-fixture.js';
 
 // Page 1 carries the repeated sentence twice, page 2 is plain, page 3 carries a line-break hyphen.
@@ -197,9 +198,6 @@ describe('observationsFromMessages — the resume rebuild (§5.1)', () => {
 
 describe('the turn lifecycle wiring (§5.1)', () => {
   it('restoreObservations re-arms a resumed turn, and endTurn drops the table', async () => {
-    const { makeHarness } = await import('../fixtures.js');
-    const { createObservationTable } = await import('../../src/tools/source-observations.js');
-    const { createCitationStore, createSourceCitePort } = await import('../../src/tools/source-cite-port.js');
     const observations = createObservationTable();
     const citations = createCitationStore();
     const cite = createSourceCitePort(hostOf({ s_AAAAAAAAAA: PROJECTION }), observations, citations);
