@@ -1,0 +1,479 @@
+/* ------------------------------------------------------------------ *
+ * The codex panel (codex.md §8, codex-panels.md §1–§2)
+ * ------------------------------------------------------------------ */
+
+.codex {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.codex-toolbar {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.codex-search,
+.codex-input,
+.codex-select,
+.codex-description {
+  font: inherit;
+  font-size: 13.5px;
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--ink);
+}
+
+.codex-description {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.codex-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.chip-toggle {
+  font: inherit;
+  font-size: var(--text-sm);
+  padding: 3px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--raised);
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.chip-toggle[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.codex-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.codex-group-title {
+  margin: var(--space-3) var(--space-2) var(--space-2);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.codex-group-count {
+  margin-inline-start: var(--space-2);
+  font-weight: 400;
+}
+
+.codex-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.codex-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.codex-row:hover {
+  background: var(--raised);
+  border-color: var(--line);
+}
+
+.codex-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.codex-row-policy {
+  padding: 1px var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.codex-row-policy.is-always {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.codex-row-policy.is-never {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.codex-row-count {
+  font-size: var(--text-sm);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.codex-entry-title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.3;
+}
+
+.codex-section {
+  margin-top: 18px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-lg);
+  color: var(--ink-soft);
+}
+
+.policy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  border: none;
+}
+
+.policy-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.policy-option {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: var(--space-2) 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
+  background: var(--raised);
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+
+.policy-option.is-chosen,
+.export-option.is-chosen {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.field-note.is-complaint {
+  color: var(--danger);
+}
+
+/* Help that describes a field. Muted, unlike `.field-note`, which is for a warning. */
+.field-help {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-ui);
+  color: var(--muted);
+}
+
+/* ------------------------------------------------------------------ *
+ * The export dialog (exporter.md §2, §5)
+ * ------------------------------------------------------------------ */
+
+dialog.export-dialog,
+dialog.transcription-review-dialog {
+  width: min(520px, calc(100vw - 32px));
+  /* The dialog is taller than a short window: it scrolls, so Compile and the refusal beside it stay reachable. */
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+
+dialog.export-dialog::backdrop,
+dialog.transcription-review-dialog::backdrop,
+dialog.confirm::backdrop {
+  background: rgba(20, 19, 17, 0.35);
+}
+
+.export-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px;
+}
+
+.export-body h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.export-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.export-group legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+}
+
+.export-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: var(--space-4) 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.export-option.is-disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.export-option input {
+  margin-top: 3px;
+}
+
+.export-option-label {
+  display: block;
+  font-weight: 600;
+}
+
+.export-option-help {
+  display: block;
+  font-size: var(--text-md);
+  color: var(--muted);
+}
+
+.export-note {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--muted);
+}
+
+/* The Preview (exporter.md §4, the Draft): a fixed-height region that scrolls, so the list of a long book does not push Compile out of the dialog. */
+.export-preview-summary {
+  margin: 0;
+  font-weight: 600;
+}
+
+.export-preview {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: var(--space-4) 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  font-size: var(--text-lg);
+}
+
+.export-preview:focus-visible {
+  outline: var(--focus-width) solid var(--accent);
+  outline-offset: var(--focus-offset);
+}
+
+.export-preview-heading {
+  margin: 0 0 var(--space-2);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.export-preview-heading:not(:first-child) {
+  margin-top: 10px;
+}
+
+.export-preview-list,
+.export-preview-notes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.export-preview-notes li {
+  padding: var(--space-1) 0;
+}
+
+.export-preview-front,
+.export-preview-chapter {
+  font-weight: 600;
+}
+
+.export-preview-chapter {
+  margin-top: var(--space-3);
+}
+
+/* A part heading reads above its chapters: capitals, a little more room. */
+.export-preview-chapter.is-part {
+  margin-top: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.export-preview-scene {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: 1px 0 1px 14px;
+}
+
+.export-preview-words {
+  flex: none;
+  color: var(--muted);
+}
+
+.export-preview-break {
+  padding-inline-start: 14px;
+  color: var(--muted);
+}
+
+/* The Preview's two halves: the Draft (what goes in) and the Proof (the file it makes). */
+.export-preview-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+}
+
+.export-preview-views .export-option-help {
+  display: inline;
+  margin-inline-start: var(--space-3);
+}
+
+/* The Proof is the file's own text: its line breaks and spaces are kept, and a long line wraps inside the region. */
+.export-proof-text {
+  margin: 0;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The refusal or save notice sits directly above the buttons it answers, so the writer reads it where they just acted. */
+.export-footer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.export-footer .form-message {
+  margin: 0;
+}
+
+/* ------------------------------------------------------------------ *
+ * The activity panel (command-bus.md §8)
+ * ------------------------------------------------------------------ */
+
+.activity {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.activity-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--raised);
+}
+
+.activity-row.is-agent {
+  border-inline-start: 3px solid var(--accent);
+}
+
+.activity-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.activity-title {
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.activity-summary {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--ink-soft);
+}
+
+.activity-meta {
+  margin: 0;
+  font-size: var(--text-xs);
+  color: var(--muted);
+}
+
+.activity-undo {
+  align-self: flex-start;
+  margin-top: var(--space-1);
+}
+
+.activity-older {
+  align-self: flex-start;
+}
+
+.badge {
+  padding: 1px var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xs);
+  font-size: 10.5px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.badge.is-source-mcp {
+  border-color: var(--warn);
+  color: var(--warn);
+}
