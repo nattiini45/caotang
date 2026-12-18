@@ -8,6 +8,7 @@ import { IMPORT_TREE_TITLE_MAX } from '@caotang/bus';
 import type { ImportedScene, ImportedScript } from '@caotang/screenplay';
 
 import type { PreviewBlock, PreviewMarker, PreviewNode } from './model.js';
+import { wordsIn } from './source-factory.js';
 
 interface DraftNode {
   id: string;
@@ -50,10 +51,6 @@ export interface ScreenplayTreePlan {
   readonly nodes: number;
   /** Titles shortened because the binder's title limit cannot hold them. */
   readonly losses: readonly string[];
-}
-
-function wordsIn(text: string): number {
-  return text.split(/\s+/).filter((word) => word !== '').length;
 }
 
 /** The Fountain structure as the preview's tree: sections nest by depth, each scene is a screenplay document under its section. */

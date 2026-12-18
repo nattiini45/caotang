@@ -10,12 +10,12 @@
 /* lingui-set comment="The HTML import. Interpolated values: file (the file's name), count (pictures), size (megabytes)" */
 
 import { plural, t } from '@lingui/core/macro';
-import type { HtmlImport, HtmlError } from '@caotang/import-html';
+import type { HtmlError } from '@caotang/import-html';
 
 import { formatCount } from '../i18n/locale.js';
-import type { ImportPreviewSource, PreviewOption, PreviewPicture } from './model.js';
-import { ReaderHost } from './reader-host.js';
+import type { ImportPreviewSource } from './model.js';
 import type { ReaderOpen } from './reader-protocol.js';
+import { documentParts, picturesOption, readerCache, replyValue, reportList } from './source-factory.js';
 import { splitterPreviewSource } from './splitter-source.js';
 
 export const HTML_OPTIONS = { pictures: 'pictures' } as const;
@@ -48,64 +48,21 @@ export function htmlSizeRefusal(fileName: string, size: number, maxBytes: number
 }
 
 /** A saved HTML page or a web-page zip in the preview, read in the Worker. */
-function makeHtmlSource(fileName: string, openReq: ReaderOpen): ImportPreviewSource {
-  const host = new ReaderHost();
-  let current: HtmlImport | null = null;
-  let loaded = false;
-
-  const readAs = async (signal: AbortSignal): Promise<HtmlImport> => {
-    if (current !== null) return current;
-    const reply = await host.read({ kind: 'read', reader: 'html' }, signal);
-    if (reply.kind !== 'html') throw new Error(t`It is not an HTML import.`);
-    if (!reply.result.ok) throw new Error(htmlErrorText(reply.result.error));
-    current = reply.result.value;
-    return reply.result.value;
-  };
-
-  const pictures = (): PreviewPicture[] => {
-    const read = current;
-    if (read === null) return [];
-    const alts = new Map<string, string>();
-    for (const block of read.document.blocks) if (block.kind === 'image' && block.alt.trim() !== '') alts.set(block.assetRef, block.alt);
-    return (read.document.assets ?? []).flatMap((asset) => {
-      const data = read.assetData.get(asset.ref);
-      if (data === undefined) return [];
-      const alt = alts.get(asset.ref);
-      return [{ ref: asset.ref, name: asset.name ?? asset.ref, bytes: data.length, ...(alt === undefined ? {} : { alt }), data: () => data }];
-    });
-  };
-
-  const readerOptions = (): PreviewOption[] => {
-    const shown = pictures();
-    const count = shown.length;
-    if (count === 0) return [];
-    const megabytes = shown.reduce((sum, picture) => sum + picture.bytes, 0) / 1_000_000;
-    return [{ id: HTML_OPTIONS.pictures, label: plural(count, { one: 'Import # picture', other: 'Import # pictures' }), checked: true, detail: t`About ${{ size: formatCount(Math.max(0.1, Math.round(megabytes * 10) / 10)) }} MB.` }];
-  };
+function makeHtmlSource(fileName: string, open: ReaderOpen): ImportPreviewSource {
+  const cache = readerCache({
+    fileName,
+    open,
+    read: async (host, _settings, signal) => replyValue(await host.read({ kind: 'read', reader: 'html' }, signal), 'html', t`It is not an HTML import.`, htmlErrorText),
+  });
+  const parts = documentParts(cache, HTML_OPTIONS.pictures);
 
   return splitterPreviewSource({
     fileName,
-    load: async (progress, signal) => {
-      progress(t`Reading ${{ file: fileName }}…`);
-      await host.open(openReq, signal);
-      await readAs(signal);
-      loaded = true;
-    },
-    prepare: async (_settings, signal) => {
-      await readAs(signal);
-      loaded = true;
-    },
-    prepared: () => loaded,
-    dispose: () => host.dispose(),
-    read: () => ({ doc: current?.document ?? { blocks: [] } }),
-    readKey: () => 'html',
-    readerOptions,
-    picturesOption: HTML_OPTIONS.pictures,
-    pictures,
+    ...parts,
+    readerOptions: () => picturesOption(HTML_OPTIONS.pictures, parts.pictures()),
     report: () => {
-      const read = current;
+      const read = cache.current();
       if (read === null) return [];
-      const lists = [];
       const dropped: string[] = [];
       const scripts = read.dropped.scripts;
       const styles = read.dropped.styles;
@@ -120,10 +77,11 @@ function makeHtmlSource(fileName: string, openReq: ReaderOpen): ImportPreviewSou
       if (forms > 0) dropped.push(t`${plural(forms, { one: '# form control', other: '# form controls' })} removed.`);
       if (eventAttrs > 0) dropped.push(t`${plural(eventAttrs, { one: '# event handler', other: '# event handlers' })} removed.`);
       if (unsafeLinks > 0) dropped.push(t`${plural(unsafeLinks, { one: '# unsafe link', other: '# unsafe links' })} kept text only.`);
-      if (dropped.length > 0) lists.push({ heading: t`HTML safety`, label: t`What the import removed`, lines: dropped });
       const remote = read.remoteImages.length;
-      if (remote > 0) lists.push({ heading: t`Remote pictures`, label: t`What was not downloaded`, lines: [t`${plural(remote, { one: '# picture', other: '# pictures' })} on the internet not downloaded.`] });
-      return lists;
+      return [
+        ...reportList(t`HTML safety`, t`What the import removed`, dropped),
+        ...reportList(t`Remote pictures`, t`What was not downloaded`, remote > 0 ? [t`${plural(remote, { one: '# picture', other: '# pictures' })} on the internet not downloaded.`] : []),
+      ];
     },
   });
 }

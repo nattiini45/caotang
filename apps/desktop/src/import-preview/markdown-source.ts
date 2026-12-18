@@ -9,13 +9,13 @@
  */
 /* lingui-set comment="The Markdown import. Interpolated values: file (the file's name), count (pictures), size (megabytes)" */
 
-import { plural, t } from '@lingui/core/macro';
+import { t } from '@lingui/core/macro';
 import type { MarkdownImport, MarkdownError } from '@caotang/import-markdown';
 
 import { formatCount } from '../i18n/locale.js';
-import type { ImportPreviewSource, PreviewNode, PreviewOption, PreviewPicture, PreviewReportList, ScanExtra } from './model.js';
-import { ReaderHost } from './reader-host.js';
-import type { ReaderOpen } from './reader-protocol.js';
+import type { ImportPreviewSource, PreviewNode, PreviewReportList, ScanExtra } from './model.js';
+import type { FolderFiles, ReaderOpen } from './reader-protocol.js';
+import { attachFrontMatter, documentParts, picturesOption, readerCache, replyValue, sourceUnitAt, withFrontMatter, type FrontMatter } from './source-factory.js';
 import { splitterPreviewSource } from './splitter-source.js';
 
 export const MARKDOWN_OPTIONS = { pictures: 'pictures' } as const;
@@ -36,47 +36,10 @@ export function markdownErrorText(error: MarkdownError): string {
   }
 }
 
-function withFacts(node: PreviewNode, facts: MarkdownImport['frontMatter'][string]): PreviewNode {
-  const { scene, notes } = facts;
-  const fields: Record<string, string | readonly string[]> = { ...(node.fields ?? {}) };
-  if (scene.status !== undefined) fields['status'] = scene.status;
-  if (scene.label !== undefined) fields['label'] = scene.label;
-  const sceneMeta = { ...(node.sceneMeta ?? {}) };
-  if (scene.pov !== undefined) sceneMeta.pov = scene.pov;
-  if (scene.dayOffset !== undefined) sceneMeta.dayOffset = scene.dayOffset;
-  if (scene.storyPart !== undefined) sceneMeta.storyPart = scene.storyPart;
-  return {
-    ...node,
-    ...(scene.synopsis === undefined ? {} : { synopsis: scene.synopsis }),
-    ...(scene.keywords === undefined ? {} : { keywords: [...(node.keywords ?? []), ...scene.keywords] }),
-    ...(notes === '' ? {} : { notes: node.notes === undefined || node.notes === '' ? notes : `${node.notes}\n\n${notes}` }),
-    ...(Object.keys(sceneMeta).length === 0 ? {} : { sceneMeta }),
-    ...(Object.keys(fields).length === 0 ? {} : { fields }),
-  };
-}
-
-/** Attach each scene's front-matter facts, keyed by the file its first block came from. */
-function attachFacts(tree: readonly PreviewNode[], read: MarkdownImport): readonly PreviewNode[] {
-  const attached = new Set<string>();
-  const factsFor = (node: PreviewNode): PreviewNode => {
-    const block = read.document.blocks[node.startBlock];
-    const unit = block !== undefined && 'src' in block ? block.src?.sourceUnit : undefined;
-    const leafScene = node.children === undefined && (node.role === 'scene' || node.role === 'text');
-    const facts = unit === undefined || !leafScene || attached.has(unit) ? undefined : read.frontMatter[unit];
-    const children = node.children === undefined ? undefined : node.children.map(factsFor);
-    if (facts === undefined) return children === undefined ? node : { ...node, children };
-    if (unit !== undefined) attached.add(unit);
-    const withSceneFacts = withFacts(node, facts);
-    return children === undefined ? withSceneFacts : { ...withSceneFacts, children };
-  };
-  return tree.map(factsFor);
-}
-
-
-/** The front-matter values the writer can map to the project's status and label vocabularies. */
-function markdownFields(read: MarkdownImport | null) {
+/** The front-matter values the writer can map to the project's status and label vocabularies (NovelCrafter's too). */
+export function frontMatterFields(read: { readonly frontMatter: Readonly<Record<string, FrontMatter>> } | null) {
   if (read === null) return [];
-  const values = (pick: (scene: MarkdownImport['frontMatter'][string]['scene']) => string | undefined): string[] =>
+  const values = (pick: (scene: FrontMatter['scene']) => string | undefined): string[] =>
     Object.values(read.frontMatter).flatMap((facts) => {
       const value = pick(facts.scene);
       return value === undefined || value === '' ? [] : [value];
@@ -126,16 +89,12 @@ function markdownReport(read: MarkdownImport | null, archive: boolean): PreviewR
   return lists;
 }
 
-
 const withoutNumber = (name: string): string => name.replace(/^\d+[ \t._-]+/, '').trim() || name;
 const fileTitle = (unit: string): string => withoutNumber((unit.split('/').pop() ?? unit).replace(/\.(md|markdown|mdown|mkd)$/i, ''));
 
 /** Group the splitter's file chapters under the nested folder chapters the archive itself declares. */
 export function shapeArchiveTree(tree: readonly PreviewNode[], read: MarkdownImport): readonly PreviewNode[] {
-  const unitOf = (node: PreviewNode): string | undefined => {
-    const block = read.document.blocks[node.startBlock];
-    return block !== undefined && 'src' in block ? block.src?.sourceUnit : undefined;
-  };
+  const unitOf = (node: PreviewNode): string | undefined => sourceUnitAt(read.document, node);
   const scenesOf = (node: PreviewNode, unit: string): PreviewNode[] => {
     const children = node.children ?? [];
     const scenes = children.flatMap((child) => {
@@ -147,7 +106,7 @@ export function shapeArchiveTree(tree: readonly PreviewNode[], read: MarkdownImp
     if (scenes.length > 1) return scenes;
     const synthetic = { ...node, id: `${node.id}-scene`, role: 'scene' as const, title: fileTitle(unit), children: undefined };
     const facts = read.frontMatter[unit];
-    return [facts === undefined ? synthetic : withFacts(synthetic, facts)];
+    return [facts === undefined ? synthetic : withFrontMatter(synthetic, facts)];
   };
 
   const wrappers: PreviewNode[] = [];
@@ -219,74 +178,33 @@ export function shapeArchiveTree(tree: readonly PreviewNode[], read: MarkdownImp
 }
 
 /** A Markdown file, folder or zip in the preview, read in the Worker. */
-function makeMarkdownSource(fileName: string, openReq: ReaderOpen): ImportPreviewSource {
-  const host = new ReaderHost();
-  let current: MarkdownImport | null = null;
-  let loaded = false;
-
-  const readAs = async (signal: AbortSignal): Promise<MarkdownImport> => {
-    if (current !== null) return current;
-    const reply = await host.read({ kind: 'read', reader: 'markdown' }, signal);
-    if (reply.kind !== 'markdown') throw new Error(t`It is not a Markdown import.`);
-    if (!reply.result.ok) throw new Error(markdownErrorText(reply.result.error));
-    current = reply.result.value;
-    return reply.result.value;
-  };
-
-  const pictures = (): PreviewPicture[] => {
-    const read = current;
-    if (read === null) return [];
-    const alts = new Map<string, string>();
-    for (const block of read.document.blocks) if (block.kind === 'image' && block.alt.trim() !== '') alts.set(block.assetRef, block.alt);
-    return (read.document.assets ?? []).flatMap((asset) => {
-      const data = read.assetData.get(asset.ref);
-      if (data === undefined) return [];
-      const alt = alts.get(asset.ref);
-      return [{ ref: asset.ref, name: asset.name ?? asset.ref, bytes: data.length, ...(alt === undefined ? {} : { alt }), data: () => data }];
-    });
-  };
-
-  const readerOptions = (): PreviewOption[] => {
-    const shown = pictures();
-    const count = shown.length;
-    if (count === 0) return [];
-    const megabytes = shown.reduce((sum, picture) => sum + picture.bytes, 0) / 1_000_000;
-    return [{ id: MARKDOWN_OPTIONS.pictures, label: plural(count, { one: 'Import # picture', other: 'Import # pictures' }), checked: true, detail: t`About ${{ size: formatCount(Math.max(0.1, Math.round(megabytes * 10) / 10)) }} MB.` }];
-  };
+function makeMarkdownSource(fileName: string, open: ReaderOpen): ImportPreviewSource {
+  const cache = readerCache({
+    fileName,
+    open,
+    read: async (host, _settings, signal) => replyValue(await host.read({ kind: 'read', reader: 'markdown' }, signal), 'markdown', t`It is not a Markdown import.`, markdownErrorText),
+  });
+  const parts = documentParts(cache, MARKDOWN_OPTIONS.pictures);
+  const current = cache.current;
 
   const base = splitterPreviewSource({
     fileName,
-    load: async (progress, signal) => {
-      progress(t`Reading ${{ file: fileName }}…`);
-      await host.open(openReq, signal);
-      await readAs(signal);
-      loaded = true;
-    },
-    prepare: async (_settings, signal) => {
-      await readAs(signal);
-      loaded = true;
-    },
-    prepared: () => loaded,
-    dispose: () => host.dispose(),
-    read: () => ({ doc: current?.document ?? { blocks: [] } }),
-    readKey: () => 'markdown',
-    readerOptions,
-    picturesOption: MARKDOWN_OPTIONS.pictures,
-    pictures,
-    scanExtra: () => markdownScanExtra(current),
+    ...parts,
+    readerOptions: () => picturesOption(MARKDOWN_OPTIONS.pictures, parts.pictures()),
+    scanExtra: () => markdownScanExtra(current()),
   });
 
   return {
     ...base,
-    chips: () => openReq.reader === 'markdown' ? base.chips() : base.chips().map((chip) => (chip.id === 'chapters' ? { ...chip, value: 'unit' } : chip.id === 'scenes' ? { ...chip, value: 'none' } : chip)),
-    fields: () => markdownFields(current),
-    report: (preview) => [...(base.report?.(preview) ?? []), ...markdownReport(current, openReq.reader !== 'markdown')],
+    chips: () => open.reader === 'markdown' ? base.chips() : base.chips().map((chip) => (chip.id === 'chapters' ? { ...chip, value: 'unit' } : chip.id === 'scenes' ? { ...chip, value: 'none' } : chip)),
+    fields: () => frontMatterFields(current()),
+    report: (preview) => [...(base.report?.(preview) ?? []), ...markdownReport(current(), open.reader !== 'markdown')],
     plan: (settings, overrides) => {
       const plan = base.plan(settings, overrides);
-      const read = current;
+      const read = current();
       if (read === null) return plan;
-      const tree = attachFacts(plan.tree, read);
-      if (openReq.reader === 'markdown') return { ...plan, tree };
+      const tree = attachFrontMatter(plan.tree, read);
+      if (open.reader === 'markdown') return { ...plan, tree };
       const shaped = shapeArchiveTree(tree, read);
       const countScenes = (nodes: readonly PreviewNode[]): number => nodes.reduce((sum, node) => sum + (node.children === undefined ? (node.role === 'scene' || node.role === 'text' ? 1 : 0) : countScenes(node.children)), 0);
       const countChapters = (nodes: readonly PreviewNode[]): number => nodes.reduce((sum, node) => sum + (node.role === 'chapter' ? 1 : 0) + (node.children === undefined ? 0 : countChapters(node.children)), 0);
@@ -301,7 +219,7 @@ export function markdownPreviewSource(fileName: string, bytes: Uint8Array): Impo
 }
 
 /** A folder of Markdown files the writer picked: their paths, sizes and bytes. */
-export function markdownFolderPreviewSource(fileName: string, files: readonly { readonly path: string; readonly size: number; readonly bytes: Uint8Array }[]): ImportPreviewSource {
+export function markdownFolderPreviewSource(fileName: string, files: FolderFiles): ImportPreviewSource {
   return makeMarkdownSource(fileName, { kind: 'open', reader: 'markdown-folder', files });
 }
 

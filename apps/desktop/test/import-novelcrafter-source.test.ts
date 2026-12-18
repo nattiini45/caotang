@@ -1,34 +1,13 @@
 /** The NovelCrafter import on the shared preview (#292): manuscript facts, codex rows, scan input and losses. */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
-import { activateEnglish } from '../src/i18n/runtime.js';
-import { NO_OVERRIDES, initialSettings, type PreviewNode } from '../src/import-preview/model.js';
-import { createReaderSession } from '../src/import-preview/reader-session.js';
-import type { ReaderOpen, ReaderRead } from '../src/import-preview/reader-protocol.js';
+import { NO_OVERRIDES, initialSettings } from '../src/import-preview/model.js';
+import { flattenTree } from '../src/import-preview/shape.js';
+import type { ReaderOpen } from '../src/import-preview/reader-protocol.js';
 import { novelcrafterFolderPreviewSource } from '../src/import-preview/novelcrafter-source.js';
+import { setupImportPreview } from './support/import-preview.js';
 
-class InProcessWorker {
-  private readonly handle = createReaderSession();
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onerror: ((event: { message: string }) => void) | null = null;
-  constructor(_url: unknown, _options?: unknown) {}
-  postMessage(message: { id: number } & (ReaderOpen | ReaderRead)): void {
-    void this.handle(message).then(
-      (result) => this.onmessage?.({ data: { id: message.id, ok: true, result } }),
-      (error: unknown) => this.onmessage?.({ data: { id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) } }),
-    );
-  }
-  terminate(): void {}
-}
-
-beforeEach(() => {
-  activateEnglish();
-  vi.stubGlobal('Worker', InProcessWorker);
-});
-afterEach(() => {
-  activateEnglish();
-  vi.unstubAllGlobals();
-});
+setupImportPreview();
 
 const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 const files = {
@@ -42,7 +21,6 @@ const openReq: ReaderOpen = {
   reader: 'novelcrafter-folder',
   files: Object.entries(files).map(([path, text]) => ({ path, size: bytesOf(text).length, bytes: bytesOf(text) })),
 };
-const flatten = (nodes: readonly PreviewNode[]): PreviewNode[] => nodes.flatMap((node) => [node, ...flatten(node.children ?? [])]);
 
 const open = async () => {
   const source = novelcrafterFolderPreviewSource('export', openReq.files);
@@ -54,7 +32,7 @@ describe('the NovelCrafter preview', () => {
   it('attaches manuscript front matter to the leaf scene and offers status mapping', async () => {
     const source = await open();
     const settings = initialSettings(source.chips(), source.options());
-    const nodes = flatten(source.plan(settings, NO_OVERRIDES).tree);
+    const nodes = flattenTree(source.plan(settings, NO_OVERRIDES).tree);
     const scenes = nodes.filter((node) => node.children === undefined && (node.role === 'scene' || node.role === 'text'));
     expect(scenes.some((node) => node.body?.includes('The ferry came at noon.'))).toBe(true);
     const first = scenes.find((node) => node.body?.includes('The ferry came at noon.'));

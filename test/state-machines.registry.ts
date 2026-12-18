@@ -5,7 +5,7 @@ import { goalRunTable } from '../apps/desktop/src/app/agent-goal-state.js';
 import { recurringRunTable } from '../apps/desktop/src/app/recurring-state.js';
 import { turnMarkerTable } from '../packages/harness/src/agent/turn-marker.js';
 import { folderSaveTable } from '../apps/desktop/src/app/folder-save-model.js';
-import { importPreviewTable } from '../apps/desktop/src/import-preview/phase.js';
+import { importPreviewTable, previewReadTable } from '../apps/desktop/src/import-preview/phase.js';
 import { exportCompileMachine, exportReadinessMachine } from '../apps/desktop/src/app/export-dialog-model.js';
 import { encodingPanelMachine } from '../apps/desktop/src/app/encoding-dialog-model.js';
 import { sidebarTable } from '../apps/desktop/src/components/shell/modern/sidebar-model.js';
@@ -26,7 +26,7 @@ import { findingStatusTable } from '../packages/bus/src/coherence.js';
 import { callIdTable } from '../packages/bus/src/idempotency.js';
 import { runtimeConnectionTable } from '../packages/store/src/runtime/store.js';
 import { runStatusTable } from '../packages/store/src/runtime/run-log-store.js';
-import { goalRunTable } from '../packages/store/src/runtime/goal-run-store.js';
+import { goalRunTable as goalRunStoreTable } from '../packages/store/src/runtime/goal-run-store.js';
 import { assetStagingTable } from '../packages/store/src/asset-staging.js';
 import { assetRemovalHoldTable } from '../packages/store/src/asset-removals.js';
 import { autosaveTable } from '../packages/store/src/runtime/autosave-machine.js';
@@ -48,10 +48,10 @@ import { quotaTable } from '../packages/sync-server/src/quota-lifecycle.js';
 import { desktopGrantTable } from '../packages/sync-server/src/desktop-grant.js';
 
 export const machineTables = [
-  sprintTable, taskStatusTable, agentControllerTable, goalRunTable, sessionSelectionTable, recurringRunTable, turnMarkerTable, folderSaveTable, importPreviewTable,
+  sprintTable, taskStatusTable, agentControllerTable, goalRunTable, sessionSelectionTable, recurringRunTable, turnMarkerTable, folderSaveTable, importPreviewTable, previewReadTable,
   exportCompileMachine.table, exportReadinessMachine.table, encodingPanelMachine.table,
   sidebarTable, menuTable, findingStatusTable, callIdTable, runtimeConnectionTable, runStatusTable,
-  goalRunTable,
+  goalRunStoreTable,
   assetStagingTable, assetRemovalHoldTable, autosaveTable, reviewTable, interfaceTable,
   turnPhaseTable, cardStatusTable,
   cardDecisionTable, budgetMeterTable, goalVerifierTable,

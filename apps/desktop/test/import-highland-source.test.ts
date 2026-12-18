@@ -10,6 +10,7 @@ import { COMMAND_REGISTRY } from '@caotang/bus';
 
 import { NO_EDITS, initialSettings, type ImportPreviewSource, type PreviewPlan } from '../src/import-preview/model.js';
 import { HIGHLAND_OPTIONS, highlandPreviewSource } from '../src/import-preview/highland-source.js';
+import { flattenTree } from '../src/import-preview/shape.js';
 import { textZip } from '../../../packages/import-read/test/zip-fixtures.js';
 import { chosenPictures, commitOf, importProject, setupImportPreview } from './support/import-preview.js';
 
@@ -57,14 +58,7 @@ describe('the Highland preview source', () => {
     expect(plan.counts.scenes).toBeGreaterThanOrEqual(2);
     expect(plan.losses.some((loss) => loss.message.startsWith('bin/'))).toBe(true);
     // Every scene node carries the screenplay kind; the sections are folders.
-    const kinds: string[] = [];
-    const walk = (nodes: readonly { role: string; kind?: string; children?: readonly unknown[] }[]): void => {
-      for (const node of nodes) {
-        if (node.role === 'scene') kinds.push(node.kind ?? 'prose');
-        walk((node.children ?? []) as typeof nodes);
-      }
-    };
-    walk(plan.tree);
+    const kinds = flattenTree(plan.tree).flatMap((node) => (node.role === 'scene' ? [node.kind ?? 'prose'] : []));
     expect(kinds.length).toBeGreaterThan(0);
     expect(kinds.every((kind) => kind === 'screenplay')).toBe(true);
     expect(source.metadata?.().title).toBe('The Landing');

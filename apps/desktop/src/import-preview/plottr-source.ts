@@ -14,6 +14,8 @@ import { formatCount } from '../i18n/locale.js';
 
 import { ReaderHost } from './reader-host.js';
 import type { ImportPreviewSource, PreviewBlock, PreviewLoss, PreviewNode, PreviewOption, PreviewPlan, PreviewSettings } from './model.js';
+import { flattenTree } from './shape.js';
+import { EMPTY_COUNTS, emptyPlan } from './source-factory.js';
 
 const BOOK = 'plottr-book';
 const PICTURES = 'pictures';
@@ -27,12 +29,14 @@ export interface PlottrImportOpening {
   readonly source: ImportPreviewSource;
 }
 
-const failure = (fileName: string, kind: string): Error => {
-  if (kind === 'too-large') return new Error(t`${{ file: fileName }} is larger than one import reads: at most 25 MB.`);
-  if (kind === 'too-many-items') return new Error(t`${{ file: fileName }} has over 20,000 cards and research records. Split it first.`);
-  if (kind === 'not-json') return new Error(t`${{ file: fileName }} is not readable JSON.`);
-  return new Error(t`${{ file: fileName }} is not a Plottr file Caotang can read.`);
+/** Each refusal's sentence by the reader's error kind; any other kind is not a Plottr file. */
+const FAILURES: Readonly<Record<string, (file: string) => string>> = {
+  'too-large': (file) => t`${{ file }} is larger than one import reads: at most 25 MB.`,
+  'too-many-items': (file) => t`${{ file }} has over 20,000 cards and research records. Split it first.`,
+  'not-json': (file) => t`${{ file }} is not readable JSON.`,
 };
+
+const failure = (file: string, kind: string): Error => new Error(FAILURES[kind]?.(file) ?? t`${{ file }} is not a Plottr file Caotang can read.`);
 
 const encodeRefId = (id: string): string => [...id].map((char) => {
   if (/[a-zA-Z0-9._/]/.test(char)) return char;
@@ -222,21 +226,14 @@ export function plottrPreviewSource(fileName: string, bytes: Uint8Array): Plottr
   const plan = (settings: PreviewSettings): PreviewPlan => {
     currentSettings = settings;
     const shaped = build(settings);
-    const walk = (nodes: readonly PreviewNode[], count: (node: PreviewNode) => number): number => {
-      let total = 0;
-      const stack = [...nodes];
-      for (let node = stack.pop(); node !== undefined; node = stack.pop()) {
-        total += count(node);
-        stack.push(...(node.children ?? []));
-      }
-      return total;
-    };
-    const projected = walk(shaped.tree, () => 1);
+    const nodes = flattenTree(shaped.tree);
+    const projected = nodes.length;
     if (projected > IMPORT_TREE_NODES_MAX) {
       const refusal = t`This selection makes ${{ count: formatCount(projected) }} binder nodes, over one import's limit of ${{ limit: formatCount(IMPORT_TREE_NODES_MAX) }}. Use a smaller file.`;
-      return { blocks: [], markers: [], tree: [], counts: { words: 0, parts: 0, chapters: 0, scenes: 0, images: 0, comments: 0, footnotes: 0 }, losses: [...shaped.losses, { message: refusal }], flags: [], refusal };
+      return emptyPlan({ losses: [...shaped.losses, { message: refusal }], refusal });
     }
-    return { blocks: shaped.blocks, markers: [], tree: shaped.tree, counts: { words: shaped.words, parts: 0, chapters: walk(shaped.tree, (node) => (node.role === 'chapter' ? 1 : 0)), scenes: shaped.scenes, images: read?.images.length ?? 0, comments: 0, footnotes: 0 }, losses: shaped.losses, flags: [] };
+    const chapters = nodes.filter((node) => node.role === 'chapter').length;
+    return emptyPlan({ blocks: shaped.blocks, tree: shaped.tree, counts: { ...EMPTY_COUNTS, words: shaped.words, chapters, scenes: shaped.scenes, images: read?.images.length ?? 0 }, losses: shaped.losses });
   };
 
   const entityBody = (entity: PlottrRead['characters'][number]): string => {

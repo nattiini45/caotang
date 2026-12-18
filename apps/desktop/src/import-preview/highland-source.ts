@@ -11,13 +11,13 @@
 /* lingui-set comment="The Highland import. Interpolated values: file (the file's name), count (scenes or pictures), size (megabytes), name (a section, scene or picture)" */
 
 import { plural, t } from '@lingui/core/macro';
-import type { HighlandAsset, HighlandImport } from '@caotang/import-highland';
+import type { HighlandAsset } from '@caotang/import-highland';
 import { ARCHIVE_LIMITS } from '@caotang/import-read/zip';
 
 import { formatCount } from '../i18n/locale.js';
-import type { ImportPreviewSource, PreviewOption, PreviewPicture, PreviewPlan, PreviewSettings } from './model.js';
-import { ReaderHost } from './reader-host.js';
+import type { ImportPreviewSource, PreviewPicture, PreviewPlan, PreviewSettings } from './model.js';
 import { screenplayScriptPlan } from './screenplay-tree.js';
+import { emptyPlan, picturesOption, readerCache, replyValue, reportList } from './source-factory.js';
 
 export const HIGHLAND_OPTIONS = { pictures: 'pictures' } as const;
 
@@ -90,11 +90,15 @@ function pictureLossesOf(tokens: readonly AssetToken[], missing: ReadonlyMap<str
 
 /** The Highland file in the preview, read in the Worker. */
 export function highlandPreviewSource(fileName: string, bytes: Uint8Array): ImportPreviewSource {
-  const host = new ReaderHost();
-  let read: HighlandImport | null = null;
+  const cache = readerCache({
+    fileName,
+    open: { kind: 'open', reader: 'highland', bytes },
+    read: async (host, _settings, signal) =>
+      replyValue(await host.read({ kind: 'read', reader: 'highland', fileName }, signal), 'highland', t`The file could not be read as a Highland script.`, (error) => error.message),
+  });
 
   const pictures = (): PreviewPicture[] => {
-    const imported = read;
+    const imported = cache.current();
     if (imported === null) return [];
     return tokensOf(imported.assets).map((token, index) => ({
       ref: token.ref,
@@ -104,18 +108,9 @@ export function highlandPreviewSource(fileName: string, bytes: Uint8Array): Impo
     }));
   };
 
-  const options = (): readonly PreviewOption[] => {
-    const shown = pictures();
-    const count = shown.length;
-    const megabytes = shown.reduce((sum, picture) => sum + picture.bytes, 0) / 1_000_000;
-    return count === 0
-      ? []
-      : [{ id: HIGHLAND_OPTIONS.pictures, label: plural(count, { one: 'Import # picture', other: 'Import # pictures' }), checked: true, detail: t`About ${{ size: formatCount(Math.max(0.1, Math.round(megabytes * 10) / 10)) }} MB.` }];
-  };
-
   const plan = (settings: PreviewSettings): PreviewPlan => {
-    const imported = read;
-    if (imported === null) return { blocks: [], markers: [], tree: [], counts: { words: 0, parts: 0, chapters: 0, scenes: 0, images: 0, comments: 0, footnotes: 0 }, losses: [], flags: [] };
+    const imported = cache.current();
+    if (imported === null) return emptyPlan();
     // The writer's pictures choice changes the tree itself: with the pictures left out, their references leave the bodies too.
     const withPictures = settings.options[HIGHLAND_OPTIONS.pictures] !== false;
     const tokens = tokensOf(imported.assets);
@@ -142,36 +137,21 @@ export function highlandPreviewSource(fileName: string, bytes: Uint8Array): Impo
     title: t`Import “${{ file: fileName }}”`,
     intro: t`This Highland script becomes screenplay documents under its sections. Read what the import does not keep first.`,
     readOnly: true,
-    load: async (progress, signal) => {
-      progress(t`Reading ${{ file: fileName }}…`);
-      await host.open({ kind: 'open', reader: 'highland', bytes }, signal);
-      const reply = await host.read({ kind: 'read', reader: 'highland', fileName }, signal);
-      if (reply.kind !== 'highland') throw new Error(t`The file could not be read as a Highland script.`);
-      if (!reply.result.ok) throw new Error(reply.result.error.message);
-      read = reply.result.value;
-    },
-    dispose: () => host.dispose(),
+    load: cache.lifecycle.load,
+    dispose: cache.lifecycle.dispose,
     chips: () => [],
-    options,
+    options: () => picturesOption(HIGHLAND_OPTIONS.pictures, pictures()),
     plan: (settings) => plan(settings),
     picturesOption: HIGHLAND_OPTIONS.pictures,
     pictures,
-    metadata: () => ({ title: read?.title ?? '' }),
+    metadata: () => ({ title: cache.current()?.title ?? '' }),
     report: () => {
-      const imported = read;
+      const imported = cache.current();
       if (imported === null) return [];
-      const lists = [];
-      if (imported.assets.length > 0) {
-        lists.push({
-          heading: t`Pictures`,
-          label: t`Pictures from the package's assets folder`,
-          lines: imported.assets.map((asset) => asset.path),
-        });
-      }
-      if (imported.notices.length > 0) {
-        lists.push({ heading: t`Notes`, label: t`Notes`, lines: imported.notices });
-      }
-      return lists;
+      return [
+        ...reportList(t`Pictures`, t`Pictures from the package's assets folder`, imported.assets.map((asset) => asset.path)),
+        ...reportList(t`Notes`, t`Notes`, imported.notices),
+      ];
     },
     importLabel: (preview) => {
       const scenes = preview.counts.scenes;
