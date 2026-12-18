@@ -2,6 +2,8 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
 
 import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
+import { agent } from './agent-page.js';
+import { openSample as openSampleWith } from './support.js';
 
 /**
  * **Replay…** on a traced turn (agent-harness §8.1), on the demo provider so no key is needed and nothing is spent: the action is on the
@@ -13,12 +15,7 @@ import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
  * pin: with no real profile saved there is nowhere to send them, and the dialog says so instead of failing on press.
  */
 
-async function openSample(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await expect(page.locator('.agent-report-text').first()).toBeVisible();
-}
+const openSample = (page: Page): Promise<void> => openSampleWith(page, { report: true });
 
 async function openReplay(page: Page): Promise<void> {
   await page.getByRole('tab', { name: 'Trace' }).click();
@@ -103,8 +100,7 @@ test('Escape closes the dialog and puts the writer back on the turn they came fr
 test('with two traced turns, the dialog returns focus to the Replay… button of the turn it was opened from', async ({ page }) => {
   await openSample(page);
   // A second turn, so the tab holds two Replay… buttons: a single shared ref would point at the wrong one (or at a hidden node).
-  await page.getByRole('combobox', { name: 'Intent' }).fill(DEMO_INTENTS.continuity);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await agent(page).send(DEMO_INTENTS.continuity);
   await expect(page.locator('.agent-report-text').nth(1)).toBeVisible();
 
   await page.getByRole('tab', { name: 'Trace' }).click();

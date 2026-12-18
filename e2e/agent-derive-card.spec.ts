@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
+import { sampleWith, answerWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
 import { binderTitle, createProject, firstChapter, projectTrace, trace, waitForSaved } from './support.js';
 
 /**
@@ -22,20 +23,6 @@ async function makeUnder(page: Page, under: string, item: string): Promise<void>
   await page.keyboard.press('Escape');
 }
 
-/** The sample project, opened by the first-run card's read-only demo. */
-async function openSample(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
-
-/** An intent sent from the agent panel, to the active provider. */
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-}
-
 /** The shot list the model proposes for the scene: two shots, the first quoting the scene's one line of dialogue. */
 const SHOT_LIST = {
   shots: [
@@ -48,8 +35,7 @@ test('the derive card shows the shot list and the storyboard folder it creates, 
   // The derive call answers with the shot list; the planner's reply is the derive step, which names the scene by its title.
   const plan = { steps: [{ tool: 'shots.derive', params: { doc: 'Untitled scene', granularity: 'key-shots' }, expect: 'The scene has its shots' }] };
   const planner = planThenAnswer(plan, 'The shots are ready.');
-  await fakeEndpoint(page, (request) => (request.system.includes('Plan the shots of the screenplay scene') ? JSON.stringify(SHOT_LIST) : planner(request)));
-  await useFakeEndpoint(page);
+  await answerWith(page, (request) => (request.system.includes('Plan the shots of the screenplay scene') ? JSON.stringify(SHOT_LIST) : planner(request)));
   await createProject(page, PROJECT);
   await makeUnder(page, 'Manuscript', 'New screenplay scene here');
   await page.getByRole('radio', { name: 'Source', exact: true }).click();
@@ -83,14 +69,11 @@ test('a derive of a prose document is refused before the shots are asked for, an
   const plan = { steps: [{ tool: 'shots.derive', params: { doc: 'The Friend', granularity: 'key-shots' }, expect: 'The Friend has its shots' }] };
   const planner = planThenAnswer(plan, 'Done.');
   let derives = 0;
-  await fakeEndpoint(page, (request) => {
+  await sampleWith(page, (request) => {
     if (!request.system.includes('Plan the shots of the screenplay scene')) return planner(request);
     derives += 1;
     return JSON.stringify(SHOT_LIST);
-  });
-  await useFakeEndpoint(page);
-  await openSample(page);
-  await sendIntent(page, 'Derive shots from The Friend.');
+  }, 'Derive shots from The Friend.');
 
   const failed = page.locator('.status-card[data-tool="shots.derive"][data-status="failed"]');
   await expect(failed).toContainText('Derive works on screenplay scenes');

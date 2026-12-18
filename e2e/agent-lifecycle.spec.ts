@@ -1,12 +1,11 @@
 import { expect } from '@playwright/test';
+import { holdRoute } from './agent-run-support.js';
 import { test } from './test.js';
 
 for (const shell of ['classic', 'modern'] as const) {
   test(`${shell}: a loading turn keeps the composer and Stop available and settles on its published idle state`, { tag: shell === 'modern' ? '@modern' : [] }, async ({ page }, testInfo) => {
-    let release: () => void = () => undefined;
-    const held = new Promise<void>((resolve) => { release = resolve; });
     await page.addInitScript((chosen) => localStorage.setItem('caotang.interface', chosen), shell);
-    await page.route('**/src/app/lazy-harness.ts*', async (route) => { await held; await route.continue(); });
+    const harness = await holdRoute(page, '**/src/app/lazy-harness.ts*');
     try {
       await page.goto('/');
       await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
@@ -20,12 +19,12 @@ for (const shell of ['classic', 'modern'] as const) {
       await stop.click();
       await expect(panel).toHaveAttribute('data-state', 'stopping');
       await expect(panel.getByTestId('agent-step')).toHaveText('The agent is stopping.');
-      release();
+      harness.release();
       await expect(panel).toHaveAttribute('data-state', 'idle');
       await expect(panel.getByTestId('agent-stop')).toHaveCount(0);
       await expect(panel.locator('.agent-report-text')).toContainText('Stopped by you.');
     } finally {
-      release();
+      harness.release();
     }
   });
 }

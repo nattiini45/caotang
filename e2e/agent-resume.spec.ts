@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint as pointAtFakeEndpoint } from './endpoint.js';
-import { createProject, projectTrace, waitForSaved } from './support.js';
+import { agent } from './agent-page.js';
+import { answerWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
+import { createProject, newScene, projectTrace, waitForSaved } from './support.js';
 
 /**
  * A run a reload cut short (agent-harness §5.1, "Durable runs and resume"). The model is a fake endpoint (endpoint.ts). The run is
@@ -20,29 +22,16 @@ const TWO_NOTES = {
 const INTENT = 'Add two notes to Opening.';
 
 async function projectWithScene(page: Page, name: string): Promise<void> {
-  await fakeEndpoint(page, planThenAnswer(TWO_NOTES, 'Both notes are in.'));
-  await pointAtFakeEndpoint(page);
+  await answerWith(page, planThenAnswer(TWO_NOTES, 'Both notes are in.'));
   await createProject(page, name);
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Opening');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'Opening');
   await waitForSaved(page);
 }
 
-/** Opens the agent drawer when it is closed: a new project starts with it shut. */
-async function openAgent(page: Page): Promise<void> {
-  const toggle = page.getByRole('button', { name: 'Agent', exact: true });
-  await expect(toggle).toBeVisible();
-  await toggle.click();
-}
-
+/** Opens the agent drawer (a new project starts with it shut) and sends `intent`. */
 async function sendIntent(page: Page, intent: string): Promise<void> {
-  await openAgent(page);
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await agent(page).open();
+  await agent(page).send(intent);
 }
 
 /** Reloads the page mid-plan and opens the project again. */

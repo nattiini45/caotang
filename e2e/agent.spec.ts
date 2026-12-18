@@ -1,6 +1,9 @@
+import type { Page } from '@playwright/test';
+
 import { agent } from './agent-page.js';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { bodyOf, chooseInterfaceLanguage, closeSettings, idOf, openSample, openSettings, projectTrace, waitForSaved } from './support.js';
+import { holdPosts, sampleWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
+import { bodyOf, chooseInterfaceLanguage, closeSettings, idOf, openSettings, projectTrace, waitForSaved } from './support.js';
 import { expect, test } from './test.js';
 
 /**
@@ -14,6 +17,7 @@ import { expect, test } from './test.js';
 const FRIEND_PROSE = 'The ferry came in on the evening tide, low in the water and slow to answer the rope.';
 
 /** A note (written as the user asked) and a drafted synopsis for The Storm, in that order. */
+const NOTE_THEN_SYNOPSIS_INTENT = 'Add a note to The Landing and a synopsis for The Storm.';
 const NOTE_THEN_SYNOPSIS = {
   steps: [
     { tool: 'notes.append', params: { doc: 'The Landing', text: 'First note.' }, expect: 'A note is added to The Landing' },
@@ -25,18 +29,23 @@ const NOTE_THEN_SYNOPSIS = {
   ],
 };
 
+/** Restores the checkpoint to before its turn through the dialog, which says the writer's later edits go with it. */
+async function restoreTurn(page: Page): Promise<void> {
+  await page.getByTestId('checkpoint').getByRole('button', { name: 'Restore to before this turn' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Restore to before this turn?' });
+  await expect(dialog).toContainText('Your edits since then are included in the restore');
+  await dialog.getByRole('button', { name: 'Restore', exact: true }).click();
+}
+
 test.describe(() => {
   test.use({ pseudo: true });
 
   test('an open agent plan switches language without losing edits or changing approval and restore', async ({ page }) => {
     const assistant = agent(page);
-    await fakeEndpoint(page, planThenAnswer({ steps: [
+    await sampleWith(page, planThenAnswer({ steps: [
       { tool: 'notes.append', params: { doc: 'The Landing', text: 'Original note.' }, expect: 'A note is added' },
       { tool: 'notes.append', params: { doc: 'The Friend', text: 'Second note.' }, expect: 'Another note is added' },
-    ] }, 'Both notes are in.'));
-    await useFakeEndpoint(page);
-    await openSample(page, { goto: false });
-    await assistant.send('Add two notes.');
+    ] }, 'Both notes are in.'), 'Add two notes.');
     const card = assistant.planCard();
     await expect(card.getByRole('heading', { name: 'Plan, 2 steps' })).toBeVisible();
     await card.getByRole('textbox', { name: 'text of step 1' }).fill('Edited note.');
@@ -71,10 +80,7 @@ test.describe(() => {
 });
 
 test('a plan can be reordered and a drafted step edited, and approving it runs the steps in the edited order', async ({ page }) => {
-  await fakeEndpoint(page, planThenAnswer(NOTE_THEN_SYNOPSIS, 'Both steps are in.', 'A storm takes the lamp.'));
-  await useFakeEndpoint(page);
-  await openSample(page, { goto: false });
-  await agent(page).send('Add a note to The Landing and a synopsis for The Storm.');
+  await sampleWith(page, planThenAnswer(NOTE_THEN_SYNOPSIS, 'Both steps are in.', 'A storm takes the lamp.'), NOTE_THEN_SYNOPSIS_INTENT);
 
   const card = agent(page).planCard();
   await expect(card.getByRole('heading', { name: 'Plan, 2 steps' })).toBeVisible();
@@ -101,10 +107,7 @@ test('a plan can be reordered and a drafted step edited, and approving it runs t
 });
 
 test('a dropped step is not run, and the card keeps the rest of the plan', async ({ page }) => {
-  await fakeEndpoint(page, planThenAnswer(NOTE_THEN_SYNOPSIS, 'One step is in.', 'A storm takes the lamp.'));
-  await useFakeEndpoint(page);
-  await openSample(page, { goto: false });
-  await agent(page).send('Add a note to The Landing and a synopsis for The Storm.');
+  await sampleWith(page, planThenAnswer(NOTE_THEN_SYNOPSIS, 'One step is in.', 'A storm takes the lamp.'), NOTE_THEN_SYNOPSIS_INTENT);
 
   const card = agent(page).planCard();
   await expect(card.getByRole('heading', { name: 'Plan, 2 steps' })).toBeVisible();
@@ -122,19 +125,13 @@ test('the checkpoint row restores the project to before the turn, and the status
   const single = {
     steps: [{ tool: 'meta.set', params: { targets: ['The Landing'], status: 'draft' }, expect: 'The Landing is a draft' }],
   };
-  await fakeEndpoint(page, planThenAnswer(single, 'Marked The Landing as a draft.'));
-  await useFakeEndpoint(page);
-  await openSample(page, { goto: false });
-  await agent(page).send('Mark The Landing as a draft.');
+  await sampleWith(page, planThenAnswer(single, 'Marked The Landing as a draft.'), 'Mark The Landing as a draft.');
 
   // A write-auto step runs at once, with no card, and leaves a checkpoint.
   await expect(page.getByTestId('checkpoint')).toBeVisible();
   await expect(page.getByRole('treeitem', { name: /The Landing/ })).toContainText(/draft/i);
 
-  await page.getByTestId('checkpoint').getByRole('button', { name: 'Restore to before this turn' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Restore to before this turn?' });
-  await expect(dialog).toContainText('Your edits since then are included in the restore');
-  await dialog.getByRole('button', { name: 'Restore', exact: true }).click();
+  await restoreTurn(page);
 
   await expect(page.getByRole('status').filter({ hasText: 'Restored to before that turn.' })).toBeVisible();
   await expect(page.getByRole('treeitem', { name: /The Landing/ })).not.toContainText(/draft/i);
@@ -155,10 +152,7 @@ test('restoring a turn after typing in its scene takes the typing back too, and 
   await page.keyboard.type(' Typed after the turn.');
   await waitForSaved(page);
 
-  await page.getByTestId('checkpoint').getByRole('button', { name: 'Restore to before this turn' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Restore to before this turn?' });
-  await expect(dialog).toContainText('Your edits since then are included in the restore');
-  await dialog.getByRole('button', { name: 'Restore', exact: true }).click();
+  await restoreTurn(page);
 
   await expect(page.getByRole('status').filter({ hasText: 'Restored to before that turn. 1 later change was taken back with it.' })).toBeVisible();
   expect((await bodyOf(page, friend)) ?? '').toBe('');
@@ -174,10 +168,7 @@ test('an edit the loop refuses is not kept in its field: the field goes back to 
       },
     ],
   };
-  await fakeEndpoint(page, planThenAnswer(plan, 'Drafted.', FRIEND_PROSE));
-  await useFakeEndpoint(page);
-  await openSample(page, { goto: false });
-  await agent(page).send('Draft the opening of The Friend.');
+  await sampleWith(page, planThenAnswer(plan, 'Drafted.', FRIEND_PROSE), 'Draft the opening of The Friend.');
 
   const card = agent(page).planCard();
   const doc = card.getByRole('textbox', { name: 'doc of step 1' });
@@ -191,10 +182,7 @@ test('an edit the loop refuses is not kept in its field: the field goes back to 
 });
 
 test('a step the loop does not draft again has its params editable, and is not badged as drafted', async ({ page }) => {
-  await fakeEndpoint(page, planThenAnswer(NOTE_THEN_SYNOPSIS, 'Both steps are in.', 'A storm takes the lamp.'));
-  await useFakeEndpoint(page);
-  await openSample(page, { goto: false });
-  await agent(page).send('Add a note to The Landing and a synopsis for The Storm.');
+  await sampleWith(page, planThenAnswer(NOTE_THEN_SYNOPSIS, 'Both steps are in.', 'A storm takes the lamp.'), NOTE_THEN_SYNOPSIS_INTENT);
 
   const card = agent(page).planCard();
   await expect(card.getByRole('heading', { name: 'Plan, 2 steps' })).toBeVisible();
@@ -214,10 +202,7 @@ test('a step with no draft, edited in its param and its expectation, is approved
       { tool: 'notes.append', params: { doc: 'The Friend', text: 'Second note.' }, expect: 'A note is added to The Friend' },
     ],
   };
-  await fakeEndpoint(page, planThenAnswer(plan, 'Both notes are in.', FRIEND_PROSE));
-  await useFakeEndpoint(page);
-  await openSample(page, { goto: false });
-  await agent(page).send('Add a note to The Landing and one to The Friend.');
+  await sampleWith(page, planThenAnswer(plan, 'Both notes are in.', FRIEND_PROSE), 'Add a note to The Landing and one to The Friend.');
 
   const card = agent(page).planCard();
   await expect(card.getByRole('heading', { name: 'Plan, 2 steps' })).toBeVisible();
@@ -247,9 +232,7 @@ test('a draft addressed by a title in another case reaches its scene, and the ca
       },
     ],
   };
-  await fakeEndpoint(page, planThenAnswer(plan, 'Drafted.', FRIEND_PROSE));
-  await useFakeEndpoint(page);
-  await openSample(page, { goto: false });
+  await sampleWith(page, planThenAnswer(plan, 'Drafted.', FRIEND_PROSE));
   const friend = await idOf(page, 'The Friend');
   await agent(page).send('Draft the opening of The Friend.');
 
@@ -262,24 +245,15 @@ test('a draft addressed by a title in another case reaches its scene, and the ca
 });
 
 test('a multi-step turn shows its step in the header with the drawer open or closed, and its checklist ticks to done and folds', async ({ page }) => {
-  await fakeEndpoint(page, planThenAnswer(NOTE_THEN_SYNOPSIS, 'Both steps are in.', 'A storm takes the lamp.'));
-  await useFakeEndpoint(page);
-  await openSample(page, { goto: false });
+  await sampleWith(page, planThenAnswer(NOTE_THEN_SYNOPSIS, 'Both steps are in.', 'A storm takes the lamp.'));
 
   // The model's first answer is held, so the turn stays in its first step long enough to be read.
-  let release: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route('https://127.0.0.1:5999/**', async (route) => {
-    if (route.request().method() === 'POST') await held;
-    await route.fallback();
-  });
-  await agent(page).send('Add a note to The Landing and a synopsis for The Storm.');
+  const post = await holdPosts(page);
+  await agent(page).send(NOTE_THEN_SYNOPSIS_INTENT);
 
   const step = page.getByTestId('agent-step');
   await expect(step).toHaveText('Step 1 of 1 · Planning');
-  release();
+  post.release();
 
   // The plan card waits for the writer, and the header says so with the drawer open and closed.
   await expect(agent(page).planCard().getByRole('heading', { name: 'Plan, 2 steps' })).toBeVisible();

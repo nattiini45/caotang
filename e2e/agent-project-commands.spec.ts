@@ -1,14 +1,22 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint as addFakeProvider, type FakeRequest } from './endpoint.js';
-import { binderRow, chooseInterfaceLanguage} from './support.js';
+import { plainAnswer, recordedSample } from './agent-run-support.js';
+import { fakeEndpoint, planThenAnswer, type FakeRequest } from './endpoint.js';
+import { binderRow, chooseInterfaceLanguage, mcpFixture, openSettings } from './support.js';
 
-async function sample(page: Page, seen: FakeRequest[]): Promise<void> {
-  await fakeEndpoint(page, (request) => { seen.push(request); return request.tools === undefined ? JSON.stringify({ reply: 'Done.' }) : { text: 'Done.' }; });
-  await addFakeProvider(page);
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.locator('.agent-report-text')).toHaveCount(1);
-  seen.length = 0;
+const PROMPT_SERVER = 'https://commands.example.com/mcp';
+
+/** The sample, open with its demo turn done, on an endpoint that answers Done.; returns the requests it is sent from then on. */
+const sample = (page: Page): Promise<FakeRequest[]> => recordedSample(page, (request) => plainAnswer(request, 'Done.'));
+
+/** Switches the interface to German from Settings › Appearance, and leaves Settings open. */
+async function switchToGerman(page: Page): Promise<void> {
+  await chooseInterfaceLanguage(page, await openSettings(page, { via: 'testid', tab: 'appearance' }), 'de');
+}
+
+/** Types `line` into `field` and presses Enter. */
+async function enter(field: Locator, line: string): Promise<void> {
+  await field.fill(line);
+  await field.press('Enter');
 }
 
 async function makeCommand(page: Page, name: string, body: string, extra = ''): Promise<void> {
@@ -25,8 +33,7 @@ async function makeCommand(page: Page, name: string, body: string, extra = ''): 
 }
 
 test('Save as command writes one user-only skill and refuses a collision without overwriting', async ({ page }) => {
-  const seen: FakeRequest[] = [];
-  await sample(page, seen);
+  const seen = await sample(page);
   const original = await page.locator('.agent-intent-text').first().textContent();
   await page.getByRole('button', { name: 'Save as command…' }).click();
   const save = page.getByRole('form', { name: 'Save as command', exact: true });
@@ -47,8 +54,7 @@ test('Save as command writes one user-only skill and refuses a collision without
 });
 
 test('a missing named argument is asked inline before the expanded skill reaches the model', async ({ page }) => {
-  const seen: FakeRequest[] = [];
-  await sample(page, seen);
+  const seen = await sample(page);
   await makeCommand(page, 'focus-pass', 'Write about $subject in $DOC. Keep $$ literal.');
   await binderRow(page, 'The Landing').dblclick();
   const box = page.getByRole('combobox', { name: 'Intent' });
@@ -73,17 +79,12 @@ test('a missing named argument is asked inline before the expanded skill reaches
 
 test('the inline argument form and save action render in German without overflowing', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 900 });
-  const seen: FakeRequest[] = [];
-  await sample(page, seen);
+  const seen = await sample(page);
   await makeCommand(page, 'fokus', 'Write about $subject.');
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="appearance"]').click();
-  await chooseInterfaceLanguage(page, settings, 'de');
+  await switchToGerman(page);
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   await page.keyboard.press('Escape');
-  await page.getByRole('combobox', { name: 'Absicht' }).fill('/fokus');
-  await page.getByRole('combobox', { name: 'Absicht' }).press('Enter');
+  await enter(page.getByRole('combobox', { name: 'Absicht' }), '/fokus');
   const note = page.getByTestId('agent-command-note');
   await expect(note).toContainText('fehlende Argument');
   await expect(note.getByRole('button', { name: 'Befehl ausführen' })).toBeVisible();
@@ -97,32 +98,39 @@ test('the inline argument form and save action render in German without overflow
   expect(seen).toHaveLength(0);
 });
 
-test('connected MCP prompt commands refuse an unreviewed prompt and envelope a reviewed answer', async ({ page }) => {
-  await page.addInitScript(() => {
-    (globalThis as unknown as { __caotangMcpFixture: unknown }).__caotangMcpFixture = {
-      'https://commands.example.com/mcp': { tools: [], prompts: [{ name: 'recap', description: 'Recap this chapter.', arguments: [{ name: 'chapter-id', required: true }] }], content: [{ type: 'text', text: 'Consider the tide.' }] },
-    };
-  });
-  const seen: FakeRequest[] = [];
-  await sample(page, seen);
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="mcp"]').click();
+/** Adds and connects the prompt server from Settings › MCP; `approve` approves its prompts, otherwise its review is left showing. */
+async function connectPromptServer(page: Page, approve = true): Promise<Locator> {
+  const settings = await openSettings(page, { via: 'testid', tab: 'mcp' });
   await settings.getByTestId('mcp-master').check();
   const form = settings.getByRole('form', { name: 'Add a server' });
   await form.getByLabel('Name').fill('Story prompts');
-  await form.getByLabel('Server address (https://…, or http://localhost…)').fill('https://commands.example.com/mcp');
+  await form.getByLabel('Server address (https://…, or http://localhost…)').fill(PROMPT_SERVER);
   await form.getByRole('button', { name: 'Add server' }).click();
   const server = settings.locator('[data-server="Story prompts"]');
   await server.getByRole('button', { name: 'Connect', exact: true }).click();
-  await expect(server.getByTestId('mcp-review')).toBeVisible();
+  if (approve) await server.getByRole('button', { name: 'Approve these prompts and templates' }).click();
+  else await expect(server.getByTestId('mcp-review')).toBeVisible();
   await settings.getByRole('button', { name: 'Close', exact: true }).click();
+  return server;
+}
+
+async function mcpRecapCommand(page: Page): Promise<string> {
   const box = page.getByRole('combobox', { name: 'Intent' });
   await box.fill('/mcp-recap');
   await page.getByRole('option', { name: /\/mcp-recap-/ }).click();
-  const command = (await box.inputValue()).trim();
-  await box.fill(command);
-  await box.press('Enter');
+  return (await box.inputValue()).trim();
+}
+
+test('connected MCP prompt commands refuse an unreviewed prompt and envelope a reviewed answer', async ({ page }) => {
+  await mcpFixture(page, { [PROMPT_SERVER]: {
+    tools: [], prompts: [{ name: 'recap', description: 'Recap this chapter.', arguments: [{ name: 'chapter-id', required: true }] }], content: [{ type: 'text', text: 'Consider the tide.' }],
+  } });
+  const seen = await sample(page);
+  const settings = page.getByTestId('settings');
+  const server = await connectPromptServer(page, false);
+  const box = page.getByRole('combobox', { name: 'Intent' });
+  const command = await mcpRecapCommand(page);
+  await enter(box, command);
   await page.getByTestId('agent-command-note').getByLabel('Argument: chapter-id').fill('Arrival');
   await page.getByTestId('agent-command-note').getByRole('button', { name: 'Run command' }).click();
   await expect(page.getByTestId('agent-command-note')).toContainText('The prompt was not run.');
@@ -131,8 +139,7 @@ test('connected MCP prompt commands refuse an unreviewed prompt and envelope a r
   await settings.locator('[data-section="mcp"]').click();
   await server.getByRole('button', { name: 'Approve these prompts and templates' }).click();
   await settings.getByRole('button', { name: 'Close', exact: true }).click();
-  await box.fill(`${command} chapter-id=Arrival`);
-  await box.press('Enter');
+  await enter(box, `${command} chapter-id=Arrival`);
   const preview = page.getByTestId('mcp-prompt-preview');
   await expect(preview).toContainText('Consider the tide.');
   expect(seen).toHaveLength(0);
@@ -147,22 +154,17 @@ test('connected MCP prompt commands refuse an unreviewed prompt and envelope a r
 });
 
 test('a skill’s held plan explains that its restrictions require a fresh invocation in Ask', async ({ page }) => {
-  const seen: FakeRequest[] = [];
-  await sample(page, seen);
+  await sample(page);
   await makeCommand(page, 'read-only', 'Read $subject.', 'allowed-tools: doc.read');
   await fakeEndpoint(page, planThenAnswer({ steps: [{ tool: 'notes.append', params: { doc: 'The Landing', text: 'This must not bypass the skill.' }, expect: 'A note is added' }] }));
   await page.getByRole('radio', { name: 'Plan only', exact: true }).check();
-  await page.getByRole('combobox', { name: 'Intent' }).fill('/read-only tides');
-  await page.getByRole('combobox', { name: 'Intent' }).press('Enter');
+  await enter(page.getByRole('combobox', { name: 'Intent' }), '/read-only tides');
   const held = page.getByTestId('held-plan');
   await expect(held).toContainText('start the original command or request again');
   await expect(held.getByRole('button', { name: 'Switch to Ask and run this plan' })).toHaveCount(0);
   await expect(page.getByTestId('plan-card')).toHaveCount(0);
   await expect(page.getByTestId('checkpoint')).toHaveCount(0);
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="appearance"]').click();
-  await chooseInterfaceLanguage(page, settings, 'de');
+  await switchToGerman(page);
   await page.keyboard.press('Escape');
   await expect(held).toContainText('Wechseln Sie zu „Fragen“');
   for (const width of [960, 1100, 1280]) {
@@ -172,29 +174,9 @@ test('a skill’s held plan explains that its restrictions require a fresh invoc
   }
 });
 
-function mcpPromptFixture(): void {
-  (globalThis as unknown as { __caotangMcpFixture: unknown }).__caotangMcpFixture = {
-    'https://commands.example.com/mcp': { tools: [], prompts: [{ name: 'recap', arguments: [
-      { name: 'chapter title', required: true }, { name: 'audience=group', required: true }, { name: 'tone', required: true },
-    ] }] },
-  };
-}
-
-async function connectPromptServer(page: Page): Promise<Locator> {
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="mcp"]').click();
-  await settings.getByTestId('mcp-master').check();
-  const form = settings.getByRole('form', { name: 'Add a server' });
-  await form.getByLabel('Name').fill('Story prompts');
-  await form.getByLabel('Server address (https://…, or http://localhost…)').fill('https://commands.example.com/mcp');
-  await form.getByRole('button', { name: 'Add server' }).click();
-  const server = settings.locator('[data-server="Story prompts"]');
-  await server.getByRole('button', { name: 'Connect', exact: true }).click();
-  await server.getByRole('button', { name: 'Approve these prompts and templates' }).click();
-  await settings.getByRole('button', { name: 'Close', exact: true }).click();
-  return server;
-}
+const RECAP_ARGUMENTS = { [PROMPT_SERVER]: { tools: [], prompts: [{ name: 'recap', arguments: [
+  { name: 'chapter title', required: true }, { name: 'audience=group', required: true }, { name: 'tone', required: true },
+] }] } };
 
 async function reconnectPromptServer(page: Page, settings: Locator, server: Locator, disconnectOnly = false): Promise<void> {
   await page.getByTestId('open-settings').click();
@@ -207,17 +189,9 @@ async function reconnectPromptServer(page: Page, settings: Locator, server: Loca
   await settings.getByRole('button', { name: 'Close', exact: true }).click();
 }
 
-async function mcpRecapCommand(page: Page): Promise<string> {
-  const box = page.getByRole('combobox', { name: 'Intent' });
-  await box.fill('/mcp-recap');
-  await page.getByRole('option', { name: /\/mcp-recap-/ }).click();
-  return (await box.inputValue()).trim();
-}
-
 test('MCP inline arguments keep arbitrary names and previous values, and can be dismissed', async ({ page }) => {
-  await page.addInitScript(mcpPromptFixture);
-  const seen: FakeRequest[] = [];
-  await sample(page, seen);
+  await mcpFixture(page, RECAP_ARGUMENTS);
+  const seen = await sample(page);
   const settings = page.getByTestId('settings');
   const server = await connectPromptServer(page);
   const box = page.getByRole('combobox', { name: 'Intent' });
@@ -226,24 +200,20 @@ test('MCP inline arguments keep arbitrary names and previous values, and can be 
   const note = page.getByTestId('agent-command-note');
   await note.getByLabel('Argument: chapter title').fill('Discard me');
   await reconnectPromptServer(page, settings, server);
-  await box.fill(command);
-  await box.press('Enter');
+  await enter(box, command);
   await expect(note.getByLabel('Argument: chapter title')).toHaveValue('');
   await note.getByLabel('Argument: chapter title').fill('Discard me');
   await note.getByRole('button', { name: 'Dismiss', exact: true }).click();
   await expect(note).toHaveCount(0);
   expect(seen).toHaveLength(0);
-  await box.fill(`${command} Arrival`);
-  await box.press('Enter');
+  await enter(box, `${command} Arrival`);
   const audience = note.getByLabel('Argument: audience=group');
   await expect(audience).toHaveValue('');
-  await audience.fill('Adults "and" teens');
-  await audience.press('Enter');
+  await enter(audience, 'Adults "and" teens');
   const tone = note.getByLabel('Argument: tone');
   await expect(tone).toHaveValue('');
   expect(seen).toHaveLength(0);
-  await tone.fill('Quiet = thoughtful');
-  await tone.press('Enter');
+  await enter(tone, 'Quiet = thoughtful');
   await expect(page.getByTestId('mcp-prompt-preview')).toBeVisible();
   expect(seen).toHaveLength(0);
   await page.getByRole('button', { name: 'Send these messages', exact: true }).click();
@@ -258,30 +228,25 @@ test('MCP inline arguments keep arbitrary names and previous values, and can be 
 });
 
 test('MCP inline arguments pending across a reconnect are not run, nor after a disconnect', async ({ page }) => {
-  await page.addInitScript(mcpPromptFixture);
-  const seen: FakeRequest[] = [];
-  await sample(page, seen);
+  await mcpFixture(page, RECAP_ARGUMENTS);
+  const seen = await sample(page);
   const settings = page.getByTestId('settings');
   const server = await connectPromptServer(page);
   const box = page.getByRole('combobox', { name: 'Intent' });
   const command = await mcpRecapCommand(page);
   const note = page.getByTestId('agent-command-note');
-  await box.fill(command);
-  await box.press('Enter');
-  await note.getByLabel('Argument: chapter title').fill('Private pending chapter');
-  await note.getByLabel('Argument: chapter title').press('Enter');
+  await enter(box, command);
+  await enter(note.getByLabel('Argument: chapter title'), 'Private pending chapter');
   await expect(note.getByLabel('Argument: audience=group')).toBeVisible();
   await reconnectPromptServer(page, settings, server);
-  await note.getByLabel('Argument: audience=group').fill('Private pending audience');
-  await note.getByLabel('Argument: audience=group').press('Enter');
+  await enter(note.getByLabel('Argument: audience=group'), 'Private pending audience');
   await expect(note).toContainText('The prompt was not run.');
   await expect(note.getByRole('textbox')).toHaveCount(0);
   await expect(page.locator('.agent-report-text')).toHaveCount(1);
   expect(seen).toHaveLength(0);
   await reconnectPromptServer(page, settings, server, true);
   const unavailable = `${command} "Private server-only chapter"`;
-  await box.fill(unavailable);
-  await box.press('Enter');
+  await enter(box, unavailable);
   await expect(note).toContainText('The prompt was not run.');
   await expect(box).toHaveValue(unavailable);
   await expect(page.locator('.agent-report-text')).toHaveCount(1);

@@ -1,19 +1,17 @@
 import { expect, type Page } from '@playwright/test';
 import type * as TaskStoreModule from '../apps/desktop/src/app/task-store.js';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint as configureFakeEndpoint } from './endpoint.js';
-import { createProject, firstChapter } from './support.js';
+import { agent } from './agent-page.js';
+import { answerWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
+import { createProject, firstChapter, newScene } from './support.js';
 
 export async function holdCancellingTask(page: Page) {
   const steps = Array.from({ length: 5 }, () => ({ tool: 'scene.draft', params: { doc: 'Scene', instruction: 'Open.', mode: 'draft' }, expect: 'A draft' }));
-  await fakeEndpoint(page, planThenAnswer({ steps }));
-  await configureFakeEndpoint(page);
+  await answerWith(page, planThenAnswer({ steps }));
   await createProject(page, 'Cancellation Book');
   await firstChapter(page);
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  const title = page.getByRole('textbox', { name: 'Rename Untitled' });
-  await title.fill('Scene');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'Scene');
 
   await page.evaluate(async () => {
     const path = '/src/app/task-store.ts';
@@ -32,9 +30,8 @@ export async function holdCancellingTask(page: Page) {
     };
   });
 
-  await page.getByRole('button', { name: 'Agent', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Intent' }).fill('Draft five openings.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+  await agent(page).open();
+  await agent(page).send('Draft five openings.');
   await page.getByTestId('plan-offer').getByRole('button', { name: 'Run in background' }).click();
   const task = page.getByTestId('background-tasks').locator('[data-task]');
   await expect(task).toHaveAttribute('data-state', 'starting');

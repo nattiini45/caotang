@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { binderTitle, createProject, idOf, projectTrace, waitForSaved } from './support.js';
+import { agent } from './agent-page.js';
+import { planThenAnswer } from './endpoint.js';
+import { newFolderChapter as newChapter, newTypedScene as newScene, answerWith } from './agent-run-support.js';
+import { binderTitle, createProject, idOf, projectTrace } from './support.js';
 
 /**
  * A big plan sent to the background (agent-harness §2, "Background runs"), as a writer meets it: the offer before anything is
@@ -12,46 +14,20 @@ import { binderTitle, createProject, idOf, projectTrace, waitForSaved } from './
 const SCENES = ['Scene one', 'Scene two', 'Scene three', 'Scene four', 'Scene five'];
 const INTENT = 'Write the synopses of all five scenes.';
 
-async function nameIt(page: Page, title: string): Promise<void> {
-  const field = page.getByRole('textbox', { name: 'Rename Untitled' });
-  await expect(field).toBeFocused();
-  await field.fill(title);
-  await page.keyboard.press('Enter');
-}
-
-/** A chapter, from the binder's own New folder button. */
-async function newChapter(page: Page, title: string): Promise<void> {
-  await page.getByRole('button', { name: 'New folder' }).click();
-  await nameIt(page, title);
-  await expect(binderTitle(page, title)).toBeVisible();
-}
-
-/** A scene in the selected chapter, from the binder's New document button; its text is typed in the editor. */
-async function newScene(page: Page, title: string, text: string): Promise<void> {
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await nameIt(page, title);
-  await page.getByRole('textbox', { name: 'Document text' }).fill(text);
-  await waitForSaved(page);
-}
-
-async function openAgent(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Agent', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: 'Intent' })).toBeEnabled();
-}
-
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  await page.getByRole('combobox', { name: 'Intent' }).fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-}
-
-test('a five-call plan goes to the background while the writer keeps typing, and the ready task is reviewed and applied', async ({ page }) => {
+/** A project with one chapter of five scenes and its agent open, on a fake endpoint that plans their synopses and drafts `synopsis`. */
+async function fiveScenes(page: Page, project: string, synopsis: string): Promise<void> {
   const plan = { steps: [{ tool: 'synopsis.fill', params: { docs: SCENES, source: 'text', max_words: 20 }, expect: 'Every scene has a synopsis' }] };
-  await fakeEndpoint(page, planThenAnswer(plan, 'Done.', 'A synopsis drafted in the background.'));
-  await useFakeEndpoint(page);
-  await createProject(page, 'Background Book');
+  await answerWith(page, planThenAnswer(plan, 'Done.', synopsis));
+  await createProject(page, project);
   await newChapter(page, 'Act one');
   for (const title of SCENES) await newScene(page, title, `${title} has some text.`);
-  await openAgent(page);
+  await agent(page).open();
+}
+
+const sendIntent = (page: Page, intent: string): Promise<void> => agent(page).send(intent);
+
+test('a five-call plan goes to the background while the writer keeps typing, and the ready task is reviewed and applied', async ({ page }) => {
+  await fiveScenes(page, 'Background Book', 'A synopsis drafted in the background.');
 
   await sendIntent(page, INTENT);
 
@@ -98,13 +74,7 @@ test('a five-call plan goes to the background while the writer keeps typing, and
 });
 
 test('Run now on the offer drafts in the turn as before, and Cancel drafts nothing', async ({ page }) => {
-  const plan = { steps: [{ tool: 'synopsis.fill', params: { docs: SCENES, source: 'text', max_words: 20 }, expect: 'Every scene has a synopsis' }] };
-  await fakeEndpoint(page, planThenAnswer(plan, 'Done.', 'A synopsis drafted now.'));
-  await useFakeEndpoint(page);
-  await createProject(page, 'Offer Book');
-  await newChapter(page, 'Act one');
-  for (const title of SCENES) await newScene(page, title, `${title} has some text.`);
-  await openAgent(page);
+  await fiveScenes(page, 'Offer Book', 'A synopsis drafted now.');
 
   await sendIntent(page, INTENT);
   await page.getByTestId('plan-offer').getByRole('button', { name: 'Cancel' }).click();

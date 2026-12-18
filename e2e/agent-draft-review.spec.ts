@@ -1,7 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint, type FakeReply, type FakeRequest } from './endpoint.js';
-import { binderTitle, waitForSaved } from './support.js';
+import { agent } from './agent-page.js';
+import { answerWith } from './agent-run-support.js';
+import { planThenAnswer, type FakeReply, type FakeRequest } from './endpoint.js';
+import { binderTitle, openSample, openSettings, waitForSaved } from './support.js';
 
 /**
  * The review before the ghost, as the writer sees it (agent-harness §8): Settings › Agent holds both toggles, off by
@@ -15,24 +17,16 @@ const REVISED = 'The cellar door stood shut, the lock turned twice, and still th
 const TICKED = 'The brief says she locked it, yet the door stands open.';
 const UNTICKED = 'The opening sentence slows the scene.';
 
-async function openSample(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-}
-
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  const field = page.getByRole('combobox', { name: 'Intent' });
-  await expect(field).toBeEnabled();
-  await field.fill(intent);
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
+/** Settings › Agent, from a freshly loaded projects screen. */
+async function agentSettings(page: Page) {
+  const settings = await openSettings(page, { goto: true });
+  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
+  return settings;
 }
 
 /** Turns Review drafts on in Settings › Agent, from the projects screen. */
 async function reviewOn(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
+  const settings = await agentSettings(page);
   await settings.getByTestId('agent-review-drafts').check();
   await expect(settings.getByText('Saved. It applies from the next card.')).toBeVisible();
   await settings.getByRole('button', { name: 'Close' }).click();
@@ -54,6 +48,15 @@ function reviewEndpoint(criticReply: string, seen?: FakeRequest[]): FakeReply {
   };
 }
 
+/** With review on, The Friend opened in the sample and its opening asked for. */
+async function draftTheFriend(page: Page): Promise<void> {
+  await reviewOn(page);
+  await openSample(page, { goto: false });
+  await binderTitle(page, 'The Friend').click();
+  await expect(page.locator('.caotang-editor')).toHaveAttribute('data-state', 'ready');
+  await agent(page).send('Draft the opening of The Friend.');
+}
+
 const CRITIQUE = JSON.stringify({
   notes: [
     { category: 'brief', severity: 'high', quote: 'stood open', note: TICKED },
@@ -62,10 +65,7 @@ const CRITIQUE = JSON.stringify({
 });
 
 test('Settings › Agent shows both review toggles, off by default, with the extra-call cost stated', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Agent', exact: true }).click();
+  const settings = await agentSettings(page);
 
   const review = settings.getByTestId('agent-review-drafts');
   const revise = settings.getByTestId('agent-auto-revise');
@@ -86,13 +86,8 @@ test('Settings › Agent shows both review toggles, off by default, with the ext
 
 test('a reviewed draft shows the critic’s notes with their quotes highlighted, and Revise with notes runs one round against the ticked notes', async ({ page }) => {
   const seen: FakeRequest[] = [];
-  await fakeEndpoint(page, reviewEndpoint(CRITIQUE, seen));
-  await useFakeEndpoint(page);
-  await reviewOn(page);
-  await openSample(page);
-  await binderTitle(page, 'The Friend').click();
-  await expect(page.locator('.caotang-editor')).toHaveAttribute('data-state', 'ready');
-  await sendIntent(page, 'Draft the opening of The Friend.');
+  await answerWith(page, reviewEndpoint(CRITIQUE, seen));
+  await draftTheFriend(page);
 
   const bar = page.getByTestId('ghost-bar');
   await expect(bar).toBeVisible();
@@ -122,13 +117,8 @@ test('a reviewed draft shows the critic’s notes with their quotes highlighted,
 });
 
 test('a malformed critique is a keyed error on the ghost and the draft is still shown and applies', async ({ page }) => {
-  await fakeEndpoint(page, reviewEndpoint('this is not json'));
-  await useFakeEndpoint(page);
-  await reviewOn(page);
-  await openSample(page);
-  await binderTitle(page, 'The Friend').click();
-  await expect(page.locator('.caotang-editor')).toHaveAttribute('data-state', 'ready');
-  await sendIntent(page, 'Draft the opening of The Friend.');
+  await answerWith(page, reviewEndpoint('this is not json'));
+  await draftTheFriend(page);
 
   const bar = page.getByTestId('ghost-bar');
   await expect(bar).toBeVisible();

@@ -1,28 +1,22 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
-import { fakeEndpoint, planThenAnswer, useFakeEndpoint as pointAtFakeEndpoint } from './endpoint.js';
-import { bodyOf, createProject, idOf, projectTrace, waitForSaved, chooseInterfaceLanguage} from './support.js';
+import { agent } from './agent-page.js';
+import { answerWith } from './agent-run-support.js';
+import { planThenAnswer } from './endpoint.js';
+import { bodyOf, chooseInterfaceLanguage, closeSettings, createProject, downloadOf, idOf, newScene, openSettings, projectTrace, reopenProject, waitForSaved } from './support.js';
 
 async function finishedRun(page: Page, name: string): Promise<void> {
-  await fakeEndpoint(page, planThenAnswer({ steps: [
+  await answerWith(page, planThenAnswer({ steps: [
     { tool: 'notes.append', params: { doc: 'Opening', text: 'First recorded note.' }, expect: 'The first note is added' },
     { tool: 'notes.append', params: { doc: 'Opening', text: 'Second recorded note.' }, expect: 'The second note is added' },
   ] }, 'Both notes are recorded.'));
-  await pointAtFakeEndpoint(page);
   await createProject(page, name);
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Opening');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'Opening');
   await waitForSaved(page);
-  const toggle = page.getByRole('button', { name: 'Agent', exact: true });
-  await expect(toggle).toBeVisible();
-  await toggle.click();
-  await page.getByRole('combobox', { name: 'Intent' }).fill('Add two notes to Opening.');
-  await page.getByRole('button', { name: 'Send', exact: true }).click();
-  const card = page.getByTestId('plan-card');
-  await expect(card.getByRole('button', { name: 'Approve plan', exact: true })).toBeEnabled();
-  await card.getByRole('button', { name: 'Approve plan', exact: true }).click();
+  await agent(page).open();
+  await agent(page).send('Add two notes to Opening.');
+  await expect(agent(page).approval('plan')).toBeEnabled();
+  await agent(page).approve('plan');
   await expect(page.getByTestId('checkpoint')).toBeVisible();
   await waitForSaved(page);
 }
@@ -35,10 +29,7 @@ async function history(page: Page): Promise<void> {
 
 test('a retained run restores after reload, confirms later-edit scope, and exports without its baseline', async ({ page }) => {
   await finishedRun(page, 'Durable Restore Book');
-  await page.reload();
-  const row = page.getByRole('listitem').filter({ hasText: 'Durable Restore Book' });
-  await row.getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await reopenProject(page, 'Durable Restore Book');
   await page.getByRole('treeitem', { name: /Opening/ }).locator('.row-title').click();
   const opening = await idOf(page, 'Opening');
   const original = await bodyOf(page, opening);
@@ -49,14 +40,9 @@ test('a retained run restores after reload, confirms later-edit scope, and expor
   await expect(run.getByRole('heading', { name: 'Agent run finished' })).toBeVisible();
   await expect(run.getByRole('button', { name: 'Resume', exact: true })).toHaveCount(0);
   await run.locator('summary').filter({ hasText: /^Run log and details$/ }).click();
-  const download = page.waitForEvent('download');
-  await run.getByRole('button', { name: 'Export run log as JSONL' }).click();
-  const exported = await download;
-  expect(exported.suggestedFilename()).toMatch(/^run_[A-Za-z0-9_-]+\.jsonl$/);
-  const stream = await exported.createReadStream();
-  const chunks: Buffer[] = [];
-  for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
-  const rows = Buffer.concat(chunks).toString('utf8').trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
+  const exported = await downloadOf(page, () => run.getByRole('button', { name: 'Export run log as JSONL' }).click());
+  expect(exported.name).toMatch(/^run_[A-Za-z0-9_-]+\.jsonl$/);
+  const rows = exported.text().trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
   expect(rows[0]?.t).toBe('run.metadata');
   expect(rows[0]?.outcome).toBe('applied');
   expect(JSON.stringify(rows)).not.toContain('baseline');
@@ -123,16 +109,14 @@ for (const shell of ['classic', 'modern'] as const) {
     await finishedRun(page, 'Localized Run Book');
     await page.getByRole('button', { name: 'Hide the agent', exact: true }).click();
     await history(page);
-    await page.getByTestId('open-settings').click();
-    const settings = page.getByTestId('settings');
-    await settings.locator('[data-section="appearance"]').click();
+    const settings = await openSettings(page, { via: 'testid', tab: 'appearance' });
     if (shell === 'modern') {
       await settings.getByTestId('interface-choice').getByRole('radio', { name: 'Modern', exact: true }).check();
       await expect(page.getByTestId('shell')).toHaveAttribute('data-state', 'modern');
     }
     await chooseInterfaceLanguage(page, settings, 'de');
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-    await settings.locator('.settings-head button').click();
+    await closeSettings(settings);
     if (shell === 'modern') await page.locator('#modern-binder-agent').click();
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
