@@ -860,7 +860,7 @@ msgid "{comments, plural, one {# comment became a scene note} other {# comments 
 msgstr "{comments, plural, one {# comment became a scene note} other {# comments became scene notes}}"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "{comments, plural, one {# comment.} other {# comments.}}"
 msgstr "{comments, plural, one {# comment.} other {# comments.}}"
 
@@ -1909,7 +1909,7 @@ msgid "{inTokens} in, {outTokens} out{estimated}"
 msgstr "{inTokens} in, {outTokens} out{estimated}"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "{invisible, plural, one {# character that cannot be seen.} other {# characters that cannot be seen.}}"
 msgstr "{invisible, plural, one {# character that cannot be seen.} other {# characters that cannot be seen.}}"
 
@@ -2252,7 +2252,7 @@ msgid "{other, plural, one {# picture in a format Caotang does not keep was left
 msgstr "{other, plural, one {# picture in a format Caotang does not keep was left out} other {# pictures in formats Caotang does not keep were left out}}"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "{otherFiles, plural, one {# other file.} other {# other files.}}"
 msgstr "{otherFiles, plural, one {# other file.} other {# other files.}}"
 
@@ -3143,7 +3143,7 @@ msgid "{view} (desktop)"
 msgstr "{view} (desktop)"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "{waiting, plural, one {# skill is waiting for you to read and approve it.} other {# skills are waiting for you to read and approve them.}}"
 msgstr "{waiting, plural, one {# skill is waiting for you to read and approve it.} other {# skills are waiting for you to read and approve them.}}"
 
@@ -3477,7 +3477,7 @@ msgid "A comma-separated list"
 msgstr "A comma-separated list"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "A comment is text that a formatted view would hide. It is shown below as written."
 msgstr "A comment is text that a formatted view would hide. It is shown below as written."
 
@@ -3985,7 +3985,7 @@ msgid "A show holds the speech rate and the cue words its episodes share."
 msgstr "A show holds the speech rate and the cue words its episodes share."
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "A skill is a folder of instructions kept in your project. The agent can use a skill only after you have read all of it and approved it, and a skill you or another program changes has to be approved again."
 msgstr "A skill is a folder of instructions kept in your project. The agent can use a skill only after you have read all of it and approved it, and a skill you or another program changes has to be approved again."
 
@@ -4657,7 +4657,7 @@ msgid "Allowed on this browser. Nothing is applied automatically."
 msgstr "Allowed on this browser. Nothing is applied automatically."
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Allowed tools:"
 msgstr "Allowed tools:"
 
@@ -4971,17 +4971,17 @@ msgid "Approve this large read scope, or narrow the checks before starting."
 msgstr "Approve this large read scope, or narrow the checks before starting."
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Approve this skill"
 msgstr "Approve this skill"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Approved “{name}”."
 msgstr "Approved “{name}”."
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Approved “{name}”. The agent can use it now."
 msgstr "Approved “{name}”. The agent can use it now."
 
@@ -5299,7 +5299,8 @@ msgstr "AV episode"
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Back"
 msgstr "Back"
 
@@ -5711,7 +5712,8 @@ msgstr "Campaign index"
 #: apps/desktop/src/components/ReplayDialog.tsx
 #: apps/desktop/src/components/SaveAsMacro.tsx
 #: apps/desktop/src/components/shared.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
+#: apps/desktop/src/components/skills/new-skill.tsx
 #: apps/desktop/src/components/TargetQuickSet.tsx
 #: apps/desktop/src/components/TracePanel.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
@@ -7142,7 +7144,7 @@ msgid "Covered."
 msgstr "Covered."
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/new-skill.tsx
 msgid "Create"
 msgstr "Create"
 
@@ -7443,7 +7445,7 @@ msgstr "Default speaker"
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/BinderFooter.tsx
 #: apps/desktop/src/components/RecurringTasks.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 #: apps/desktop/src/components/Workspace.tsx
 msgid "Delete"
 msgstr "Delete"
@@ -7535,7 +7537,7 @@ msgid "Deleted text the import keeps in the notes"
 msgstr "Deleted text the import keeps in the notes"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Deleted the skill “{name}”. Undo brings it back."
 msgstr "Deleted the skill “{name}”. Undo brings it back."
 
@@ -7911,7 +7913,7 @@ msgstr "done"
 #: apps/desktop/src/app/agent-model.ts
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 #: apps/desktop/src/components/ElicitationCard.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 #: apps/desktop/src/components/TaskChecklist.tsx
 #: apps/desktop/src/components/VocabularyEditor.tsx
 msgid "Done"
@@ -8144,7 +8146,7 @@ msgid "Each file is offered as a scene and each folder as a chapter, ordered by 
 msgstr "Each file is offered as a scene and each folder as a chapter, ordered by numeric prefix and then alphabetically; the order can be edited in the tree."
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Each is shown below as its code in brackets, like ⟦U+200B⟧."
 msgstr "Each is shown below as its code in brackets, like ⟦U+200B⟧."
 
@@ -8215,7 +8217,7 @@ msgstr "Earlier requests are summarised automatically after more than six unsumm
 #: apps/desktop/src/components/InspectorSections.tsx
 #: apps/desktop/src/components/KnowledgeList.tsx
 #: apps/desktop/src/components/RecurringTasks.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Edit"
 msgstr "Edit"
 
@@ -9848,7 +9850,7 @@ msgid "harness.progress.docImport.bare.content"
 msgstr "Import a document"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Import a folder…"
 msgstr "Import a folder…"
 
@@ -9872,7 +9874,7 @@ msgid "Import a Scrivener project"
 msgstr "Import a Scrivener project"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Import a zip…"
 msgstr "Import a zip…"
 
@@ -10283,12 +10285,12 @@ msgid "Includes {tokens} locally estimated tokens."
 msgstr "Includes {tokens} locally estimated tokens."
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Includes scripts"
 msgstr "Includes scripts"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Includes scripts."
 msgstr "Includes scripts."
 
@@ -10409,7 +10411,7 @@ msgstr "Inspector goal words"
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
 #: apps/desktop/src/app/shell-actions.ts
 #: apps/desktop/src/app/skills-model.ts
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
 msgid "Instructions"
 msgstr "Instructions"
 
@@ -10424,7 +10426,7 @@ msgid "Instructions changed"
 msgstr "Instructions changed"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
 msgid "Instructions of “{name}”"
 msgstr "Instructions of “{name}”"
 
@@ -11525,7 +11527,7 @@ msgid "Low"
 msgstr "Low"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/new-skill.tsx
 msgid "Lower-case letters, digits and hyphens, such as close-third-person."
 msgstr "Lower-case letters, digits and hyphens, such as close-third-person."
 
@@ -12030,7 +12032,7 @@ msgstr "Mythic"
 #: apps/desktop/src/app/plan-preview.ts
 #: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/components/SaveAsMacro.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/new-skill.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Name"
 msgstr "Name"
@@ -12304,12 +12306,12 @@ msgid "New show here"
 msgstr "New show here"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/new-skill.tsx
 msgid "New skill"
 msgstr "New skill"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "New skill…"
 msgstr "New skill…"
 
@@ -13339,7 +13341,7 @@ msgid "of {name}"
 msgstr "of {name}"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 #: apps/desktop/src/components/thinking-levels.ts
 msgid "Off"
 msgstr "Off"
@@ -13460,7 +13462,7 @@ msgid "Only when you run it"
 msgstr "Only when you run it"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Only you use it"
 msgstr "Only you use it"
 
@@ -14801,7 +14803,7 @@ msgid "harness.progress.docRead.content"
 msgstr "Read “{doc}”"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Read “{name}”"
 msgstr "Read “{name}”"
 
@@ -14826,12 +14828,12 @@ msgid "harness.progress.skillRead.content"
 msgstr "Read a skill reference"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Read again"
 msgstr "Read again"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Read and approve…"
 msgstr "Read and approve…"
 
@@ -15841,7 +15843,7 @@ msgstr "Returned photographs"
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
 #: apps/desktop/src/app/shell-actions.ts
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Reusable writing instructions for the agent"
 msgstr "Reusable writing instructions for the agent"
 
@@ -16199,7 +16201,7 @@ msgstr "Saturday"
 #. Interpolated values: name
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
 #: apps/desktop/src/components/VocabularyEditor.tsx
 #: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Save"
@@ -16375,12 +16377,12 @@ msgid "Saved"
 msgstr "Saved"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
 msgid "Saved “{name}”."
 msgstr "Saved “{name}”."
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
 msgid "Saved “{name}”. The agent does not see it until you approve it again."
 msgstr "Saved “{name}”. The agent does not see it until you approve it again."
 
@@ -17426,7 +17428,7 @@ msgid "Skill deleted"
 msgstr "Skill deleted"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Skill folder"
 msgstr "Skill folder"
 
@@ -17446,7 +17448,7 @@ msgid "Skill turned on or off"
 msgstr "Skill turned on or off"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Skill zip"
 msgstr "Skill zip"
 
@@ -17454,13 +17456,14 @@ msgstr "Skill zip"
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
 #: apps/desktop/src/app/shell-actions.ts
+#: apps/desktop/src/components/skills/skill-list.tsx
 #: apps/desktop/src/components/SkillsPanel.tsx
 msgid "Skills"
 msgstr "Skills"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Skills that cannot be used"
 msgstr "Skills that cannot be used"
 
@@ -18429,7 +18432,7 @@ msgid "Text inserted"
 msgstr "Text inserted"
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Text of {name}"
 msgstr "Text of {name}"
 
@@ -20651,7 +20654,7 @@ msgstr "The skill “{folder}” was not taken: a file in it has an unsafe path 
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "The skill could not be read: {reason}"
 msgstr "The skill could not be read: {reason}"
 
@@ -20777,7 +20780,7 @@ msgid "The text before chapter 1 ({words} words) is left out."
 msgstr "The text before chapter 1 ({words} words) is left out."
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
 msgid "The text between the two lines of dashes at the top gives the skill its name and says when to use it. Everything after it is what the agent reads. Saving a change means you approve the skill again before the agent can use it."
 msgstr "The text between the two lines of dashes at the top gives the skill its name and says when to use it. Everything after it is what the agent reads. Saving a change means you approve the skill again before the agent can use it."
 
@@ -21288,7 +21291,7 @@ msgid "This file is not a Scapple board."
 msgstr "This file is not a Scapple board."
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "This file is not text. It is kept with the skill and is part of what you approve."
 msgstr "This file is not text. It is kept with the skill and is part of what you approve."
 
@@ -21363,7 +21366,7 @@ msgid "This is a Scrivener 1 project. Open it once in Scrivener 3, then import t
 msgstr "This is a Scrivener 1 project. Open it once in Scrivener 3, then import the saved project."
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "This is everything in the skill, exactly as it is, as plain text. The agent will read the instructions. Read all of it before you approve it."
 msgstr "This is everything in the skill, exactly as it is, as plain text. The agent will read the instructions. Read all of it before you approve it."
 
@@ -21540,7 +21543,7 @@ msgid "This project has no documents to read."
 msgstr "This project has no documents to read."
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "This project has no skills yet."
 msgstr "This project has no skills yet."
 
@@ -21762,7 +21765,7 @@ msgid "This shot has an image."
 msgstr "This shot has an image."
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
 msgid "This skill can be used."
 msgstr "This skill can be used."
 
@@ -21774,7 +21777,8 @@ msgstr "This skill includes scripts. Caotang reads the instructions and does not
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "This skill is not in the project any more."
 msgstr "This skill is not in the project any more."
 
@@ -22200,14 +22204,14 @@ msgstr "Turn {number}"
 #. Interpolated values: calls
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/RecurringTasks.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Turn off"
 msgstr "Turn off"
 
 #. Interpolated values: calls
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/RecurringTasks.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Turn on"
 msgstr "Turn on"
 
