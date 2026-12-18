@@ -10,6 +10,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { expect } from 'vitest';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import type { ElicitRequestParams, ElicitResult } from '@modelcontextprotocol/client';
 import { loadCoherence, parseCoherenceFile, saveCoherence, type CoherenceFile } from '@caotang/coherence';
@@ -285,11 +286,83 @@ export async function connectClient(url: string, token: string, answer?: Answer,
   return client;
 }
 
+/**
+ * Connects a real client to a running fixture's server, runs `body` with the client, and closes the client whatever `body` does.
+ * The fixture belongs to the caller: shared across a block, or one the body itself stops.
+ */
+export async function withClient<T>(
+  fixture: Pick<Fixture, 'url' | 'token'>,
+  body: (client: Client) => Promise<T>,
+  answer?: Answer,
+  exchanges?: Exchange[],
+): Promise<T> {
+  const client = await connectClient(fixture.url, fixture.token, answer, exchanges);
+  try {
+    return await body(client);
+  } finally {
+    await client.close();
+  }
+}
+
+/** The options of `startFixture` without its `label`, which `withServer` takes first. */
+export type ServerOptions = Omit<Parameters<typeof startFixture>[0], 'label'>;
+
+/**
+ * One test's whole setup: starts a fixture with `label` and `options`, connects a real client (asked through `answer`, recording
+ * `exchanges`, when given), runs `body(fixture, client)`, and closes the client and then the fixture — removing its folder —
+ * whatever `body` does.
+ */
+export async function withServer<T>(
+  label: string,
+  options: ServerOptions,
+  body: (fixture: Fixture, client: Client) => Promise<T>,
+  answer?: Answer,
+  exchanges?: Exchange[],
+): Promise<T> {
+  const fixture = await startFixture({ label, ...options });
+  return withClient(fixture, (client) => body(fixture, client), answer, exchanges).finally(() => fixture.close());
+}
+
 /** The text of a tool result's first content block, parsed as JSON. */
 export function resultJson(result: { content: readonly unknown[] }): Record<string, unknown> {
   const first = result.content[0] as { type?: string; text?: string } | undefined;
   if (first?.type !== 'text' || typeof first.text !== 'string') throw new Error('expected a text content block');
   return JSON.parse(first.text) as Record<string, unknown>;
+}
+
+/** The result of one tool call over the real client. */
+export type ToolResult = Awaited<ReturnType<Client['callTool']>>;
+
+/** Calls one tool over a real client: the one way the tests reach a tool, with its arguments and optional `_meta`. */
+export function callTool(
+  client: Client,
+  name: string,
+  args: Record<string, unknown> = {},
+  meta?: Record<string, unknown>,
+): Promise<ToolResult> {
+  return client.callTool({ name, arguments: args, ...(meta === undefined ? {} : { _meta: meta }) });
+}
+
+/** The `data` of a successful tool result: fails the test when the call answered with an error. */
+export function dataOf(result: { content: readonly unknown[]; isError?: boolean | undefined }): Record<string, unknown> {
+  expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+  return resultJson(result)['data'] as Record<string, unknown>;
+}
+
+/** The refusal's text, for a result with `isError` set. */
+export function refusalText(result: { content: readonly unknown[]; isError?: boolean | undefined }): string {
+  expect(result.isError).toBe(true);
+  return JSON.stringify(resultJson(result));
+}
+
+/** Calls one tool over the real client and returns the `data` of its successful answer. */
+export async function callData(
+  client: Client,
+  name: string,
+  args: Record<string, unknown> = {},
+  meta?: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  return dataOf(await callTool(client, name, args, meta));
 }
 
 /** The codex entry `seedCodexEntry` adds: a character the one scene never names, so `codex.never-mentioned` has a finding. */
