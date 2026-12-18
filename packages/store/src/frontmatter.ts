@@ -1,10 +1,18 @@
 /**
- * Document front matter — [project-format.md §3](docs/architecture/project-format.md): redundancy insurance carrying
- * node-local facts only, never `parentId`/`order` (that would rewrite a file on every drag).
+ * Document front matter — [project-format.md §3](docs/architecture/project-format.md).
  *
- * A codec for the YAML subset the spec writes (a plain scalar, a flow sequence, a block scalar), not a YAML engine. The
- * parser tolerates what editors and other tools produce (`|`, `>`, quoted scalars, CRLF) so a hand-edited file loads.
- * The codex redundancy codec (codex-file.ts) and the agent files share it.
+ * Front matter is *redundancy insurance*, not a second source of truth: the
+ * manifest is structural truth (§2), the file body is the irreplaceable
+ * content. It deliberately carries node-local facts only —
+ * `id`, `title`, `status`, `label`, `keywords`, `synopsis` — and never
+ * `parentId`/`order`, because duplicating structure would force a doc-file
+ * rewrite on every drag (spec §3, rejected alternative).
+ *
+ * The subset implemented here is exactly the subset the spec writes. It is a
+ * codec, not a YAML engine: a plain scalar, a flow sequence, and a block
+ * scalar. The parser is deliberately tolerant of what real editors and other
+ * tools produce (`|`, `>`, quoted scalars, CRLF line endings) so that a
+ * hand-edited file still loads.
  */
 
 export interface DocumentFrontMatter {
@@ -46,17 +54,27 @@ export function emitFlowSequence(values: readonly string[]): string {
 }
 
 /**
- * The spec's `>-` (folded) round-trips only a single line with no leading or trailing whitespace; anything else is a
- * literal `|-` block, because `synopsis` is author data and must not be lossy.
+ * Block-scalar choice.
+ *
+ * The spec calls for `>-` (folded) so synopses diff minimally. A folded scalar
+ * joins its lines with a space, so it can only round-trip a synopsis that is a
+ * single line with no leading/trailing whitespace. Everything else is written
+ * as a literal `|-` block, which preserves newlines exactly. Lossiness is not
+ * an option: `synopsis` is author data.
  */
 function blockStyle(value: string): 'folded' | 'literal' | null {
   if (value === '') return null;
   if (value.includes('\n') || value.includes('\r')) return 'literal';
+  // A leading or trailing space is a "more-indented first line" to a YAML
+  // reader, which changes the folding rules — not something to gamble on.
   if (value !== value.trim()) return 'literal';
   return 'folded';
 }
 
-/** Render the front matter block, `---` fences included. */
+/**
+ * Render the front matter block, including the `---` fences and the blank line
+ * that §3's example puts between the fences and the body.
+ */
 export function formatFrontMatter(fm: DocumentFrontMatter): string {
   const lines: string[] = [`id: ${emitScalar(fm.id)}`, `title: ${emitScalar(fm.title)}`];
   lines.push(`status: ${emitScalar(fm.status)}`);
@@ -154,6 +172,7 @@ function parseBlockScalar(indicator: string, blockLines: readonly string[]): str
   let value: string;
   if (folded) {
     // Folding joins consecutive non-empty lines with a space and turns a blank line into a newline.
+    // line into a single newline — the standard YAML rule, in miniature.
     const parts: string[] = [];
     for (const line of content) {
       if (line === '') {
@@ -163,6 +182,8 @@ function parseBlockScalar(indicator: string, blockLines: readonly string[]): str
       if (parts.length > 0 && !parts[parts.length - 1]?.endsWith('\n')) parts.push(' ');
       parts.push(line);
     }
+    // Every line is already trimmed and a joining space only ever precedes a line,
+    // so no space can stand before a newline here.
     value = parts.join('');
   } else {
     value = content.join('\n');
@@ -173,9 +194,14 @@ function parseBlockScalar(indicator: string, blockLines: readonly string[]): str
 }
 
 /**
- * Reads the block under a key whose inline value is empty (the Markdown import, #263). A block sequence of plain scalars
- * (`- item`, as Obsidian writes `aliases`) becomes `inline`, as a flow sequence does; anything deeper is kept verbatim as a
- * literal block. Null when the next line is not an indented block.
+ * Reads the block under a key whose inline value is empty (epic #263, the
+ * Markdown import). A block sequence of plain scalars (`- item`, possibly
+ * quoted, as Obsidian writes `aliases`) becomes `inline`, the same field a flow
+ * sequence fills. Anything deeper — a nested list, a sequence of mappings, a
+ * nested map — is kept verbatim as a literal block, so an import preserves it in
+ * notes rather than dropping it. Returns null when the next line is not an
+ * indented block; the key then holds null, exactly as before. The store's own
+ * writer only ever emits a flow sequence, so its round trip is untouched.
  */
 function readBlockValue(
   lines: readonly string[],
@@ -231,8 +257,17 @@ function readBlockValue(
 }
 
 /**
- * Parse a front matter block into its fields, without deciding what a shape of front matter means: the document and the
- * codex shapes differ only in the keys they require. Throws {@link FrontMatterError} on a malformed block.
+ * Parse a front matter block into its fields, without deciding what a *shape*
+ * of front matter means.
+ *
+ * The tolerance lives here rather than in either caller: a block scalar written
+ * `|` by one tool and `>-` by another, a quoted scalar, CRLF endings and `#`
+ * comments all decode to the same field map. The two spec'd shapes —
+ * project-format §3's document front matter and codex.md §3's codex entry
+ * front matter — differ only in which keys they require, so sharing the parser
+ * is the difference between one YAML subset implementation and two.
+ *
+ * Throws {@link FrontMatterError} on a malformed block.
  */
 export function parseFrontMatterFields(input: string): ReadonlyMap<string, FrontMatterField> {
   const yaml = stripFences(input);
@@ -275,6 +310,7 @@ export function parseFrontMatterFields(input: string): ReadonlyMap<string, Front
       fields.set(key, { inline: parseFlowSequence(value) });
     } else if (value === '') {
       // A key with no inline value may carry a block sequence or a nested block; with none under it, it is null.
+      // (the Markdown import, epic #263). With no block under it, it is null.
       const block = readBlockValue(lines, i + 1);
       if (block) {
         fields.set(key, block.field);
@@ -283,6 +319,8 @@ export function parseFrontMatterFields(input: string): ReadonlyMap<string, Front
         fields.set(key, { scalar: null });
       }
     } else {
+      // Store the *decoded* value: a quoted scalar must come back unquoted,
+      // and `null`/`~`/empty must come back as null rather than as those words.
       fields.set(key, { scalar: parseScalar(value) });
     }
   }
@@ -291,8 +329,10 @@ export function parseFrontMatterFields(input: string): ReadonlyMap<string, Front
 }
 
 /**
- * Parse a document front matter block, bare or `---`-fenced. Throws {@link FrontMatterError} on a malformed block or a
- * missing `id`/`title`.
+ * Parse a document front matter block ([project-format §3](docs/architecture/project-format.md)).
+ * The text may be the bare block or the full `---`-fenced form, so the codec is
+ * usable on its own as well as through {@link parseDocumentFile}. Throws
+ * {@link FrontMatterError} on a malformed block or a missing `id`/`title`.
  */
 export function parseFrontMatter(input: string): DocumentFrontMatter {
   const raw = parseFrontMatterFields(input);

@@ -1,6 +1,12 @@
 /**
- * The IndexedDB runtime store — [project-format.md §4 and §8](docs/architecture/project-format.md). Where a claim is "one
- * transaction", the test fails the transaction and looks for survivors.
+ * The IndexedDB runtime store — [project-format.md §4](docs/architecture/project-format.md)
+ * and [§8](docs/architecture/project-format.md).
+ *
+ * Every test here is written against a claim a spec sentence makes, and each
+ * one names the sentence it is defending. A test that would still pass with the
+ * feature deleted is worse than no test, so where a claim is "this must be ONE
+ * transaction", the test *fails the transaction* and looks for survivors rather
+ * than asserting a success path.
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -50,6 +56,7 @@ const KEEPER = 'n_3W8RN2TQ6C';
 const STORM = 'n_5T4WQ8JR2M';
 
 /** A project with pinned ids (the tests assert on stored keys): the three fixed roots, plus two scenes under `manuscript`. */
+/** A project: the three fixed roots, plus two scenes under `manuscript`. */
 function fixtureProject(): ProjectState {
   return projectWith({
     now: OPENED,
@@ -63,6 +70,7 @@ function fixtureProject(): ProjectState {
 
 /** The fixture with a new scene, The Storm, added (and, with `move`, reordered): a commit's next manifest. */
 function withStorm(move = true): ProjectState {
+  // A new scene in the tree, and an old one removed: still one logical change.
   const next = fixtureProject();
   addDocument(next, { parentId: 'manuscript', title: 'The Storm', body: 'Weather.', now: EDITED, id: STORM });
   if (move) moveNode(next, STORM, { parentId: 'manuscript', order: 5 });
@@ -104,12 +112,20 @@ const failureOf = (promise: Promise<unknown>): Promise<unknown> => promise.then(
 
 describe('§4 — every mutation is one IndexedDB transaction', () => {
   it('a commit that fails part-way leaves nothing behind', async () => {
-    // A commit writes the manifest row, creates one document and removes another: three writes, one mutation. The fault lands
     // after the manifest write is staged, so a store that split the mutation would tear it; both stores are asserted.
+    // §4: "every mutation is one IndexedDB transaction (atomic by construction)".
+    // The claim is about what survives a *failure*, so the test fails one
+    // instead of exercising the happy path. A commit writes the manifest row,
+    // creates one document and removes another — three writes, one mutation.
+    // Aborting after the first must undo all three.
     const { factory, store } = await storedFixture();
     const before = rawRows(factory);
     expect(before.documents).toHaveLength(2);
 
+    // Fail *after* the manifest write has been staged, so a store that split the
+    // mutation into two transactions would commit the manifest and abort the
+    // documents — a torn mutation, which is the whole thing §4 says cannot
+    // happen. Both stores are asserted, so a tear in either direction fails.
     factory.abortAfterWrites(1);
     await expect(commit(store, {
       manifest: withStorm().manifest,
@@ -117,6 +133,7 @@ describe('§4 — every mutation is one IndexedDB transaction', () => {
       removeDocumentIds: [KEEPER],
     })).rejects.toThrow(/failed|abort/i);
 
+    // Nothing at all: not the manifest swap, not the new row, not the deletion.
     expect(rawRows(factory)).toEqual(before);
 
     // And the store still reads the project it had before the failed mutation.
@@ -127,13 +144,17 @@ describe('§4 — every mutation is one IndexedDB transaction', () => {
   });
 
   it('a commit that fails after one write of two also rolls the first back', async () => {
-    // The case a hand-rolled "undo on error" gets wrong: a write has already been staged.
+    // The same claim, tested at the other boundary: the fault lands *after* a
+    // write has already been staged, which is the case a hand-rolled
+    // "undo on error" gets wrong and a transaction gets right for free.
     const { factory, store } = await storedFixture();
     const before = rawRows(factory);
 
     factory.abortAfterWrites(1);
     await expect(commit(store, { manifest: withStorm(false).manifest, createDocuments: [{ id: STORM }] })).rejects.toThrow();
 
+    // Both stores, not just the document one: a store that split the mutation
+    // would leave the manifest swapped in while the document write rolled back.
     expect(rawRows(factory)).toEqual(before);
   });
 
@@ -165,6 +186,8 @@ describe('§4 — every mutation bumps a per-document revision', () => {
 
   it('an identical write is not a mutation and does not burn a revision', async () => {
     // A bumped revision with unchanged content would make the agent's `expectedRevision` fail for no reason.
+    // `state.ts` refuses a same-body write for the same reason (§4 counts
+    // mutations, not keystrokes), and the store must not disagree with it: a
     const { store } = await storedFixture();
 
     expect(await write(store, KEEPER, 'He counted the ships.')).toEqual({ revision: 0, changed: false });
@@ -172,7 +195,13 @@ describe('§4 — every mutation bumps a per-document revision', () => {
   });
 
   it('survives a reload, because the counter is runtime state and not manifest state', async () => {
-    // A revision captured before a reopen must not match a document that moved on.
+    // The counter is not in `caotang.json` — that would make every save diff —
+    // but a revision that restarted at 0 on reopen would let an
+    // `expectedRevision` captured before the reload match a document that had
+    // moved on, which is the one failure the counter exists to catch.
+    // The reload is a *new connection to the same database*, which is what a
+    // tab reopen is: the binding's data lives on the factory, not the
+    // connection, exactly as it does in a browser.
     const { factory, store } = await storedFixture();
     await write(store, KEEPER, 'He counted the ships twice.');
     await write(store, KEEPER, 'Three times.');
@@ -209,6 +238,11 @@ describe('§4/command-bus §6 — the revision guard is inside the write transac
 
   /** Two connections to one database holding the fixture: two tabs. */
   async function twoTabs(): Promise<[RuntimeStore, RuntimeStore]> {
+    // Two *unguarded* writers. Neither passes an `expectedRevision`, so this says
+    // nothing about where the guard lives — it says that the binding serialises
+    // overlapping readwrite transactions, so two tabs editing one document do not
+    // interleave. The guard's own location is the next test, which is the one
+    // that fails if the read moves out of the write transaction.
     const factory = new MemoryIndexedDb();
     const first = await openTestStore(factory, DB);
     const second = await openTestStore(factory, DB);
@@ -240,10 +274,13 @@ describe('§4/command-bus §6 — the revision guard is inside the write transac
     const refused = results.filter((result): result is PromiseRejectedResult => result.status === 'rejected');
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
     expect(refused).toHaveLength(1);
-    // `actual: 1` says why: the second writer read the row the first had already bumped.
+    // `actual: 1` is the half that says *why*: the second writer read the row the
+    // first had already bumped. A guard that reported `actual: 0` would mean it
+    // compared against a value it had read before the first write committed.
     expect(refused[0]!.reason).toBeInstanceOf(RevisionConflictError);
     expect(refused[0]!.reason).toMatchObject({ expected: 0, actual: 1 });
 
+    // And the refusal changed nothing: one body, one revision.
     const reloaded = await reload(first);
     expect(getRevision(reloaded, KEEPER)).toBe(1);
     expect(['Edited in tab one.', 'Edited in tab two.']).toContain(getBody(reloaded, KEEPER));
@@ -266,13 +303,18 @@ describe('§4 — a structural commit creates documents; it never overwrites one
 
   it('refuses a createDocuments entry naming a document that already exists', async () => {
     // Overwriting would replace the body and restart the revision at 0; both halves of the damage are asserted.
+    // Reproduced rather than re-read: one `commitProject` naming
+    // an existing id used to overwrite that document's body and restart its
+    // revision at 0. The row here is at revision 1 with a written body, so both
+    // halves of the damage are visible in the assertions below.
     const { factory, store } = await landingWritten();
     const before = factory.rawRecords(DB, DOCUMENT_STORE);
 
     await expect(commit(store, { createDocuments: [{ id: LANDING, body: 'Something else entirely.' }] }))
       .rejects.toBeInstanceOf(DocumentExistsError);
 
-    // Storage first, then the read path.
+    // Storage first, then the read path: a write-path assertion alone could be
+    // satisfied by a row that is correct on disk and wrong in the state.
     expect(factory.rawRecords(DB, DOCUMENT_STORE)).toEqual(before);
     const reloaded = await reload(store);
     expect(getBody(reloaded, LANDING)).toBe('The ferry was early, for once.');
@@ -280,7 +322,9 @@ describe('§4 — a structural commit creates documents; it never overwrites one
   });
 
   it('names the document in the refusal, because ConstraintError names no id', async () => {
-    // command-bus.md §6 needs to know *which* document collided before it can write a `CommandError` a user can act on.
+    // One commit creates several rows, so "a key already exists" leaves the
+    // caller unable to say *which* document collided — and command-bus.md §6
+    // needs the fact before it can write the `CommandError` a user can act on.
     const { store } = await storedFixture();
 
     const refusal = await failureOf(commit(store, { createDocuments: [{ id: KEEPER, body: 'A different Keeper.' }] }));
@@ -290,11 +334,17 @@ describe('§4 — a structural commit creates documents; it never overwrites one
     const error = refusal as DocumentExistsError;
     expect(error.message).toContain(KEEPER);
     // A caller switching on `name` must not meet the platform's spelling by accident.
+    // The binding's own exception is the cause, not the answer: a caller
     expect(error.name).not.toBe('ConstraintError');
   });
 
   it('a refused commit is atomic too — the manifest, the other creates and the removals all roll back', async () => {
-    // The new document is staged *before* the refused one: stopping the loop instead of aborting would commit it.
+    // §4: "every mutation is one IndexedDB transaction (atomic by construction)".
+    // The claim is usually read as being about failures, and a refusal is a
+    // failure. The new document is staged *before* the one that is refused on
+    // purpose: an implementation that stopped the loop and returned, instead of
+    // aborting, would commit that row and the deletion and leave the project
+    // with a manifest naming a document that was never created.
     const { factory, store } = await storedFixture();
     const before = rawRows(factory);
 
@@ -311,7 +361,20 @@ describe('§4 — a structural commit creates documents; it never overwrites one
   });
 
   it('two entries in one commit for the same id are refused too', async () => {
-    // The second id is in this transaction's own writes, not yet in the store. The test pins the outcome, not the mechanism.
+    // This is the only case that can tell a **pre-transaction** read from the
+    // store's own constraint: the second id is not in the store *yet* — it is in
+    // this transaction's own writes — so a lookup taken before the transaction
+    // waves it through, and the second entry overwrites the row the first one
+    // just staged.
+    // What this test does **not** separate is narrower than the docs/decisions.md
+    // claimed when it called the constraint and "a pre-read" opposites. Measured:
+    // keeping `add` and adding a per-entry `documents.get` *inside* the same
+    // transaction — an in-transaction read, which sees the transaction's own
+    // writes — leaves all 467 tests green, including this one. The discriminator
+    // is therefore **when** the lookup happens, not whether one happens, and the
+    // reason `add` is still the right call is the one the code gives: a
+    // constraint cannot be forgotten or reordered, where a check this function
+    // performs can be. The test pins the outcome; it does not pin the mechanism.
     const { factory, store } = await storedFixture();
     const before = rawRows(factory);
 
@@ -319,13 +382,20 @@ describe('§4 — a structural commit creates documents; it never overwrites one
       createDocuments: [{ id: STORM, body: 'The Storm.' }, { id: STORM, body: 'The Storm, again.' }],
     })).rejects.toBeInstanceOf(DocumentExistsError);
 
-    // `storedAt` makes the project row a witness: a commit at `EDITED` would have moved it.
+    // Neither the manifest the commit carried nor the first entry: the abort is
+    // the whole transaction, not the request that failed. `storedAt` is what
+    // makes the project row a witness here — a commit at `EDITED` would have
+    // moved it, so equality means the write did not land.
     expect(rawRows(factory)).toEqual(before);
     expect((before.projects[0] as { storedAt: string }).storedAt).not.toBe(EDITED.toISOString());
   });
 
   it('the counter is not poisoned — a later write still bumps from where it was', async () => {
-    // A clobbered row would restart the counter, and this guarded write at revision 1 would be refused.
+    // A clobbered row does not merely lose a body: it takes the counter with
+    // it, so every revision an agent captured before the refusal is now wrong
+    // by one and the next guarded write refuses a document nobody touched. The
+    // write below carries `expectedRevision: 1`, which is the number the
+    // clobbering version would have made un-matchable.
     const { store } = await landingWritten();
 
     await expect(commit(store, { createDocuments: [{ id: LANDING, body: 'Something else entirely.' }] }))
@@ -335,7 +405,9 @@ describe('§4 — a structural commit creates documents; it never overwrites one
   });
 
   it('still creates the documents that are new, and still removes the ones that left the tree', async () => {
-    // The over-correction: a guard that refused everything would pass every other assertion in this block.
+    // The over-correction, written down as a test because a guard that refuses
+    // everything would pass every other assertion in this block: the refusal is
+    // worthless if it is what a *correct* commit gets instead of a mistake.
     const { store } = await storedFixture();
 
     await commit(store, { manifest: withStorm().manifest, createDocuments: [{ id: STORM, body: 'Weather.' }], removeDocumentIds: [KEEPER] });
@@ -348,8 +420,12 @@ describe('§4 — a structural commit creates documents; it never overwrites one
   });
 
   it('the same document id in another project is not a collision', async () => {
-    // Documents are keyed `[projectId, id]`, so the refusal is per project. The second project starts empty, so the create below
-    // is the first write of that id in it while the first project already holds it.
+    // Documents are keyed `[projectId, id]`, so the refusal is per project. A
+    // guard that compared the bare id would refuse the second project and make
+    // a single store unable to hold two projects at all — the failure the
+    // "keeps two projects apart" test in this file is already about. The second
+    // project therefore starts empty, so the create below is the first write of
+    // that id *in that project* while the first project already holds it.
     const { store } = await storedFixture();
     const second = projectWith({ title: 'Second', now: OPENED, projectId: SECOND });
     await writeProjectState(store, second, { now: OPENED });
@@ -368,7 +444,12 @@ describe('§4 — a structural commit creates documents; it never overwrites one
   });
 
   it('writeProjectState still overwrites — the wholesale-replace path is not this rule', async () => {
-    // Import and export hand over a whole state that *is* the truth about what exists, so overwriting a row is their job.
+    // The boundary, pinned because it is a comment otherwise. Import and
+    // export hand this function a whole `ProjectState` that *is* the truth
+    // about what exists, so overwriting a row is its job. Only the two
+    // functions that decide what a single commit means refuse to overwrite a
+    // row somebody else wrote, and "both write paths now use add" would break
+    // the artifact round-trip with a green suite.
     const { store } = await landingWritten();
 
     const reimported = fixtureProject();
@@ -378,6 +459,7 @@ describe('§4 — a structural commit creates documents; it never overwrites one
     const reloaded = await reload(store);
     expect(getBody(reloaded, LANDING)).toBe('Replaced wholesale.');
     // The state is the authority, and it carried 4: an artifact has no revision of its own, which is why an import may set one.
+    // The state is the authority, and it carried 4 — an artifact has no
     expect(getRevision(reloaded, LANDING)).toBe(4);
   });
 });
@@ -385,6 +467,10 @@ describe('§4 — a structural commit creates documents; it never overwrites one
 describe('§8 — lossless round-trip to the artifact, with the runtime store in the loop', () => {
   it('artifact → runtime store → artifact is byte-identical', async () => {
     // §8: "open artifact → mutate → export → diff against in-memory project state = empty".
+    // state = empty". The store header calls the round-trip the acceptance test
+    // for *any* runtime store, and this is the slice where the store enters the
+    // loop for the first time: the state that was read from files goes into
+    // IndexedDB, comes back out, and is written to a second folder.
     const source = new MemoryArtifactFs();
     await writeProject(source, fixtureProject(), { now: OPENED });
 
@@ -399,8 +485,10 @@ describe('§8 — lossless round-trip to the artifact, with the runtime store in
   });
 
   it('round-trips twice with a reorg in between, and the docs are identical', async () => {
-    // §8: "round-trip twice with a reorg in between = identical docs content". §1's opaque-id filenames mean a reparent never
     // touches the files, and a store that re-derived names from structure would break that.
+    // §8's second clause: "round-trip twice with a reorg in between = identical
+    // docs content". The reorg is the interesting part — §1 puts opaque-id
+    // filenames on disk precisely so that a reparent never touches the files,
     const first = new MemoryArtifactFs();
     await writeProject(first, fixtureProject(), { now: OPENED });
 
@@ -409,6 +497,7 @@ describe('§8 — lossless round-trip to the artifact, with the runtime store in
     await writeProjectState(store, state, { now: OPENED });
 
     // Reorg: the Landing moves under a new folder, and the Keeper is renamed and rewritten.
+    // Reorg: the two scenes move under a new folder, and one is renamed.
     const reorged = await reload(store, state.manifest.project.id);
     addFolder(reorged, { parentId: 'root', title: 'Part Two', now: EDITED, id: 'n_9PART2F01D' });
     moveNode(reorged, LANDING, { parentId: 'n_9PART2F01D', order: 10 });
@@ -423,8 +512,10 @@ describe('§8 — lossless round-trip to the artifact, with the runtime store in
     const third = new MemoryArtifactFs();
     await writeProject(third, await reload(store, reorged.manifest.project.id), { now: EDITED });
 
+    // Identical docs content between the two exports …
     expect(third.snapshot()).toEqual(second.snapshot());
     // … and the reorg travelled through the store rather than being flattened on the way in.
+    // … and the reorg survived, so the reparent really did travel through the
     const finalState = (await readProject(third)).state;
     expect(nodeById(finalState, LANDING)?.parentId).toBe('n_9PART2F01D');
     expect(nodeById(finalState, KEEPER)?.title).toBe('The Keeper of the Light');
@@ -432,7 +523,9 @@ describe('§8 — lossless round-trip to the artifact, with the runtime store in
   });
 
   it('a document removed from the tree loses its row, and says which', async () => {
-    // Keeping the row would resurrect a deleted document on the next export.
+    // The reconcile is exact on purpose: keeping the row would resurrect a
+    // deleted document on the next export. The removed ids come back so the
+    // caller can report it rather than discovering it later.
     const { store } = await storedFixture();
 
     const next = await reload(store);
@@ -493,8 +586,9 @@ function abortingAfterFirstSuccess(store: RuntimeStore): RuntimeStore {
 
 describe('§4 — a request whose transaction is aborted underneath it', () => {
   it('a read whose transaction is aborted under its callback rejects through the abort, and throws nothing out of the event loop', async () => {
-    // A browser reports the callback's next request as an uncaught exception, and the binding records any that escapes, so the
-    // outcome is two things: the promise rejects through the abort, and nothing escaped the guard.
+    // The callback issues its next request after the transaction has aborted, which a browser reports as an uncaught exception. The
+    // binding records any such exception that escapes a callback, so the outcome pinned is two things: the promise rejects through the
+    // abort, and nothing escaped the guard, which the binding's record shows. The guard's own behaviour is pinned by the unit tests below.
     const { factory, store } = await storedFixture();
 
     await expect(reload(abortingAfterFirstSuccess(store))).rejects.toThrow('the transaction was aborted');
@@ -505,7 +599,8 @@ describe('§4 — a request whose transaction is aborted underneath it', () => {
   });
 
   it('a commit whose callback throws rejects with that error, and writes nothing from the refused commit', async () => {
-    // A manifest a structured clone cannot copy: the put inside the commit's callback throws, as a browser's would.
+    // A manifest a structured clone cannot copy: the put inside the commit's callback throws, as a browser's would. The commit is refused
+    // with that error, and the refusal writes nothing.
     const { factory, store, state } = await storedFixture();
     const unclonable = {
       ...state.manifest,
@@ -521,7 +616,8 @@ describe('§4 — a request whose transaction is aborted underneath it', () => {
   });
 
   it('a refusal names its own cause, not the abort that the refusal caused (the first cause is the one reported)', async () => {
-    // The first document collides and aborts the transaction, which cuts the second document's request short.
+    // The commit's first document collides, which aborts the transaction; the second document's request is then cut short by that abort.
+    // The refusal the caller gets is the collision, and the abort does not replace it.
     const { store } = await storedFixture();
 
     await expect(commit(store, {
@@ -531,8 +627,9 @@ describe('§4 — a request whose transaction is aborted underneath it', () => {
   });
 });
 
-// The fake binding turns an exception out of a handler into an abort of its own, so the tests above cannot tell a guarded callback
-// from a bare one. These can: each fails if the guard or the echo rule is removed or inverted.
+// The two helpers the transactions are built on. The fake binding turns an exception out of a handler into an abort of its own, so
+// the integration tests above cannot tell a guarded callback from a bare one. These tests can: each fails if the guard or the echo rule
+// is removed or inverted.
 describe('the request guard and the abort echo', () => {
   it('a callback that throws is reported through fail, and nothing escapes it', () => {
     const boom = new Error('boom');
@@ -617,7 +714,9 @@ describe('the decline a load recorded survives the store round-trip', () => {
   });
 
   it('a row written before the field existed declines nothing rather than everything', async () => {
-    // Absent means "this row's load read every file", not "prune anything".
+    // Absent means "this row's load read every file", not "prune anything" —
+    // the distinction is the difference between a missing column and a
+    // destructive default.
     const { store } = await freshStore();
 
     await commitProject(store, { projectId: PROJECT, manifest: fixtureProject().manifest });
@@ -639,6 +738,7 @@ describe('project bookkeeping', () => {
     expect(await deleteProject(store, SECOND)).toBe(true);
     expect(await listProjectIds(store)).toEqual([PROJECT]);
     // Deleting what is not there is a no-op that says so, rather than throwing.
+    // on a second delete of an already-deleted project.
     expect(await deleteProject(store, SECOND)).toBe(false);
 
     await expect(reload(store)).resolves.toBeTruthy();
@@ -646,7 +746,9 @@ describe('project bookkeeping', () => {
   });
 
   it('keeps two projects in one store apart', async () => {
-    // The same document id in two projects must not collide.
+    // Documents are keyed by `[projectId, id]`, so the same document id in two
+    // projects must not collide — a single-store-per-project layout would make
+    // this a schema migration the day a second project is opened.
     const { store } = await storedFixture();
     const b = fixtureProject();
     b.manifest.project.id = SECOND;

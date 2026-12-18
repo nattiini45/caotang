@@ -220,7 +220,8 @@ describe('a write refuses to overwrite or remove a project file another program 
   });
 
   it('without expectedDigests the writer overwrites a body another program changed, so the caller’s check must refuse first', async () => {
-    // Unguarded by design: the desktop's save and the MCP server pass the digests they hold (lifecycle.ts, session.ts).
+    // The store's writer is unguarded by design: it writes what the state holds, and a caller that holds no copy of the folder has nothing
+    // to check against. The desktop's save and the MCP server both pass the digests they hold (lifecycle.ts, session.ts).
     const fs = new MemoryArtifactFs();
     const state = twoDocuments();
     await writeProject(fs, state, { now: STAMP });
@@ -258,7 +259,7 @@ describe('the write’s check reads each digest through the caller’s reader', 
     const { fs, state, held } = await savedOnce(new BusyOnceFs(`docs/${KEPT}.md`));
     setBody(state, KEPT, 'Written once the hold is let go.');
 
-    // The check's one read of the document is held once; the default reader (digestOfFile) rides it out.
+    // The one read of the document that the check makes is held, once, by another program. The default reader rides it out (digestOfFile).
     fs.holdNextRead();
     const report = await writeProject(fs, state, { now: STAMP, expectedDigests: held });
 

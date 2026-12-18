@@ -1,6 +1,10 @@
 /**
- * The project block's identity and language (epub-metadata.md): an identifier is minted once, at create or on the first open of a
- * project that predates it, and never again, or a retailer's record of the book splits in two.
+ * Project export: the project block's identity and language (epub-metadata.md), its backfill on open, and the
+ * validator's tolerance for the new fields.
+ *
+ * The rule under test is the one the EPUB persistence depends on: an identifier is minted once, at create or on the
+ * first open of a project that predates it, and is never regenerated after that. A test that reopened a project and got
+ * a different identifier would be a retailer's record split in two.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -23,7 +27,7 @@ const NOW = new Date('2026-10-08T09:00:00.000Z');
 const FIRST = '3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d';
 const LATER = 'ffffffff-0000-4000-8000-000000000000';
 
-/** A manifest written before the identifier, the language and the recipes existed. */
+/** A manifest as a project written before the identifier and language existed: no identifier, no language, no recipes. */
 function legacyManifest(): Manifest {
   const manifest = createEmptyManifest('Legacy', NOW, { uuid: () => FIRST, locale: 'de-DE' });
   delete (manifest.project as { identifier?: unknown }).identifier;

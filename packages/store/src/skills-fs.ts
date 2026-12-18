@@ -98,12 +98,15 @@ export async function readSkills(fs: ArtifactFs): Promise<{ readonly skills: Map
   return { skills, notices };
 }
 
-/** Writes the skill files whose bytes the folder does not already hold, a text file as text. */
+/** Writes the skill files whose bytes the folder does not already hold. A text file is written as text, so any file system keeps it so. */
 export async function writeSkillFiles(fs: ArtifactFs, skills: ReadonlyMap<string, readonly SkillFile[]>, out: FolderWrite): Promise<void> {
   await writeFolderFiles(fs, skills, skillFilePath, out, textOfBytes);
 }
 
-/** Removes the skill files the writer removed. A path a skill holds again (an undone delete) is not removed. */
+/**
+ * Removes the skill files the writer removed. A path a skill holds again (an undone delete) is not removed. The set is emptied of each
+ * path handled, so the next save does not look at it again.
+ */
 export async function removeSkillFiles(
   fs: ArtifactFs,
   skills: ReadonlyMap<string, readonly SkillFile[]>,

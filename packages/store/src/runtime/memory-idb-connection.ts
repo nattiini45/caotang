@@ -1,4 +1,11 @@
-/** `MemoryIndexedDb`'s connections and transactions: the overlay, the active window and the commit. */
+/**
+ * `MemoryIndexedDb`'s connections and transactions — [project-format.md §4](docs/architecture/project-format.md).
+ *
+ * The per-transaction overlay, the active-till-task-ends window and the commit that writes the overlay to the backing store.
+ * A transaction's requests (`memory-idb-requests.ts`) are queued on the connection; an abort discards the whole overlay, which is
+ * what lets the store suite prove §4's atomic-by-construction rule part-way through a transaction.
+ */
+
 
 import {
   BackingStore, compareKeys, domError, keyFromId, keyId, makeStringList, readPath, versionChangeEvent,
@@ -8,9 +15,14 @@ import { FakeObjectStore } from './memory-idb-objects.js';
 import type { MemoryIndexedDb } from './memory-idb.js';
 
 /** `null` in the overlay means "deleted in this transaction, not yet committed". */
+// Transactions
 type Overlay = Map<string, StoredRecord | null>;
 
-/** What the transaction needs from a queued request, structural so the queue holds a `StoreRequest` of any result type. */
+/**
+ * What the transaction needs from a queued request. Declared structurally so
+ * the queue can hold a `StoreRequest` of any result type — the request classes
+ * are invariant in `T` because DOM types the event handlers' `this`.
+ */
 interface PendingRequest {
   aborted: boolean;
   deliver(): void;
@@ -61,7 +73,13 @@ export class FakeTransaction extends EventTarget implements IDBTransaction {
 
   objectStore(name: string): FakeObjectStore {
     this.assertActive('objectStore');
-    // A transaction is scoped to the stores it was opened with, so a mutation that reaches outside its own store list fails here.
+    // Real IndexedDB scopes a transaction to the stores it was opened with, and
+    // `objectStore` on anything else is a NotFoundError. The binding resolved the
+    // store regardless, which made "one transaction over exactly these stores"
+    // untestable: a mutation could reach outside its own transaction, write a
+    // third store, and the suite would still be green. Found by the mutation
+    // check — remove `sessions` from `deleteProject`'s store list and nothing
+    // failed, because nothing could fail.
     if (!this.isVersionChange && !this.storeNames.includes(name)) {
       throw domError(
         'NotFoundError',
@@ -97,6 +115,7 @@ export class FakeTransaction extends EventTarget implements IDBTransaction {
     }
   }
 
+  /** Records an exception that escaped a success callback of this transaction's requests (see `StoreRequest.deliver`). */
   recordHandlerError(error: unknown): void {
     this.factory.recordHandlerError(error);
   }
@@ -122,8 +141,11 @@ export class FakeTransaction extends EventTarget implements IDBTransaction {
 
   private deliver(): void {
     if (this.finished) return;
-    // A readwrite transaction must not even read while an earlier overlapping one is in flight: it would see a row the other is
-    // about to change, the lost update two tabs editing one document would otherwise make.
+    // A readwrite transaction must not *read* while an earlier overlapping
+    // readwrite transaction is still in flight — it would see a row the other
+    // transaction is about to change, which is the lost-update this is
+    // modelling. Blocking here rather than only at commit is what makes two
+    // tabs editing one document behave.
     if (this.factory.isBlocked(this)) {
       setTimeout(() => this.deliver(), 0);
       return;
@@ -135,7 +157,11 @@ export class FakeTransaction extends EventTarget implements IDBTransaction {
     this.drain();
   }
 
-  /** Commits once the transaction is inactive with nothing outstanding: a request callback may enqueue another request. */
+  /**
+   * Commit or abort. A transaction commits when it is inactive with nothing
+   * outstanding — and because a request callback may enqueue another request,
+   * that is the only thing keeping a chain of requests alive.
+   */
   private drain(): void {
     if (this.finished || this.active || this.pending > 0) return;
     if (this.factory.isBlocked(this)) {
@@ -223,11 +249,13 @@ export class FakeTransaction extends EventTarget implements IDBTransaction {
     if (this.finished) return;
     this.finish();
     if (error) this.error = error as DOMException;
-    // Dropping the overlay is the whole abort: nothing this transaction wrote ever reached the shared store.
+    // The overlay is simply dropped: nothing this transaction wrote ever
+    // reached the shared store, which is what "atomic" means here.
     this.overlay = new Map();
     for (const request of this.queue.splice(0)) {
       request.aborted = true;
-      // Each request the abort cut short fails with AbortError before the abort event below, as in a browser.
+      // Each request the abort cut short fails with AbortError, as an error event, and the browser fires those before the abort event
+      // below. The microtasks are queued in that order, so they run in it.
       queueMicrotask(() => request.failAborted());
     }
     this.fireLater('abort');
@@ -256,6 +284,9 @@ export class FakeTransaction extends EventTarget implements IDBTransaction {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Connections
+// ---------------------------------------------------------------------------
 export class FakeDatabase extends EventTarget implements IDBDatabase {
   onabort: IDBDatabase['onabort'] = null;
   onclose: IDBDatabase['onclose'] = null;
@@ -328,6 +359,9 @@ export class FakeDatabase extends EventTarget implements IDBDatabase {
     if (this.closed) throw domError('InvalidStateError', 'the connection is closed');
     const names = typeof storeNames === 'string' ? [storeNames] : [...storeNames];
     for (const storeName of names) this.backing(storeName);
+    // The upgrade transaction is created by the open request and attaches
+    // itself, so there is nothing to guard here: a versionchange transaction is
+    // only ever started by `OpenRequest`.
     return new FakeTransaction(this, names, mode, this.factory);
   }
 

@@ -48,7 +48,10 @@ export function recordEncodingIssue(issues: EncodingIssue[], path: string, kind:
   return issue;
 }
 
-/** The parenthetical a `not UTF-8` notice carries: the guess, or an honest "we cannot tell". */
+/**
+ * The parenthetical a `not UTF-8` notice carries: the guess when there is one,
+ * or an honest "we cannot tell" — a wrong confident name is worse than none.
+ */
 export function encodingDetail(guess: EncodingGuess): string {
   return guess === 'unknown'
     ? 'its bytes are binary, or an encoding Caotang does not recognize'
@@ -56,11 +59,20 @@ export function encodingDetail(guess: EncodingGuess): string {
 }
 
 /**
- * §2 step 4's name for an imported file, and the folder it lands in: under the manuscript, where the binder draws it (ui-modules
- * §2.1). §5.2 puts rebuild output "flat under a synthesized `Recovered` folder", the same place.
+ * Where a recovered document goes.
+ *
+ * §2 step 4 calls them "Recovered" documents and §5.2 puts rebuild output "flat
+ * under a synthesized `Recovered` folder". One rule for both paths: a file that
+ * no manifest entry owns has no known place in the tree, so it gets a folder of
+ * its own under the manuscript, where the binder draws it. Under the root it was
+ * invisible: the binder draws the manuscript and research and nothing else, so a
+ * recovered scene there could be read back and never seen or deleted. The folder
+ * is a normal node, so the next save persists it and the second load is an
+ * ordinary load.
  */
 export const RECOVERED_TITLE = 'Recovered';
 
+/** The node a `Recovered` folder sits under: the one the binder draws (ui-modules §2.1). */
 const RECOVERED_PARENT = 'manuscript';
 
 /** The highest sibling order under `parentId`, or 0 for none. */
@@ -80,6 +92,15 @@ export function placeRecoveredFolder(state: ProjectState): void {
 }
 
 /** The `Recovered` folder, created on demand; a normal node, so the next save persists it. */
+/**
+ * The `Recovered` folder, created on demand.
+ *
+ * Exported because `recovery.ts` rebuilds a project from redundancy files with
+ * no manifest at all, and §5.2 puts that output "flat under a synthesized
+ * `Recovered` folder" — the same destination §2 step 4 uses for an orphan. One
+ * function, so an orphan imported during a normal load and a document rebuilt
+ * from a dead manifest land in the same place.
+ */
 export function recoveredFolder(state: ProjectState, now: Date): string {
   const existing = state.manifest.tree.find((n) => n.type === 'folder' && n.title === RECOVERED_TITLE && n.parentId === RECOVERED_PARENT);
   if (existing) return existing.id;
@@ -145,6 +166,21 @@ function fitFieldContracts(meta: OrphanMeta, id: string, path: string, notices: 
  * document two bodies. A file whose stem is not a node id is an unknown file in §1's sense and is left alone: minting an id for it
  * would point the tree at a file that does not exist.
  */
+/**
+ * §2 step 4 — orphan `docs/*.md` files are imported, never deleted.
+ *
+ * Two limits, both from "never deleted" rather than from caution about scale:
+ *
+ *   - A file whose stem is not a valid node id is left alone and reported. §1
+ *     fixes document filenames as `<id>.md` with an opaque generated handle, so
+ *     `notes.md` is an unknown file in the sense §1 means (loaders ignore those,
+ *     never error). Minting a fresh id for it would be worse than useless: the
+ *     tree would point at `docs/n_XXXX.md`, a file that does not exist.
+ *   - Imported metadata is brought inside §2's field contracts before it enters
+ *     the manifest. The body is never touched — it is the irreplaceable part —
+ *     but a hand-made file with a 3 000-character synopsis must not be able to
+ *     produce a manifest that fails to load on the next open.
+ */
 export async function importOrphanDocuments(
   fs: ArtifactFs,
   state: ProjectState,
@@ -155,12 +191,19 @@ export async function importOrphanDocuments(
 ): Promise<string[]> {
   if (orphans.length === 0) return [];
 
+  // A file named for a node that is not a document (a folder) is not an orphan
+  // document, whatever the orphan computation said: importing it would give the
+  // tree a second node with that id. It is declined, recorded, and kept.
+  // The same rule covers a body under a name its node's kind does not use (a `.fountain` for a prose document): the
+  // node already has a body, and importing a second would give it two (screenplay.md §2.1, dialogue-narrative.md §2.1).
   const takenNodes = new Map(state.manifest.tree.map((n) => [n.id, n] as const));
   const shadowed = orphans.filter((name) => takenNodes.has(bodyStemOf(name)));
   for (const name of shadowed) {
     const path = `${DOCS_DIR}/${name}`;
     state.declinedDocFiles.add(name);
-    // Kept as text for an export when it is text; bytes that are not UTF-8 stay on disk only.
+    // Kept as text for an export when it is text. Bytes that are not UTF-8 have no
+    // text to keep, so they stay on disk only (state.ts `declinedText`) — and are
+    // named on the encoding report, the same as a declined body.
     const held = await readUtf8(fs, path);
     const text = held.text;
     if (text !== undefined) state.declinedText.set(path, text);
@@ -195,11 +238,14 @@ export async function importOrphanDocuments(
   for (const [i, name] of importable.sort().entries()) {
     const id = bodyStemOf(name);
     const path = `${DOCS_DIR}/${name}`;
-    // A `.ink` file has no front matter (dialogue-narrative.md §2.2), so it is taken whole; a `.fountain` file's is read as prose's is.
+    // A `.ink` file is a dialogue container and has no front matter (dialogue-narrative.md §2.2), so it is taken
+    // whole. A `.fountain` file is a screenplay document and its front matter is read as a prose file's is.
     const ext = bodyExtOf(name);
     const isInk = ext === INK_BODY_EXT;
     const kind = ext === FOUNTAIN_BODY_EXT ? 'screenplay' : isInk ? 'branching' : undefined;
-    // A body that is not UTF-8 is imported as a held node: in the tree, with no text in the state, and its file never rewritten.
+    // A body that is not UTF-8 is imported as a held node, the way readProject holds a
+    // manuscript body: it is in the tree, it has no text in the state, and nothing
+    // rewrites its file.
     const orphanRead = await readUtf8(fs, path);
     const raw = orphanRead.text;
     const stamp = now.toISOString();
@@ -274,6 +320,17 @@ export async function importOrphanDocuments(
  * A file the load cannot take (not UTF-8, unreadable front matter, or an id the manifest already holds) is declined: recorded so the
  * next save's prune does not delete the only copy (state.ts `declinedCodexFiles`).
  */
+/**
+ * codex.md §3 — "file with no manifest entry → recovered like orphan
+ * `docs/*.md`": imported as a codex entry from the redundancy file's own
+ * metadata, and reported in the load notice.
+ *
+ * Timestamps stay absent (§5.4 restores what the file carries, and the file
+ * carries none). `origin` and `sources` come from the file (codex.md §10 K4), so a
+ * recovered agent entry keeps its provenance. Only a file with no `origin` key —
+ * one written before K4 — reads as `'manual'` (project-format §2), and that is the
+ * documented default for a file that says nothing, not a guess.
+ */
 export async function importOrphanCodex(
   fs: ArtifactFs,
   state: ProjectState,
@@ -299,6 +356,9 @@ export async function importOrphanCodex(
     const codexRead = await readUtf8(fs, path);
     const raw = codexRead.text;
     if (raw === undefined) {
+      // Not UTF-8, so the codec cannot read it and the state cannot hold it. It is
+      // declined rather than imported, and kept: the next save will not remove it,
+      // for the reason the parse-failure branch below gives.
       state.declinedCodexFiles.add(name);
       const issue = recordEncodingIssue(encodingIssues, path, 'codex', codexRead.bytes);
       notices.push({
@@ -310,6 +370,11 @@ export async function importOrphanCodex(
       continue;
     }
     const decline = (message: string): void => {
+      // The one file in `codex/` this load cannot read. It is recorded rather
+      // than merely reported, because `writeProject`'s prune removes redundancy
+      // files no manifest entry owns and an un-imported file is un-owned for
+      // exactly the reason a deleted entry is — so without this the next save
+      // deletes the only copy (state.ts `declinedCodexFiles`).
       state.declinedCodexFiles.add(name);
       state.declinedText.set(path, raw);
       notices.push({ path, message });
@@ -325,11 +390,17 @@ export async function importOrphanCodex(
       continue;
     }
 
-    // Reported for every file read, so this path says what the manifest path says about the same value (codex.md §2).
+    // Coercions are reported for every file read, whether or not the entry is
+    // then imported: the manifest path warns for an unknown policy, and this path
+    // must say the same about the same value (codex.md §2).
     for (const note of parsed.coercions) notices.push({ path, message: note });
 
     const { frontMatter } = parsed;
-    // codex.md §3: "manifest wins over redundancy files"; a second file carrying an id is kept, as it may hold text the entry does not.
+    // codex.md §3: "manifest wins over redundancy files". The manifest entries —
+    // and the entries this same pass has already imported — are the ones an id
+    // can belong to, so the dedupe is by the id the file carries. A second file
+    // carrying it is declined: kept on disk, not pruned, because it may hold text
+    // the owning entry does not.
     if ((state.manifest.codex ?? []).some((entry) => entry.id === frontMatter.id)) {
       decline(
         'its front matter names a codex entry the manifest already holds; ' +
@@ -358,6 +429,9 @@ export async function importOrphanCodex(
       ...(frontMatter.details === undefined ? {} : { details: frontMatter.details }),
       ...(frontMatter.references === undefined ? {} : { references: frontMatter.references }),
       ...(frontMatter.relations === undefined ? {} : { relations: frontMatter.relations }),
+      // Provenance comes from the file (codex.md §10 K4). The codec has already read a
+      // key that is absent as 'manual' (pre-K4 files) and coerced an unknown origin to
+      // 'agent', so an agent-inferred entry is recovered as one, not as canon.
       origin: frontMatter.origin,
       sources: frontMatter.sources,
     };
@@ -383,11 +457,29 @@ export async function importOrphanCodex(
 }
 
 /**
- * codex.md §2's two load-time referential rules, in one pass: a dangling `attachments` id is dropped with a warning, and so is a
- * `sources` citation whose `docId` dangles ("same rule as `attachments`").
+ * codex.md §2's two load-time referential rules, in one pass and in one place:
  *
- * It runs after §2 step 4's imports, the first point at which "does this id resolve?" has an answer: an id that dangles before an
- * orphan is adopted may resolve after. Node ids are never reused, so one that does not resolve now never will.
+ * - "`attachments` — referential integrity at load: dangling ids dropped with
+ *   warning (never blocks load)"
+ * - "`sources` — max 5 per entry; dangling `docId` → source dropped with warning
+ *   (**same rule as `attachments`**)"
+ *
+ * ## Why this is here and not in `validate.ts`
+ *
+ * Step 4 of §2 imports orphan `docs/*.md` as "Recovered" documents, and the call
+ * site below sits **after** it for that reason (see the note at the import
+ * order). An attachment naming a document that exists only as a file is dangling
+ * to a validator that has not run step 4 yet and resolved two steps later — so
+ * dropping it in step 3 would delete exactly the link step 4 exists to preserve.
+ * This is the first point at which "does this id resolve?" has an answer, and
+ * the answer is false for an id that is about to be adopted.
+ *
+ * So the rule is stated here, once, over the whole codex: the manifest's own
+ * entries and the ones §2 step 4 imported from their redundancy files, both,
+ * because §2 writes the rule about the field rather than about the path that
+ * filled it. Node ids are opaque and never reused, so an id that does not
+ * resolve now will not resolve later: keeping it would only make the next
+ * manifest carry a lie forward.
  */
 export function dropDanglingCodexIds(state: ProjectState, notices: LoadNotice[]): void {
   const nodeIds = new Set(state.manifest.tree.map((n) => n.id));
@@ -402,6 +494,10 @@ export function dropDanglingCodexIds(state: ProjectState, notices: LoadNotice[])
       });
     }
 
+    // "same rule as `attachments`" — and the same question, asked of the same
+    // set, in the same pass. A provenance citation naming a document that is
+    // gone is a sentence pointing at a scene the reader cannot open, which is
+    // worse than a missing one: it looks like evidence.
     const sources = entry.sources ?? [];
     const liveSources = sources.filter((source) => nodeIds.has(source.docId));
     const lostSources = sources.length - liveSources.length;

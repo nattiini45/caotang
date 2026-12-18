@@ -1,4 +1,10 @@
-/** `MemoryIndexedDb`'s requests against an object store or index. */
+/**
+ * `MemoryIndexedDb`'s requests — [project-format.md §4](docs/architecture/project-format.md).
+ *
+ * The request classes and their event delivery against an object store or index, including the active-window check that makes
+ * a request issued after an `await` throw `TransactionInactiveError` as a browser's transaction does.
+ */
+
 
 import { domError } from './memory-idb-keys.js';
 import type { FakeTransaction } from './memory-idb-connection.js';
@@ -7,6 +13,9 @@ import type { FakeTransaction } from './memory-idb-connection.js';
  * What every request kind shares. The event-handler properties are declared on the concrete classes with DOM's own indexed
  * types (`IDBRequest<T>['onsuccess']`), so they cannot drift from the interface they implement.
  */
+// ---------------------------------------------------------------------------
+// Requests
+// ---------------------------------------------------------------------------
 export abstract class FakeRequestBase extends EventTarget {
   error: DOMException | null = null;
   readonly readyState: IDBRequestReadyState = 'pending';
@@ -58,6 +67,7 @@ export class StoreRequest<T> extends FakeRequestBase implements IDBRequest<T> {
         this.onsuccess?.call(this, this.fire('success'));
       } catch (error) {
         if (ran) this.tx.recordHandlerError(error);
+        // An unhandled request error aborts its transaction, as in the spec.
         this.setDone();
         this.error = error as DOMException;
         if (this.onerror?.call(this, this.fire('error')) !== true) {

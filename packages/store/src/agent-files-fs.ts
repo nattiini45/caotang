@@ -116,7 +116,10 @@ export async function writeAgentFiles(fs: ArtifactFs, files: AgentFiles, out: Ag
   }
 }
 
-/** Removes the agent files the writer forgot or cleared. A path the state holds again (an undone forget) is not removed. */
+/**
+ * Removes the agent files the writer forgot or cleared. A path the state holds again (an undone forget) is not removed. The set is emptied of each
+ * path handled, so the next save does not look at it again.
+ */
 export async function removeAgentFiles(fs: ArtifactFs, files: AgentFiles, removed: Set<string>, out: FolderWrite): Promise<void> {
   const held = new Set(Object.keys(agentFileTexts(files)));
   // AGENTS.md is read-only: it is never removed, whatever the set says.

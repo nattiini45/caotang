@@ -71,6 +71,7 @@ describe('a document that is not UTF-8 text is refused in words the writer reads
     const fs = await savedFolder(twoLevelProject(), STAMP);
     expect(await fs.exists(MANIFEST_FILE)).toBe(true);
     const loaded = await readProject(fs);
+    // A clean load exports; the refusal above is the held-document case only.
     await expect(exportProjectZip(loaded.state, { now: LATER })).resolves.toBeDefined();
   });
 });

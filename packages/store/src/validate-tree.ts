@@ -49,6 +49,19 @@ export interface VocabularyIds {
  * warning, and the nodes that named it keep their value as an unknown chip.
  */
 export function validateVocabulary(source: Record<string, unknown>, warn: Report): VocabularyIds {
+  // Step 3's vocabulary, off `source` like every other step-3 field. Reading
+  // `input.vocabulary` instead would, after a migration, compare the *pre*-migration
+  // ids while every node validated came from the post-migration tree. The
+  // counterfactual is in `test/migration-path.test.ts`: a step that renames a
+  // status term leaves the nodes pointing at an id the vocabulary no longer
+  // defines, and reading `input` would silence the "unknown vocabulary id"
+  // warning that manifest must raise.
+  // The terms are normalized here as well, because the writer writes each one's
+  // `id`, `name` and `color` unconditionally (manifest-json.ts `term`): a term
+  // whose name or color is not a string used to load silently and then make
+  // every save throw. A term the writer cannot write is dropped with a warning,
+  // and the nodes that named it keep their value as an unknown chip — the same
+  // posture §2 gives an unknown vocabulary id on a node.
   let vocabulary = source['vocabulary'];
   if (!isRecord(vocabulary)) {
     if (vocabulary !== undefined) {
@@ -104,7 +117,12 @@ function validateNode(node: Partial<TreeNode> & Record<string, unknown>, at: str
   if (typeof node.id !== 'string' || node.id.length === 0) {
     fatal(`${at}.id`, 'expected non-empty string');
   } else if (!isFixedRootId(node.id) && !isIdWithPrefix('n', node.id)) {
-    // A node id is also a filename, so `id: "chapter-1"` would name a file the writer can never produce.
+    // §2's field table: `"n_" + 10 base32`, unique, with `root`/`manuscript`/
+    // `research` as the reserved exception. Step 3 is "schema validation of
+    // every field per the table above", so the *format* of the opaque handle
+    // is a load-time contract and not a generation-time convention: a node
+    // id is also a filename, and a manifest that carries `id: "chapter-1"`
+    // would resolve to a file that the writer can never name.
     fatal(`${at}.id`, 'expected "n_" + 10 Crockford base32 chars, or a reserved root id');
   }
   if (!(node.parentId === null || typeof node.parentId === 'string')) {
@@ -113,6 +131,8 @@ function validateNode(node: Partial<TreeNode> & Record<string, unknown>, at: str
   if (typeof node.type !== 'string' || node.type.length === 0) {
     fatal(`${at}.type`, 'expected non-empty string');
   } else if (node.type === 'root' && !isFixedRootId(node.id)) {
+    // A `root` type outside the fixed roots is a schema violation, not a
+    // media-track unknown type.
     fatal(`${at}.type`, 'only the fixed root may have type "root"');
   }
   if (typeof node.title !== 'string') {
@@ -127,6 +147,7 @@ function validateNode(node: Partial<TreeNode> & Record<string, unknown>, at: str
   for (const key of ['status', 'label'] as const) {
     const v = node[key];
     // An absent one gets the null the field table gives it: the writer writes both unconditionally.
+    // both unconditionally, and `null` is the documented "no status/label".
     if (v === undefined) {
       node[key] = null;
       continue;
@@ -137,6 +158,7 @@ function validateNode(node: Partial<TreeNode> & Record<string, unknown>, at: str
       continue;
     }
     const known = vocabulary[key];
+    // Unknown value on load → keep string, surface as chip, never drop data.
     if (known.size > 0 && !known.has(v)) {
       warn(`${at}.${key}`, `unknown vocabulary id "${v}"; kept as-is and shown as an unknown chip`);
     }
@@ -177,7 +199,10 @@ function validateNode(node: Partial<TreeNode> & Record<string, unknown>, at: str
     if (dropInvalid(node, key, isRecord, `${at}.${key}`, 'expected an object; ignoring field', warn)) continue;
     const value = node[key];
     if (value === undefined) continue;
-    // The writer writes the value as the JSON it is, so a value JSON cannot hold would make every save refuse.
+    // The writer writes this value as the JSON it is, so a value JSON cannot
+    // hold — a number that is not finite, a BigInt, a value that is not there
+    // — would make every save of this project refuse. The field goes instead,
+    // the same way a malformed timestamp goes.
     const problem = jsonValueProblem(value);
     if (problem !== undefined) {
       warn(`${at}.${key}${problem.path}`, `expected a value JSON can hold (${problem.reason}); ignoring field`);
@@ -193,6 +218,10 @@ function validateNode(node: Partial<TreeNode> & Record<string, unknown>, at: str
  * to re-apply, so it goes. Unknown keys stay: §2's tolerance is for names it does not know, not for values no patch could produce.
  */
 function validatePublish(publish: Record<string, unknown>, at: string, warn: Report): void {
+  // A *named* field holding a value the command could never write — `publish.slug: 17`, or the
+  // right type with a bad reading, `publish.publishedAt: 'soon'` — would land in a
+  // `binder.setPublish` undo inverse the command then refuses to re-apply, leaving an edit undo
+  // cannot restore. The load drops it the way a malformed scene style goes; unknown keys stay —
   for (const field of PUBLISH_FIELD_NAMES) {
     const expected = PUBLISH_EXPECTATIONS[field] ?? 'a string';
     dropInvalid(publish, field, (v) => v === null || publishFieldValueOk(field, v), `${at}.publish.${field}`, `expected ${expected}; ignoring field`, warn);
@@ -210,6 +239,10 @@ export function validateDerived(source: Record<string, unknown>, warn: Report): 
     return;
   }
   if (!isRecord(derived)) return;
+  // The counts are a cache, and a cache holds JSON numbers: a count that is
+  // not one is dropped here. The writer would write it as a quoted string
+  // (`n_x: "abc"`, through `scalar`), which is valid JSON and a count the
+  // next load drops again — so the load drops it now, and says so. An empty
   const counts = derived['wordCounts'];
   if (counts !== undefined && !isRecord(counts)) {
     warn('derived.wordCounts', 'expected an object of counts; replaced with an empty one, and the counts are recomputed on open');

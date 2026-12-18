@@ -106,16 +106,22 @@ export interface LoadResult {
   /** codex.md §3: orphan `codex/*.md` with no manifest entry. Same treatment. */
   orphanCodex: string[];
   /**
-   * Every file the load found whose bytes are not UTF-8 text, each with a best guess at what they are (encoding.ts): the structured
-   * copy of what a `notices` entry says in prose, for a preview or convert step to act on. Empty when every file decoded cleanly.
+   * Every file the load found whose bytes are not UTF-8 text, each with a
+   * best guess at what they are (encoding.ts). A `notices` entry says the same
+   * thing in prose; this is the structured copy a caller acts on — a preview or
+   * convert step reads the path and the guess rather than re-deriving them.
+   * Empty when every file the load touched decoded cleanly.
    */
   encodingIssues: EncodingIssue[];
 }
 
 export interface ReadOptions {
   /**
-   * Load from these bytes instead of reading `caotang.json`. The §5 ladder hands each `caotang.json.bak.N` generation to this same
-   * loader, so a snapshot is judged by the same validation rules as the manifest.
+   * Load from these bytes instead of reading `caotang.json`. The §5 ladder walks
+   * `caotang.json.bak.1..3` by handing each generation to this same loader, so
+   * "load a manifest" and "load the project's manifest" stay one code path with
+   * one set of validation rules — a ladder that parsed snapshots by a different
+   * route would be a second, quieter dialect.
    */
   manifestText?: string;
   /** Path the bytes came from, for error messages. Defaults to `caotang.json`. */
@@ -127,8 +133,14 @@ export interface ReadOptions {
   /** The locale a missing project language is read from. Defaults to the app's. */
   locale?: string;
   /**
-   * Which steps this build knows, and which version it is at — handed to `validateManifest` unchanged. Defaults to the production
-   * context. The loader is the only place that knows which build this is, so it is the only place allowed to answer.
+   * Which steps this build knows, and which version it is at — handed to
+   * `validateManifest` unchanged. Defaults to the production context.
+   *
+   * It is one option for one reason: §2's order says the version gate and the
+   * migration run *before* the field checks, so a build that can migrate is a
+   * build whose validation is not the same function as a build that cannot. The
+   * loader is the only place that knows which build this is, so it is the only
+   * place allowed to answer.
    */
   format?: FormatContext;
 }
@@ -156,9 +168,21 @@ const KNOWN_TOP_LEVEL = new Set([
 ]);
 
 /**
- * The node fields this build writes (project-format.md §2's field table and its media note), and so the fields a load must not call
- * unknown. `test/read-refusal.test.ts` checks this list against the serializer's own output, so a field added to a node fails that
- * test until the load learns it.
+ * The node fields this build writes (project-format.md §2's field table and its
+ * media note), and so the fields a load must not call unknown.
+ *
+ * The list is the writer's, kept by hand: `kind`, `shot` and `dialogue` are the
+ * media-track fields a screenplay, a storyboard or a dialogue node carries, and
+ * they are written by the serializer like any other. A list that lacked them
+ * made every such project hear, on every open, that three of its own fields
+ * would be "dropped on next save" — which is a lie, because the writer writes
+ * them again.
+ *
+ * `test/read-refusal.test.ts` checks this list against the serializer rather
+ * than against a copy of it, so a field added to a node later fails that test
+ * until the load learns it. The set is exported for that comparison: the gate
+ * has to diff the reader's own list against the writer's output, and a second
+ * copy of the list in the test is exactly the drift the gate exists to catch.
  */
 export const KNOWN_NODE_KEYS = new Set([
   'id',
@@ -200,8 +224,13 @@ const BACKFILL_NOTICES: Readonly<Record<string, { message: string; say: string }
 const DIVERGENCE_FIELDS = ['title', 'status', 'label', 'synopsis', 'id'] as const;
 
 /**
- * §6: a manifest at an older `formatVersion` is upgraded in memory, and the notice says the file on disk is still at the old version
- * until the next save. Empty for every project until format v2 exists.
+ * §6: a manifest that arrived at an older `formatVersion` is upgraded in memory,
+ * and the user is told — the file on disk is still at the old version until they
+ * save, so "this project was migrated" and "this file was rewritten" are two
+ * different facts and the notice has to distinguish them.
+ *
+ * Empty for every project until format v2 exists, which is the point: this is the
+ * hook that makes an in-memory migration visible instead of silent.
  */
 function migrationNotices(applied: readonly AppliedMigration[]): LoadNotice[] {
   return applied.map((step) => ({
@@ -295,9 +324,14 @@ export async function readProject(fs: ArtifactFs, options: ReadOptions = {}): Pr
     );
   }
 
-  // The state is built from the manifest that was validated — the migrated one when §6 ran — never from the raw parse
-  // (test/migration-path.test.ts).
+  // The state is built from the manifest that was *validated*, which is the
+  // input only when no migration ran. The two diverge the moment §6's branch is
+  // live, and this line is the whole reason they must not: a state assembled
+  // from the raw parse is a project that was never checked. Guarded in
+  // `test/migration-path.test.ts`, where a substituted registry makes the halves differ.
   const manifest = report.manifest ?? (parsed as unknown as Manifest);
+  // epub-metadata.md: a project that predates the identifier and the language gets them here, once. The save that
+  // follows writes them, and the notice says so, because a value the writer did not type is worth a line.
   const backfilled = backfillProjectIdentity(manifest, { uuid: options.uuid, locale: options.locale });
   const state = createProjectState(manifest, { now: options.now });
   const notices = migrationNotices(report.migrations);
@@ -305,9 +339,15 @@ export async function readProject(fs: ArtifactFs, options: ReadOptions = {}): Pr
     const notice = BACKFILL_NOTICES[field];
     if (notice !== undefined) notices.push({ path: field, ...notice });
   }
-  // A value the validator coerced or dropped is said on the same channel as everything else the load reports.
+  // A value the validator coerced or dropped (a citation with a bad offset, an
+  // origin read as 'agent') is said on the same channel as everything else the load
+  // reports. The report keeps its own copy for callers that read it there.
   for (const warning of report.warnings) notices.push({ path: warning.path, message: warning.message });
-  // Against the effective manifest: a field a §6 migration consumed is not "unknown, kept and dropped".
+  // Run against the *effective* manifest, not the bytes we read: a §6 migration
+  // is the step that reconciles a file with the current schema, so a field the
+  // migration renamed is not "unknown, kept and dropped" — it was consumed. A
+  // notice that described the pre-migration file would be a lie about what the
+  // next save actually drops.
   notices.push(...unknownFieldNotices(manifest as unknown as Record<string, unknown>));
 
   const encodingIssues: EncodingIssue[] = [];
@@ -317,6 +357,10 @@ export async function readProject(fs: ArtifactFs, options: ReadOptions = {}): Pr
 
   // Documents first, then codex: a codex entry may be attached to a document that only exists as an orphan, so the dangling-id
   // drop has to sit after both imports.
+  // that only exists as an orphan, and dropping that attachment — or a `sources`
+  // citation naming it — as "dangling" before the document is in the tree would
+  // lose both real links. `dropDanglingCodexIds` is the only implementation of
+  // that rule and it has to sit here, after both imports.
   placeRecoveredFolder(state);
   await importOrphanDocuments(fs, state, report.orphans, notices, options.now ?? new Date(), encodingIssues);
   const orphanCodex = await importOrphanCodex(fs, state, notices, encodingIssues);
@@ -328,8 +372,11 @@ export async function readProject(fs: ArtifactFs, options: ReadOptions = {}): Pr
     await (await import('./project-source-shelf.js')).readProjectSourceShelf(fs, state, notices);
   }
 
-  // §2's "loader recomputes on open if absent", here because an orphan imported above has a body and no count: this is the first
-  // point at which `state.documents` is complete.
+  // §2's "loader recomputes on open if absent", and it runs **here** for a
+  // reason that is not tidiness: an orphan document imported three lines above
+  // has a body and no count, so a rebuild placed before the import would cover
+  // the manifest's own documents and silently skip every file §2 step 4 just
+  // adopted. This is the first point at which `state.documents` is complete.
   rebuildDerived(state, { now: options.now });
 
   return { state, report, notices, orphans: report.orphans, orphanCodex, encodingIssues };
@@ -347,6 +394,8 @@ async function readBody(
   notices: LoadNotice[],
   encodingIssues: EncodingIssue[],
 ): Promise<void> {
+  // The file the folder holds for this node: its kind's own name, or the `.md` a save wrote before the kind had one
+  // (the dual read). validateManifest made one of the names exist, so the fallback only names the error.
   const names = bodyNamesOf(node);
   const docName = names.find((name) => docFiles.includes(name)) ?? names[0] ?? '';
   const docPath = `${DOCS_DIR}/${docName}`;
@@ -357,6 +406,7 @@ async function readBody(
   };
   if (raw === undefined) {
     // The node is kept with no body record, and the writer will not save over its file (write.ts).
+    // reads the project can put replacement characters into the file.
     state.declinedDocFiles.add(docName);
     const issue = recordEncodingIssue(encodingIssues, docPath, 'document', docRead.bytes);
     tellWriter(notices, docPath, `the document “${node.title}” is not UTF-8 text (${encodingDetail(issue.encoding)}), so it is held: it opens empty, its file is left as it is, and saving will not overwrite it`, {
@@ -368,6 +418,7 @@ async function readBody(
     return;
   }
   // An Ink body is the file, whole: Ink has no front matter, and a `---` block in it is story (dialogue-narrative.md §2.2).
+  // reads as story (dialogue-narrative.md §2.2), so there is nothing to parse and no divergence to report.
   if (bodyExtOf(docName) === INK_BODY_EXT) {
     keepWhole();
     return;
@@ -387,6 +438,9 @@ async function readBody(
   }
 
   const { frontMatter } = parsedDoc;
+  // The manifest wins on metadata. A divergence is worth surfacing — it means
+  // somebody edited a file by hand or a write was interrupted — but it is not
+  // a reason to refuse the project.
   const divergences: string[] = DIVERGENCE_FIELDS.filter((field) => frontMatter[field] !== node[field]);
   if (frontMatter.keywords.length !== node.keywords.length || frontMatter.keywords.some((k, i) => k !== node.keywords[i])) {
     divergences.push('keywords');

@@ -1,10 +1,13 @@
 /**
- * The writing-session log, end to end inside the store: an autosave flush that stores a change is counted into the open
- * session, the session ends, and the artifact's `sessions.jsonl` is written and reads back as one line. The tracker, the
- * autosave and the writer are the store's own.
+ * The writing-session log, end to end inside the store: an autosave flush that stores
+ * a change is counted into the open session, the session ends, and the artifact's
+ * `sessions.jsonl` is written and reads back as one line. Nothing here is a stand-in
+ * for the session: the tracker, the autosave and the writer are the store's own.
  *
- * Not covered: apps/desktop does not yet pass a tracker to `createAutosave` or begin and end a session around the editor, so
- * in the running app the log stays empty. That caller is out of this package's scope and is listed in the known gaps.
+ * What this does not cover is the desktop app calling this path. apps/desktop does
+ * not yet pass a tracker to `createAutosave` or begin and end a session around the
+ * editor, so in the running app the log stays empty. That caller is out of this
+ * package's scope and is listed in the known gaps.
  */
 import { describe, expect, it } from 'vitest';
 
@@ -27,6 +30,7 @@ function writingSession(body: string) {
   const projectId = state.manifest.project.id;
 
   // The artifact's log is built from what the tracker appends, as the runtime store would hand it over.
+  // would hand it over. Here the append is a plain array.
   const appended: SessionRecord[] = [];
   const tracker = createSessionTracker({
     projectId,
@@ -38,6 +42,7 @@ function writingSession(body: string) {
   });
 
   // The document write path: store the body, bump the revision, and report whether anything changed, which the tracker counts.
+  // anything changed, which is what the tracker counts.
   const autosave = createAutosave({
     projectId,
     source: 'write',

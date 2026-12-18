@@ -6,8 +6,10 @@ import { newId } from '@caotang/ids';
 import { WORD_RULE_VERSION, wordRuleInUse } from './word-count.js';
 
 /**
- * The recipe every new project starts with, and the one a project that stores no recipes holds (exporter.md §2, §4): the
- * whole manuscript to Word with the default template, under the bus's `DEFAULT_RECIPE_NAME`.
+ * The recipe every new project starts with (exporter.md §2: "default recipe auto-created per project"), and the one a project that
+ * stores no recipes holds (exporter.md §4): it compiles the whole manuscript to Word, the format the launch contract names first. Its
+ * name is the bus's `DEFAULT_RECIPE_NAME`, which the bus checks an export against. Its template is the default one (exporter.md §4:
+ * "docx, the manuscript root, the default template"), so the record a save or a delete stores is the one the exporter offered before it.
  */
 export function defaultRecipe(): ExportRecipe {
   // `default` is the exporter's DEFAULT_TEMPLATE_ID; the store sits below the exporter, so it names the id rather than importing it.

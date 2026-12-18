@@ -1,9 +1,75 @@
 /**
- * The command bus's exit gate — [command-bus.md §10](docs/architecture/command-bus.md)'s assertion families, headless:
- * one scripted sequence of twenty commands through the shipped `execute()` over the store's registry, then final state,
- * undo-all to a byte-equal snapshot, the permission matrix over the implementing registry, error shapes and callId
- * replay. "Byte-equal" uses `canonical()`, which sorts object keys, `Map` entries and `Set` members, so the bytes are
- * a property of the state and not of insertion order.
+ * **The command bus's exit gate — §10's assertion families, headless.**
+ *
+ * ## What this file is
+ *
+ * [command-bus.md §10](docs/architecture/command-bus.md) is one sentence:
+ *
+ * > Scripted command sequences → final-state assertions (project-format schema) →
+ * > **undo-replay assertion**: undo-all ⇒ byte-equal snapshot of pre-script state →
+ * > permission-matrix assertions → error-shape assertions → callId-replay dedupe
+ * > assertions.
+ *
+ * The exit criteria turn two of those clauses into
+ * ("Scripted 20-command sequence → final state asserted; undo-all ⇒ byte-equal
+ * pre-script snapshot"). This file is the gate: **one scripted sequence of exactly
+ * twenty commands**, dispatched through the shipped `execute()` over the store's
+ * own registry and the store's own `ProjectState`, and then every assertion §10
+ * names. Nothing here is a mock of a bus — the only fakes in the file are the ones
+ * the two error codes that *cannot* be produced through a correct apply need, and
+ * they are named as such where they appear.
+ *
+ * ## The count is ambiguous, and the gate answers every shape
+ *
+ * §10's chain names **five** assertion shapes; the exit criteria call them "four
+ * assertion families". The reading implemented here: the scripted sequence's final
+ * state is the **baseline** the rest are measured against, so the four are the ones
+ * standing on top of it (undo-replay, permission-matrix, error-shape, callId-replay).
+ * The alternative reading — final-state is a fifth family — is logged in
+ * [docs/decisions.md](docs/decisions.md) rather than settled here, because **the choice does not change what this file asserts**: all
+ * five are asserted either way, and an exit gate that ships with a hole is not a
+ * gate.
+ *
+ * ## What would pass anyway, per family, because a green gate that cannot fail is
+ * the defect this repo keeps finding
+ *
+ * - **Final state.** `validateManifest(...).ok` alone would pass for a script that
+ *   changed nothing, so the family asserts the **concrete** outcome — the renamed
+ *   title, the body after three writes, the attachment, the deleted subtree, the
+ *   group count, one §8 row per dispatched command. The schema check is one
+ *   assertion of five, not the assertion.
+ * - **Undo-all.** A gate that only undid the *last* group would pass on any bus
+ *   whose most recent compensation works. This one undoes **every** group in
+ *   reverse creation order and refuses any that reports a failure, because §5's
+ *   promise is about the whole session, and because the ordering is load-bearing:
+ *   undoing out of order restores a state the script never had.
+ * - **Permission matrix.** `permission.test.ts` derives its matrix from the **bus's own**
+ *   `COMMAND_REGISTRY`, where every name is a descriptor with no apply. That is the
+ *   right subject for the *gate's* logic and the wrong subject for the *matrix*:
+ *   a name with no effect cannot be "allowed for a user" in any observable sense.
+ *   So the matrix here is derived from **the registry that implements them**
+ *   (`createProjectCommandRegistry()`), and the names are read out of it rather
+ *   than typed out, so a name promoted to `never` later cannot slip past unasserted.
+ * - **Error shapes.** Asserting `code` alone is what §7's *"not a bare code"* line
+ *   exists to prevent, so every case asserts a `correctiveHint` too, and the
+ *   permission cases assert the `risk` field §7 declares for gate rejections.
+ * - **CallId replay.** A replay that re-ran the apply would still return a
+ *   plausible outcome, so the family counts **two independent witnesses** — §8's
+ *   log rows and §5's registered groups — and neither can be satisfied by a second
+ *   run of the pipeline.
+ *
+ * ## The instrument for "byte-equal", and why it is not `JSON.stringify`
+ *
+ * §10 asks for a *byte*-equal comparison, and the obvious instrument is wrong in a
+ * way that would make this gate lie. `JSON.stringify` on a `ProjectState` walks
+ * `Map` and object keys in **insertion order**, so two states that are equal as
+ * values can serialise to different bytes purely because an apply inserted a key
+ * in a different order than the compensation did — and a gate that reports that as
+ * a failed undo is a gate that cries wolf on correct code. `canonical()` below
+ * sorts every object key, every `Map` entry and every `Set` member, so the bytes
+ * are a property **of the state** and not of the order the script happened to run
+ * in. That is the only reading of "byte-equal" that can be both true when the
+ * undo is exact and false when it is not.
  */
 
 import { readFileSync, readdirSync } from 'node:fs';
@@ -54,7 +120,11 @@ const MISSING = 'n_MSSNG00001';
 
 // ---------------------------------------------------------- canonical bytes
 
-/** A byte serialisation that is a property of the value, not of insertion order. */
+/**
+ * A byte serialisation that is a property of the value, not of insertion order.
+ * Sorted at every level; `undefined` members dropped, because a key that is
+ * present-with-no-value and a key that is absent are the same state.
+ */
 function canonical(value: unknown): string {
   if (value === undefined) return 'null';
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
@@ -74,7 +144,11 @@ function canonical(value: unknown): string {
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`;
 }
 
-/** Everything an undo has to restore: the manifest, the bodies, the decline record. */
+/**
+ * Everything an undo has to restore: the manifest, the bodies, the decline record. The revision is left out on purpose: it
+ * is runtime bookkeeping that is never serialised (`DocumentRecord`, project-format §4), and an undo is a write that moves
+ * it up (command-bus §5), so it cannot be restored to its old number. The undo-all test checks the counter on its own.
+ */
 function snapshotOf(state: ProjectState): string {
   const documents = new Map(
     [...state.documents].map(([id, record]): [string, { id: string; body: string }] => [id, { id: record.id, body: record.body }]),
@@ -86,14 +160,33 @@ function snapshotOf(state: ProjectState): string {
   });
 }
 
+/**
+ * The instrument's own test. **§10's byte-equal criterion is exactly as strong as
+ * `canonical`,** and `canonical` is the function that found the bus's one real defect
+ * — the `updatedAt` stamp two families down. So it is the one function in this
+ * file that is load-bearing for the *finding* rather than for the assertion.
+ *
+ * Measured on this file before these two tests existed: each of its three sorts —
+ * object keys, `Map` entries, `Set` members — could be deleted and **all 26
+ * tests stayed green**. The sorts are correct (the first test below is what they
+ * are for); they were simply decisions nobody was holding, which is the same
+ * shape as every other instance in this corpus one level down from a guard.
+ */
 describe('the byte comparison itself — canonical(), the instrument the §10 undo-replay rests on', () => {
   it('is a property of the value, not of key, entry or insertion order', () => {
+    // The property the three sorts exist for. **Without it the gate compares
+    // insertion order**, which is a different and much weaker criterion: two
+    // states that are equal would compare unequal the moment a refactor rebuilt
+    // an object with its keys in another order, and the gate would cry wolf on
+    // correct code — the failure mode this file's own header calls out.
     expect(canonical({ a: 1, b: 2 })).toBe(canonical({ b: 2, a: 1 }));
     expect(canonical({ z: { q: 1, p: [1, { y: 1, x: 2 }] } })).toBe(
       canonical({ z: { p: [1, { x: 2, y: 1 }], q: 1 } }),
     );
     // The two collection types a `ProjectState` really holds, in the shapes `snapshotOf` feeds them: `documents` is a
-    // `Map`, `declinedCodexFiles` a `Set`.
+    // `snapshotOf` feeds them: `documents` is a `Map`, `declinedCodexFiles` a
+    // `Set`. Both are reached only through these two branches, so if either
+    // branch lost its sort this is the assertion that notices.
     const docs = (...entries: [string, string][]) => new Map(entries);
     expect(canonical(docs(['n_B', 'second'], ['n_A', 'first']))).toBe(
       canonical(docs(['n_A', 'first'], ['n_B', 'second'])),
@@ -105,7 +198,19 @@ describe('the byte comparison itself — canonical(), the instrument the §10 un
 
   it('tells apart every state that differs, over the vocabulary a ProjectState is made of', () => {
     // The other direction, and the one that hides the *next* defect: a canonicaliser that is too aggressive makes the
-    // byte comparison pass on states that differ.
+    // canonicaliser that is too aggressive makes the byte comparison pass on
+    // states that differ. Measured against a verbatim copy of `canonical`, its
+    // real collision classes are a `Map` and a plain object of the same content,
+    // an array and a `Set` of the same members, a `Date` and `{}` (**two
+    // different dates serialise identically**), `NaN`/`Infinity` and `null`,
+    // `-0` and `0`, and `[undefined]` and `[null]`.
+    // All of those are **outside what `snapshotOf` is fed** — a schema-validated
+    // JSON manifest, `Map<string, DocumentRecord>`, and `Set<string>` — and the
+    // first two cannot arise at all, because the shapes never trade places: a
+    // `Map` is always `documents` and a `Set` is always `declinedCodexFiles`, in
+    // both snapshots. That is a measured limit, not an assumption, and it is why
+    // this corpus holds the plain-JSON half of `canonical` and leaves the
+    // cross-type half alone rather than paying to make it injective.
     const distinct: unknown[] = [
       {},
       { a: 1 },
@@ -131,6 +236,7 @@ describe('the byte comparison itself — canonical(), the instrument the §10 un
     const bytes = distinct.map((value) => canonical(value));
     // The one deliberate exception, and the function's own documented rule: a key present with no value and a key
     // absent are the same state, so `{ a: 1, b: undefined }` and `{ a: 1 }` are *meant* to be equal.
+    // key present with no value and a key absent are the same state, so
     expect(new Set(bytes).size).toBe(bytes.length - 1);
     expect(canonical({ a: 1, b: undefined })).toBe(canonical({ a: 1 }));
   });
@@ -171,9 +277,19 @@ function findByTitle(state: ProjectState, title: string): string {
   return found.id;
 }
 
-// ---------------------------------------------------- the scripted sequence
 
-/** §10's "scripted command sequence", and the exit criterion says twenty. */
+/**
+ * §10's "scripted command sequence", and the exit criterion says twenty.
+ * **The count is asserted, not described** — a script that quietly lost a command
+ * would still pass every state assertion below, because the state it asserts is
+ * the state the remaining commands produce.
+ *
+ * The twenty are chosen to cover every mutation shape the bus ships: a create of
+ * each node type, a move, a rename, a meta patch, a synopsis, both notes
+ * commands, a full-body write and the two editor primitives, a codex batch and an
+ * attachment, a delete, three view commands, and two agent turns (one sharing a
+ * group, one gated behind an approved plan).
+ */
 const SCRIPT_SIZE = 20;
 
 interface Scripted {
@@ -220,12 +336,15 @@ function runScript(h: Harness): Scripted {
   run(cmd({ name: 'notes.set', params: { nodeId: bell, notes: 'First draft, 3 October.' } }));
   run(cmd({ name: 'notes.append', params: { nodeId: bell, text: 'Check the toll pattern.' } }));
 
-  // 9, 10, 11 — three body writes against one document: a full write, an insertion, a range replacement.
+  // 9, 10, 11 — three body writes against one document, in the order a session
+  // makes them: a full write, an insertion, a range replacement. Each carries the
+  // revision it was based on, so §6's guard is exercised by the happy path too.
   run(cmd({ name: 'doc.write', params: { docId: LANDING, body: 'The ferry was late. The fog came with it.', expectedRevision: revision(state, LANDING) } }));
   run(cmd({ name: 'editor.insert', params: { docId: LANDING, offset: body(state, LANDING).length, text: ' Kestrel watched from the tower.', expectedRevision: revision(state, LANDING) } }));
   run(cmd({ name: 'editor.replaceRange', params: { docId: LANDING, range: { from: 0, to: 3 }, text: 'That', expectedRevision: revision(state, LANDING) } }));
 
   // 12 — a codex batch of two ops of different kinds: the case a per-entry compensation loop would get wrong.
+  // 12 — a codex batch of two ops of different kinds, in one call: the case a per-entry
   run(
     cmd({
       name: 'codex.upsert',
@@ -241,7 +360,9 @@ function runScript(h: Harness): Scripted {
   // 13 — an attachment as its own command, which is the other `inverse` shape.
   run(cmd({ name: 'codex.attach', params: { entryId: ENTRY_TWO, attachTo: [LANDING], detachFrom: [] } }));
 
-  // 14, 15 — view commands: §5's evidence that a gesture registering nothing leaves no group.
+  // 14, 15 — view commands. §2 calls them ephemeral and §5 says a gesture that
+  // registers nothing leaves no group, so these two are in the script to be the
+  // run's evidence for that rule.
   run(cmd({ name: 'view.setSelection', params: { nodeIds: [LANDING] } }));
   run(cmd({ name: 'view.setActiveDoc', params: { docId: LANDING } }));
 
@@ -251,11 +372,13 @@ function runScript(h: Harness): Scripted {
   run(cmd({ name: 'notes.append', params: { nodeId: ledger, text: 'Owed: three weeks.' }, issuedBy: 'agent', turnId: 'turn-1' }));
 
   // 18 — a second turn, at `write-confirm`, which is the one class an agent cannot run on its own.
+  // cannot run on its own. The harness is given an approved plan for it.
   run(cmd({ name: 'notes.set', params: { nodeId: ledger, notes: 'Drafted by the agent.' }, issuedBy: 'agent', turnId: 'turn-2' }));
   h.undo.endTurn('turn-1');
   h.undo.endTurn('turn-2');
 
-  // 19 — the delete of a node this script created, so the undos of 19 and 16 must compose in that order.
+  // 19 — the delete, and the node it deletes is one this script created, so the
+  // undo of 19 and the undo of 16 have to compose in that order to land right.
   run(cmd({ name: 'project.deleteNode', params: { nodeId: ledger } }));
 
   // 20 — the third view command.
@@ -264,7 +387,10 @@ function runScript(h: Harness): Scripted {
   return { chapter3, bell, ledger, outcomes };
 }
 
-/** A harness whose agent commands carry an approved plan, which command 18 needs at `write-confirm`. */
+/**
+ * A harness whose agent commands carry an approved plan — §4's flow fact, and the
+ * only thing command 18 needs to be allowed at `write-confirm`.
+ */
 function scriptedHarness(): Harness {
   return harness({ approvedPlan: true });
 }
@@ -276,8 +402,11 @@ describe('§10 — a scripted 20-command sequence leaves the state the script sa
     const h = scriptedHarness();
     const { outcomes } = runScript(h);
 
+    // The exit criterion says twenty. Asserting it is what keeps the script and
+    // the criterion from drifting apart silently.
     expect(outcomes).toHaveLength(SCRIPT_SIZE);
-    // §8 writes one row per executed command, view commands included: "ephemeral" is about persistence.
+    // §8 writes one row per *executed* command, and the view commands are
+    // executed — §2's "ephemeral" is about persistence, not about the log.
     expect(h.log).toHaveLength(SCRIPT_SIZE);
     // §3's seventh step fires for every one of them too.
     expect(h.notified).toHaveLength(SCRIPT_SIZE);
@@ -304,7 +433,9 @@ describe('§10 — a scripted 20-command sequence leaves the state the script sa
     const before = revision(h.state, LANDING);
     runScript(h);
 
-    // "The" → "That", then the appended clause.
+    // "The" → "That", then the appended clause. Asserted as one string, because a
+    // restore that wrote the right words in the wrong order would still be a
+    // correct-looking body to a per-fragment check.
     expect(body(h.state, LANDING)).toBe(
       'That ferry was late. The fog came with it. Kestrel watched from the tower.',
     );
@@ -321,7 +452,8 @@ describe('§10 — a scripted 20-command sequence leaves the state the script sa
     expect(created.label).toBe('act-2');
     expect(created.keywords).toEqual(['bell', 'sea']);
     expect(created.synopsis).toBe('The bell tolls for the ferry.');
-    // `notes.set` then `notes.append`: the append comes after what the set wrote.
+    // `notes.set` then `notes.append`: the append is visible *after* what the set
+    // wrote, which is the whole content of §5's notes half.
     expect(node(h.state, bell).notes).toContain('First draft, 3 October.');
     expect(node(h.state, bell).notes?.indexOf('Check the toll pattern.')).toBeGreaterThan(
       node(h.state, bell).notes?.indexOf('First draft, 3 October.') ?? -1,
@@ -337,7 +469,8 @@ describe('§10 — a scripted 20-command sequence leaves the state the script sa
     expect(entries.map((e) => e.name).sort()).toEqual(['Brine', 'Elena', 'Kestrel']);
     // The update half of the batch, on an entry that already existed.
     expect(entries.find((e) => e.id === ENTRY)?.description).toBe('The keeper, renamed.');
-    // `attachTo` inside a create op, and `codex.attach` as its own command.
+    // `attachTo` inside a create op, and `codex.attach` as its own command: two
+    // different shapes of the same relationship, both in the run.
     expect(entries.find((e) => e.name === 'Brine')?.attachments).toEqual([bell]);
     expect(entries.find((e) => e.id === ENTRY_TWO)?.attachments).toEqual([LANDING]);
   });
@@ -350,7 +483,10 @@ describe('§10 — a scripted 20-command sequence leaves the state the script sa
     expect(view.selection).toEqual([LANDING]);
     expect(view.activeDocId).toBe(LANDING);
     expect(view.scroll).toEqual({ [LANDING]: 480 });
-    // And the project state carries none of it (§2's ephemeral clause).
+    // And the project state carries none of it: §2's ephemeral clause, asserted
+    // from the side that would break if an apply had written it into the manifest.
+    // The scroll offset is looked for as a JSON number, not as three digits, which a
+    // generated id or a timestamp can hold by chance.
     const stored = canonical(h.state);
     expect(stored).not.toMatch(/[:,[]480[,\]}]/);
     expect(stored).not.toMatch(/"(scroll|selection|activeDocId)"/);
@@ -360,7 +496,11 @@ describe('§10 — a scripted 20-command sequence leaves the state the script sa
     const h = scriptedHarness();
     runScript(h);
 
-    // The gate has no folder, so `docFiles` is derived from the state's own body records.
+    // `docFiles` is the list of body files a folder would hold, and the gate has no
+    // folder — so it is derived from the state's own body records, which is what a
+    // project that had just been saved would look like. Passing bare ids here fails
+    // with "has no docs/<id>.md" for every document, which is the validator reporting
+    // a missing file rather than a malformed manifest.
     const docFiles = [...h.state.documents.keys()].map((id) => `${id}.md`);
     const report = validateManifest(h.state.manifest, { docFiles });
     expect(report.errors).toEqual([]);
@@ -372,9 +512,11 @@ describe('§10 — a scripted 20-command sequence leaves the state the script sa
     runScript(h);
     const groups = h.undo.groups();
 
-    // 20 commands − 3 view commands = 17 dispatches that register; `turn-1`'s two share one group: 16.
+    // 20 commands − 3 view commands = 17 dispatches that register, and the two
+    // commands of `turn-1` share one group: 17 − 1 = 16.
     expect(groups).toHaveLength(16);
     // §5: "one agent turn = one undo group", and the turn's two commands landed in the same one.
+    // in the same one. Read from the groups rather than from the count.
     const turns = groups.filter((g) => g.kind === 'agent-turn');
     expect(turns).toHaveLength(2);
     expect(turns.map((g) => g.entries.length).sort()).toEqual([1, 2]);
@@ -390,7 +532,8 @@ describe('§10 — undoing every group returns the project, byte for byte, to be
     const revisionsBefore = new Map([...h.state.documents].map(([id, record]) => [id, record.revision] as const));
     runScript(h);
 
-    // Newest first: each compensation assumes the ones after it already ran.
+    // Newest first. Undoing in creation order would restore a state the script
+    // never had — each compensation assumes the ones after it already ran.
     const ids = h.undo.groups().map((g) => g.id).reverse();
     expect(ids).toHaveLength(16);
 
@@ -401,11 +544,13 @@ describe('§10 — undoing every group returns the project, byte for byte, to be
         failures.push(`${failure.target}: ${failure.message}`);
       }
     }
-    // §5: a compensation that cannot run is kept for a retry, so a failure here is survivable, not silent.
+    // §5: a compensation that cannot run is kept for a retry rather than
+    // dropped, so a failure here is a *survivable* state, not a silent one.
     expect(failures).toEqual([]);
 
     expect(snapshotOf(h.state)).toBe(before);
-    // The counter is not in those bytes.
+    // The counter is not in those bytes. Each undo is a write, so no document is lower than it was before the script, and
+    // LANDING, which the script wrote (lines 463-465) and whose writes were all undone, is higher (project-format §4).
     for (const [id, revisionBefore] of revisionsBefore) {
       expect(revision(h.state, id), `${id} revision after undo-all`).toBeGreaterThanOrEqual(revisionBefore);
     }
@@ -418,17 +563,26 @@ describe('§10 — undoing every group returns the project, byte for byte, to be
     for (const id of h.undo.groups().map((g) => g.id).reverse()) h.undoGroup(id);
 
     expect(h.undo.groups()).toEqual([]);
-    // Spelled out as well as compared byte-wise: the two fail for different reasons.
+    // Spelled out as well as compared byte-wise, because "the bytes match" and
+    // "the project reads correctly" fail for different reasons and this is the
+    // family where a reader needs to know which.
     expect(children(h.state, CHAPTER_ONE)).toEqual([LANDING, STORM]);
     expect(node(h.state, LANDING).title).toBe('The Landing');
     expect(body(h.state, LANDING)).toBe(LANDING_BODY);
     expect((h.state.manifest.codex ?? []).map((e) => e.name).sort()).toEqual(['Elena', 'Kestrel']);
-    // The node command 1 created is gone (by membership: `findByTitle` throws by design).
+    // The node command 1 created is gone — checked by membership, because
+    // `findByTitle` throws by design and a throwing probe is not an assertion.
     expect(h.state.manifest.tree.some((n) => n.title === 'Chapter 3')).toBe(false);
   });
 
   it('restores a codex entry that carried no `updatedAt` to carrying none — the defect this gate found', () => {
-    // Every field a reader looks at was already correct; only the byte-equal comparison saw the stale timestamp.
+    // The byte-equal assertion above is what caught it, and it caught it for a
+    // reason worth keeping: **every field a reader looks at was already correct.**
+    // The description reverted, the attachment reverted, the name was never
+    // touched — and the entry still held the timestamp of the write the user had
+    // just undone. A content comparison passes on exactly this state, so only the
+    // byte comparison fails, which is the whole argument for §10 saying
+    // "byte-equal" rather than "equal".
     const h = scriptedHarness();
     expect('updatedAt' in ((h.state.manifest.codex ?? []).find((e) => e.id === ENTRY) ?? {})).toBe(false);
 
@@ -450,12 +604,27 @@ describe('§10 — undoing every group returns the project, byte for byte, to be
 
   it('restores the stamp an entry already carried, rather than deleting it', () => {
     // The fixture's entries carry no stamp, so this one is stamped by the shipped create path first.
+    // **The case this file's fixture cannot hold, and the reason the fix above
+    // reads `if (!('updatedAt' in before))`.** Every codex entry `makeState`
+    // pushes is written by hand with no `createdAt` and no `updatedAt`, so in
+    // this file's world no entry has ever been stamped before an update. The
+    // product is the other way round: `codex.upsert` stamps both on every entry
+    // it *creates*, so the entry that reaches an update already carrying a stamp
+    // is the ordinary one and the unstamped entry is the exotic case.
+    // Which makes the **mirror** of the defect above the likelier one in
+    // production: a delete that ignores `before` does not leave a stamp behind,
+    // it takes a legitimate one away — and §10's own criterion stops holding for
+    // any script that updates an entry it did not create in the same session.
+    // Measured on this file before this test existed, on the shipped fix: a
+    // plain `delete entry.updatedAt` passes **all 26**.
     const h = scriptedHarness();
     okValue(h.execute(cmd({ name: 'codex.upsert', params: { entries: [{ action: 'create', name: 'Wren' }] } })));
     const entry = (h.state.manifest.codex ?? []).find((e) => e.name === 'Wren');
     expect(entry?.updatedAt).toBe(new Date(TICK).toISOString());
 
-    // An entry whose stamp came from an earlier write.
+    // An entry whose stamp came from an earlier write. The suite's clock is
+    // fixed, so without this the new stamp and the old one would be the same
+    // string and no assertion could tell the two apart.
     const EARLIER = '2026-01-02T03:04:05.000Z';
     entry!.updatedAt = EARLIER;
 
@@ -470,6 +639,7 @@ describe('§10 — undoing every group returns the project, byte for byte, to be
     expect(h.undoGroup(String(groupId)).failures).toEqual([]);
 
     // A restored value, not an absence, and not the undone write's.
+    // The stamp it carried before the update is the stamp it carries now — a
     expect('updatedAt' in entry!).toBe(true);
     expect(entry!.updatedAt).toBe(EARLIER);
   });
@@ -487,6 +657,7 @@ describe('§10 — the permission matrix, over the registry that implements the 
    * and the import and picture suites refuse them for an agent with their ports injected.
    */
   const unwired = (name: CommandName): boolean =>
+    // refuses them for an agent with the host's applies injected.
     name === 'skill.import' || name === 'mcp.readResource' || name === 'binder.importTree' || name === 'asset.sweep' || name.startsWith('extension.');
 
   type Macro = NonNullable<ProjectState['manifest']['macros']>[number];
@@ -532,6 +703,7 @@ describe('§10 — the permission matrix, over the registry that implements the 
     },
   };
 
+  /** A dispatch that is valid for each `never`-class name, as a **user**. */
   function userParams(name: CommandName, state: ProjectState): Record<string, unknown> {
     const params = USER_PARAMS[name];
     if (params === undefined) throw new Error(`no user params for the never-class name ${name}`);
@@ -549,11 +721,15 @@ describe('§10 — the permission matrix, over the registry that implements the 
       'extension.install',
       'extension.remove',
       'extension.setEnabled',
+      // A hall's starter is the writer's own choice (halls.md §5.1).
       'hall.apply',
+      // Removing a hall is the writer's own choice too (halls.md §5.2), takes no params, and needs a hall to remove.
       'hall.clear',
       'hook.delete',
+      // The hook commands are the writer's own, as the macro commands are.
       'hook.save',
       'macro.delete',
+      // The macro commands are the writer's own, as the skill commands are.
       'macro.save',
       'mcp.readResource',
       'memory.forget',
@@ -576,12 +752,14 @@ describe('§10 — the permission matrix, over the registry that implements the 
       expect(result.ok, `${name} must be refused for an agent`).toBe(false);
       if (result.ok) continue;
       // `project.deleteNode` is hard-denied; the editor primitives are `never` and inheritable, so the gate refuses them.
+      // `project.deleteNode` is hard-denied (§4's class no flow rescues); the two
       expect(['permission-denied', 'hard-denied']).toContain(result.error.code);
       // §7 declares `risk` for gate rejections, and §4 requires the corrective path.
+      // path — a bare code is the thing §7 forbids.
       expect(result.error.risk).toBe('never');
       expect(result.error.correctiveHint).toBeTruthy();
       expect(result.error.correctiveHint?.toLowerCase()).toContain('do not retry');
-      // §3's zero partial effects: nothing ran.
+      // §3's zero partial effects, asserted rather than assumed: nothing ran.
       expect(h.log.length).toBe(0);
       expect(h.undo.groups()).toEqual([]);
     }
@@ -593,7 +771,9 @@ describe('§10 — the permission matrix, over the registry that implements the 
       const h = scriptedHarness();
       const result = h.execute(cmd({ name, params: userParams(name, h.state) }));
 
-      // §4: "the gate never refuses a user command"; a destructive effect asks for a dialog.
+      // §4: "the gate never refuses a user command" — a UI gesture is its own
+      // confirmation, so what comes back is the effect plus, where the effect is
+      // destructive, the requirement of a dialog.
       expect(result.ok, `${name} must be allowed for a user`).toBe(true);
       if (!result.ok) continue;
       expect(result.value.grant.requiresUserConfirm).toBe(name === 'project.deleteNode' || name === 'project.restoreRun' || name === 'memory.forget');
@@ -624,7 +804,8 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
     const partId = h.state.manifest.tree.find((n) => n.title === 'Part 1')?.id;
     expect(partId).toBeTruthy();
 
-    // §9's `binder.move` row requires the check, and §7's codes tell a cycle from a plain validation error.
+    // §9's `binder.move` row requires the check, and reporting a cycle as a plain
+    // validation error is the lossy answer §7's code list exists to avoid.
     const cycle = h.execute(
       cmd({ name: 'binder.move', params: { nodeId: CHAPTER_ONE, newParentId: String(partId), index: 0 } }),
     );
@@ -639,7 +820,8 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
     );
 
     const error = expectRefusal(result, 'revision-conflict');
-    // §6's retry loop needs both revisions without parsing the message.
+    // §6's sentence names both revisions, and a caller that has to parse the
+    // message to learn the current one cannot build the retry loop §6 is for.
     expect(error.details?.expectedRevision).toBe(999);
     expect(error.details?.actualRevision).toBe(revision(h.state, LANDING));
     expect(error.correctiveHint).toBeTruthy();
@@ -680,7 +862,9 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
   });
 
   it('reports a name with no implementation as internal, without reading a snapshot', () => {
-    // §9's two export rows have real descriptors and no effect without an exporter.
+    // The bus's own registry is the subject: §9's two export rows are registered
+    // with real descriptors and no effect without an exporter, and §7's shape for that is
+    // the one §1's "the bus does not own project state" produces.
     const h = scriptedHarness();
     const result = h.execute(
       cmd({ name: 'export.compile', params: { format: 'docx' } }),
@@ -692,7 +876,8 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
   });
 
   it('reports a throwing apply as internal, and still hands back an undo group', () => {
-    // The one family that needs a fake: no correct apply throws.
+    // The one family that needs a fake: no correct apply throws, and §10's
+    // error-shape assertion is about the *refusal*, not about the apply.
     const h = scriptedHarness();
     const registry = throwingRegistry('binder.rename');
     const result = execute(
@@ -702,12 +887,19 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
     );
 
     const error = expectRefusal(result, 'internal');
-    // The hint says this is a defect, so a model does not retry the same broken call.
+    // The hint has to say this is a defect and not a refusal, because a model
+    // that reads it as a permission problem will retry the same broken call.
     expect(error.correctiveHint).toContain('defect in the apply');
   });
 
   it('reports a failed postcondition as postcondition, and keeps the undo group intact', () => {
-    // §7: "Postcondition failure is never silently auto-undone", so the group rides in the error.
+    // §7: "Postcondition failure is never silently auto-undone" — so the group
+    // has to be *in* the error, or the effect is stranded.
+    // The subject is a `compensable` name on purpose. A first attempt used
+    // `binder.rename`, whose declared undo kind is `inverse`, and got `internal`
+    // back — §5's registration refusal, firing because a fake that captures a
+    // *compensation* under a descriptor that declares an *inverse* is a real
+    // refusal, correctly reported. The code under test was never reached.
     const h = scriptedHarness();
     const registry = postconditionRegistry('notes.append', 'the note ends where it began');
     const result = execute(
@@ -722,14 +914,19 @@ describe('§10 — every refusal carries a code and a corrective path, not a bar
   });
 
   it('declares io-error and produces it only for the picture storage I/O failures', () => {
-    // Measured from the sources: a mis-coded failure is invisible to the type checker.
+    // **Measured, not asserted from the enum.** §7's list is a contract, and a
+    // mis-coded failure is invisible to the type checker, so this test reads the
+    // sources. The two producers are `asset.sweep` and `asset.relink`: both can
+    // fail to read an authoritative project-folder listing immediately before a
+    // write. A third producer fails here and has to justify the code it uses.
     const producers = sourceFiles()
       .flatMap((file) => readFileSync(file, 'utf8').split('\n'))
       .filter((line) => line.includes("code: 'io-error'"))
       .filter((line) => !line.includes('result.ts'));
     expect(producers).toHaveLength(2);
 
-    // And the code is part of the closed set.
+    // And the code is genuinely part of the closed set, so the two halves of the
+    // claim are checked rather than one being assumed from the other.
     const declared = readFileSync(resolve(__dirname, '../../bus/src/result.ts'), 'utf8');
     expect(declared).toContain("| 'io-error'");
   });
@@ -753,7 +950,9 @@ function throwingRegistry(name: CommandName): CommandRegistry {
     ...COMMAND_REGISTRY,
     [name]: {
       descriptor,
-      // It throws without reporting, so the refusal reads as a throw rather than a missing report.
+      // An apply that throws *without reporting* — a fake that reported first would
+      // make the throw read as a missing report rather than as a throw, and the
+      // test is about the throw.
       apply: ((_state: unknown, _params: unknown, _context: { report: (r: unknown) => void }) => {
         throw new Error('the apply exploded');
       }) as unknown as CommandApply<never, unknown>,
@@ -791,7 +990,14 @@ function realDescriptor(name: CommandName): CommandDescriptor {
 describe('§10 — a replayed callId returns the first outcome instead of running again', () => {
   it('dispatches the apply once, and proves it two ways', () => {
     const h = scriptedHarness();
-    // The key is (turn, callId): §6 dedupes "within a turn", and a callId with no turn is not a key.
+    // **The turn is not optional here, and that is the finding a first attempt
+    // recorded.** §6 says "replays of the same `callId` **within a turn**", and
+    // `idempotency.ts` resolves the unstated case — a `callId` with no turn is
+    // **not a key**, because a bucket nothing ever clears makes the entry immortal
+    // and an immortal entry under a reused id is a write the caller can never
+    // perform again. A test that omits the turn therefore asserts nothing about
+    // dedupe: it dispatches twice, gets two outcomes, and looks like a broken
+    // cache. The key is (turn, callId).
     const command = cmd({
       name: 'binder.rename',
       params: { nodeId: LANDING, title: 'The Ferry' },
@@ -804,9 +1010,11 @@ describe('§10 — a replayed callId returns the first outcome instead of runnin
     const second = h.execute(command);
 
     expect(first.ok).toBe(true);
-    // §6: a replay returns the earlier result as-is.
+    // §6: a replay returns the earlier result as-is — the same object, carrying
+    // that dispatch's own `commandId` and `undoGroupId`.
     expect(second).toBe(first);
-    // Two witnesses: one §8 row, and one §5 group.
+    // Two independent witnesses, because either alone is satisfiable by a second
+    // run that merely reported less: one §8 row, and one §5 group.
     expect(h.log).toHaveLength(1);
     expect(h.undo.groups()).toHaveLength(1);
     expect(node(h.state, LANDING).title).toBe('The Ferry');
@@ -818,16 +1026,22 @@ describe('§10 — a replayed callId returns the first outcome instead of runnin
     h.execute(cmd({ name: 'binder.rename', params: { nodeId: LANDING, title: 'The Ferry' }, ...turn, callId: 'call-1' }));
     h.execute(cmd({ name: 'binder.rename', params: { nodeId: LANDING, title: 'The Landing Again' }, ...turn, callId: 'call-2' }));
 
-    // Two ids, two dispatches, two §8 rows.
+    // Two different ids, so two dispatches and two §8 rows — the effect ran twice.
     expect(node(h.state, LANDING).title).toBe('The Landing Again');
     expect(h.log).toHaveLength(2);
     // **And still one group**, because they share a turn and §5 says "one agent turn = one undo group".
+    // = one undo group". The first attempt at this assertion expected two groups and
+    // was wrong in an instructive way: a fresh `callId` proves the *cache* let the
+    // second dispatch through, and the *group* count is governed by a different
+    // rule entirely. Reading a group count as evidence about dedupe conflates them.
     expect(h.undo.groups()).toHaveLength(1);
     expect(h.undo.groups()[0]?.entries).toHaveLength(2);
   });
 
   it('does not cache a gate refusal, so a confirmed retry still works', () => {
-    // The same id, params and turn: first refused at §4's gate, then allowed once the plan is approved.
+    // §6's rule and that change's: the same id, the same params, the same turn — first
+    // refused at §4's gate, then allowed once the plan is approved. Caching the
+    // refusal would make a confirmed write permanently unconfirmable.
     const withoutPlan = harness();
     const refused = withoutPlan.execute(
       cmd({ name: 'doc.write', params: { docId: LANDING, body: 'Written.' }, issuedBy: 'agent', turnId: 'turn-9', callId: 'call-3' }),
@@ -846,7 +1060,8 @@ describe('§10 — a replayed callId returns the first outcome instead of runnin
     );
 
     expect(first.ok).toBe(true);
-    // Same id, same turn: still a replay of the same call.
+    // Same id, same turn, and it is still a replay — the cache is per turn, and
+    // the second call is the *same* call, not a confirmation of the first.
     expect(second).toBe(first);
     expect(withPlan.log).toHaveLength(1);
   });

@@ -77,7 +77,10 @@ export async function readCarried(fs: ArtifactFs): Promise<{ readonly extensions
   return { extensions, notices };
 }
 
-/** Writes the carried files whose bytes the folder does not already hold: the round-trip of an import or a copy, never a change. */
+/**
+ * Writes the carried files whose bytes the folder does not already hold — the round-trip of an import or a copy, never a change:
+ * the app holds no command that alters a carried byte, so a save of an unchanged project writes nothing here.
+ */
 export async function writeCarriedFiles(fs: ArtifactFs, extensions: ReadonlyMap<string, readonly CarriedFile[]>, out: FolderWrite): Promise<void> {
   await writeFolderFiles(fs, extensions, extensionFilePath, out);
 }

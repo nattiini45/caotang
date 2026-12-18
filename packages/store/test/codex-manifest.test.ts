@@ -1,9 +1,29 @@
 /**
- * codex.md §2's field contracts, on the manifest (validate-codex.ts).
+ * codex.md §2's eight field contracts, on the manifest.
  *
- * Every limit is tested from both sides, so a `>` that should be `>=` fails: the boundary value is accepted and boundary+1 is not.
- * The lenient halves ("coerce" or "keep") are asserted as loudly as the strict ones. The two referential contracts
- * (`attachments`, `sources[].docId`) belong to the loader, after §2 step 4's imports, and are tested through `readProject`.
+ * ## Why this file exists
+ *
+ * Without a `codex` subsection in `validate.ts` step 3 (probe over
+ * `validateManifest`), **24 of 24 probed violations produced no error and no
+ * warning**, including `codex: "not-an-array"`, a blank name, an unknown
+ * `includePolicy` and 33 keywords. The gap is not latent:
+ * `the-trigger-has-already-fired` below drives the shipped `codex.upsert`
+ * through the real pipeline.
+ *
+ * ## How these tests are written
+ *
+ * **Every limit is tested from both sides** (the rule): a limit checked only
+ * from the refusing side passes whether the comparison is `>` or `>=`, so each
+ * pair asserts the boundary value is *accepted* and boundary+1 is not. The
+ * **lenient** halves are asserted as loudly as the strict ones, because §2
+ * states a failure behaviour for most of these rows and the behaviour is
+ * usually "coerce" or "keep", not "refuse" — a validator that invented a
+ * stricter rule would refuse projects §2 says load.
+ *
+ * The two *referential* contracts (`attachments`, `sources[].docId`) are
+ **deliberately not validated here** and are tested through `readProject`:
+ * `referential-rules-live-in-the-loader` is the test that says why, and it is
+ * the one that would fail loudly if somebody moved them.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -64,8 +84,15 @@ const withCodex = (codex: unknown): Manifest => {
 const report = (codex: unknown) => validateManifest(withCodex(codex), { docFiles: [`${DOC}.md`] });
 const loadedCodex = (codex: unknown): CodexEntry[] => (report(codex).manifest as Manifest).codex!;
 /**
- * Complaints at one path. The fixture is deep-cloned first because the validator coerces in place: a second run would judge the
- * first run's output and report nothing.
+ * Complaints at one path.
+ *
+ * The fixture is **deep-cloned first**, and that is not hygiene: `validateCodex`
+ * coerces in place — that is precisely how a coercion reaches the state the
+ * loader builds — so validating the same array twice judges the first run's
+ * *output* the second time and reports nothing. Without the clone, "validates
+ * and warns" and "was validated once and warned once" are indistinguishable, and
+ * every lenient-here assertion below would pass against a validator that warns
+ * only when it happens to run first.
  */
 const at = (codex: unknown, path: string) => {
   const r = report(structuredClone(codex));
@@ -96,6 +123,9 @@ describe('codex[] shape', () => {
   });
 
   it('numbers a later entry by its real array position, not by its place among the objects', () => {
+    // The guard against a path built from a filtered list: `42` at index 0 is
+    // skipped, so the broken entry after it is index **2** and a filtered
+    // counter would call it `codex[1]`.
     const r = report([42, 43, entry({ name: '   ' })]);
     expect(r.errors.map((e) => e.path)).toContain('codex[2].name');
   });
@@ -146,20 +176,31 @@ describe('name (codex.md §2)', () => {
   });
 
   it('keeps both entries on a case-insensitive duplicate and renames nothing', () => {
-    // §2: "keep both, surface 'duplicate codex name' warning chip; writer never silently renames".
+    // §2 verbatim: "keep both, surface 'duplicate codex name' warning chip;
+    // writer never silently renames". The load must therefore stay `ok` — a
+    // duplicate is a thing for a human to resolve, not a reason to refuse a
+    // project open.
     const codex = [entry(), entry({ id: ENTRY_TWO, name: 'ELENA' })];
     const r = report(codex);
     expect(r.ok, 'a duplicate name must not refuse the load').toBe(true);
     const w = at(codex, 'codex[1].name');
     expect(w).toHaveLength(1);
     expect(w[0]?.fatal).toBe(false);
-    // Anchored: a substring match would also pass "renamed duplicate codex name …", the opposite of §2.
+    // **Anchored, not a substring.** `toContain('duplicate codex name')` alone
+    // is satisfied by any message that merely *includes* those words —
+    // measured: rewriting it to "renamed duplicate codex name …" passes 44/44
+    // while describing the exact opposite of what §2 requires. Anchoring at the
+    // start of the message is what makes the assertion about this sentence
+    // rather than about these words appearing somewhere in it.
     expect(w[0]?.message).toMatch(/^duplicate codex name/);
     expect(w[0]?.message).toContain('nothing is renamed');
     expect(((r.manifest as Manifest).codex as CodexEntry[]).map((e) => e.name)).toEqual(['Elena', 'ELENA']);
   });
 
   it('names the position of the later entry when it is the duplicate, never the first', () => {
+    // Position, not string: with the owner map holding only the *first* name
+    // seen, an entry repeated verbatim would compare equal to itself and report
+    // nothing. This is the assertion that catches that.
     const codex = [entry(), entry({ id: ENTRY_TWO, name: 'elena' })];
     expect(at(codex, 'codex[0].name')).toHaveLength(0);
     expect(at(codex, 'codex[1].name')).toHaveLength(1);
@@ -168,15 +209,23 @@ describe('name (codex.md §2)', () => {
 
 describe('aliases (codex.md §2)', () => {
   it('dedupes case-insensitively against the name and each other', () => {
+    // The fixture is rebuilt per assertion because `report` coerces in place —
+    // asking a second question of the first call's output would answer it about
+    // the deduped array rather than about the manifest as written.
     const build = () => [entry({ aliases: ['Elena', 'elena', 'Lena', 'LENA', 'Kestrel'] })];
     expect(loadedCodex(build())[0]!.aliases).toEqual(['Lena', 'Kestrel']);
     expect(at(build(), 'codex[0].aliases[0]')[0]?.message).toContain("duplicates this entry's own name");
     expect(at(build(), 'codex[0].aliases[1]')[0]?.message).toContain("duplicates this entry's own name");
+    // 'LENA' is a repeat of 'Lena' — a *different* reason from the name one.
     expect(at(build(), 'codex[0].aliases[3]')[0]?.message).toContain('duplicate alias');
+    // 'Kestrel' survives: an alias that is not a duplicate is not a complaint.
     expect(at(build(), 'codex[0].aliases[4]')).toEqual([]);
   });
 
   it('keeps an alias that is another entry’s name, and says which entry wins detection', () => {
+    // §2: "alias equal to another entry's name → load warning, detection resolves
+    // to the entry owning it as `name`". Kept — a validator that dropped it
+    // would make the resolution §2 promises impossible.
     const codex = [entry({ aliases: ['Sten'] }), entry({ id: ENTRY_TWO, name: 'Sten' })];
     expect(loadedCodex(codex)[0]!.aliases).toEqual(['Sten']);
     expect(at(codex, 'codex[0].aliases[0]')[0]?.message).toContain('codex[1]');
@@ -199,7 +248,8 @@ describe('includePolicy and origin (codex.md §2, closed enums)', () => {
     const r = report([entry({ includePolicy: 'sometimes' })]);
     expect(r.ok).toBe(true);
     expect((r.manifest as Manifest).codex![0]!.includePolicy).toBe('detected');
-    // The message names the value that arrived, not the value written.
+    // The message names the value that arrived, NOT the value written — the
+    // mutant that assigns before reading prints "unknown policy detected".
     const w = at([entry({ includePolicy: 'sometimes' })], 'codex[0].includePolicy');
     expect(w[0]?.message).toContain('"sometimes"');
     expect(w[0]?.message).not.toContain('unknown policy "detected"');
@@ -222,6 +272,9 @@ describe('includePolicy and origin (codex.md §2, closed enums)', () => {
   });
 
   it('defaults an ABSENT origin to "manual" — a stated default, not a coercion, and silent', () => {
+    // project-format §2: "missing `origin` = 'manual'". Silence is the
+    // assertion: absence is normal (every §5.4-rebuilt entry lacks it) and a
+    // warning on every rebuild would be noise the user learns to ignore.
     const without = entry();
     delete without.origin;
     const r = report([without]);
@@ -312,9 +365,18 @@ describe('the manifest path is reached, and named', () => {
 // §2 step 4 imports orphan documents after validation returns, so an attachment to a document that exists only as a file is
 // dangling to `validateManifest` and resolved a step later: dropping it in step 3 would delete the link step 4 exists to keep.
 describe('referential rules live in the loader, not in step 3', () => {
+  // **This is the test that says where the two referential contracts belong.**
+  // §2 step 4 imports orphan `docs/*.md` as "Recovered" documents *after*
+  // validation returns, so an attachment naming a document that exists only as a
+  // file is dangling to `validateManifest` and resolved a step later. A
+  // validator that dropped it would delete the link §2 step 4 exists to
+  // preserve — and the load would still report `ok`, because nothing refuses a
+  // load for a link it dropped silently.
   it('keeps an attachment to a document that step 4 has not adopted yet', async () => {
     const state = createProjectState(createEmptyManifest('Keeper', T0));
-    // The document has to exist as a file for step 4 to import it.
+    // The document has to **exist as a file** for §2 step 4 to have anything to
+    // import; removing only its tree entry would leave an attachment pointing at
+    // nothing and the test would pass for the wrong reason.
     addDocument(state, { parentId: 'manuscript', title: 'Adrift', body: 'x', now: T0, id: 'n_0RPHAN0001' });
     state.manifest.codex = [{ ...(entry() as unknown as CodexEntry), attachments: ['n_0RPHAN0001'] }];
     const fs = new MemoryArtifactFs();
@@ -325,6 +387,7 @@ describe('referential rules live in the loader, not in step 3', () => {
     manifest['tree'] = (manifest['tree'] as Array<Record<string, unknown>>).filter((n) => n['id'] !== 'n_0RPHAN0001');
 
     const { state: loaded } = await readProject(fs, { manifestText: JSON.stringify(manifest, null, 2), now: T0 });
+    // The orphan was imported, so the attachment now resolves and survives.
     expect(loaded.documents.has('n_0RPHAN0001')).toBe(true);
     expect(loaded.manifest.codex![0]!.attachments).toEqual(['n_0RPHAN0001']);
   });
@@ -366,18 +429,25 @@ describe('the trigger has already fired', () => {
       permission: { approvedPlan: false, confirmed: true },
     });
 
-    // Aliases duplicated case-insensitively against the name: the command accepts them and the loader dedupes them.
+    // An op the command still accepts and §2 forbids: aliases duplicated
+    // case-insensitively against the name. The command does not dedupe aliases —
+    // the loader does — so this is the case that still needs the load-time step.
     const result = h.send('codex.upsert', {
       entries: [{ action: 'create', name: 'Elena', aliases: ['Elena', 'elena', 'Lena'], type: 'character', description: 'A keeper.' }],
     });
     expect(result.ok).toBe(true);
     expect(h.state.manifest.codex).toHaveLength(1);
 
+    // The loader sees it, and this slice's step is what makes the aliases dedupe.
     const r = validateManifest(h.state.manifest, { docFiles: [] });
     expect(r.ok).toBe(true);
     expect((r.manifest as Manifest).codex![0]!.aliases).toEqual(['Lena']);
 
-    // 21 exclude phrases: the command refuses the batch, and the loader's warning stays for a manifest a hand edit wrote.
+    // 21 exclude phrases (≤ 20, codex.md §2) used to take this same path: the
+    // command wrote them and the loader warned on the next load. The command now
+    // refuses the batch, so nothing is written and the loader never has to say so
+    // (bus validate, "holds the exclude limits on both edges"). The loader's own
+    // warning stays for a manifest a hand edit or a sync conflict wrote.
     const tooMany = h.send('codex.upsert', {
       entries: [{ action: 'create', name: 'Mara', exclude: Array.from({ length: 21 }, (_, i) => `phrase ${i}`), type: 'character' }],
     });

@@ -1,3 +1,11 @@
+/**
+ * The autosave lifecycle as a pure machine — [editor-engine.md §9](docs/architecture/editor-engine.md)'s dirty pipeline.
+ *
+ * The slot states, events and effects the scheduler in `autosave.ts` drives: clean, pending, saving, error and conflict. It is a
+ * pure reducer (`stepAutosave`) so the retry budget, the one in-flight write and the rebase order are testable without timers
+ * or IndexedDB; `autosave.ts` owns the clock, ports and effects.
+ */
+
 import { assertNever, type Machine, type MachineTable } from '@caotang/machine';
 import type { BodySource } from './autosave.js';
 

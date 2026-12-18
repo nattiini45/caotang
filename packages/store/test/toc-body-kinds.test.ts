@@ -11,6 +11,7 @@ import { projectWith } from '../src/testing.js';
 
 const NOW = new Date('2026-10-08T09:00:00.000Z');
 
+// Node ids are "n_" and ten Crockford base32 characters (project-format.md §2).
 const PROSE = 'n_3W8RN2TQ6C';
 const SCENE = 'n_5T4RW9KZB2';
 const BOARD = 'n_7K2QX9M4A1';

@@ -13,7 +13,13 @@ interface ParsedDocument {
   body: string;
 }
 
-/** Split a document file into its front matter and body. */
+/**
+ * Split a document file into its front matter and body.
+ *
+ * The body is sliced from the raw text by offset so its own line endings and
+ * trailing whitespace survive untouched. The envelope around it (one blank line
+ * before, one terminator after) is {@link readBody}'s, shared with the codex file.
+ */
 export function parseDocumentFile(raw: string): ParsedDocument {
   const split = splitFrontMatter(raw);
   if ('missing' in split) {
@@ -29,6 +35,7 @@ export function parseDocumentFile(raw: string): ParsedDocument {
 export function serializeDocumentFile(
   frontMatter: DocumentFrontMatter,
   body: string,
+  /** Line ending for the fence block; the body is never touched. */
   options: { readonly newline?: '\n' | '\r\n' } = {},
 ): string {
   const nl = options.newline ?? '\n';

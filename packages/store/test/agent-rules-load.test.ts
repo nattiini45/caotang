@@ -1,6 +1,10 @@
 /**
- * `agent.rules` on load and save (agent-harness §4, project-format §2): an unreadable rule or an `allow` is dropped with a warning
- * that names it, a rule for a node the tree no longer holds is kept and flagged, and a project with no rules writes no key.
+ * `agent.rules` on load and save — agent-harness §4 (Rules), project-format §2.
+ *
+ * The convention is the one `filters[]` sets: a rule that cannot be read is dropped with a warning that names it, and the project
+ * still opens. A project file carries only deny and ask rules, so an `allow` is dropped too, and a rule that names a node the
+ * tree no longer holds is kept and flagged. The key is additive in v1, so no format version moves and a project with no rules
+ * writes no key.
  */
 
 import { describe, expect, it } from 'vitest';

@@ -151,7 +151,14 @@ describe('the body-write boundary maps paragraph links across every write', () =
   });
 });
 
-/** `reconcileAdoptedBody`: a body replaced outside a command is reconciled the same way, with no undo and no revision bump. */
+/**
+ * The recovery half of the boundary (`reconcileAdoptedBody`): a caller that replaces a body **outside** a command — a
+ * pending-journal put-back, an encoding conversion, a snapshot restore, an external-write adoption — passes the same old/new
+ * pair, and the links are reconciled the same way. No undo capture and no revision bump: the caller owns the write.
+ *
+ * This build's recovery paths all adopt a whole state, so their bodies and their links come from one save and there is nothing
+ * to reconcile; the function is the API a caller that replaces one body needs, and these tests are its contract.
+ */
 describe('the recovery half of the boundary reconciles a body replaced outside a command', () => {
   it('maps an adopted body onto the anchor and leaves the revision to the caller', () => {
     const h = host();

@@ -1,13 +1,73 @@
 /**
- * Section 5.1's retention ladder ([command-bus.md](docs/architecture/command-bus.md) 5.1) over the `snapshots` object store.
+ * Section 5.1's retention ladder - [command-bus.md](docs/architecture/command-bus.md) 5.1,
+ * walked over the `snapshots` object store (`store.ts`).
  *
- * - Eviction is "a pure function of (checkpoint list, cap, days, today-injected)": `planSnapshotEviction` touches no clock or
- *   storage, and `evictSnapshots` reads, plans and deletes in one transaction.
- * - Rule 5's pin (a document's first snapshot, while a later one exists) beats both rule 3's age limit and rule 2's cap ("never
- *   evicted"). The cap therefore bounds non-baseline rows only; `EvictionPlan.capMet` reports when the pins exceed it.
- * - Pins come from the rows the sweep was given, not the survivors, or a trimmed document would lose its baseline next round.
- * - In v0.1 a checkpoint is its row (the `[projectId, docId, revision]` key dedupes rule 4), so rule 6's `orphans` equals `evict`;
- *   the suite asserts that equality so a later shared-row design fails it loudly.
+ * ## Why this file is a pure function first and a store call second
+ *
+ * Section 5.1's last line is a contract about testability, not an implementation
+ * hint: *"eviction is a pure function of (checkpoint list, cap, days,
+ * today-injected) - headless-testable"*. So `planSnapshotEviction` takes those
+ * four things and touches nothing - no `Date.now()`, no IndexedDB, no settings
+ * object - and `evictSnapshots` is the thin call that reads a list, hands it
+ * over, and deletes what came back. The clock is a parameter because the spec
+ * says it is one.
+ *
+ * ## The three limits do not compose, and the composition is the work
+ *
+ * Rules 2, 3 and 5 are each one sentence and together they pull against each
+ * other in two places:
+ *
+ * - **Rule 5 pins** each document's first snapshot "while any later snapshot of a
+ *   doc exists" - *never evicted*, as a word, against both other limits.
+ * - **Rule 2 caps** the project at `checkpointCap`, oldest evicted first.
+ * - **Rule 3 ages** a checkpoint out after `checkpointDays`.
+ *
+ * The first collision is age versus pin: a document's baseline is usually the
+ * oldest row the project holds, so after thirty days of not writing that
+ * document, rule 3 and rule 5 disagree about the same row. The spec resolves it
+ * with an emphatic word - "never" - and the stated reason agrees: rule 5 exists
+ * so per-doc history reconstruction is cheap, and a baseline evicted on a timer
+ * is not a baseline. So a pinned row is exempt from both limits.
+ *
+ * The second is cap versus pin, and it has no resolution in the text, only a
+ * bound. The cap counts *all* retained rows, so a project with 200 documents
+ * that each have two snapshots holds 200 rows under `checkpointCap: 100`:
+ * **the cap bounds non-baseline snapshots, and the baselines are bounded by the
+ * document count.** That is a real bound rather than an escape hatch, and rather
+ * than hide it `EvictionPlan.capMet` reports it, because rule 8 promises the user
+ * "the user-visible guarantee that the cap is real" and a promise that quietly
+ * does not hold is worse than a number that admits its own exception.
+ *
+ * ## The pins are derived from the rows the sweep was given
+ *
+ * Not from the rows that survive, which is the tempting reading and the wrong
+ * one. Re-deriving a pin after each eviction means a document trimmed down to a
+ * single row loses its baseline on the next round - the ladder becomes a cascade,
+ * and rule 5's own stated purpose ("the diff baseline - makes per-doc history
+ * reconstruction cheap") is exactly what a cascade destroys. A document's first
+ * snapshot is a property of the project's history, not of whatever one sweep
+ * happened to leave behind. So the pins are computed once, from the input.
+ *
+ * ## What a "checkpoint" is here, and why the unit is the row
+ *
+ * Section 5.1 counts **checkpoints** and stores **snapshots**, and rule 4 says a
+ * checkpoint "references the existing snapshot" - so the two are not the same
+ * thing, and rule 6 ("deleting a checkpoint removes any snapshot no remaining
+ * checkpoint references") only does work where references are shared.
+ *
+ * In v0.1 the only durable checkpoint artifact *is* the row. `store.ts` makes rule 4's
+ * dedupe a property of the `[projectId, docId, revision]` key, so an unchanged
+ * body cannot be stored twice and its second capture surfaces as
+ * `SnapshotExistsError`, which the compensable applies treat as the success they
+ * are. Undo groups themselves are in memory and per session (undo.ts says so, and
+ * command-bus A3 is the source for it), and the durable activity log that will reference
+ * checkpoints is the row, not this one.
+ *
+ * So the ladder counts rows, and `orphans` equals `evict` - each stored row is
+ * its own last reference, so deleting it *is* rule 6's cleanup. That equality is
+ * asserted in the suite with its reason attached, so that when a later version makes the
+ * activity log durable and rows start being shared, the assertion fails loudly
+ * instead of quietly outliving the assumption that made it true.
  */
 
 import {
@@ -49,8 +109,14 @@ export class InvalidRetentionConfigError extends Error {
 }
 
 /**
- * Section 5.1's config exposure, merged over the defaults and refused by field when it is not a positive whole number: a cap of 0
- * would empty the undo history, and `NaN` would disable retention while the UI still shows a number.
+ * Section 5.1's config exposure, merged over the defaults and **refused** when
+ * it is nonsense.
+ *
+ * A settings surface that can express a cap of 0 is a settings surface that can
+ * empty the undo history, and one that can express `NaN` from a bad parse is one
+ * that can disable retention entirely while the UI still shows a number. Both are
+ * refused at the boundary with the field named - the same trade as
+ * `DocumentExistsError` over a bare `ConstraintError`, for the same reason.
  */
 export function resolveRetentionConfig(overrides: Partial<RetentionConfig> = {}): RetentionConfig {
   const merged: RetentionConfig = {
@@ -75,13 +141,29 @@ export function snapshotKey(row: SnapshotRow): string {
  * Capture order, oldest first (rule 2). One turn can capture several documents in the same millisecond, so ties break on the key
  * and every caller computes the same plan.
  */
+/**
+ * Capture order, oldest first - section 5.1 rule 2's "oldest evicted first".
+ *
+ * `capturedAt` alone is not a total order: one agent turn can capture several
+ * documents in the same millisecond, and a comparator that returns 0 for those
+ * leaves the eviction order to `Array.prototype.sort`'s stability, which is a
+ * property of the input rather than of the rule. The tie breaks on the key, so
+ * two callers holding the same rows in different orders compute the same plan.
+ */
 function compareOldestFirst(a: SnapshotRow, b: SnapshotRow): number {
   if (a.capturedAt !== b.capturedAt) return a.capturedAt - b.capturedAt;
   if (a.docId !== b.docId) return a.docId < b.docId ? -1 : 1;
   return a.revision - b.revision;
 }
 
-/** Rule 5's pins: the first row of every document that still has a later one ("while any later snapshot of a doc exists"). */
+/**
+ * Rule 5's pins: the first row of every document that still has a later one.
+ *
+ * The conditional is section 5.1's own - *"while any later snapshot of a doc
+ * exists"* - and it cuts both ways. A document with one row has no baseline to
+ * protect and is evictable on age; a document with two or more has one, and that
+ * one is not negotiable against the other two limits.
+ */
 function pinFirstPerDoc(rows: readonly SnapshotRow[]): Set<string> {
   const firstOf = new Map<string, SnapshotRow>();
   const counts = new Map<string, number>();
@@ -115,9 +197,18 @@ export interface EvictionPlan {
   readonly overCap: readonly SnapshotRow[];
   /** Rows rule 5 saved from an eviction this plan would otherwise have made. */
   readonly pinned: readonly SnapshotRow[];
-  /** Rule 6: rows no remaining checkpoint references. Equal to `evict` in v0.1 (see the file header). */
+  /**
+   * Rule 6: rows no remaining checkpoint references, which this plan therefore
+   * deletes from the store. **Equal to `evict` in v0.1** - see the file header,
+   * and the suite's assertion that names the reason.
+   */
   readonly orphans: readonly SnapshotRow[];
-  /** `retain.length <= checkpointCap`; false when rule 5's pins hold rows the cap would have evicted (rule 8 reports it). */
+  /**
+   * `retain.length <= checkpointCap`, or `false` when rule 5's pins hold rows the
+   * cap would otherwise have evicted. Surfaced rather than hidden, so rule 8's
+   * "the user-visible guarantee that the cap is real" can report the truth in the
+   * one case where it is bounded by document count instead.
+   */
   readonly capMet: boolean;
 }
 
@@ -129,7 +220,8 @@ export function planSnapshotEviction(
   const resolved = resolveRetentionConfig(config);
   const ordered = [...rows].sort(compareOldestFirst);
 
-  // Rule 5, from the rows this sweep was given, not the survivors.
+  // Rule 5, from the rows this sweep was given - see the header on why not from
+  // the survivors.
   const pins = pinFirstPerDoc(ordered);
   const isPinned = (row: SnapshotRow): boolean => pins.has(snapshotKey(row));
   const pinned = ordered.filter(isPinned);
@@ -138,7 +230,8 @@ export function planSnapshotEviction(
   const cutoff = today - resolved.checkpointDays * DAY_MS;
   const [expired, withinDays] = partition(ordered, (row) => row.capturedAt < cutoff && !isPinned(row));
 
-  // Rule 2, oldest first, skipping what rule 5 protects; `excess` stays above zero exactly when the pins exceed the cap.
+  // Rule 2, oldest first, skipping what rule 5 protects. `excess` is left above
+  // zero exactly when the pins are what stands between the project and its cap.
   let excess = withinDays.length - resolved.checkpointCap;
   const [overCap, retain] = partition(withinDays, (row) => {
     if (excess <= 0 || isPinned(row)) return false;
@@ -160,8 +253,20 @@ export function planSnapshotEviction(
 }
 
 /**
- * Rule 6's delete in one transaction, so a sweep that fails part-way leaves every snapshot (pinned by the `abortAfterWrites` test).
- * The plan is computed inside the transaction from the rows it read, never from a list the caller read earlier.
+ * Rule 6's delete, applied in storage: the rows the plan rejects go in one
+ * transaction, so a sweep that fails part-way leaves every snapshot the project
+ * had. Same one-transaction rule as section 4's writes, for the same reason —
+ * and for the same reason it needs its own proof: §4's atomicity tests drive
+ * `writeProjectState`, not this function, so a sweep that opened one
+ * transaction per row would leave two of three rows behind and pass every one
+ * of them. `a sweep that fails part-way leaves every snapshot the project had`
+ * arms `MemoryIndexedDb.abortAfterWrites` mid-transaction and reads storage
+ * directly; splitting the deletes across transactions fails exactly it.
+ *
+ * The plan is computed **inside** the transaction, from the rows that
+ * transaction read, rather than from a list the caller read earlier: deleting
+ * rows chosen against a stale list would evict against a count that had already
+ * moved, which is section 3's zero-partial-effects shape applied to storage.
  */
 export function evictSnapshots(
   store: RuntimeStore,
@@ -193,7 +298,11 @@ export function evictSnapshots(
 
 export interface SnapshotBudget {
   readonly count: number;
-  /** Rule 8's "estimated size": `body.length * 2` bytes, the UTF-16 code units, not a figure from the storage engine. */
+  /**
+   * Rule 8's "estimated size", in bytes, as `body.length * 2` - the UTF-16 code
+   * units a JS string holds, and an *estimate* by section 5.1's own wording,
+   * rather than a figure read back from the storage engine.
+   */
   readonly estimatedBytes: number;
   readonly oldest: number | undefined;
   readonly newest: number | undefined;
@@ -201,9 +310,25 @@ export interface SnapshotBudget {
 }
 
 /**
- * Rule 8's numbers for Settings > Data: count, estimated size, the span covered and the document count. It reads and never evicts.
- * It cannot report `capMet`, a property of a plan, so a surface showing the budget reads it beside `planSnapshotEviction`'s result
- * (docs/decisions.md).
+ * Rule 8's numbers, for Settings > Data to render: count, estimated size, the
+ * span the rows cover, and how many documents they belong to. The surface itself
+ * is not this slice's to build - this returns what it would show, and
+ * `evictSnapshots` is the "trim to cap now" behind its button.
+ *
+ * **It reads and does not evict**, and that distinction is the whole reason it is
+ * a separate function: a "how much is stored" question must never be answered by
+ * deleting something.
+ *
+ * **It also cannot report `capMet`, and the Settings surface will need both.**
+ * docs/decisions.md closes with *"rule 8's Settings surface, which
+ * must render `capMet` rather than the cap number alone"* - and this function is
+ * the one a surface calls for its numbers, so a surface built from this return
+ * value alone would show the count with no indication of the one case where the
+ * cap is not met. That is deliberate rather than an oversight: `capMet` is a
+ * property of a *plan*, so it costs a second pass (`planSnapshotEviction` over
+ * the same rows, or the plan `evictSnapshots` already returns) to get, and
+ * folding it in here would mean this function either deletes or duplicates the
+ * sweep's work. **A surface that shows the budget should read the two together.**
  */
 export async function snapshotBudget(
   store: RuntimeStore,
@@ -217,7 +342,11 @@ export async function snapshotBudget(
   for (const row of rows) {
     estimatedBytes += row.body.length * 2;
     documents.add(row.docId);
-    // Rows come in key order (by document, then revision), which is not capture order, so the span is a min/max.
+    // `readBodySnapshots` returns primary-key order - grouped by document and
+    // ascending by revision within it - so the span is a min/max over the captures
+    // and NOT `rows[0]` and `rows[rows.length - 1]`. Those two are the ends of
+    // the *key*, and a revision is not a clock: document `b` at revision 1 is
+    // newer than document `a` at revision 9 and sits earlier in that order.
     if (oldest === undefined || row.capturedAt < oldest) oldest = row.capturedAt;
     if (newest === undefined || row.capturedAt > newest) newest = row.capturedAt;
   }

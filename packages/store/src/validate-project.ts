@@ -58,6 +58,7 @@ export const RECIPE_OPTION_CHECKS: ReadonlyArray<readonly [keyof ExportRecipeOpt
   ['citationStyle', isCitationStyleId],
 ];
 
+/** exporter.md §2 options: every key optional, and each one the type it names when present. */
 function isRecipeOptions(v: unknown): boolean {
   return isRecord(v) && RECIPE_OPTION_CHECKS.every(([key, ok]) => v[key] === undefined || ok(v[key]));
 }
@@ -81,8 +82,8 @@ function hasIdentifierUuid(v: unknown): boolean {
 }
 
 /**
- * Why a stored calendar cannot be kept, or `undefined` when it can. The store checks what any JSON holds (an object, a version
- * number, plain data, a bounded size) and leaves the calendar's own rules to `@caotang/timeline`, which sits above it.
+ * Why a stored calendar cannot be kept, or `undefined` when it can. The store checks what any JSON holds (an object, a version number,
+ * plain data, a bounded size) and leaves the calendar's own rules to `@caotang/timeline`, which sits above it.
  */
 function calendarProblem(calendar: unknown): string | undefined {
   if (!isRecord(calendar)) return 'expected a calendar object';
@@ -94,6 +95,10 @@ function calendarProblem(calendar: unknown): string | undefined {
 
 /** `false` when there is no project object, which ends step 3. */
 export function validateProject(source: Record<string, unknown>, { fatal, warn }: Sink): boolean {
+  // epub-metadata.md's additive slots and exporter.md's recipes. A malformed one is
+  // dropped with a warning and never refused: the project still opens, and the export
+  // falls back to the value it would derive. Removed from `source` so the next save
+  // does not write back what the load rejected.
   const project = source['project'];
   if (!isRecord(project)) {
     fatal('project', 'expected object');
@@ -170,6 +175,9 @@ function validateCodexTypeLabels(source: Record<string, unknown>, warn: Report):
  * cannot read it, but the next save must not delete a calendar a newer build wrote.
  */
 function validateTimeline(source: Record<string, unknown>, warn: Report): void {
+  // timeline.md §3.8: the lens choice and the custom calendar. Anything malformed is dropped with a warning and the day lens is used, so a
+  // bad setting never blocks a project from opening. A definition of a later version is kept whole: this build cannot read it, and the
+  // timeline falls back to the day lens, but the next save must not delete a calendar a newer build wrote.
   const timeline = source['timeline'];
   if (dropInvalid(source, 'timeline', isRecord, 'timeline', 'expected an object with a lens and a calendar; dropped, and the timeline uses the day lens', warn)) return;
   if (!isRecord(timeline)) return;

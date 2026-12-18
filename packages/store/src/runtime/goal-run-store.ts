@@ -252,6 +252,7 @@ export function pruneGoalRuns(store: RuntimeStore, projectId: string, now: numbe
 }
 
 /** Removes every goal record of a project inside the caller's transaction; `deleteProject` covers goals in its own sweep. */
+/** Removes every goal record of a project. Project deletion calls this inside its own transaction body. */
 export function deleteGoalsOf(tx: IDBTransaction, projectId: string, fail: (error: unknown) => void = () => {}): void {
   deleteByIndex(tx, GOAL_RUN_STORE, GOAL_RUN_PROJECT_INDEX, projectId, fail);
 }

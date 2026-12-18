@@ -1,6 +1,9 @@
 /**
- * A provenance citation whose offsets or timestamp are the wrong type: the loader drops it with a notice, and the writer encodes
- * the offsets as JSON numbers, so a file it writes always parses.
+ * A provenance citation whose offsets or timestamp are the wrong type. Before the
+ * loader checked them, `from: "zero"` loaded silently and the next save wrote it back
+ * as `from: zero`, which is not JSON, so the project could not be opened again. The
+ * loader now drops such a citation with a notice, and the writer encodes the offsets
+ * as JSON numbers, so a file it writes always parses.
  */
 import { describe, expect, it } from 'vitest';
 

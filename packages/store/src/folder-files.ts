@@ -1,5 +1,5 @@
 /**
- * What the folder writers share: write.ts and the writers of `.agents/skills/`, `.agents/extensions/` and the agent files.
+ * What the folder writers share — [project-format.md §4](docs/architecture/project-format.md): write.ts and the writers of `.agents/skills/`, `.agents/extensions/` and the agent files.
  * Each writes only what the folder does not already hold, removes only what the writer removed, and checks each file
  * against the caller's digest before it touches it (write.ts `guard`).
  */

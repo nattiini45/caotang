@@ -25,7 +25,12 @@ export {
 } from './migrations.js';
 
 export { validateManifest } from './validate.js';
-// codex.md §2's enum membership: a caller that needs to know what §2 considers legal reads it here.
+/**
+ * codex.md §2's enum membership and its three load-time coercions, exported
+ * because they are the single implementation both the manifest validator and the
+ * redundancy-file codec call — a caller that needs to know
+ * what §2 considers a legal value reads it here rather than retyping the list.
+ */
 export { CODEX_INCLUDE_POLICIES, CODEX_ORIGINS, CODEX_TYPES } from './codex-fields.js';
 export {
   parseRules,

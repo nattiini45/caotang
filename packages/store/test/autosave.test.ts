@@ -1,8 +1,19 @@
 /**
- * Debounced autosave — [project-format.md §4](docs/architecture/project-format.md) and
- * [editor-engine.md §9](docs/architecture/editor-engine.md). Most claims are tested as absences: nothing at 799 ms, no second write
- * while one is held, no movement after a failed transaction. The clock is a seam, not vitest's fake timers, because
- * `MemoryIndexedDb` delivers requests on real `setTimeout(…, 0)`.
+ * Debounced autosave — [project-format.md §4](docs/architecture/project-format.md)
+ * and [editor-engine.md §9](docs/architecture/editor-engine.md).
+ *
+ * Every test here is written against a claim one of those two sentences makes,
+ * and each names the sentence it defends. A test that would still pass with the
+ * feature deleted is worse than no test, so the shape of the suite is mostly
+ * *negative*: it advances a clock to just before a deadline and asserts nothing
+ * happened, it holds a write open and asserts a second one did not start, it
+ * fails a transaction and asserts the store did not move.
+ *
+ * The clock is a seam rather than vitest's fake timers, for a concrete reason:
+ * `MemoryIndexedDb` schedules its own request delivery on real `setTimeout(…, 0)`,
+ * so a global fake clock would freeze the storage this suite is asserting about.
+ * The seam keeps "flush no earlier than 800 ms" an exact claim instead of a
+ * sleep.
  */
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -33,6 +44,7 @@ const PROJECT = 'p_9XK2M4Q7RZ';
 const DOC = 'n_7K2QX9M4A1';
 const DEBOUNCE = AUTOSAVE_DEBOUNCE_MS;
 
+// Test harness
 type Step =
   | { kind: 'ok'; revision?: number; changed?: boolean }
   | { kind: 'fail'; error: unknown }
@@ -42,6 +54,7 @@ const HOLD: Step = { kind: 'hold' };
 const fail = (error: unknown): Step => ({ kind: 'fail', error });
 
 /** A `DocumentWriter` that records requests and answers from a script; a held write waits for `settleHeld` or `rejectHeld`. */
+/** A `DocumentWriter` that records requests and answers from a script. */
 class FakeWriter {
   readonly calls: DocumentWriteRequest[] = [];
   /** The most writes ever running at once — the one-per-document invariant. */
@@ -70,11 +83,21 @@ class FakeWriter {
     });
   };
 
+  /** Settle a held write, the way a store that has finished committing would. */
   settleHeld(index: number, result: WriteDocumentResult): void {
     this.heldAt(index).resolve(result);
   }
 
-  /** Fail a held write after the fact: the only way to fail a write with an edit already waiting in the slot. */
+  /**
+   * Fail a held write, the way a store whose transaction aborted would.
+   *
+   * The other half of `settleHeld`, and it is the one a failure test needs: the
+   * only way to have an edit land *while a write is in flight* is to hold that
+   * write, and the only way to then fail it is to reject it after the fact. A
+   * scripted `fail` fires before the caller gets control back, so every test
+   * using it fails a write with nothing pending — which is precisely the gap a review
+   * found, where 24 green tests never failed a write with an edit in the slot.
+   */
   rejectHeld(index: number, error: unknown): void {
     this.heldAt(index).reject(error);
   }
@@ -147,6 +170,9 @@ describe('§4 — flush ≥ 800 ms after the last edit', () => {
   });
 
   it('re-arms on every edit, so the window runs from the last keystroke', async () => {
+    // The alternative implementation — keeping the first keystroke's deadline —
+    // writes a half-typed paragraph 800 ms after typing began. This is the test
+    // that tells the two apart.
     const { autosave, clock, writer, typed } = harness();
     typed();
     await clock.advance(300);
@@ -154,7 +180,7 @@ describe('§4 — flush ≥ 800 ms after the last edit', () => {
     await clock.advance(300);
     autosave.noteEdit(DOC, 'd');
 
-    // The last edit landed at t=600, so the window closes at t=1400, not 800 ms after typing began.
+    // The last edit landed at t=600, so the window closes at t=1400.
     await clock.advance(DEBOUNCE - 1);
     expect(writer.calls).toHaveLength(0);
 
@@ -177,6 +203,8 @@ describe('§4 — flush ≥ 800 ms after the last edit', () => {
 
   it('opens no transaction at all for an edit that changes nothing', async () => {
     // A body identical to what is stored is not a mutation, which is also what makes the unconditional `pagehide` flush free.
+    // §4 scopes the one-transaction guarantee to *mutations*. A body identical
+    // to what is stored is not one, so it must not cost a write or a revision —
     const { autosave, clock, writer } = harness();
     autosave.open(DOC, { body: 'unchanged', revision: 3 });
 
@@ -189,6 +217,11 @@ describe('§4 — flush ≥ 800 ms after the last edit', () => {
 });
 
 describe('§4 — a mid-flight edit waits out its own window', () => {
+  // The bug: when the write in flight settled, `runFlush` was called straight away
+  // for the edit that arrived during it. That call cancels the debounce timer the
+  // edit had just armed, so an edit made mid-write went out the moment the write
+  // settled rather than 800 ms after it was typed — §4's "flush ≥ 800 ms after
+  // last edit", broken only on the path a slow write takes.
   it('writes an edit made during a write 800 ms after that edit, not when the write settles', async () => {
     const { autosave, clock, writer, typed } = harness([HOLD, { kind: 'ok' }]);
     typed();
@@ -199,6 +232,7 @@ describe('§4 — a mid-flight edit waits out its own window', () => {
     autosave.noteEdit(DOC, 'c');
     writer.settleHeld(0, { revision: 1, changed: true });
     await clock.advance(0);
+    // The first write has settled, and the edit has not been written.
     expect(writer.calls).toHaveLength(1);
 
     await clock.advance(DEBOUNCE - 1);
@@ -209,6 +243,8 @@ describe('§4 — a mid-flight edit waits out its own window', () => {
   });
 
   it('writes an edit whose window ran out while the write was in flight as soon as it settles', async () => {
+    // The other half, which must not regress: when the 800 ms have already passed
+    // during the write, there is nothing left to wait for.
     const { autosave, clock, writer, typed } = harness([HOLD, { kind: 'ok' }]);
     typed();
     await clock.advance(DEBOUNCE);
@@ -251,6 +287,7 @@ describe('§4 — a saved write is a document write for the session tracker', ()
     return { sessions, ...harness([], { sessions }) };
   };
 
+  // the log is what the writes say rather than what a caller remembered to report.
   it('counts each saved write into the open session, and counts nothing outside one', async () => {
     const { autosave, clock, writer, sessions } = tracked();
     autosave.open(DOC, { body: 'one two three four', revision: 0 });
@@ -298,7 +335,10 @@ describe('§4 — a saved write is a document write for the session tracker', ()
 });
 
 describe('§4 — the dispatch option routes a flush through doc.write', () => {
-  // command-bus.md §9: each flush goes to the caller as `doc.write` params, always with the revision it is based on.
+  // command-bus.md §9: `doc.write {docId, body, expectedRevision?}` is the command
+  // the user path is meant to be. The option hands each flush to the caller as
+  // exactly those params, with the revision it is based on — the guard is the
+  // point, so it is never left out here.
   it('hands each flush to the dispatcher as doc.write params, carrying expectedRevision', async () => {
     const dispatched: DocWriteParams[] = [];
     const { autosave, clock, writer, typed } = harness([], {
@@ -348,7 +388,10 @@ describe('§4 — flush on visibilitychange / pagehide / beforeunload', () => {
   });
 
   it('the DOM binding listens on document and window, and detaches on unsubscribe', () => {
-    // Unfiltered both ways: a document with nothing pending flushes nothing, while a wrong filter is a lost edit.
+    // The handler is deliberately unqualified in *both* directions — a
+    // `visibilitychange` to visible flushes, a bfcache `pagehide` flushes —
+    // because a document with nothing pending flushes nothing either way, while
+    // a filter that is wrong in one case is a lost edit.
     const visibility = new EventTarget();
     const page = new EventTarget();
     const seen: string[] = [];
@@ -406,12 +449,14 @@ describe('§9 — the dirty flag and the non-blocking indicator', () => {
     expect(reports[0]?.outcome).toBe('saved');
     expect(writer.bodies).toEqual(['b', 'b']);
     // The failed write never moved the revision, so the retry is based on the same one.
+    // same one — not on a number the scheduler invented to make progress.
     expect(writer.calls[1]?.expectedRevision).toBe(2);
     expect(autosave.status(DOC)).toMatchObject({ dirty: false, lastError: null });
   });
 
   it('a failed flush arms no retry of its own', async () => {
-    // §9 says the *next* flush retries and names no interval; arming one here would loop against a full store.
+    // §9 says the *next* flush retries and names no interval. Arming one here
+    // would be inventing a policy, and on a store that is full it is a loop.
     const { autosave, clock, writer, typed } = harness([fail(new Error('nope'))]);
     typed();
     await clock.advance(DEBOUNCE);
@@ -426,8 +471,15 @@ describe('§9 — the dirty flag and the non-blocking indicator', () => {
 });
 
 describe('§4 — a failed write keeps the newest body, not the one that failed', () => {
-  // These hold the write open, edit under it, and only then fail it: a scripted `fail` fires before the caller gets control back.
+  // Every failure test above fails a write with nothing in the
+  // slot, because a scripted `fail` fires before the caller gets control back —
+  // so the defect reproduced in the catch was invisible to all of them. These
+  // two hold the write open instead, edit under it, and only then fail it.
   it('does not discard a body typed while the write was in flight', async () => {
+    // The reproduction, verbatim: type `b`, its write fails, type `c`, and the
+    // next flush sends `b` — bodies `['b', 'b']`, with `c` gone and no error
+    // anywhere. The second call's body is the whole assertion; a suite that only
+    // checked `dirty` or `lastError` would watch this defect happen and pass.
     const boom = new Error('quota exceeded');
     const { autosave, clock, writer, typed } = harness([HOLD]);
     typed();
@@ -438,7 +490,8 @@ describe('§4 — a failed write keeps the newest body, not the one that failed'
     writer.rejectHeld(0, boom);
     await settle();
 
-    // Not 'error': that state means "no retry is armed", and the mid-flight edit armed its own window.
+    // Not 'error': that state means "no retry is armed", and one is — the
+    // mid-flight edit armed its own window. The failure is still reported.
     expect(autosave.status(DOC)).toMatchObject({ state: 'pending', dirty: true, lastError: boom });
     expect(clock.armed).toBe(1);
 
@@ -446,12 +499,15 @@ describe('§4 — a failed write keeps the newest body, not the one that failed'
 
     expect(writer.bodies).toEqual(['b', 'c']);
     // Revision 0, the one the failed write carried too: storage did not move, so there is nothing to rebase onto.
+    // Revision 0, the one the failed write carried too: atomicity means storage
     expect(writer.calls[1]?.expectedRevision).toBe(0);
     expect(autosave.status(DOC).dirty).toBe(false);
   });
 
   it('does not discard it on the conflict path either', async () => {
-    // Both writes conflict, so the one that carries `c` is what tells the two rules apart.
+    // Same line, so the same rule — but a conflict is the case where it is
+    // hardest to see, because the retry cannot succeed: both writes below
+    // conflict, and the one that carries `c` is what tells the two apart.
     const conflict = new RevisionConflictError(DOC, 0, 9);
     const { autosave, writer, typed } = harness([HOLD, fail(conflict), fail(conflict)]);
     typed();
@@ -471,6 +527,8 @@ describe('§4 — a failed write keeps the newest body, not the one that failed'
     expect(again?.outcome).toBe('conflict');
     expect(writer.bodies).toEqual(['b', 'c']);
     expect(writer.calls.map((call) => call.expectedRevision)).toEqual([0, 0]);
+    // Unretried by the conflict and unsaved by the refusal to lose it.
+    // The mid-flight `c` is still there, and a flush is scheduled for it.
     expect(autosave.status(DOC)).toMatchObject({ state: 'conflict', dirty: true });
   });
 
@@ -492,6 +550,16 @@ describe('§4 — a failed write keeps the newest body, not the one that failed'
 
   it('keeps a mid-flight edit that undid the failed write, which contains none of it', async () => {
     // The rule is recency, not containment: only this shrinking edit tells the two rules apart.
+    // The case that says the rule is *recency*, not containment. An undo or a
+    // select-all-delete while a slow write is in flight is an ordinary thing to
+    // do, and it produces a pending body containing **none** of the body that
+    // failed — `a` is not a superstring of `bbbb`.
+    // The code refuses to restore `bbbb` over the undo. What this pins is the
+    // *justification*: the rule is not "the newest pending body already contains
+    // the failed one", because taken seriously that argument requires restoring
+    // `bbbb`, which is the defect. The other three tests here only ever make
+    // the pending body *longer*, so every one of them is consistent with a
+    // containment rule; only a shrinking edit separates the two.
     const boom = new Error('quota exceeded');
     const { autosave, clock, writer, typed } = harness([HOLD]);
     typed('bbbb');
@@ -508,7 +576,11 @@ describe('§4 — a failed write keeps the newest body, not the one that failed'
     await clock.advance(DEBOUNCE);
 
     // No second transaction: the document is back to what is stored, so `bbbb` is never sent, and `clean` sits beside `lastError`.
+    // No second transaction at all: the document is back to what is stored, so
+    // the failure has nothing left to retry and `bbbb` is never sent.
     expect(writer.bodies).toEqual(['bbbb']);
+    // And `clean` beside a live `lastError` — the second half of the state
+    // finding, measured rather than asserted in a comment.
     expect(autosave.status(DOC)).toMatchObject({ state: 'clean', dirty: false, lastError: boom });
   });
 });
@@ -523,6 +595,9 @@ describe('§9 — the revision the flush carries', () => {
   });
 
   it('takes the next revision from the store and never counts for itself', async () => {
+    // A scheduler tracking `revision + 1` would disagree with storage the first
+    // time a write was a no-op or another tab moved the row — and the guard it
+    // feeds would then compare against a revision that never existed.
     const { autosave, clock, writer, typed } = harness([{ kind: 'ok', revision: 41 }]);
     typed('b', 4);
     await clock.advance(DEBOUNCE);
@@ -535,6 +610,8 @@ describe('§9 — the revision the flush carries', () => {
   });
 
   it('refuses to save a document that was never opened', () => {
+    // §9's guard is unconditional, so there is no way to reach a write that has
+    // no revision to be based on.
     const { autosave } = harness();
     expect(() => autosave.noteEdit('n_not_open', 'x')).toThrow(/never opened/);
   });
@@ -573,7 +650,10 @@ describe('§9 — the revision the flush carries', () => {
   });
 
   it('reports a conflict as a conflict, keeps the body, and retries nothing', async () => {
-    // Re-sending the same expectedRevision can only conflict again: both attempts below carry the same number.
+    // A conflict cannot be retried into success: the stored revision has moved
+    // to somebody else's write, so re-sending the same expectedRevision can only
+    // conflict again. Both attempts below carry the same number, which is that
+    // arithmetic made visible.
     const conflict = new RevisionConflictError(DOC, 3, 9);
     const { autosave, clock, writer, typed } = harness([fail(conflict), fail(conflict)]);
     typed('b', 3);
@@ -593,7 +673,15 @@ describe('§4 — re-opening a document is an editor remount, not a re-seed', ()
   const FOREIGN = { body: 'someone else got here first', revision: 7 };
 
   it('keeps a pending body, and the revision it is based on, across a remount', async () => {
-    // A re-seed under a pending body would guard the next flush against a revision the document was never loaded at.
+    // An editor can remount mid-debounce (a route change, a pane split, a
+    // collapsed binder). Re-seeding the revision underneath a pending body would
+    // make the next flush guard against a number nothing was written at, so the
+    // whole re-open is skipped while a body is outstanding.
+    // This is the test that says *where* the guard is: delete
+    // `if (existing.pendingBody !== null) return;` and the flush below carries
+    // revision 7 instead of 0 — a write guarding against a revision the
+    // document was never loaded at, which in a real store is a conflict against
+    // the writer that did produce 7.
     const { autosave, clock, writer, typed } = harness();
     typed();
 
@@ -607,6 +695,14 @@ describe('§4 — re-opening a document is an editor remount, not a re-seed', ()
   });
 
   it('ignores a re-open while a write is in flight', async () => {
+    // The guard's other arm. `runFlush` clears `pendingBody` *before* it awaits
+    // the write, so a re-open in that window passed a guard testing only
+    // `pendingBody` even though a write was running — and the settle then
+    // overwrote the seed, so a caller told the document was at revision 7 found
+    // the slot back at the write's own 1.
+    // Delete `|| existing.inFlight !== null` and the two `toMatchObject`s below
+    // are the assertions that fail: the seed takes (revision 7, state 'clean')
+    // while the document is still mid-write.
     const { autosave, clock, writer, typed } = harness([HOLD]);
     typed();
     await clock.advance(DEBOUNCE);
@@ -623,7 +719,12 @@ describe('§4 — re-opening a document is an editor remount, not a re-seed', ()
   });
 
   it('a write that fails after a refused re-open cannot write its body over the new revision', async () => {
-    // Without the guard the next flush would write old text against somebody else's write: `expectedRevision` is the assertion.
+    // The corruption the missing guard made reachable, and the reason this is
+    // one behaviour fix rather than two tidy-ups: the re-seed took the slot to
+    // revision 7, the in-flight write failed, and the catch put `b` into a slot
+    // the caller had just said was at 7 — so the next flush wrote the *old* text
+    // against somebody else's write. `expectedRevision` is the assertion; the
+    // body is `b` either way, because losing it is not an option.
     const { autosave, clock, writer, typed } = harness([HOLD]);
     typed();
     await clock.advance(DEBOUNCE);
@@ -636,12 +737,19 @@ describe('§4 — re-opening a document is an editor remount, not a re-seed', ()
 
     const [report] = await autosave.flush(DOC);
 
-    // The retry succeeds only because the fake store is happy; a real store answers with the conflict instead of claiming 7.
+    // The retry *succeeds* here only because the fake store is happy; what it
+    // must not do is claim revision 7. In a real store this is the conflict
+    // that surfaces to the user instead.
     expect(report?.outcome).toBe('saved');
     expect(writer.calls.map((call) => [call.body, call.expectedRevision])).toEqual([['b', 0], ['b', 0]]);
   });
 
   it('re-seeds a document that has nothing outstanding, body included', async () => {
+    // The other arm. Nothing is pending, so there is nothing to protect, and the
+    // re-open *is* a fresh load: the slot's idea of what is stored has to move
+    // with it. The no-transaction shortcut reads `persistedBody`, so a
+    // re-seed that moved the revision but not the body would open a write for an
+    // edit that changed nothing.
     const { autosave, clock, writer } = harness();
     autosave.open(DOC, { body: 'a', revision: 0 });
     await clock.advance(DEBOUNCE);
@@ -659,7 +767,9 @@ describe('§4 — re-opening a document is an editor remount, not a re-seed', ()
 
 describe('§9 — one write in flight per document', () => {
   it('never starts a second write while one is running', async () => {
-    // A second write would carry the revision the first is about to replace, and conflict with itself.
+    // Without this the second write would carry the revision the first is about
+    // to replace, so autosave would conflict with itself on a fast typist and a
+    // slow disk — the one input it exists to handle.
     const { autosave, clock, writer, typed } = harness([HOLD]);
     typed();
     await clock.advance(DEBOUNCE);
@@ -689,7 +799,9 @@ describe('§9 — one write in flight per document', () => {
   });
 
   it('still writes a body whose debounce expired during a slow write', async () => {
-    // The window closed while the store was busy, so the body must go out when the running write settles.
+    // The lost-write case: the window closed while the store was busy, so the
+    // timer that would have written it has already fired and been skipped. The
+    // body has to go out when the running write settles, or it is only ever in
     const { autosave, clock, writer, typed } = harness([HOLD]);
     typed();
     await clock.advance(DEBOUNCE);
@@ -707,6 +819,9 @@ describe('§9 — one write in flight per document', () => {
 
   it('a pagehide during a slow write neither starts a second one nor drops the edit', async () => {
     // The lifecycle flush waits for the write in flight, then writes against the revision it produced.
+    // The tab is going away mid-write. Starting another write would conflict with
+    // the running one; dropping the pending body would lose the last edit of the
+    // session. The honest answer is to wait for the one in flight and then write
     const { autosave, clock, writer, typed, signal } = harness([HOLD, HOLD]);
     typed();
     await clock.advance(DEBOUNCE);
@@ -715,10 +830,14 @@ describe('§9 — one write in flight per document', () => {
     autosave.noteEdit(DOC, 'c');
     await signal('pagehide');
 
+    // The lifecycle flush *waits* for the running write instead of starting a
+    // competing one, so nothing new has been attempted and nothing is lost.
     expect(writer.peakConcurrency).toBe(1);
     expect(writer.bodies).toEqual(['b']);
     expect(autosave.status(DOC).dirty).toBe(true);
 
+    // Once it commits, the pending body goes out rebased onto its revision
+    // rather than resent against the one it replaced.
     writer.settleHeld(0, { revision: 1, changed: true });
     await settle();
     expect(writer.bodies).toEqual(['b', 'c']);
@@ -734,6 +853,7 @@ describe('§9 — one write in flight per document', () => {
 
   it('a lifecycle flush waits for the write already in flight', async () => {
     // `flush()` is what a close-if-dirty check awaits, so it must not resolve while an edit is still only in memory.
+    // `flush()` is the promise a close-if-dirty check awaits, so it must not
     const { autosave, clock, writer, typed } = harness([HOLD]);
     typed();
     await clock.advance(DEBOUNCE);
@@ -828,6 +948,7 @@ describe('§4 — the debounce over the real runtime store', () => {
   });
 });
 
+// reseat, the unsaved body, the body a notice carries, and a writer that throws
 describe('§9 — a rebase onto the stored body is not a write (reseat)', () => {
   it('drops the unsaved body, and writes nothing for it even after its window would have run out', async () => {
     const { autosave, clock, writer, typed } = harness();
@@ -854,7 +975,9 @@ describe('§9 — a rebase onto the stored body is not a write (reseat)', () => 
   });
 
   it('a revision older than the one the wait settled on does not move the base back, and the rebased body is the stored one', async () => {
-    // The caller's 4 is stale: the held write settles at 5, the store's number. Afterwards typing `c` again is no change.
+    // Held, so the rebase has a write to wait out. The caller's 4 is stale: the held write settles at 5, and that
+    // settle is the store's number, so the base stays at 5. Afterwards the store holds `c`, so typing `c` again is
+    // no change and must open no transaction.
     const { autosave, clock, writer, typed } = harness([HOLD]);
     typed('b', 4);
     await clock.advance(DEBOUNCE);
@@ -880,7 +1003,8 @@ describe('§9 — a rebase onto the stored body is not a write (reseat)', () => 
   });
 
   it('waits out a write in flight, and the settle of that write does not undo the rebase', async () => {
-    // A rebase that landed before the settle would be undone, and the next edit written against 5 rather than 7.
+    // The settle writes revision 5 into the slot. A rebase that landed before it would be undone,
+    // and the next edit would then be written against 5 rather than the rebased 7.
     const { autosave, clock, writer, typed } = harness([HOLD]);
     typed('b', 4);
     await clock.advance(DEBOUNCE);
@@ -897,6 +1021,8 @@ describe('§9 — a rebase onto the stored body is not a write (reseat)', () => 
 
   it('discards an edit typed during the wait, even when its window ran out before the write settled', async () => {
     // Without the flush guard the settle would start a write of the very body the rebase is discarding.
+    // The race the flush guard exists for: the window of an edit typed during the wait fires
+    // while the write is still in flight, and the write then settles. Without the guard the
     const { autosave, clock, writer, typed } = harness([HOLD]);
     typed('b', 4);
     await clock.advance(DEBOUNCE);
@@ -987,6 +1113,15 @@ describe('§9 — the unsaved body, and the body a notice carries', () => {
 });
 
 describe('§9 — the body is produced when the write needs it, not when the keystroke arrives', () => {
+  // §9's pipeline is "`onChange` → debounce 800 ms → dispatch `doc.write {docId,
+  // body, expectedRevision}`": the body belongs to the *write*, not to the
+  // keystroke that armed the window. A note may therefore carry a **producer** —
+  // a thunk that yields the text when the body is needed — and the scheduler
+  // calls it once, when the body is needed.
+  // Why it matters: an editor that renders its text on demand (the Markdown
+  // projection of a whole scene) would otherwise render it on the leading edge of
+  // every keystroke and throw away all but the last one. The debounce is supposed
+  // to amortize that work; a producer is where it is amortized instead.
   it('calls the producer once for a window of edits, and writes the newest text', async () => {
     const { autosave, clock, writer } = harness();
     autosave.open(DOC, { body: 'a', revision: 0 });
@@ -1003,6 +1138,7 @@ describe('§9 — the body is produced when the write needs it, not when the key
     }
     await clock.advance(DEBOUNCE);
 
+    // Twelve keystrokes, one rendering: the window is where the work is amortized.
     expect(renders).toBe(1);
     expect(writer.bodies).toEqual(['keystroke 11']);
   });
@@ -1024,7 +1160,9 @@ describe('§9 — the body is produced when the write needs it, not when the key
     autosave.open(DOC, { body: 'a', revision: 0 });
     autosave.open(second, { body: 'x', revision: 0 });
 
-    // Two editors, one on screen at a time: each producer reads its own, not "the editor on screen".
+    // Two editors, one of them on screen at a time. A producer that read "the
+    // editor on screen" would write the same text for both documents; each
+    // producer reads its own.
     const scene = { text: 'scene text' };
     const chapter = { text: 'chapter text' };
     autosave.noteEdit(DOC, () => scene.text);
@@ -1040,6 +1178,7 @@ describe('§9 — the body is produced when the write needs it, not when the key
   it('writes the last text the editor had, when the editor is gone before the window closes', async () => {
     const { clock, writer, typed } = harness();
     // An editor torn down before the window closes hands over the last text it had.
+    // had, and the producer says that from then on.
     let live = 'first';
     let captured = 'first';
     let alive = true;
@@ -1088,17 +1227,26 @@ describe('§9 — the body is produced when the write needs it, not when the key
 
     expect(writer.calls).toHaveLength(0);
     // The one retry is armed, so a flush *is* scheduled, and the failure is on `lastError`.
+    // The state says what is true: the one retry is armed, so a flush *is*
     expect(autosave.status(DOC)).toMatchObject({ state: 'pending', dirty: true });
     expect(autosave.status(DOC).lastError).toBeInstanceOf(Error);
   });
 
   it('a body asked for before the text moves is the body the write sends', async () => {
-    // The editor reads the pending body before a foreign change lands, so the write sends what the user typed.
+    // The editor's text, as the producer the scheduler asks when the body is needed.
+    // A change that is not the user's lands on the document while the user's edit is
+    // still waiting for its window, so the editor asks for the pending body *before*
+    // that change lands: what the user typed is what the write sends, and the
+    // change is the agent's own write to make.
+    // There is no revision to assert here, and the reason is the scheduler's: a
+    // document with an edit outstanding keeps its revision, so the write goes out
+    // against the one the document was opened at.
     const { autosave, clock, writer, typed } = harness();
     const editor = { text: 'the user’s text' };
     typed(() => editor.text);
 
     expect(autosave.pendingBodyOf(DOC)).toBe('the user’s text');
+    // The change lands: the editor now reads as the agent's text.
     editor.text = 'the agent’s text';
 
     await clock.advance(DEBOUNCE);
@@ -1108,13 +1256,17 @@ describe('§9 — the body is produced when the write needs it, not when the key
 
   it('a producer that fails is retried once, and the retry sends the text', async () => {
     // A failed producer is the editor's text failing to be read, and the next attempt may well succeed.
+    // A failed write is the store failing, and the store keeps failing; a failed
+    // well succeed. So the window is armed again, once.
     const { autosave, clock, writer, typed } = harness();
     typed(flakyProducer(1).produce);
 
     await clock.advance(DEBOUNCE);
 
     expect(writer.calls).toHaveLength(0);
-    // `pending`, not `error`: the retry is armed, and the failure is on `lastError`.
+    // The retry is armed, so the state is `pending` — a flush *is* scheduled — and
+    // the failure is on `lastError`. `error` would say that nothing is scheduled,
+    // and something is.
     expect(autosave.status(DOC)).toMatchObject({ state: 'pending', dirty: true });
     expect(autosave.status(DOC).lastError).toBeInstanceOf(Error);
 
@@ -1125,6 +1277,9 @@ describe('§9 — the body is produced when the write needs it, not when the key
   });
 
   it('a producer that keeps failing is not retried forever', async () => {
+    // One retry, and no more: a loop against a producer that fails every time is
+    // what this file's header refuses. The failure then stands, and the edit is
+    // still the store's to retry.
     const { autosave, clock, writer, typed } = harness();
     const producer = flakyProducer(Infinity, '', 'the editor is gone');
     typed(producer.produce);
@@ -1139,18 +1294,23 @@ describe('§9 — the body is produced when the write needs it, not when the key
   });
 
   it('an explicit flush asks a failed producer again, once the budget is spent', async () => {
-    // The budget bounds the window's own retry; a flush a caller asked for is §4's last chance to store the text.
+    // The budget bounds the window's own retry: that automatic retry is the
+    // loop this file refuses. A flush a caller asked for is not that loop, and
+    // §4's last chance to store the text is exactly the moment the editor's
+    // text may have become readable again.
     const { autosave, clock, writer, typed } = harness();
     const producer = flakyProducer(2);
     typed(producer.produce);
 
     await clock.advance(DEBOUNCE * 2);
 
+    // The budget is spent: nothing is scheduled, and the failure stands.
     expect(producer.calls()).toBe(2);
     expect(writer.calls).toHaveLength(0);
     expect(clock.armed).toBe(0);
     expect(autosave.status(DOC)).toMatchObject({ state: 'error', dirty: true });
 
+    // The explicit flush is a new chance, and the text is stored.
     const reports = await autosave.flush(DOC);
 
     expect(producer.calls()).toBe(3);
@@ -1183,6 +1343,9 @@ describe('§9 — the body is produced when the write needs it, not when the key
 
     // A new edit is a new chance; its producer fails once too, so what writes the text is the new edit's own retry.
     const again = flakyProducer(1, 'typed text', 'the editor is gone');
+    // The writer types again: a new edit is a new chance, and the retry is armed
+    // once more for it. This producer fails once as well, so what writes the text
+    // is the retry — the new edit's own budget, not the old edit's.
     autosave.noteEdit(DOC, again.produce);
     await clock.advance(DEBOUNCE);
 
@@ -1202,7 +1365,10 @@ describe('§9 — the body is produced when the write needs it, not when the key
     const noticed: AutosaveState[] = [];
     autosave.subscribe((event) => noticed.push(event.status.state));
 
-    // A read produces the body or answers null; a failure is recorded, but the *state* is the flush's.
+    // A read is not a flush: it produces the body or it answers null. A producer
+    // that fails is recorded — the editor's own text is what could not be read, and
+    // the writer has to know that — but the *state* is the flush's, and a read
+    // does not touch it.
     expect(autosave.pendingBodyOf(DOC)).toBeNull();
     expect(producer.calls()).toBe(1);
     expect(autosave.status(DOC).lastError).toBeInstanceOf(Error);
@@ -1210,14 +1376,21 @@ describe('§9 — the body is produced when the write needs it, not when the key
     expect(noticed).toEqual(['pending']);
 
     // Not asked again by a read, and not told again: a notice per read would be a notice per keystroke.
+    // A producer that has failed for this edit is not asked again by a read, so a
+    // caller that reads on every keystroke cannot turn the failure into a loop.
     expect(autosave.pendingBodyOf(DOC)).toBeNull();
     expect(producer.calls()).toBe(1);
+    // The second read does not tell the subscribers again: it is the failure
+    // they were told, and a notice per read would be a notice per keystroke.
     expect(noticed).toEqual(['pending']);
 
-    // The flush reports the failure in its own report, and arms the one retry.
+    // The flush is what reports the failure in its own report, and what arms the
+    // one retry. The report is what a caller gets — the window's own flush has
+    // no caller — so this one is explicit.
     const reports = await autosave.flush(DOC);
     expect(reports[0]?.outcome).toBe('failed');
     expect(reports[0]?.error).toBeInstanceOf(Error);
+    // The retry is armed, so a flush *is* scheduled, and the state says so.
     expect(clock.armed).toBe(1);
     expect(autosave.status(DOC)).toMatchObject({ state: 'pending', dirty: true });
     expect(writer.calls).toHaveLength(0);
@@ -1230,10 +1403,12 @@ describe('§9 — the body is produced when the write needs it, not when the key
     await clock.advance(DEBOUNCE);
     expect(writer.calls).toHaveLength(1);
 
+    // A producer edit arrives while the write is running, and its producer fails.
     autosave.noteEdit(DOC, flakyProducer(Infinity, '', 'the editor is gone').produce);
     expect(autosave.pendingBodyOf(DOC)).toBeNull();
 
-    // `error` would say that no retry is armed, over a write that is running.
+    // The state is still the write's: `saving`, not `error`. `error` would say
+    // that no retry is armed, and it would say it over a write that is running.
     expect(autosave.status(DOC).state).toBe('saving');
     expect(autosave.status(DOC).lastError).toBeInstanceOf(Error);
   });
@@ -1247,19 +1422,25 @@ describe('§9 — the body is produced when the write needs it, not when the key
 
     await clock.advance(DEBOUNCE);
 
+    // The window is armed *before* the notice, so what a subscriber reads is the
+    // state the slot is actually in: a flush is scheduled, so the state is
+    // `pending` and the failure is on `lastError`.
     expect(noticed.at(-1)).toEqual({ state: 'pending', armed: 1 });
   });
 
   it('a producer that edits the document again does not lose that edit', async () => {
     const { autosave, clock, writer, typed } = harness();
     typed(() => {
+      // The producer calls back into the scheduler: a newer edit, made while the
+      // producer was running.
       autosave.noteEdit(DOC, 'the newer edit');
       return 'the first edit';
     });
 
     await clock.advance(DEBOUNCE);
 
-    // The write is about the edit the flush started with; the newer edit waits, and is written after it.
+    // The write is about the edit the flush started with, and the newer edit is
+    // still waiting: it is not lost, and it is written after this one.
     expect(writer.bodies).toEqual(['the first edit']);
     expect(autosave.pendingBodyOf(DOC)).toBe('the newer edit');
 
@@ -1273,6 +1454,8 @@ describe('§9 — the body is produced when the write needs it, not when the key
     let asked = 0;
     typed(() => {
       asked += 1;
+      // The producer calls back into the scheduler. The flush that is running owns
+      // the write, so this one joins it: no second write, and no second ask.
       void autosave.flush(DOC);
       return 'typed text';
     });
@@ -1285,7 +1468,9 @@ describe('§9 — the body is produced when the write needs it, not when the key
   });
 
   it('a producer that edits the document and then fails does not fail the newer edit', async () => {
-    // The failure belongs to the edit the producer was made for, not to the healthy edit that replaced it.
+    // The failure belongs to the edit the producer was made for. A newer edit
+    // that replaced it has not failed: recording the old error on it would make
+    // a read answer `null` for a producer that is healthy.
     const { autosave, clock, writer, typed } = harness();
     const newer = flakyProducer(0, 'the newer edit');
     typed(() => {
@@ -1295,6 +1480,8 @@ describe('§9 — the body is produced when the write needs it, not when the key
 
     await clock.advance(DEBOUNCE);
 
+    // Nothing was written — the producer that failed yielded no body — but the
+    // newer edit is healthy, and a read names it.
     expect(writer.calls).toHaveLength(0);
     expect(autosave.pendingBodyOf(DOC)).toBe('the newer edit');
     expect(newer.calls()).toBe(1);
@@ -1306,6 +1493,8 @@ describe('§9 — the body is produced when the write needs it, not when the key
 
   it('a producer that reseats the document writes nothing over the rebase', async () => {
     // A reseat is not a newer edit: the slot is the rebase's now, clean at the body it named.
+    // A reseat is not a newer edit: it drops the pending body on purpose and
+    // names the body the store holds now. Nothing may be written over it.
     const { autosave, clock, writer, typed } = harness();
     typed(() => {
       void autosave.reseat(DOC, { body: 'the rebased body', revision: 1 });
@@ -1314,6 +1503,8 @@ describe('§9 — the body is produced when the write needs it, not when the key
 
     await clock.advance(DEBOUNCE);
 
+    // The rebase's contract is that it writes nothing, and the slot is the
+    // rebase's now: clean, at the body it named, with nothing waiting.
     expect(writer.calls).toHaveLength(0);
     expect(clock.armed).toBe(0);
     expect(autosave.status(DOC)).toMatchObject({ state: 'clean', dirty: false, revision: 1 });
@@ -1321,6 +1512,9 @@ describe('§9 — the body is produced when the write needs it, not when the key
   });
 
   it('a producer that asks for the pending body does not run itself twice', async () => {
+    // A producer runs inside the scheduler, so it may call back into it. The
+    // read is refused: running the producer again would render the text twice
+    // for one edit, and would drop the flag that says a flush owns the write.
     const { autosave, clock, writer, typed } = harness();
     let renders = 0;
     let read: string | null = 'not read';
@@ -1339,13 +1533,17 @@ describe('§9 — the body is produced when the write needs it, not when the key
   });
 
   it('a notice after a write carries the body that was written, when a newer edit replaced the producer', async () => {
-    // A newer edit whose producer has not run yet has no body, so the written one is the newest the scheduler knows.
+    // The body a write stores is the newest the scheduler knows — unless a
+    // newer edit is waiting with a body of its own. A pending body that has not
+    // been produced yet is not in here, so the written one is.
     const { autosave, clock, writer } = harness();
     autosave.open(DOC, { body: 'a', revision: 0 });
     const bodies: string[] = [];
     autosave.subscribe((event) => bodies.push(event.body));
 
     autosave.noteEdit(DOC, () => {
+      // A newer edit, made while the producer ran, whose body is a producer of
+      // its own and has not been produced yet.
       autosave.noteEdit(DOC, () => 'the newer edit');
       return 'the first edit';
     });

@@ -1,6 +1,14 @@
 /**
- * Manifest serializer layout — [project-format.md §2](docs/architecture/project-format.md): 2-space indent, the fixed key order and
- * one `tree` element per line, so a rename is one changed line in git.
+ * Manifest serializer layout — [project-format.md §2](docs/architecture/project-format.md).
+ *
+ * §2 does not just define the manifest, it defines how it is *written*:
+ * "Pretty-printed JSON, 2-space indent, keys in the fixed order shown below
+ * (stable ordering so git diffs stay readable). One array element per line for
+ * the `tree` array (writers, formatters keep this)."
+ *
+ * That is a testable contract, and it is the reason a rename shows up as one
+ * changed line in git rather than a reformatted file. These tests lock the
+ * layout so a future writer cannot quietly regress it.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -387,8 +395,14 @@ describe('manifest serializer', () => {
   });
 });
 
-// A refusal with no path to recovery makes a project unsaveable, so every value the writer refuses is normalized on load: dropped
-// with a warning, or given its documented meaning when absent. What the load keeps, the writer can write.
+/**
+ * The writer refuses a value it cannot write as JSON — and a refusal with no
+ * path to recovery makes a project unsaveable. So every value of this class
+ * that the loader accepts is normalized on load instead: deleted with a warning
+ * (a field with a documented meaning when absent, like `kind`), or given that
+ * meaning (like `origin` = 'manual'). What the load keeps, the writer can
+ * write.
+ */
 describe('what the loader accepts, the writer can write back', () => {
   const raw = (value: object): Record<string, unknown> => value as unknown as Record<string, unknown>;
 
@@ -479,6 +493,8 @@ describe('what the loader accepts, the writer can write back', () => {
     expect(r.manifest?.tree[1]).not.toHaveProperty('shot');
     expect(() => serializeManifest(r.manifest as Manifest)).not.toThrow();
 
+    // The writer is the second guard: a value it cannot write refuses the
+    // save, naming the field.
     const hand = rich();
     raw(hand.tree[1]!)['shot'] = shot;
     expect(() => serializeManifest(hand)).toThrow(refused);
@@ -498,9 +514,12 @@ describe('what the loader accepts, the writer can write back', () => {
     expect(r.ok).toBe(true);
     expect(r.warnings.map((w) => w.path)).toContain('derived.wordCounts.n_3W8RN2TQ6C');
     expect(r.manifest?.derived.wordCounts).toEqual({});
-    // `toEqual` cannot tell a deleted count from one set to `undefined`, which the writer would write back as `0`: the key has to be gone.
+    // `toEqual` cannot tell a deleted count from one set to `undefined`, and
+    // the writer maps `undefined ?? 0` to `0` — so a count left in place would
+    // be written back as a different number. The key has to be gone.
     expect(r.manifest?.derived.wordCounts).not.toHaveProperty('n_3W8RN2TQ6C');
     expect(() => JSON.parse(serializeManifest(r.manifest as Manifest))).not.toThrow();
+    // And a count that JSON itself parsed to Infinity is the same count.
     expect(JSON.parse('{"n_x": 1e400}')['n_x']).toBe(Number.POSITIVE_INFINITY);
 
     const hand = rich();
