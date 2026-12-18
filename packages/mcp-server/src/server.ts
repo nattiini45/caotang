@@ -75,7 +75,7 @@ export const LEGACY_ROUND_TIMEOUT_MS = 60_000;
 
 /**
  * What a host reads at initialize. It says exactly which writes ask first: the ones whose description opens with the
- * confirmation sentence (tools.ts reads the same marker through the harness's exposure). The others apply at once.
+ * confirmation sentence (tools/registry.ts reads the same marker through the harness's exposure). The others apply at once.
  */
 const INSTRUCTIONS =
   'Caotang is a writing project. Its text is served as resources, which the writer attaches on purpose: caotang://binder lists the structure with the ids, ' +

@@ -86,7 +86,7 @@ export class ProjectContentError extends Error {
 
 /**
  * The refusal a write gets when the folder's change stopped it before it began. It is the same whether the refusal is found before the
- * writer is asked (`check`) or after the accept (`callConfirmed`, through tools.ts), so the words a caller reads do not depend on the path.
+ * writer is asked (`check`) or after the accept (`callConfirmed`, through tools/round.ts), so the words a caller reads do not depend on the path.
  */
 
 /**
