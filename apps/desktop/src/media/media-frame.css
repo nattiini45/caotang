@@ -1,0 +1,54 @@
+/* The frame every media view shares (media-track.md): its header and its own box. media.css loads it first. */
+
+.media-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: var(--space-5) 24px 24px;
+  overflow: auto;
+}
+
+.media-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+}
+
+.media-title {
+  margin: var(--space-1) 0 0;
+  font-family: var(--manuscript);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.media-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.media-view select {
+  font: inherit;
+  font-size: var(--text-lg);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--raised);
+  color: var(--ink);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.media-view .badge.is-error {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.media-view .badge {
+  margin-inline-end: var(--space-3);
+}

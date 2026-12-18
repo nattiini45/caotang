@@ -123,10 +123,7 @@
   white-space: nowrap;
 }
 
-.av-time[data-estimated] {
-  color: var(--muted);
-}
-
+.av-time[data-estimated],
 .av-time-prefix {
   color: var(--muted);
 }
@@ -209,7 +206,6 @@
     order: -1;
   }
 }
-
 
 .av-time span[aria-hidden],
 .av-total span[aria-hidden] {

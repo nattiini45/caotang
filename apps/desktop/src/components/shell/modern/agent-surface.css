@@ -6,7 +6,8 @@
   padding: var(--space-2) var(--space-4);
 }
 
-:root[data-shell='modern'] .modern-companion .agent-foot[hidden] {
+:root[data-shell='modern'] .modern-companion .agent-foot[hidden],
+:root[data-shell='modern'] .modern-companion .agent-foot .composer-context:empty {
   display: none;
 }
 
@@ -18,10 +19,6 @@
 :root[data-shell='modern'] .modern-companion .agent-foot .composer-context {
   flex: 0 1 auto;
   min-block-size: 0;
-}
-
-:root[data-shell='modern'] .modern-companion .agent-foot .composer-context:empty {
-  display: none;
 }
 
 :root[data-shell='modern'] .modern-companion .agent-foot .agent-intent input,

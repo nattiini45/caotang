@@ -1,17 +1,9 @@
 /*
- * Modern's narrow layout below 960 px (docs/architecture/modern-interface.md §13, §9.5, §9.7; M11, #312). In the `modern-shell` chunk's
- * stylesheet, loaded only while Modern is on. Every selector starts with :root[data-shell='modern'] and only logical properties are used
- * (test/modern-css.test.ts). Kept short: the chunk's stylesheet has a cap (§12).
- *
- * The page fills the width with an 8 px margin. The top bar holds the binder's button and the compact capsule (title, ⋯); the bottom
- * tab bar holds Write, Board, Codex, Ask and Search; both clear of the page's edges and of the safe areas (env(safe-area-inset-*)).
- * The binder is a drawer from the inline-start edge, Scene info a bottom sheet of at most 80% of the height, the agent window a
- * full-height sheet, one at a time over one scrim (narrow-panels.tsx, which is drawn only below 960 px). Thick glass only, and less of
- * it. Every target is at least 44 px (styles.css's narrow rule covers every control; the bars are taller still). The sizes mirror
- * layout.ts (NARROW_*).
- *
- * The rules that change another slot's own (the ornaments, Scene info, the companion window) lead with `.modern-stage` so they win
- * over that slot's stylesheet whatever order the chunk's sheets arrive in.
+ * Modern's narrow layout below 960 px (docs/architecture/modern-interface.md §13, §9.5, §9.7; M11, #312). Kept short: the chunk's
+ * stylesheet has a cap (§12). The page fills the width between a top bar and a bottom tab bar, clear of the safe areas; the binder
+ * drawer, Scene info's bottom sheet and the agent's full-height sheet open one at a time over one scrim (narrow-panels.tsx). The
+ * sizes mirror layout.ts (NARROW_*). Rules that change another slot's own lead with `.modern-stage`, so they win whatever order the
+ * chunk's sheets arrive in.
  */
 
 @media (max-width: 959px) {
@@ -88,7 +80,6 @@
     order: 1;
     flex-basis: 100%;
   }
-
 
   /* The skip link is a 44 px target too (§9.1, §9.5). */
   :root[data-shell='modern'] .modern-stage .modern-skip {
@@ -297,9 +288,8 @@
   }
 }
 
-/* Typing on a phone (#364): with the on-screen keyboard up (the viewport meta's interactive-widget=resizes-content shrinks the layout
-   viewport, so a short narrow touch screen with a field in focus), the tab bar steps away and gives its room to the page and the sheets.
-   Write is the current tab already; the bar is back as soon as the keyboard goes. */
+/* Typing on a phone (#364): with the on-screen keyboard up (interactive-widget=resizes-content makes a short touch screen with a field
+   in focus), the tab bar steps away and gives its room to the page and the sheets. */
 @media (max-width: 959px) and (max-height: 600px) and (pointer: coarse) {
   :root[data-shell='modern'] .modern-stage:has(:is([contenteditable='true'], textarea, input:not([type='checkbox'], [type='radio'])):focus) {
     --overlay-bottom: var(--n-bottom);

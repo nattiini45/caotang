@@ -210,7 +210,8 @@
   color: var(--danger);
 }
 
-.pb-meta {
+.pb-meta,
+.pi-body {
   display: grid;
   gap: 4px;
   min-inline-size: 0;
@@ -290,7 +291,8 @@
 }
 
 .pb-field,
-.pb-section {
+.pb-section,
+.pb-placement {
   display: grid;
   gap: 4px;
 }
@@ -312,7 +314,8 @@
   color: var(--muted);
 }
 
-.pb-facts dd {
+.pb-facts dd,
+.pb-placement p {
   margin: 0;
 }
 
@@ -328,15 +331,6 @@
   max-block-size: 40vh;
   overflow: auto;
   overflow-wrap: anywhere;
-}
-
-.pb-placement {
-  display: grid;
-  gap: 4px;
-}
-
-.pb-placement p {
-  margin: 0;
 }
 
 .pb-note {
@@ -392,12 +386,6 @@
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
-}
-
-.pi-body {
-  display: grid;
-  gap: 4px;
-  min-inline-size: 0;
 }
 
 .pi-name {

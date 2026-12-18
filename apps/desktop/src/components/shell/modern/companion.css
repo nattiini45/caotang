@@ -1,14 +1,7 @@
 /*
- * The agent's companion window (M8, #309; docs/architecture/modern-interface.md §5.3, §8.4, §8.10, §13). In the `modern-shell` chunk with
- * shell-modern.css, loaded only while Modern is on. Every selector starts with :root[data-shell='modern'] (D7) and only logical
- * properties are used (i18n.md §5.1); test/modern-css.test.ts checks both.
- *
- * The window is thick glass at the stage's inline-end edge, aligned with the page. Its header sits on the glass with --on-glass text;
- * the turns and the Intent box sit on solid panes, so the agent's muted text keeps 4.5:1 whatever the wallpaper behind (§5.3, §9.3).
- *
- * Above 1,280 px the open window takes room from the page: the stage's --area-end, which #306's modernLayout writes from companionAreaEnd
- * in companion-model.ts (a docked Scene info stacks beside the window); from 1,280 px down it overlaps the page as a sheet over a
- * scrim; below 960 px it is a full-width sheet.
+ * The agent's companion window (M8, #309; docs/architecture/modern-interface.md §5.3, §8.4, §8.10, §13): thick glass at the stage's
+ * inline-end edge, its turns and Intent box on solid panes so muted text keeps 4.5:1 (§9.3). Above 1,280 px it takes the stage's
+ * --area-end (companionAreaEnd in companion-model.ts); from 1,280 px down it is a sheet over a scrim; below 960 px a full-width sheet.
  */
 
 :root[data-shell='modern'] .modern-companion {
@@ -88,7 +81,6 @@
     background: var(--mat-float-bg);
     backdrop-filter: blur(var(--mat-sheet-blur)) saturate(var(--mat-glass-saturate));
   }
-
 }
 
 @media (min-width: 960px) and (max-width: 1199px) and (min-height: 641px) {
@@ -109,6 +101,7 @@
     --notice-end: calc(var(--companion-w, 400px) + var(--page-gutter));
   }
 }
+
 /* A short window (a tablet with its keyboard up) has no room for the band: the sheet takes the height, over the ornaments as the narrow
    sheet does, so its composer stays inside it (#364). */
 @media (max-width: 1280px) and (max-height: 640px) {
@@ -347,22 +340,16 @@
   order: -1;
 }
 
-:root[data-shell='modern'] .modern-companion .recurring-list:empty {
-  display: none;
-}
-
+:root[data-shell='modern'] .modern-companion .recurring-list:empty,
 :root[data-shell='modern'] .modern-companion .recurring:not(:has(.recurring-form)) > .recurring-note:first-of-type,
-:root[data-shell='modern'] .modern-companion .recurring-empty {
+:root[data-shell='modern'] .modern-companion .recurring-empty,
+:root[data-shell='modern'] .modern-companion .agent-task-panels[data-empty] .agent-tasks-note {
   display: none;
 }
 
 /* An empty Inbox folds to a heading under the turns, like Recurring tasks, so the conversation keeps the body; a waiting draft or report keeps the Inbox above the turns. */
 :root[data-shell='modern'] .modern-companion .agent-task-panels[data-empty] {
   order: 1;
-}
-
-:root[data-shell='modern'] .modern-companion .agent-task-panels[data-empty] .agent-tasks-note {
-  display: none;
 }
 
 /* A settled plan card has nothing left to decide. While its draft is on the page the card keeps Approve: approving writes the draft

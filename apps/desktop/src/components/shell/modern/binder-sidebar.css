@@ -1,13 +1,7 @@
 /*
- * Modern's binder tab bar and sidebar (M6, #307; docs/architecture/modern-interface.md §5.3, §6, §8.5, §9.5): a slim glass tab bar
- * at the inline-start edge, and the sidebar beside it that the bar grows into, the page's height. In the `modern-shell` chunk's
- * stylesheet, with binder-sidebar.tsx.
- *
- * Rules: every selector starts with :root[data-shell='modern'] (D7) and only logical properties are used (i18n.md §5.1); both are
- * checked by test/modern-css.test.ts. Colours, shapes, motion and materials come from tokens (tokens/modern.css).
- *
- * The page moves over for the bar, and for the sidebar too while it is pinned: the stage's --area-start. modernLayout (layout.ts,
- * BINDER_* at these sizes) writes it inline; the `:has` rules below are the fallback for a stage given no geometry.
+ * Modern's binder tab bar and sidebar (M6, #307; docs/architecture/modern-interface.md §5.3, §6, §8.5, §9.5), with binder-sidebar.tsx.
+ * The page moves over for the bar, and for the sidebar while it is pinned: modernLayout (layout.ts, BINDER_* at these sizes) writes
+ * the stage's --area-start inline; the `:has` rules below are the fallback for a stage given no geometry.
  */
 
 :root[data-shell='modern'] .modern-stage {
@@ -31,12 +25,9 @@
   --notice-start: max(var(--area-start), var(--binder-inset) + var(--binder-bar-w) + var(--binder-gap) + var(--binder-sidebar-w));
 }
 
-/* Open but not pinned (#358), above 1,280 px and with nothing docked at the inline-end edge, the page and its ornaments slide over to
-   start a gap clear of the sidebar's edge (--binder-clear) when the page keeps its whole --page-w there; the slide is all or nothing
-   (the clamp's ×1000 is a step). From 1,280 px down the page narrows beside it instead (below, #364). Everywhere else (the agent
-   window or a docked Scene info open, or a page wider than the room left) nothing moves, and the sidebar overlaps the page as a sheet
-   of the dense float material. The stage's
-   geometry is inline, so this is the one --area-start that is marked important. */
+/* Open but not pinned (#358), above 1,280 px with nothing docked at the inline-end edge, the page slides clear of the sidebar
+   (--binder-clear) only when it keeps its whole --page-w there: the clamp's ×1000 makes the slide all or nothing. Otherwise the sidebar
+   overlaps the page as a dense float sheet. Important because the stage's geometry is inline. */
 @media (min-width: 1281px) {
   :root[data-shell='modern'] .modern-stage:has(> .modern-binder.is-open:not(.is-pinned)):not(:has(> .modern-companion.is-open, > .scene-info.is-docked)) {
     --binder-base: calc(var(--binder-inset) + var(--binder-bar-w));
@@ -51,9 +42,8 @@
   }
 }
 
-/* From 1,280 px down to the narrow layout (a tablet in landscape), an open sidebar always takes its room, pinned or not: the page narrows
-   beside it rather than lying under it with its edge covered (#364). The agent window and a docked Scene info are sheets over the page
-   here (layout.ts), so the room at the inline-end edge is free. Important for the same reason as above: the stage's geometry is inline. */
+/* From 1,280 px down to the narrow layout, an open sidebar always takes its room, pinned or not, and the page narrows beside it (#364);
+   the agent window and a docked Scene info are sheets here (layout.ts). The bottom ornament's capsules stack their label under the icon. */
 @media (min-width: 960px) and (max-width: 1280px) {
   :root[data-shell='modern'] .modern-stage:has(> .modern-binder.is-open:not(.is-pinned)) {
     --area-start: calc(var(--binder-inset) + var(--binder-bar-w) + var(--binder-gap) + var(--binder-sidebar-w)) !important;
@@ -62,6 +52,13 @@
   :root[data-shell='modern'] .modern-binder.is-open ~ .is-bottom {
     --compact-nav-pad: var(--space-2);
     --compact-nav-label: none;
+  }
+
+  :root[data-shell='modern'] .modern-binder.is-open ~ .is-bottom > .modern-capsule {
+    flex: none;
+    flex-direction: column;
+    gap: var(--space-1);
+    font-size: var(--text-xs);
   }
 }
 
@@ -76,15 +73,6 @@
 
 :root[data-shell='modern'] .is-bottom :is(.modern-view .modern-label, .modern-kbd) {
   display: var(--compact-nav-label, inline);
-}
-
-@media (min-width: 960px) and (max-width: 1280px) {
-  :root[data-shell='modern'] .modern-binder.is-open ~ .is-bottom > .modern-capsule {
-    flex: none;
-    flex-direction: column;
-    gap: var(--space-1);
-    font-size: var(--text-xs);
-  }
 }
 
 /* ---- The tab bar: glass, its labels on scrims (§5.3), every control at least 44 px (§9.5). ---- */
@@ -333,9 +321,8 @@
   padding: var(--space-5);
 }
 
-/* ---- The panels' content (Stageshow polish, #360): say it once, advanced controls behind a disclosure (shared.tsx `More`), rows
-   instead of cards. The controls are the kit's (controls-modern.css); these rules only lay the panels out, so they are scoped to the
-   sidebar and the narrow drawer and leave the write surfaces' More (the ghost and review bars, #361) as the kit draws it. ---- */
+/* ---- The panels' content (Stageshow polish, #360): rows instead of cards, advanced controls behind shared.tsx's `More`. Only the
+   layout, scoped to the sidebar and the narrow drawer: the controls are the kit's (controls-modern.css). ---- */
 :root[data-shell='modern'] :where(.modern-sidebar, .modern-drawer-panel) .k-more {
   display: block;
   min-inline-size: 0;
@@ -371,7 +358,6 @@
   gap: var(--space-3);
   padding: 0;
 }
-
 
 :root[data-shell='modern'] :is(.binder-toolbar .button + .button, .row-toggle, .row-actions)::before {
   content: '';
@@ -560,18 +546,15 @@
   gap: var(--space-3) var(--space-4);
 }
 
-:root[data-shell='modern'] .finding-group:has(> .finding:only-of-type) .finding-group-heading {
+/* A lone finding needs no group heading, and the status chip says what Show already says while it shows Open findings. */
+:root[data-shell='modern'] .finding-group:has(> .finding:only-of-type) .finding-group-heading,
+:root[data-shell='modern'] .findings:has(.findings-filter option[value='open']:checked) .finding .status-chip,
+:root[data-shell='modern'] .activity-row .badge.is-source-native {
   display: none;
 }
 
 :root[data-shell='modern'] .finding-group:has(> .finding:only-of-type) > .finding-group-head {
   order: 1;
-}
-
-/* The status chip says what Show already says while it shows Open findings. */
-:root[data-shell='modern'] .findings:has(.findings-filter option[value='open']:checked) .finding .status-chip,
-:root[data-shell='modern'] .activity-row .badge.is-source-native {
-  display: none;
 }
 
 :root[data-shell='modern'] .finding-type {
@@ -689,8 +672,7 @@
   }
 }
 
-/* Classic's New document ▾ (#481): Modern has its own + New in the top ornament, so the binder does not say it twice. */
-/* Specific enough to beat the control kit's `:is(.button, …, .thread-actions > button)` display. */
+/* Classic's New document ▾ (#481): Modern's + New is in the top ornament. Specific enough to beat the control kit's button display. */
 :root[data-shell='modern'] .binder-toolbar > .binder-new-more {
   display: none;
 }
