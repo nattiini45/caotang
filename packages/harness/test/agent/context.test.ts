@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import type { ActivityEntry } from '@caotang/bus';
 import { DEFAULT_MAX_OUTPUT_TOKENS, tokensForChars } from '@caotang/context';
 import type { CodexEntry, ProjectState } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 
 import { estimateTokens as codexEstimate } from '@caotang/codex';
 
@@ -30,10 +31,6 @@ describe('one token estimator for the app (context-assembly §3)', () => {
   });
 });
 
-function entry(partial: Partial<CodexEntry> & Pick<CodexEntry, 'id' | 'name' | 'type' | 'description'>): CodexEntry {
-  return { aliases: [], includePolicy: 'detected', caseSensitive: false, exclude: [], attachments: [], keywords: [], origin: 'manual', sources: [], ...partial } as CodexEntry;
-}
-
 function withEntries(...entries: CodexEntry[]): ProjectState {
   const state = makeState();
   for (const item of entries) state.manifest.codex?.push(item);
@@ -44,9 +41,13 @@ const ROLE = 'ROLE: the harness text that is this call’s system message.';
 
 const meta = (instruction: string) => ({ tool: 'meta' as const, instruction });
 
+const hello = () => createContextPort({ state: makeState() }).assemble({ task: meta('Request: hello'), role: ROLE });
+
+const CONTINUE_STORM = { tool: 'scene.draft', instruction: 'Brief: the lamp fails.', focus: STORM, mode: 'continue' } as const;
+
 describe('the role text is the system message, and L0 is measured on it (context-assembly §2, §5)', () => {
   it('the request is the role text, then the assembled user message, and the payload is those two messages', () => {
-    const call = createContextPort({ state: makeState() }).assemble({ task: meta('Request: hello'), role: ROLE });
+    const call = hello();
 
     expect(call.messages).toHaveLength(2);
     expect(call.messages[0]).toEqual({ role: 'system', content: ROLE });
@@ -56,7 +57,7 @@ describe('the role text is the system message, and L0 is measured on it (context
   });
 
   it('L0 is measured on the role text that is sent, and the prompt estimate is the estimate of the messages sent', () => {
-    const call = createContextPort({ state: makeState() }).assemble({ task: meta('Request: hello'), role: ROLE });
+    const call = hello();
     const sent = call.messages.reduce((sum, message) => sum + textOf(message.content).length, 0);
 
     expect(call.prompt.layers.find((layer) => layer.id === 'L0')?.tokens).toBe(tokensForChars(ROLE.length));
@@ -65,7 +66,7 @@ describe('the role text is the system message, and L0 is measured on it (context
   });
 
   it('the completion estimate on the card is the output cap, since the reply is not known before it is sent (§5)', () => {
-    const call = createContextPort({ state: makeState() }).assemble({ task: meta('Request: hello'), role: ROLE });
+    const call = hello();
 
     expect(call.preview.completionTokens).toBe(DEFAULT_MAX_OUTPUT_TOKENS);
   });
@@ -74,7 +75,7 @@ describe('the role text is the system message, and L0 is measured on it (context
 describe('the port is the product assembler: a scene draft carries L3 and L4 (context-assembly §2)', () => {
   it('assembles the structure and the story so far, from @caotang/context and not from a local assembler', () => {
     const call = createContextPort({ state: makeState() }).assemble({
-      task: { tool: 'scene.draft', instruction: 'Brief: the lamp fails.', focus: STORM, mode: 'continue' },
+      task: CONTINUE_STORM,
       role: ROLE,
     });
     const layers = call.prompt.layers;
@@ -93,7 +94,7 @@ describe('the earlier turns are L6 (context-assembly §2)', () => {
       { turnId: 't-3', intent: 'Name the ferryman.' },
     ];
     const call = createContextPort({ state: makeState() }).assemble({
-      task: { tool: 'scene.draft', instruction: 'Brief: the lamp fails.', focus: STORM, mode: 'continue' },
+      task: CONTINUE_STORM,
       role: ROLE,
       turns,
     });
@@ -107,7 +108,7 @@ describe('the earlier turns are L6 (context-assembly §2)', () => {
     // Only `turnId` and `summary` are read here; the rest of an activity row is the bus's own shape.
     const activity = [{ turnId: 't-2', summary: 'Tightened the storm.' }] as unknown as ActivityEntry[];
     const call = createContextPort({ state: makeState() }).assemble({
-      task: { tool: 'scene.draft', instruction: 'Brief: the lamp fails.', focus: STORM, mode: 'continue' },
+      task: CONTINUE_STORM,
       role: ROLE,
       turns: [
         { turnId: 't-1', intent: 'Reorder the first act.' },
@@ -124,8 +125,8 @@ describe('the earlier turns are L6 (context-assembly §2)', () => {
 describe('the codex and the focus, as the card shows them (codex.md §6, context-assembly §5)', () => {
   it('a mentioned entry is included with the reason it is there, and a never entry is left out with the reason it is not', () => {
     const state = withEntries(
-      entry({ id: 'c_ELENA00001', name: 'Elena', type: 'character', description: 'The keeper.' }),
-      entry({ id: 'c_FERRY00001', name: 'Ferryman', type: 'character', description: 'Secret.', includePolicy: 'never' }),
+      codexEntry({ id: 'c_ELENA00001', name: 'Elena', type: 'character', description: 'The keeper.' }),
+      codexEntry({ id: 'c_FERRY00001', name: 'Ferryman', type: 'character', description: 'Secret.', includePolicy: 'never' }),
     );
     const call = createContextPort({ state }).assemble({
       task: { tool: 'scene.draft', instruction: 'Brief: Elena meets the Ferryman.', focus: LANDING, mode: 'continue' },
@@ -142,7 +143,7 @@ describe('the codex and the focus, as the card shows them (codex.md §6, context
     const body = `${'Old opening. '.repeat(400)}The lamp fails here.`;
     state.documents.get(STORM)!.body = body;
     const call = createContextPort({ state }).assemble({
-      task: { tool: 'scene.draft', instruction: 'Brief: the lamp fails.', focus: STORM, mode: 'continue' },
+      task: CONTINUE_STORM,
       role: ROLE,
     });
 
@@ -190,7 +191,7 @@ describe('the project is read as it is at each call, and the model’s limits re
   });
 
   it('with no limits in the config the card has no window and no price, and no guessed number', () => {
-    const call = createContextPort({ state: makeState() }).assemble({ task: meta('Request: hello'), role: ROLE });
+    const call = hello();
 
     expect(call.preview.window).toBeUndefined();
     expect(call.preview.cost).toBeUndefined();
@@ -214,7 +215,7 @@ describe('a batch of calls is one card entry (mergePreviews)', () => {
   });
 
   it('a single call is returned as it is, and no calls are no view at all', () => {
-    const preview = createContextPort({ state: makeState() }).assemble({ task: meta('Request: hello'), role: ROLE }).preview;
+    const preview = hello().preview;
 
     expect(mergePreviews([preview])).toBe(preview);
     expect(mergePreviews([])).toBeUndefined();

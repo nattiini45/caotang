@@ -16,7 +16,7 @@
  * with `needs_input` when there is none, so a port can never generate its own text.
  */
 
-import { err, ok, readCodexReference, readCodexRelation, type CommandError, type Result } from '@caotang/bus';
+import { err, ok, readCodexReference, readCodexRelation, type CommandError, type ExecutionOutcome, type Result } from '@caotang/bus';
 import type { ReviewPlan } from '@caotang/coherence';
 import { codexRead, type CodexEntryLinks, type CodexReadQuery } from '@caotang/codex';
 import { entryWithheld } from '@caotang/context';
@@ -30,7 +30,7 @@ import { failure, refusal } from '../errors.js';
 import { DOCUMENT, descendantsOf, resolveNode } from '../resolve.js';
 import type { CallParams, PortContext, PortToolName, ToolPort, ToolValue } from '../types.js';
 import { batchRefusal } from '../tools/common.js';
-import { codePointLength } from '../util.js';
+import { codePointLength, isRecord } from '../util.js';
 import { delegatePort } from '../tools/delegate.js';
 import { transcriptionPreview, type PictureTranscriptionPlan } from '../tools/transcription.js';
 import { asFindingsProposal, asSceneProposal, asSynopsisProposal, wordsOf } from './drafting.js';
@@ -58,6 +58,48 @@ function cutRefusal(tool: string, what: string): CommandError {
   return refusal('invalid-params', `this ${what} was cut off at the model’s output limit, so it cannot be applied as-is`, {
     correctiveHint: `retry the ${what}, or apply through the plan card with acceptTruncated to keep the cut text`,
     target: tool,
+  });
+}
+
+/** The document a step's `doc` param names, resolved as every port and preflight here resolves it. */
+function docOf(state: ProjectState, params: CallParams) {
+  return resolveNode(state, String(params['doc']), DOCUMENT, 'document', 'params.doc');
+}
+
+/** A draft's mode; `draft` when the step names none. */
+function modeOf(params: CallParams): string {
+  return typeof params['mode'] === 'string' ? params['mode'] : 'draft';
+}
+
+/** What a run of writes changed: every affected node, and the undo group the first write opened. */
+interface Written {
+  readonly affected: ToolValue['affected'][number][];
+  readonly undoGroupId?: string;
+}
+
+/** One dispatch's effect, as a tool value carries it. */
+function writtenBy(outcome: ExecutionOutcome): Written {
+  return { affected: [...outcome.affected], ...(outcome.undoGroupId === undefined ? {} : { undoGroupId: outcome.undoGroupId }) };
+}
+
+/** Each item's write, in order, stopping at the first refusal. */
+function dispatchEach<T>(items: readonly T[], write: (item: T) => Result<ExecutionOutcome, CommandError>): Result<Written, CommandError> {
+  const affected: ToolValue['affected'][number][] = [];
+  let undoGroupId: string | undefined;
+  for (const item of items) {
+    const result = write(item);
+    if (!result.ok) return result;
+    affected.push(...result.value.affected);
+    undoGroupId ??= result.value.undoGroupId;
+  }
+  return ok({ affected, ...(undoGroupId === undefined ? {} : { undoGroupId }) });
+}
+
+/** The verify refusal (agent-harness §7) of a write whose document does not hold what was written. */
+function notHeld(message: string, outcome: ExecutionOutcome): CommandError {
+  return refusal('postcondition', `${message} The undo group is registered and intact, so this is reversible.`, {
+    correctiveHint: 'undo this turn and report the mismatch to the user',
+    details: outcome.undoGroupId === undefined ? {} : { undoGroupId: outcome.undoGroupId },
   });
 }
 
@@ -116,9 +158,9 @@ export function draftModeRefusal(mode: string, body: string): CommandError | und
  * named here, at preflight, so a plan card cannot promise a step the apply would refuse on its way out (bus-05-agent).
  */
 export function sceneDraftPreflight(params: CallParams, state: ProjectState): CommandError | undefined {
-  const node = resolveNode(state, String(params['doc']), DOCUMENT, 'document', 'params.doc');
+  const node = docOf(state, params);
   if (!node.ok) return node.error;
-  const mode = typeof params['mode'] === 'string' ? params['mode'] : 'draft';
+  const mode = modeOf(params);
   return draftModeRefusal(mode, getBody(state, node.value.id));
 }
 
@@ -129,9 +171,9 @@ export function sceneDraftPreflight(params: CallParams, state: ProjectState): Co
 export function sceneApplyPreflight(params: CallParams, state: ProjectState): CommandError | undefined {
   const refused = sceneDraftPreflight(params, state);
   if (refused !== undefined) return refused;
-  const node = resolveNode(state, String(params['doc']), DOCUMENT, 'document', 'params.doc');
+  const node = docOf(state, params);
   if (!node.ok) return node.error;
-  const mode = typeof params['mode'] === 'string' ? params['mode'] : 'draft';
+  const mode = modeOf(params);
   const placed = placement(mode, getBody(state, node.value.id), '', getRevision(state, node.value.id), params['selection'] as TextAnchor | undefined);
   return placed.ok ? undefined : placed.error;
 }
@@ -151,7 +193,7 @@ export function dialogueApplyPreflight(params: CallParams, state: ProjectState):
  */
 function shotsPlanOf(params: CallParams, state: ProjectState, proposal: unknown): Result<DerivePlan, CommandError> | undefined {
   if (proposal === undefined) return undefined;
-  const node = resolveNode(state, String(params['doc']), DOCUMENT, 'document', 'params.doc');
+  const node = docOf(state, params);
   if (!node.ok) return err(node.error);
   const planned = deriveShotsTool({ ...params, doc: node.value.id }, { state, presentAssets: new Set(), proposal });
   return planned.ok ? ok(planned.value.plan) : err(planned.error);
@@ -177,7 +219,7 @@ export function shotsApplyPreflight(params: CallParams, state: ProjectState): Co
   if (!parsed.ok) {
     return refusal('invalid-params', parsed.message, { correctiveHint: 'send the JSON object the brief asks for, with a shots list', target: 'params.reply' });
   }
-  const node = resolveNode(state, String(params['doc']), DOCUMENT, 'document', 'params.doc');
+  const node = docOf(state, params);
   if (!node.ok) return node.error;
   const folderTitle = `${node.value.title}${DERIVE_FOLDER_SUFFIX}`;
   const existing = state.manifest.tree.some((item) => item.type === 'folder' && item.parentId === node.value.parentId && item.title === folderTitle);
@@ -200,7 +242,7 @@ const SCENE_REFUSALS: ReadonlySet<string> = new Set(['not-screenplay', 'doc-orph
  * preflight, so a plan card cannot promise a derive the apply would refuse on its way out (bus-05-agent).
  */
 export function shotsDeriveScenePreflight(params: CallParams, state: ProjectState): CommandError | undefined {
-  const node = resolveNode(state, String(params['doc']), DOCUMENT, 'document', 'params.doc');
+  const node = docOf(state, params);
   if (!node.ok) return node.error;
   const planned = deriveShotsTool({ ...params, doc: node.value.id }, { state, presentAssets: new Set(), proposal: undefined });
   if (planned.ok) return undefined;
@@ -271,13 +313,13 @@ export const sceneDraftPort: ToolPort = (params, context: PortContext) => {
   // port call that still carries `cut: true` is the writer's direct call without that acceptance.
   if (proposal.cut === true) return failure(cutRefusal('scene.draft', 'draft'));
   const { state } = context;
-  const node = resolveNode(state, String(params['doc']), DOCUMENT, 'document', 'params.doc');
+  const node = docOf(state, params);
   if (!node.ok) return failure(node.error);
 
   const docId = node.value.id;
   const body = getBody(state, docId);
   const revision = getRevision(state, docId);
-  const mode = typeof params['mode'] === 'string' ? params['mode'] : 'draft';
+  const mode = modeOf(params);
   const selection = params['selection'] as TextAnchor | undefined;
   const placed = placement(mode, body, proposal.text, revision, selection);
   if (!placed.ok) return failure(placed.error);
@@ -291,22 +333,14 @@ export const sceneDraftPort: ToolPort = (params, context: PortContext) => {
 
   // Verify (agent-harness §7): the body now holds the text where it was placed.
   const expected = body.slice(0, range.from) + text + body.slice(range.to);
-  if (getBody(state, docId) !== expected) {
-    return failure(
-      refusal('postcondition', `the document does not hold the draft where it was placed. The undo group is registered and intact, so this is reversible.`, {
-        correctiveHint: 'undo this turn and report the mismatch to the user',
-        details: result.value.undoGroupId === undefined ? {} : { undoGroupId: result.value.undoGroupId },
-      }),
-    );
-  }
+  if (getBody(state, docId) !== expected) return failure(notHeld('the document does not hold the draft where it was placed.', result.value));
 
   const title = node.value.title;
   const words = wordsOf(proposal.text);
   return ok({
     data: { doc: { id: docId, title }, mode, words, range, revision: getRevision(state, docId) },
     summary: `${mode === 'rewrite_selection' ? 'rewrote a passage of' : mode === 'continue' ? 'continued' : 'drafted'} "${title}" (${words} words)`,
-    affected: [...result.value.affected],
-    ...(result.value.undoGroupId === undefined ? {} : { undoGroupId: result.value.undoGroupId }),
+    ...writtenBy(result.value),
   });
 };
 
@@ -341,22 +375,17 @@ export const synopsisFillPort: ToolPort = (params, context) => {
   }
 
   const rows: { doc: { id: string; title: string }; action: 'create' | 'replace'; words: number }[] = [];
-  const affected: ToolValue['affected'][number][] = [];
-  let undoGroupId: string | undefined;
-  for (const node of nodes) {
+  const written = dispatchEach(nodes, (node) => {
     const synopsis = byId.get(node.id) ?? '';
     const previous = state.manifest.tree.find((candidate) => candidate.id === node.id)?.synopsis ?? '';
-    const result = context.dispatch('binder.setSynopsis', { nodeId: node.id, synopsis });
-    if (!result.ok) return failure(result.error);
-    affected.push(...result.value.affected);
-    undoGroupId ??= result.value.undoGroupId;
     rows.push({ doc: node, action: previous.trim() === '' ? 'create' : 'replace', words: wordsOf(synopsis) });
-  }
+    return context.dispatch('binder.setSynopsis', { nodeId: node.id, synopsis });
+  });
+  if (!written.ok) return failure(written.error);
   return ok({
     data: { rows, count: rows.length },
     summary: `set ${rows.length} ${rows.length === 1 ? 'synopsis' : 'synopses'}`,
-    affected,
-    ...(undoGroupId === undefined ? {} : { undoGroupId }),
+    ...written.value,
   });
 };
 
@@ -394,26 +423,19 @@ export const continuityScanPort: ToolPort = (params, context) => {
  * The scene is named by a resolved id, as the harness resolves a title, and nothing is written until every command has run.
  */
 export const shotsDerivePort: ToolPort = (params, context) => {
-  const node = resolveNode(context.state, String(params['doc']), DOCUMENT, 'document', 'params.doc');
+  const node = docOf(context.state, params);
   if (!node.ok) return failure(node.error);
   if (context.proposal === undefined) return failure(nothingStaged('shots.derive', 'shot list'));
   const planned = deriveShotsTool({ ...params, doc: node.value.id }, { state: context.state, presentAssets: new Set(), proposal: context.proposal });
   if (!planned.ok) return failure(planned.error);
 
-  const affected: ToolValue['affected'][number][] = [];
-  let undoGroupId: string | undefined;
-  for (const command of planned.value.commands) {
-    const result = context.dispatch(command.name, command.params as unknown as CallParams);
-    if (!result.ok) return failure(result.error);
-    affected.push(...result.value.affected);
-    undoGroupId ??= result.value.undoGroupId;
-  }
+  const written = dispatchEach(planned.value.commands, (command) => context.dispatch(command.name, command.params as unknown as CallParams));
+  if (!written.ok) return failure(written.error);
   const { plan } = planned.value;
   return ok({
     data: { folder: plan.folderTitle, scene: plan.sceneTitle, shots: plan.shots.length },
     summary: `derived ${plan.shots.length} ${plan.shots.length === 1 ? 'shot' : 'shots'} for "${plan.sceneTitle}" into "${plan.folderTitle}"`,
-    affected,
-    ...(undoGroupId === undefined ? {} : { undoGroupId }),
+    ...written.value,
   });
 };
 
@@ -431,23 +453,18 @@ export const promptDraftPort: ToolPort = (_params, context) => {
     );
   }
 
-  const affected: ToolValue['affected'][number][] = [];
-  let undoGroupId: string | undefined;
-  for (const write of committed.data.writes) {
+  const written = dispatchEach(committed.data.writes, (write) => {
     const node = nodeById(context.state, write.shotId);
     const stored = node === undefined ? undefined : shotFieldOf(node);
-    const current = typeof stored === 'object' && stored !== null && !Array.isArray(stored) ? (stored as Record<string, unknown>) : null;
+    const current = isRecord(stored) ? stored : null;
     // The whole stored value is written, with the vendor record replaced; `expect` is the value it replaces, so a shot that moved is refused.
-    const result = context.dispatch('shot.setMeta', { nodeId: write.shotId, stored: { ...(current ?? {}), vendorRefs: [...write.vendorRefs] }, expect: current });
-    if (!result.ok) return failure(result.error);
-    affected.push(...result.value.affected);
-    undoGroupId ??= result.value.undoGroupId;
-  }
+    return context.dispatch('shot.setMeta', { nodeId: write.shotId, stored: { ...(current ?? {}), vendorRefs: [...write.vendorRefs] }, expect: current });
+  });
+  if (!written.ok) return failure(written.error);
   return ok({
     data: { vendor: proposal.vendor, writes: committed.data.writes.length },
     summary: committed.summary,
-    affected,
-    ...(undoGroupId === undefined ? {} : { undoGroupId }),
+    ...written.value,
   });
 };
 
@@ -468,19 +485,11 @@ export const dialogueDraftPort: ToolPort = (params, context) => {
   const result = context.dispatchInherited('doc.write', { docId, body, expectedRevision: proposal.revision });
   if (!result.ok) return failure(result.error);
   // Verify (agent-harness §7): the container now holds the Ink it was checked as.
-  if (getBody(context.state, docId) !== body) {
-    return failure(
-      refusal('postcondition', 'the container does not hold the drafted Ink where it was written. The undo group is registered and intact, so this is reversible.', {
-        correctiveHint: 'undo this turn and report the mismatch to the user',
-        details: result.value.undoGroupId === undefined ? {} : { undoGroupId: result.value.undoGroupId },
-      }),
-    );
-  }
+  if (getBody(context.state, docId) !== body) return failure(notHeld('the container does not hold the drafted Ink where it was written.', result.value));
   return ok({
     data: { container: checked.value.data.title, newBeats: checked.value.data.newBeats, warnings: checked.value.data.warnings },
     summary: checked.value.summary,
-    affected: [...result.value.affected],
-    ...(result.value.undoGroupId === undefined ? {} : { undoGroupId: result.value.undoGroupId }),
+    ...writtenBy(result.value),
   });
 };
 
@@ -546,19 +555,17 @@ function linksOf(entries: readonly CodexEntry[]): Map<string, CodexEntryLinks> {
  * Previews — what a card shows for a step, before it runs.
  * ------------------------------------------------------------------ */
 
-/**
- * The card's preview of one staged step. Pure over the state and the proposal, so the card can show
- * exactly what the port will apply: the drafted text, the synopsis rows, or the findings. Undefined
- * for a step with nothing to preview.
- */
-export function previewFor(state: ProjectState, tool: string, params: CallParams, proposal: unknown): unknown {
-  if (tool === 'scene.draft') {
+type Preview = (state: ProjectState, params: CallParams, proposal: unknown) => unknown;
+
+/** Each previewed tool's card view of its staged proposal. Pure over the state and the proposal; undefined when there is nothing to show. */
+const PREVIEWS: Readonly<Record<string, Preview>> = {
+  'scene.draft': (state, params, proposal) => {
     const draft = asSceneProposal(proposal);
-    const node = resolveNode(state, String(params['doc']), DOCUMENT, 'document', 'params.doc');
+    const node = docOf(state, params);
     if (draft === undefined || !node.ok) return undefined;
     const body = getBody(state, node.value.id);
     const selection = params['selection'] as TextAnchor | undefined;
-    const mode = typeof params['mode'] === 'string' ? params['mode'] : 'draft';
+    const mode = modeOf(params);
     // §75's review view diffs the draft against what it changes: nothing for a draft into an empty
     // scene, the join's tail for a continue, and the selection's resolved range — with context — for
     // a rewrite. Resolution here is advisory (the apply resolves again, edit-anchors §3), which the
@@ -594,8 +601,8 @@ export function previewFor(state: ProjectState, tool: string, params: CallParams
       ...(resolution === undefined ? {} : { resolution }),
       ...(selection === undefined ? {} : { selection: { exact: selection.exact, prefix: selection.prefix, suffix: selection.suffix } }),
     };
-  }
-  if (tool === 'synopsis.fill') {
+  },
+  'synopsis.fill': (state, params, proposal) => {
     const batch = asSynopsisProposal(proposal);
     if (batch === undefined) return undefined;
     // Rows follow the step's `docs` order, so the review view's per-row leave-out edit can
@@ -608,33 +615,30 @@ export function previewFor(state: ProjectState, tool: string, params: CallParams
       return { doc: node?.title ?? item.docId, action: previous.trim() === '' ? 'create' : 'replace', synopsis: item.synopsis, words: wordsOf(item.synopsis), previous };
     };
     const ordered: { docId: string; synopsis: string }[] = [];
-    const rest: { docId: string; synopsis: string }[] = [];
     for (const ref of refs) {
       const node = resolveNode(state, ref, DOCUMENT, 'document', 'docs');
       const item = node.ok ? batch.items.find((candidate) => candidate.docId === node.value.id) : undefined;
       if (item !== undefined && !ordered.includes(item)) ordered.push(item);
     }
-    for (const item of batch.items) {
-      if (!ordered.includes(item)) rest.push(item);
-    }
+    const rest = batch.items.filter((item) => !ordered.includes(item));
     return { rows: [...ordered, ...rest].map(rowOf) };
-  }
-  if (tool === 'continuity.scan') {
+  },
+  'continuity.scan': (_state, _params, proposal) => {
     const found = asFindingsProposal(proposal);
     return found === undefined ? undefined : { findings: found.findings };
-  }
-  if (tool === 'dialogue.draft') {
-    // The drafted Ink and what the dialogue module says about it, as the card shows it (dialogue-narrative.md §7).
+  },
+  // The drafted Ink and what the dialogue module says about it, as the card shows it (dialogue-narrative.md §7).
+  'dialogue.draft': (state, params, proposal) => {
     const drafted = proposal as { readonly ink?: unknown } | undefined;
     if (typeof drafted?.ink !== 'string') return undefined;
     const checked = dialogueDraftTool(params, { state, proposal: { ink: drafted.ink } });
     if (!checked.ok) return undefined;
     const { title, newBeats, warnings, containerId } = checked.value.data;
     return { container: title, ink: drafted.ink, newBeats, warnings, before: getBody(state, containerId) };
-  }
-  if (tool === 'shots.derive') {
-    // The shot list and the storyboard folder an approved derive creates (storyboard.md §4), planned from the staged proposal. A plan the
-    // storyboard module refuses has no list here: its preflight names the refusal on the step.
+  },
+  // The shot list and the storyboard folder an approved derive creates (storyboard.md §4), planned from the staged proposal. A plan the
+  // storyboard module refuses has no list here: its preflight names the refusal on the step.
+  'shots.derive': (state, params, proposal) => {
     const planned = shotsPlanOf(params, state, proposal);
     if (planned === undefined || !planned.ok) return undefined;
     const plan = planned.value;
@@ -644,8 +648,8 @@ export function previewFor(state: ProjectState, tool: string, params: CallParams
       lines: plan.treeDiff,
       notes: plan.notes,
     };
-  }
-  if (tool === 'pictures.transcribe') {
+  },
+  'pictures.transcribe': (_state, _params, proposal) => {
     const plan = proposal as (PictureTranscriptionPlan & { readonly routes?: unknown; readonly routeCosts?: unknown }) | undefined;
     if (plan?.kind !== 'pictures.transcribe' || !Array.isArray(plan.pages)) return undefined;
     return {
@@ -653,9 +657,9 @@ export function previewFor(state: ProjectState, tool: string, params: CallParams
       ...(plan.routes === undefined ? {} : { routes: plan.routes }),
       ...(plan.routeCosts === undefined ? {} : { routeCosts: plan.routeCosts }),
     };
-  }
-  if (tool === 'coherence.review') {
-    // The review's plan (coherence.md §7 tool 16): the documents it reads, its cost bound and the first prompt, as the card shows them.
+  },
+  // The review's plan (coherence.md §7 tool 16): the documents it reads, its cost bound and the first prompt, as the card shows them.
+  'coherence.review': (_state, _params, proposal) => {
     const plan = proposal as ReviewPlan | undefined;
     if (plan === undefined || !Array.isArray(plan.documents)) return undefined;
     return {
@@ -672,6 +676,14 @@ export function previewFor(state: ProjectState, tool: string, params: CallParams
       overGuard: plan.overGuard,
       promptPreview: plan.promptPreview,
     };
-  }
-  return undefined;
+  },
+};
+
+/**
+ * The card's preview of one staged step. Pure over the state and the proposal, so the card can show
+ * exactly what the port will apply: the drafted text, the synopsis rows, or the findings. Undefined
+ * for a step with nothing to preview.
+ */
+export function previewFor(state: ProjectState, tool: string, params: CallParams, proposal: unknown): unknown {
+  return Object.hasOwn(PREVIEWS, tool) ? PREVIEWS[tool]?.(state, params, proposal) : undefined;
 }

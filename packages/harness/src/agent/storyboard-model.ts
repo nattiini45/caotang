@@ -10,14 +10,13 @@ import { nodeById, type ProjectState } from '@caotang/store';
 import { isShotNode, readShotMeta, shotFieldOf, type DeriveGranularity } from '@caotang/storyboard';
 import { VIDEO_MODES, type CoveredScript, type PromptModel, type ShotNode, type StoryboardSnapshot, type VideoShotRef } from '@caotang/video-prompt-pack';
 
+import { isRecord } from '../util.js';
 import { stripJsonCodeFence } from './json-fence.js';
 import { DRAFT_SYSTEM_PREFIX } from './protocol.js';
 
 /** A stored prompt record the engine can read: a vendor, a mode from the closed list, and a prompt object. Anything else is left out. */
 function isPromptRecord(value: unknown): value is VideoShotRef {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-  const record = value as Record<string, unknown>;
-  return typeof record['vendor'] === 'string' && (VIDEO_MODES as readonly unknown[]).includes(record['mode']) && typeof record['prompt'] === 'object' && record['prompt'] !== null;
+  return isRecord(value) && typeof value['vendor'] === 'string' && (VIDEO_MODES as readonly unknown[]).includes(value['mode']) && typeof value['prompt'] === 'object' && value['prompt'] !== null;
 }
 
 /**
@@ -91,10 +90,10 @@ export function parseDeriveReply(text: string): { readonly ok: true; readonly va
   } catch {
     return { ok: false, message: 'the reply was not JSON: reply with an object that holds a "shots" list, and nothing else' };
   }
-  if (typeof value !== 'object' || value === null || Array.isArray(value) || !Array.isArray((value as { shots?: unknown }).shots)) {
+  if (!isRecord(value) || !Array.isArray(value['shots'])) {
     return { ok: false, message: 'the reply has no "shots" list: reply with an object whose "shots" holds one object per shot' };
   }
-  return { ok: true, value: { shots: (value as { shots: unknown[] }).shots } };
+  return { ok: true, value: { shots: value['shots'] } };
 }
 
 /** The model adapter the prompt-pack engine calls, over one generation of the turn (`complete`), so every request counts against the turn. */

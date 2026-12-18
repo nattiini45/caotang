@@ -6,22 +6,15 @@
 import { describe, expect, it } from 'vitest';
 
 import { err, ok } from '@caotang/bus';
-import {
-  createGateway,
-  createKeyStore,
-  createManualClock,
-  createMemoryVaultPort,
-  createProfileStore,
-  type ChatRequest,
-  type Gateway,
-  type ImagePart,
-} from '@caotang/gateway';
-import { createMockProvider, userTextOf, type MockScript } from '@caotang/gateway/mock';
+import type { ChatRequest, Gateway, ImagePart } from '@caotang/gateway';
+import { userTextOf, type MockScript } from '@caotang/gateway/mock';
 
-import { createAgentSession, createPictureOutbox, type AsyncToolPort, type PictureOutbox } from '../../src/index.js';
+import { createPictureOutbox, type AgentSessionOptions, type AsyncToolPort, type Harness, type PictureOutbox } from '../../src/index.js';
 import { refusal } from '../../src/errors.js';
 import { makeHarness } from '../fixtures.js';
+import { mockGateway, recorded } from './gateway.js';
 import { answer, steps, transcript } from './scripts.js';
+import { sessionFixture } from './session.js';
 
 /** A well-formed image part: the gateway checks the signature, size and hash shape, not the hash's value. */
 function image(caption: string): ImagePart {
@@ -33,13 +26,11 @@ function image(caption: string): ImagePart {
 }
 
 /** The real gateway over a vision-capable mock, with native tools on only for the native-wire test. */
-async function pictureGateway(scripts: readonly MockScript[], native: boolean): Promise<Gateway> {
-  const clock = createManualClock(0);
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  await profiles.create({ name: 'Mock', kind: 'mock', isActive: true });
-  return createGateway({ profiles, keys, clock, mock: createMockProvider({ scripts: [...scripts], capsTools: native, capsVision: true }) });
-}
+const pictureGateway = (scripts: readonly MockScript[], native: boolean): Promise<Gateway> => mockGateway(scripts, undefined, { tools: native, vision: true });
+
+/** A session that cancels every card; `asked` is every card it was asked about. */
+const cancelling = (harness: Harness, gateway: Gateway, session: Partial<AgentSessionOptions>) =>
+  sessionFixture({ harness, gateway, context: false, decide: () => ({ action: 'cancel' }), session });
 
 function viewPort(outbox: PictureOutbox, calls: string[]): AsyncToolPort {
   return async (params, context) => {
@@ -75,17 +66,7 @@ describe('pictures.view in the agent loop', () => {
       ],
       false,
     );
-    let decisions = 0;
-    const session = createAgentSession({
-      harness,
-      gateway,
-      pictureOutbox: outbox,
-      decide: async () => {
-        decisions += 1;
-        return { action: 'cancel' };
-      },
-      sessionId: 'picture-json',
-    });
+    const { session, asked } = await cancelling(harness, gateway, { pictureOutbox: outbox, sessionId: 'picture-json' });
 
     const report = await session.submit(intent);
     expect(report.status).toBe('replied');
@@ -94,7 +75,7 @@ describe('pictures.view in the agent loop', () => {
       ['pictures.view', 'ok'],
     ]);
     expect(calls).toEqual(['a_0000000001', 'a_0000000002']);
-    expect(decisions).toBe(0);
+    expect(asked).toHaveLength(0);
 
     const followUp = seen[1];
     const result = followUp?.messages.at(-2);
@@ -122,31 +103,14 @@ describe('pictures.view in the agent loop', () => {
               toolCalls: [{ id: 'view-1', name: 'pictures.view', argumentsJson: JSON.stringify({ assetIds: ['a_0000000001'] }) }],
             },
     };
-    const base = await pictureGateway([script], true);
     const seen: ChatRequest[] = [];
-    const gateway: Gateway = {
-      ...base,
-      complete: (request, signal) => {
-        seen.push(request);
-        return base.complete(request, signal);
-      },
-    };
-    let decisions = 0;
-    const session = createAgentSession({
-      harness,
-      gateway,
-      pictureOutbox: outbox,
-      decide: async () => {
-        decisions += 1;
-        return { action: 'cancel' };
-      },
-      sessionId: 'picture-native',
-    });
+    const gateway = recorded(await pictureGateway([script], true), seen);
+    const { session, asked } = await cancelling(harness, gateway, { pictureOutbox: outbox, sessionId: 'picture-native' });
 
     const report = await session.submit(intent);
     expect(report.status).toBe('replied');
     expect(report.trace.map((row) => [row.tool, row.outcome])).toEqual([['pictures.view', 'ok']]);
-    expect(decisions).toBe(0);
+    expect(asked).toHaveLength(0);
 
     const followUp = seen.filter((request) => (request.tools?.length ?? 0) > 0)[1];
     const result = followUp?.messages.at(-2);
@@ -183,7 +147,7 @@ describe('pictures.view in the agent loop', () => {
       ],
       false,
     );
-    const session = createAgentSession({ harness, gateway, pictureOutbox: outbox, decide: async () => ({ action: 'cancel' }), sessionId: 'picture-stop' });
+    const { session } = await cancelling(harness, gateway, { pictureOutbox: outbox, sessionId: 'picture-stop' });
 
     const report = await session.submit(intent, { signal: abort.signal });
     expect(report.status).toBe('cancelled');
@@ -202,7 +166,7 @@ describe('pictures.view in the agent loop', () => {
     const gateway = await pictureGateway([
       transcript(intent, [steps({ tool: 'pictures.view', params: { assetIds: ['a_0000000001'] }, expect: 'the picture' })]),
     ], false);
-    const session = createAgentSession({ harness, gateway, decide: async () => ({ action: 'cancel' }), sessionId: 'picture-read-stop' });
+    const { session } = await cancelling(harness, gateway, { sessionId: 'picture-read-stop' });
 
     const report = await session.submit(intent, { signal: abort.signal });
     expect(report.status).toBe('cancelled');

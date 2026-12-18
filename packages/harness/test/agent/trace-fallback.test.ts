@@ -4,55 +4,42 @@
  * the same records it always did, and nothing about a switch.
  */
 
-import { describe, expect, it, vi } from 'vitest';
-import {
-  createGateway,
-  createKeyStore,
-  createManualClock,
-  createMemoryVaultPort,
-  createProfileStore,
-  type FetchLike,
-} from '@caotang/gateway';
+import { describe, expect, it } from 'vitest';
+import type { ProfileView } from '@caotang/gateway';
 
 import { traceGateway, type TraceInput } from '../../src/index.js';
+import { endpointGateway, NO_RETRY } from './gateway.js';
+import { limited, textReply } from './http.js';
 
 type RequestInput = Extract<TraceInput, { kind: 'model.request' }>;
 type ResponseInput = Extract<TraceInput, { kind: 'model.response' }>;
 
 const KEY = 'test-key';
 
-const chunk = (part: object, finish: string | null, usage?: object): string =>
-  `data: ${JSON.stringify({ id: 'x', object: 'chat.completion.chunk', choices: [{ index: 0, delta: part, finish_reason: finish }], usage })}\n\n`;
-
-const done = (text: string): Response =>
-  new Response(chunk({ role: 'assistant', content: text }, null) + chunk({}, 'stop', { prompt_tokens: 20, completion_tokens: 5 }) + 'data: [DONE]\n\n', {
-    status: 200,
-    headers: { 'content-type': 'text/event-stream' },
-  });
-
-const limited = (): Response => new Response(JSON.stringify({ error: { message: 'slow down' } }), { status: 429, headers: { 'content-type': 'application/json' } });
+const done = (text: string): Response => textReply(text, { promptTokens: 20, completionTokens: 5 });
 
 /** Two profiles — a role's primary and the one the writer listed — and a gateway whose trace goes to `records`. */
 async function routed(replies: (() => Response)[], fallbacks: boolean) {
-  const keys = createKeyStore(createMemoryVaultPort());
-  const profiles = createProfileStore({ keys });
-  const primary = await profiles.create({ name: 'First', kind: 'endpoint', baseUrl: 'https://a.example/v1', apiKey: KEY, defaultModel: 'model-a', isActive: true });
-  const second = await profiles.create({ name: 'Second', kind: 'endpoint', baseUrl: 'https://b.example/v1', apiKey: KEY, defaultModel: 'model-b' });
   const records: TraceInput[] = [];
   const sink = { write: (record: TraceInput) => { records.push(record); } };
-  const fetch = vi.fn<FetchLike>(async () => (replies.shift() ?? (() => done('extra')))());
-  const gateway = createGateway({
-    profiles,
-    keys,
-    clock: createManualClock(0),
-    fetch,
-    retry: { maxRetries: 0, delaysMs: [0], jitter: 0 },
-    roles: {
-      resolve: (role) => (role === 'chat' ? { profileId: primary.id, model: 'model-a', ...(fallbacks ? { fallbacks: [{ profileId: second.id }] } : {}) } : undefined),
-      allowed: () => [primary.id, second.id],
+  const { gateway, views } = await endpointGateway({
+    profiles: [
+      { name: 'First', kind: 'endpoint', baseUrl: 'https://a.example/v1', apiKey: KEY, defaultModel: 'model-a', isActive: true },
+      { name: 'Second', kind: 'endpoint', baseUrl: 'https://b.example/v1', apiKey: KEY, defaultModel: 'model-b' },
+    ],
+    replies,
+    otherwise: () => done('extra'),
+    retry: NO_RETRY,
+    roles: (views) => {
+      const [primary, second] = views as readonly [ProfileView, ProfileView];
+      return {
+        resolve: (role) => (role === 'chat' ? { profileId: primary.id, model: 'model-a', ...(fallbacks ? { fallbacks: [{ profileId: second.id }] } : {}) } : undefined),
+        allowed: () => [primary.id, second.id],
+      };
     },
     observe: traceGateway(sink),
   });
+  const [primary, second] = views as readonly [ProfileView, ProfileView];
   const text = await (async () => {
     let said = '';
     for await (const part of gateway.complete({ messages: [{ role: 'user', content: 'One request.' }], role: 'chat' })) said += part.delta ?? '';

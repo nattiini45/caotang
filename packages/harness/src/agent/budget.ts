@@ -288,6 +288,13 @@ export function createBudgetMeter(limits: RunLimits = {}, options: BudgetMeterOp
     if (reservation.price !== undefined) costUsd = (costUsd ?? 0) + costOf(reservation.price, used.promptTokens, used.completionTokens);
   };
 
+  const hold = (call: Omit<Reservation, 'id'>): Reservation => {
+    sequence += 1;
+    const reservation: Reservation = { id: `reservation-${sequence}`, ...call };
+    held.set(reservation.id, reservation);
+    return reservation;
+  };
+
   const meter: BudgetMeter = {
     limits,
     signal: controller.signal,
@@ -307,11 +314,8 @@ export function createBudgetMeter(limits: RunLimits = {}, options: BudgetMeterOp
       if (time !== undefined) return err(time);
       const stop = exceeds(call, true);
       if (stop !== undefined) return err(stop);
-      sequence += 1;
-      const reservation: Reservation = { id: `reservation-${sequence}`, ...call };
-      held.set(reservation.id, reservation);
       modelCalls += 1;
-      return ok(reservation);
+      return ok(hold(call));
     },
 
     renew(reservation, usage, estimate, call) {
@@ -321,10 +325,7 @@ export function createBudgetMeter(limits: RunLimits = {}, options: BudgetMeterOp
       if (held.delete(reservation.id)) settleInto(reservation, usage, estimate);
       const stop = exceeds(call, false);
       if (stop !== undefined) return err(stop);
-      sequence += 1;
-      const next: Reservation = { id: `reservation-${sequence}`, ...call };
-      held.set(next.id, next);
-      return ok(next);
+      return ok(hold(call));
     },
 
     release(reservation) {
@@ -406,6 +407,22 @@ const RAISE: Readonly<Partial<Record<BudgetDimension, string>>> = {
   'active-time': 'time',
 };
 
+/** The reason a run that met each limit gives; a limit not listed is named by its dimension. */
+const LIMIT_REASONS: Readonly<Partial<Record<BudgetDimension, (stop: BudgetStop) => string>>> = {
+  'model-calls': (stop) => `the run made ${stop.limit} model calls, which is its limit, so it stopped before another`,
+  tokens: (stop) =>
+    stop.needed === undefined
+      ? `the run used ${stop.spent} of its ${stop.limit} tokens, so it stopped`
+      : `the next model call could use up to ${stop.needed} tokens in all, past the run’s limit of ${stop.limit} (${stop.spent} used), so it was not sent`,
+  cost: (stop) =>
+    stop.needed === undefined
+      ? `the run spent ${dollars(stop.spent)} of its ${dollars(stop.limit)}, so it stopped`
+      : `the next model call could cost up to ${dollars(stop.needed)} in all, past the run’s limit of ${dollars(stop.limit)} (${dollars(stop.spent)} spent), so it was not sent`,
+  steps: (stop) => `the run applied ${stop.spent} of its ${stop.limit} steps, so it stopped before another`,
+  'active-time': (stop) => `the run worked for ${durationOf(stop.limit)}, which is its time limit, so it stopped`,
+  deadline: () => 'the run’s deadline passed, so it stopped',
+};
+
 /**
  * What a turn that ran into a run limit says, and the options it offers. A call that was refused names what it would have needed,
  * so a limit the writer reads is never a surprise. `profile` names the profile an unpriced cost limit cannot be counted on.
@@ -420,34 +437,8 @@ export function runLimitWords(stop: BudgetStop, profile?: string): { readonly re
   }
   const raise = RAISE[stop.dimension];
   const options = [raise === undefined ? 'send the request again after the deadline is moved' : `raise the ${raise} limit in Settings › Agent, then send the request again`, keep];
-  switch (stop.dimension) {
-    case 'model-calls':
-      return { reason: `the run made ${stop.limit} model calls, which is its limit, so it stopped before another`, options };
-    case 'tokens':
-      return {
-        reason:
-          stop.needed === undefined
-            ? `the run used ${stop.spent} of its ${stop.limit} tokens, so it stopped`
-            : `the next model call could use up to ${stop.needed} tokens in all, past the run’s limit of ${stop.limit} (${stop.spent} used), so it was not sent`,
-        options,
-      };
-    case 'cost':
-      return {
-        reason:
-          stop.needed === undefined
-            ? `the run spent ${dollars(stop.spent)} of its ${dollars(stop.limit)}, so it stopped`
-            : `the next model call could cost up to ${dollars(stop.needed)} in all, past the run’s limit of ${dollars(stop.limit)} (${dollars(stop.spent)} spent), so it was not sent`,
-        options,
-      };
-    case 'steps':
-      return { reason: `the run applied ${stop.spent} of its ${stop.limit} steps, so it stopped before another`, options };
-    case 'active-time':
-      return { reason: `the run worked for ${durationOf(stop.limit)}, which is its time limit, so it stopped`, options };
-    case 'deadline':
-      return { reason: 'the run’s deadline passed, so it stopped', options };
-    default:
-      return { reason: `the run reached its ${stop.dimension} limit of ${stop.limit}, so it stopped`, options };
-  }
+  const reason = LIMIT_REASONS[stop.dimension]?.(stop) ?? `the run reached its ${stop.dimension} limit of ${stop.limit}, so it stopped`;
+  return { reason, options };
 }
 
 /** What the planner is told when a plan has more write steps than the run may still apply. */
