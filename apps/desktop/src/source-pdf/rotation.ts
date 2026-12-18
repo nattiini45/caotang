@@ -2,8 +2,13 @@
 
 import type { SourceRect } from '@caotang/sources';
 
+/** A rotation in degrees as a turn in [0, 360). */
+function turn(rotation: number): number {
+  return ((rotation % 360) + 360) % 360;
+}
+
 function point(x: number, y: number, rotation: number): readonly [number, number] {
-  switch (((rotation % 360) + 360) % 360) {
+  switch (turn(rotation)) {
     case 90: return [1 - y, x];
     case 180: return [1 - x, 1 - y];
     case 270: return [y, 1 - x];
@@ -32,5 +37,5 @@ export function rotateRect(rect: SourceRect, rotation: number): SourceRect {
 
 /** Rotate one painted selection rectangle back into the page's own unrotated fractions. */
 export function unrotateRect(rect: SourceRect, rotation: number): SourceRect {
-  return rotateRect(rect, (360 - (((rotation % 360) + 360) % 360)) % 360);
+  return rotateRect(rect, turn(-rotation));
 }

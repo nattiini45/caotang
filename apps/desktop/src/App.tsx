@@ -3,7 +3,7 @@
  * projects screen or the writing shell for the one project that is open.
  *
  * Switching projects settles the one being left before it closes, so no keystroke is lost on the way out. Leaving the shell
- * is gated on the same check (see `Workspace`). Opening a project asks the browser to keep its storage (ui-modules §5.3).
+ * is gated on the same check (see `Workspace`).
  */
 
 import { t } from '@lingui/core/macro';
@@ -18,6 +18,7 @@ import { nativeTrayHidden, publishNativeState, readNativeTimeZone, subscribeNati
 import { languageRevision, subscribeLanguage } from './i18n/language.js';
 import { openDemoSample, openFolder, type Opened } from './app/lifecycle.js';
 import type { HostedProjectSource } from './app/studio-host.js';
+import { messageOf } from '@caotang/ids';
 import type { RuntimeStore } from '@caotang/store';
 import { hostedProject, hostedProjectRevision, subscribeHostedProject } from './app/studio-host.js';
 import { forgetHostedTarget, hostedTargetFor } from './app/hosted-target.js';
@@ -58,10 +59,8 @@ export function App(): ReactNode {
   // The session in view, mirrored in a ref so the test hook and the switch logic read the current one without re-rendering for it.
   const current = useRef<ProjectSession | null>(null);
   const serial = useRef(0);
-  // A switch activates in place; re-rendering the tree keeps the editor, its journal and every open
-  // card exactly where they are (i18n.md §3.3: no reload).
-  // The menu and the tray are worded by this render, so a language switched in place has to reach them: the value is read here and
-  // named in the publish effect below, which is what republishes when it changes.
+  // A language switch re-renders the tree in place (i18n.md §3.3: no reload). The menu and the tray are worded by this render, so the
+  // publish effect below names the revision and republishes when it changes.
   const language = useSyncExternalStore(subscribeLanguage, languageRevision);
 
   useEffect(() => {
@@ -122,7 +121,7 @@ export function App(): ReactNode {
         show(opened);
       }, reread);
     }).catch((error: unknown) => {
-      if (token === serial.current) setNotice(couldNotOpen(error));
+      if (token === serial.current) setNotice(t`The project could not be opened: ${{ error: messageOf(error) }}`);
     });
   };
 
@@ -163,7 +162,7 @@ export function App(): ReactNode {
       setNotice(t`Caotang needs an answer to open this folder, so it is not reopened here. Open it from the projects list.`);
     }).catch((error: unknown) => {
       if (token !== serial.current) return;
-      setNotice(t`The project folder could not be reopened: ${{ error: error instanceof Error ? error.message : String(error) }}`);
+      setNotice(t`The project folder could not be reopened: ${{ error: messageOf(error) }}`);
     });
   };
 
@@ -180,12 +179,8 @@ export function App(): ReactNode {
    */
   const closeSession = (leaving: ProjectSession): void => {
     void leaving.closeSafely().catch((error: unknown) => {
-      const errorText = error instanceof Error ? error.message : String(error);
-      setNotice(t`The writing session could not be recorded: ${{ error: errorText }}`);
-    }).finally(() => {
-      hostedTargetFor(leaving.projectId)?.detach();
-      forgetHostedTarget(leaving.projectId);
-    });
+      setNotice(t`The writing session could not be recorded: ${{ error: messageOf(error) }}`);
+    }).finally(() => releaseHostedTarget(leaving.projectId));
   };
 
   /**
@@ -202,10 +197,7 @@ export function App(): ReactNode {
         show({ session, notices: [], droppedFields: [], copiedFrom: null });
         setStartIntent({ intent, serial: serial.current });
       },
-      (error: unknown) => {
-        const errorText = error instanceof Error ? error.message : String(error);
-        setNotice(t`The sample could not be opened: ${{ error: errorText }}`);
-      },
+      (error: unknown) => setNotice(t`The sample could not be opened: ${{ error: messageOf(error) }}`),
     ).finally(() => demo.settled());
   };
 
@@ -219,15 +211,13 @@ export function App(): ReactNode {
     if (boot.kind !== 'ready') return;
     const source = hostedProject();
     if (source === null) {
-      // The host took the project away: the serial cancels an open still on its way, and a session opened from one is closed.
-      // The serial cancels an open still on its way whether or not one has been shown yet, and a session opened from one is
-      // closed. The project's target stops following this browser's saves, so nothing reaches the account after the lock.
+      // The host took the project away: the serial cancels an open still on its way whether or not one has been shown yet, and a
+      // session opened from one is closed. Its target stops following this browser's saves, so nothing reaches the account after the lock.
       const shown = hostedOpen.current;
       hostedOpen.current = null;
       serial.current += 1;
       if (shown === null) return;
-      hostedTargetFor(shown)?.detach();
-      forgetHostedTarget(shown);
+      releaseHostedTarget(shown);
       goHome();
       return;
     }
@@ -282,9 +272,10 @@ export function App(): ReactNode {
   return <NoProject home={home} store={store} services={services} onOpened={show} />;
 }
 
-/** The sentence a hosted opening that failed is said with: one place, so its translator comment stays one place too. */
-function couldNotOpen(error: unknown): string {
-  return t`The project could not be opened: ${{ error: error instanceof Error ? error.message : String(error) }}`;
+/** A hosted project's target stops following this browser's saves. */
+function releaseHostedTarget(projectId: string): void {
+  hostedTargetFor(projectId)?.detach();
+  forgetHostedTarget(projectId);
 }
 
 /**

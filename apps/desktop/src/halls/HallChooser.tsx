@@ -33,7 +33,6 @@ function nameIn(names: Readonly<Record<string, { readonly name: string }>>, lang
 
 export function HallChooser({ value, onChange, disabled, language }: HallChooserProps) {
   const [halls, setHalls] = useState<readonly { readonly id: string; readonly name: string; readonly starters: readonly { readonly id: string; readonly name: string }[] }[] | null>(null);
-  const [unavailable, setUnavailable] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -46,7 +45,6 @@ export function HallChooser({ value, onChange, disabled, language }: HallChooser
           starters: entry.starters.map((starter) => ({ id: starter.id, name: nameIn(starter.titles, language) ?? starter.id })),
         })),
       );
-      setUnavailable(list.length === 0);
     });
     return () => {
       live = false;
@@ -55,6 +53,7 @@ export function HallChooser({ value, onChange, disabled, language }: HallChooser
 
   // The halls arrive after the first paint, and their order is the index's: Blank, then each hall with its default starter.
   const chosen = value === null ? undefined : halls?.find((hall) => hall.id === value.hallId);
+  const unavailable = halls?.length === 0;
 
   return (
     <fieldset className="hall-chooser" disabled={disabled}>
