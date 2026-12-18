@@ -1,7 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { smallTargets } from './a11y-support.js';
 import { NO_PIN } from './classic-pin.js';
-import { waitForSaved } from './support.js';
+import { dismissStorageNotice, storageKept } from './modern-support.js';
+import { newScene, waitForSaved } from './support.js';
 
 /**
  * Modern's narrow layout (modern-interface.md §13, §9.2, §9.5, §9.7; M11, #312), below 960 px: the page full-bleed with a small margin,
@@ -41,20 +43,23 @@ async function modern(page: Page, size: { width: number; height: number }): Prom
   await page.addInitScript(() => localStorage.setItem('caotang.interface', 'modern'));
 }
 
-/** A project made from the projects screen, with the narrow Modern shell showing and the storage notice out of the way. */
-async function newProject(page: Page, size: { width: number; height: number } = PHONE, name = 'Phone Book'): Promise<void> {
-  await modern(page, size);
+/** A project made from the projects screen, the Modern stage showing; then the storage notice dismissed (`shown`: it must be there). */
+async function created(page: Page, name: string, banner: 'if-shown' | 'shown'): Promise<void> {
   await page.goto('/');
   await page.getByLabel('Project name').fill(name);
   await page.getByRole('button', { name: 'Create project' }).click();
   await expect(page.getByTestId('modern-stage')).toBeVisible();
-  await expect(binderButton(page)).toBeVisible();
+  if (banner === 'if-shown') await expect(binderButton(page)).toBeVisible();
   await waitForSaved(page);
-  const banner = page.getByTestId('storage-banner');
-  if (await banner.isVisible()) {
-    await banner.getByRole('button', { name: 'Dismiss' }).click();
-    await expect(banner).toBeHidden();
-  }
+  const notice = page.getByTestId('storage-banner');
+  if (banner === 'shown') await expect(notice).toBeVisible();
+  await dismissStorageNotice(page);
+}
+
+/** A project made from the projects screen, with the narrow Modern shell showing and the storage notice out of the way. */
+async function newProject(page: Page, size: { width: number; height: number } = PHONE, name = 'Phone Book'): Promise<void> {
+  await modern(page, size);
+  await created(page, name, 'if-shown');
 }
 
 /** Taps where touch is emulated, clicks where it is not (a local run in a desktop browser); at `position` when given. */
@@ -73,10 +78,7 @@ async function openDrawer(page: Page): Promise<void> {
 /** A chapter and a scene made in the drawer, then the drawer closed by choosing the scene. */
 async function sceneInDrawer(page: Page, title: string): Promise<void> {
   await openDrawer(page);
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: `Rename Untitled` }).fill(title);
-  await page.keyboard.press('Enter');
+  await newScene(page, title);
   await press(page, tree(page).locator('.row-title', { hasText: title }));
   await expect(drawer(page)).toHaveAttribute('data-state', 'closed');
   await expect(page.getByRole('textbox', { name: 'Document text' })).toBeVisible();
@@ -99,29 +101,34 @@ function isInert(locator: Locator): Promise<boolean> {
   return locator.evaluate((element) => element.closest('[inert]') !== null);
 }
 
-/** The controls on screen smaller than 44 by 44 px (as e2e/mobile-shell.spec.ts measures them), one line each. */
-async function smallTargets(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
-    const found: string[] = [];
-    const selector =
-      'button, [role=tab], [role=radio], [role=menuitem], [role=menuitemradio], [role=treeitem], select, summary, textarea, input:not([type=hidden]):not([type=file])';
-    for (const element of Array.from(document.querySelectorAll<HTMLElement>(selector))) {
-      if (element.closest('[inert]') !== null || element.classList.contains('visually-hidden')) continue;
-      const style = getComputedStyle(element);
-      if (style.visibility === 'hidden' || style.display === 'none') continue;
-      const inSentence = [element.previousSibling, element.nextSibling].some((side) => side?.nodeType === Node.TEXT_NODE && (side.textContent ?? '').trim() !== '');
-      if (inSentence) continue;
-      const label = element instanceof HTMLInputElement && (element.type === 'checkbox' || element.type === 'radio') ? element.closest('label') : null;
-      const box = (label ?? element).getBoundingClientRect();
-      if (box.width === 0 || box.height === 0) continue;
-      if (box.right < 0 || box.left > window.innerWidth || box.bottom < 0 || box.top > window.innerHeight) continue;
-      if (box.width < 43.5 || box.height < 43.5) {
-        const name = element.getAttribute('aria-label') ?? element.textContent ?? '';
-        found.push(`${element.tagName.toLowerCase()}.${element.className} "${name.trim().slice(0, 40)}" ${Math.round(box.width)}x${Math.round(box.height)}`);
-      }
-    }
-    return found;
-  });
+/** A panel of the narrow layout: what opens it, how it reads open and closed, and where a tap on the scrim beside it lands. */
+interface NarrowPanel {
+  readonly opener: Locator;
+  readonly close: Locator;
+  readonly scrimAt: { x: number; y: number };
+  opened(): Promise<void>;
+  closed(): Promise<void>;
+}
+
+/** Close, a tap on the scrim beside the panel and Escape from the keyboard each close it, and focus goes back to its opener. */
+async function closesThreeWays(page: Page, panel: NarrowPanel): Promise<void> {
+  await press(page, panel.close);
+  await panel.closed();
+  await expect(panel.opener).toBeFocused();
+  expect(await isInert(pageMain(page))).toBe(false);
+
+  await press(page, panel.opener);
+  await panel.opened();
+  await press(page, scrim(page), panel.scrimAt);
+  await panel.closed();
+  await expect(panel.opener).toBeFocused();
+
+  await panel.opener.focus();
+  await page.keyboard.press('Enter');
+  await panel.opened();
+  await page.keyboard.press('Escape');
+  await panel.closed();
+  await expect(panel.opener).toBeFocused();
 }
 
 /** Everything a box needs to be fully on screen. */
@@ -214,27 +221,20 @@ test.describe('the Modern binder drawer', () => {
       expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
       expect(await smallTargets(page)).toEqual([]);
 
-      // Close.
-      await press(page, page.getByTestId('modern-drawer-close'));
-      await expect(drawer(page)).toHaveAttribute('data-state', 'closed');
-      await expect(binderButton(page)).toBeFocused();
-      expect(await isInert(pageMain(page))).toBe(false);
-      await expect(scrim(page)).not.toHaveClass(/is-open/);
-
-      // The scrim, tapped beside the drawer.
-      await openDrawer(page);
-      await press(page, scrim(page), { x: size.width - 12, y: Math.round(size.height / 2) });
-      await expect(drawer(page)).toHaveAttribute('data-state', 'closed');
-      await expect(binderButton(page)).toBeFocused();
-
-      // Escape, from the keyboard.
-      await binderButton(page).focus();
-      await page.keyboard.press('Enter');
-      await expect(drawer(page)).toHaveAttribute('data-state', 'open');
-      await expect(page.getByRole('tab', { name: 'Binder' })).toBeFocused();
-      await page.keyboard.press('Escape');
-      await expect(drawer(page)).toHaveAttribute('data-state', 'closed');
-      await expect(binderButton(page)).toBeFocused();
+      await closesThreeWays(page, {
+        opener: binderButton(page),
+        close: page.getByTestId('modern-drawer-close'),
+        scrimAt: { x: size.width - 12, y: Math.round(size.height / 2) },
+        opened: async () => {
+          await expect(drawer(page)).toHaveAttribute('data-state', 'open');
+          await expect(page.getByRole('tab', { name: 'Binder' })).toBeFocused();
+          await expect(tree(page)).toBeVisible();
+        },
+        closed: async () => {
+          await expect(drawer(page)).toHaveAttribute('data-state', 'closed');
+          await expect(scrim(page)).not.toHaveClass(/is-open/);
+        },
+      });
     });
   }
 
@@ -316,26 +316,14 @@ test.describe('Scene info, the bottom sheet', () => {
       expect(Math.round(box?.width ?? 0)).toBe(size.width - 2 * GUTTER);
       expect(await smallTargets(page)).toEqual([]);
 
-      // Close.
-      await press(page, sceneInfo(page).getByRole('button', { name: 'Close', exact: true }));
-      await expect(sceneInfo(page)).toBeHidden();
-      await expect(capsule(page)).toBeFocused();
-      expect(await isInert(pageMain(page))).toBe(false);
-
-      // The scrim, tapped above the sheet.
-      await press(page, capsule(page));
-      await expect(sceneInfo(page)).toBeVisible();
-      await press(page, scrim(page), { x: Math.round(size.width / 2), y: 12 });
-      await expect(sceneInfo(page)).toBeHidden();
-      await expect(capsule(page)).toBeFocused();
-
-      // Escape.
-      await capsule(page).focus();
-      await page.keyboard.press('Enter');
-      await expect(sceneInfo(page)).toBeVisible();
-      await page.keyboard.press('Escape');
-      await expect(sceneInfo(page)).toBeHidden();
-      await expect(capsule(page)).toBeFocused();
+      // The scrim is tapped above the sheet.
+      await closesThreeWays(page, {
+        opener: capsule(page),
+        close: sceneInfo(page).getByRole('button', { name: 'Close', exact: true }),
+        scrimAt: { x: Math.round(size.width / 2), y: 12 },
+        opened: () => expect(sceneInfo(page)).toBeVisible(),
+        closed: () => expect(sceneInfo(page)).toBeHidden(),
+      });
     });
   }
 });
@@ -402,20 +390,8 @@ test.describe('a tablet in landscape (1,024 by 768, the wide layout) by touch', 
 
   async function tabletProject(page: Page): Promise<void> {
     await modern(page, LANDSCAPE);
-    await page.addInitScript(() => {
-      const storage = Object.getPrototypeOf(navigator.storage) as Record<string, unknown>;
-      storage['persisted'] = async () => false;
-      storage['persist'] = async () => false;
-    });
-    await page.goto('/');
-    await page.getByLabel('Project name').fill('Tablet Book');
-    await page.getByRole('button', { name: 'Create project' }).click();
-    await expect(page.getByTestId('modern-stage')).toBeVisible();
-    await waitForSaved(page);
-    const banner = page.getByTestId('storage-banner');
-    await expect(banner).toBeVisible();
-    await banner.getByRole('button', { name: 'Dismiss' }).click();
-    await expect(banner).toBeHidden();
+    await storageKept(page, false);
+    await created(page, 'Tablet Book', 'shown');
   }
 
   test('every target is 44 px, the open sidebar takes its room beside the page, and the agent stays between the ornaments', async ({ page }) => {
@@ -469,27 +445,17 @@ test.describe('the agent, a full-height sheet', () => {
       await expect(scrim(page)).toHaveAttribute('data-panel', 'agent');
       expect(await smallTargets(page)).toEqual([]);
 
-      // Close.
-      await press(page, page.getByTestId('agent-close'));
-      await expect(agent(page)).toBeHidden();
-      await expect(ask(page)).toBeFocused();
-      expect(await isInert(pageMain(page))).toBe(false);
-
-      // The scrim, in the margin beside the sheet.
-      await press(page, ask(page));
-      await expect(agent(page)).toBeVisible();
-      await press(page, scrim(page), { x: 3, y: Math.round(size.height / 2) });
-      await expect(agent(page)).toBeHidden();
-      await expect(ask(page)).toBeFocused();
-
-      // Escape (the Intent box empty, no turn running).
-      await ask(page).focus();
-      await page.keyboard.press('Enter');
-      await expect(agent(page)).toBeVisible();
-      await expect.poll(() => agent(page).evaluate((element) => element.contains(document.activeElement))).toBe(true);
-      await page.keyboard.press('Escape');
-      await expect(agent(page)).toBeHidden();
-      await expect(ask(page)).toBeFocused();
+      // The scrim is tapped in the margin beside the sheet; Escape closes it with the Intent box empty and no turn running.
+      await closesThreeWays(page, {
+        opener: ask(page),
+        close: page.getByTestId('agent-close'),
+        scrimAt: { x: 3, y: Math.round(size.height / 2) },
+        opened: async () => {
+          await expect(agent(page)).toBeVisible();
+          await expect.poll(() => agent(page).evaluate((element) => element.contains(document.activeElement))).toBe(true);
+        },
+        closed: () => expect(agent(page)).toBeHidden(),
+      });
     });
   }
 

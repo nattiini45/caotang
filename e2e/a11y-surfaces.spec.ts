@@ -3,7 +3,8 @@ import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 
 import { fakeEndpoint, useFakeEndpoint } from './endpoint.js';
-import { binderTitle, createProject, firstChapter, waitForSaved } from './support.js';
+import { storageKept } from './modern-support.js';
+import { binderTitle, createProject, makeUnder, projectWithScene } from './support.js';
 
 /**
  * The shell's surfaces, as rendered, pass the axe rules the suite holds them to: no colour-contrast violation (WCAG 2.2 1.4.3;
@@ -133,49 +134,42 @@ function contrastProblemsIn(page: Page, selector: string): Promise<string[]> {
   return problemsIn(page, selector, ['color-contrast']);
 }
 
-/** The target-size and role problems inside `selector`. */
-function shellProblemsIn(page: Page, selector: string): Promise<string[]> {
-  return problemsIn(page, selector, SHELL_RULES);
+/** The colour-contrast problems inside `selector`, then its target-size and role problems, each from a scan of its own. */
+async function everyProblemIn(page: Page, selector: string): Promise<string[]> {
+  return [...(await contrastProblemsIn(page, selector)), ...(await problemsIn(page, selector, SHELL_RULES))];
 }
 
-test.describe('the light theme', () => {
-  test.use({ colorScheme: 'light' });
+for (const scheme of ['Light', 'Dark'] as const) {
+  test.describe(`the ${scheme.toLowerCase()} theme`, () => {
+    test.use({ colorScheme: scheme === 'Light' ? 'light' : 'dark' });
 
-  test('the binder rail and the binder footer have no colour-contrast violations and no node axe could not decide', async ({ page }) => {
-    await createProject(page, 'Contrast Light');
-    await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-    expect(await contrastProblemsIn(page, '.rail')).toEqual([]);
-    expect(await contrastProblemsIn(page, '.binder-footer')).toEqual([]);
+    test('the binder rail and the binder footer have no colour-contrast violations and no node axe could not decide', async ({ page }) => {
+      await createProject(page, `Contrast ${scheme}`);
+      await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+      expect(await contrastProblemsIn(page, '.rail')).toEqual([]);
+      expect(await contrastProblemsIn(page, '.binder-footer')).toEqual([]);
+    });
   });
-});
-
-test.describe('the dark theme', () => {
-  test.use({ colorScheme: 'dark' });
-
-  test('the binder rail and the binder footer have no colour-contrast violations and no node axe could not decide', async ({ page }) => {
-    await createProject(page, 'Contrast Dark');
-    await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-    expect(await contrastProblemsIn(page, '.rail')).toEqual([]);
-    expect(await contrastProblemsIn(page, '.binder-footer')).toEqual([]);
-  });
-});
+}
 
 test('every surface of the shell and its dialogs passes the colour-contrast, target-size and role rules, one surface at a time', async ({
   page,
 }) => {
   test.setTimeout(180_000);
   // A chapter with a scene in it, so the binder has a container row, a document row with its status chip, and a scene to open.
-  await createProject(page, 'Every Surface');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The ferry was late, as always.');
-  await waitForSaved(page);
+  await projectWithScene(page, 'Every Surface', 'The Landing', 'The ferry was late, as always.');
 
   const found: Record<string, string[]> = {};
   const check = async (name: string, selector: string): Promise<void> => {
-    found[name] = [...(await contrastProblemsIn(page, selector)), ...(await shellProblemsIn(page, selector))];
+    found[name] = await everyProblemIn(page, selector);
+  };
+  /** A dialog opened by its button, checked, and closed again with Escape. */
+  const checkDialog = async (name: string, button: string, selector: string): Promise<void> => {
+    await page.getByRole('button', { name: button, exact: true }).click();
+    await expect(page.locator(selector)).toBeVisible();
+    await check(name, selector);
+    await page.keyboard.press('Escape');
+    await expect(page.locator(selector)).toBeHidden();
   };
 
   await check('toolbar', '.toolbar');
@@ -189,23 +183,9 @@ test('every surface of the shell and its dialogs passes the colour-contrast, tar
   await check('corkboard', '.corkboard');
   await page.getByRole('radio', { name: 'Editor' }).click();
 
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await expect(page.locator('dialog.settings')).toBeVisible();
-  await check('settings', 'dialog.settings');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('dialog.settings')).toBeHidden();
-
-  await page.getByRole('button', { name: 'Compile…', exact: true }).click();
-  await expect(page.locator('dialog.export-dialog')).toBeVisible();
-  await check('export dialog', 'dialog.export-dialog');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('dialog.export-dialog')).toBeHidden();
-
-  await page.getByRole('button', { name: 'Every Surface', exact: true }).click();
-  await expect(page.locator('dialog.project-dialog')).toBeVisible();
-  await check('project panel', 'dialog.project-dialog');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('dialog.project-dialog')).toBeHidden();
+  await checkDialog('settings', 'Settings', 'dialog.settings');
+  await checkDialog('export dialog', 'Compile…', 'dialog.export-dialog');
+  await checkDialog('project panel', 'Every Surface', 'dialog.project-dialog');
 
   // The Agent instructions panel, with a note in it, so its list rows, chips and budget line are on the page.
   await page.getByRole('button', { name: 'Instructions', exact: true }).click();
@@ -235,29 +215,21 @@ test('the storage banner, shown while the browser has not kept the project, pass
 }) => {
   // The banner shows only while the browser reports the project's storage as not kept, so the check stubs that answer (as
   // sessions.spec.ts does) before the app loads.
-  await page.addInitScript(() => {
-    const storage = (globalThis as unknown as { navigator: { storage?: object } }).navigator.storage;
-    if (storage === undefined) return;
-    const proto = Object.getPrototypeOf(storage) as Record<string, unknown>;
-    proto['persisted'] = async () => false;
-    proto['persist'] = async () => false;
-  });
+  await storageKept(page, false);
   await createProject(page, 'Banner Book');
   const banner = page.getByTestId('storage-banner');
   await expect(banner).toBeVisible();
   await banner.getByRole('button', { name: 'Learn why' }).click();
   await expect(banner).toContainText('Browsers may remove stored data');
 
-  expect([...(await contrastProblemsIn(page, '.storage-banner')), ...(await shellProblemsIn(page, '.storage-banner'))]).toEqual([]);
+  expect(await everyProblemIn(page, '.storage-banner')).toEqual([]);
 });
 
 test('the Pages tab of a screenplay scene, with its lines that open the Source tab, passes the colour-contrast and role rules', async ({
   page,
 }) => {
   await createProject(page, 'Pages Book');
-  await binderTitle(page, await firstChapter(page)).click({ button: 'right' });
-  await page.getByRole('menu', { name: 'Actions for Chapter 1' }).getByRole('menuitem', { name: 'New screenplay scene here' }).click();
-  await page.keyboard.press('Escape');
+  await makeUnder(page, 'Manuscript', 'New screenplay scene here');
   await expect(page.getByRole('region', { name: 'Screenplay: Untitled scene' })).toBeVisible();
   await page.getByRole('radio', { name: 'Source', exact: true }).click();
   await page.getByRole('textbox', { name: 'Fountain source' }).fill(['INT. HOUSE - DAY', '', 'MARCUS', 'Hi.', '', 'Rain falls.'].join('\n'));
@@ -287,7 +259,7 @@ test('the recurring tasks, with a task due, its form, its runs and a confirmatio
     await form.getByLabel('When', { exact: true }).selectOption({ label: when });
     if (when === 'Every day') await form.getByLabel('From').fill('00:00');
     // The form is checked while it is open, with every control it can show.
-    if (when === 'Every week') expect([...(await contrastProblemsIn(page, '.recurring-form')), ...(await shellProblemsIn(page, '.recurring-form'))]).toEqual([]);
+    if (when === 'Every week') expect(await everyProblemIn(page, '.recurring-form')).toEqual([]);
     await form.getByRole('button', { name: 'Save task' }).click();
     await expect(tasks.locator('[data-task]', { hasText: name })).toBeVisible();
   };
@@ -304,16 +276,16 @@ test('the recurring tasks, with a task due, its form, its runs and a confirmatio
   await expect(row).toBeVisible({ timeout: 20_000 });
   await row.getByRole('button', { name: 'Open' }).click();
   await expect(page.getByTestId('task-offers').getByRole('group', { name: 'Task due: Daily read' })).toBeVisible({ timeout: 20_000 });
-  expect([...(await contrastProblemsIn(page, '.recurring-offers')), ...(await shellProblemsIn(page, '.recurring-offers'))]).toEqual([]);
+  expect(await everyProblemIn(page, '.recurring-offers')).toEqual([]);
 
   await page.getByRole('button', { name: 'Agent', exact: true }).click();
   await expect(tasks).toBeVisible();
   await tasks.locator('[data-task]', { hasText: 'Weekly scan' }).getByText(/Runs on this machine/).click();
-  expect([...(await contrastProblemsIn(page, '.recurring')), ...(await shellProblemsIn(page, '.recurring'))]).toEqual([]);
+  expect(await everyProblemIn(page, '.recurring')).toEqual([]);
 
   await tasks.locator('[data-task]', { hasText: 'Daily read' }).getByRole('button', { name: /^Delete/ }).click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  expect([...(await contrastProblemsIn(page, 'dialog[open]')), ...(await shellProblemsIn(page, 'dialog[open]'))]).toEqual([]);
+  expect(await everyProblemIn(page, 'dialog[open]')).toEqual([]);
 });
 
 test('the agent’s Intent combobox, with its command list open and a command’s answer shown, passes the colour-contrast, target-size, role and ARIA rules', async ({
@@ -366,9 +338,9 @@ test('the Trace tab, with a turn and a model call open, and its export dialog, p
   await expect(call.getByRole('heading', { name: 'Reply' })).toBeVisible();
   await page.getByTestId('trace-tool').first().locator('summary').click();
 
-  expect([...(await contrastProblemsIn(page, '.trace')), ...(await shellProblemsIn(page, '.trace'))]).toEqual([]);
+  expect(await everyProblemIn(page, '.trace')).toEqual([]);
 
   await page.getByRole('button', { name: 'Export trace…' }).click();
   await expect(page.getByRole('dialog', { name: 'Export trace' })).toBeVisible();
-  expect([...(await contrastProblemsIn(page, 'dialog[open].confirm')), ...(await shellProblemsIn(page, 'dialog[open].confirm'))]).toEqual([]);
+  expect(await everyProblemIn(page, 'dialog[open].confirm')).toEqual([]);
 });

@@ -2,6 +2,8 @@ import { chooseInterfaceLanguage } from '../support.js';
 import { expect, test } from '@playwright/test';
 
 import { NO_PIN } from '../classic-pin.js';
+import { masks } from './visual-support.js';
+import { STILL, still } from './still.js';
 
 test.use({ storageState: NO_PIN, actionTimeout: 15_000 });
 
@@ -10,12 +12,7 @@ for (const shell of ['classic', 'modern'] as const) {
     test(`${shell} ${scheme}: narrow Settings directional scroll cues`, async ({ page }) => {
       test.setTimeout(90_000);
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: scheme });
-      await page.clock.install({ time: new Date('2026-06-01T09:00:00Z') });
-      await page.addInitScript(([chosen, theme]) => {
-        localStorage.setItem('caotang.interface', chosen);
-        localStorage.setItem('caotang.theme', theme);
-      }, [shell, scheme] as const);
+      await still(page, { scheme, shell, theme: true });
       await page.goto('/');
       await page.getByRole('button', { name: 'Settings', exact: true }).click();
       const settings = page.getByTestId('settings');
@@ -25,7 +22,7 @@ for (const shell of ['classic', 'modern'] as const) {
       await expect(body).toHaveAttribute('data-scroll-edges', 'top bottom');
       await page.mouse.move(2, 2);
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      await expect(page).toHaveScreenshot(`${shell}-${scheme}-settings-scroll-cues.png`, { animations: 'disabled', caret: 'hide', maxDiffPixels: 0 });
+      await expect(page).toHaveScreenshot(`${shell}-${scheme}-settings-scroll-cues.png`, STILL);
     });
   }
 }
@@ -34,12 +31,7 @@ for (const scheme of ['light', 'dark'] as const) {
   test(`Modern ${scheme}: German sidebar labels and empty manuscript`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: scheme });
-    await page.clock.install({ time: new Date('2026-06-01T09:00:00Z') });
-    await page.addInitScript((theme) => {
-      localStorage.setItem('caotang.interface', 'modern');
-      localStorage.setItem('caotang.theme', theme);
-    }, scheme);
+    await still(page, { scheme, shell: 'modern', theme: true });
     await page.goto('/');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const settings = page.getByTestId('settings');
@@ -56,7 +48,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await expect(panel).toHaveAttribute('data-scroll-edges', /top/);
     await page.mouse.move(118, 400);
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await expect(page).toHaveScreenshot(`modern-${scheme}-german-sidebar-empty.png`, { animations: 'disabled', caret: 'hide', mask: [page.getByTestId('save-state'), page.locator('time')], maxDiffPixels: 0 });
+    await expect(page).toHaveScreenshot(`modern-${scheme}-german-sidebar-empty.png`, { ...STILL, mask: masks(page) });
     await page.goto('/');
     await page.getByRole('button', { name: 'Auf Kontinuitätsprobleme prüfen', exact: true }).click();
     // The demo scan on the fixed sample manuscript reports exactly one finding; asserting the digit makes a
@@ -87,6 +79,6 @@ for (const scheme of ['light', 'dark'] as const) {
       .toBe(0);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-    await expect(page).toHaveScreenshot(`modern-${scheme}-german-sidebar-count.png`, { animations: 'disabled', caret: 'hide', mask: [page.getByTestId('save-state'), page.locator('time')], maxDiffPixels: 0 });
+    await expect(page).toHaveScreenshot(`modern-${scheme}-german-sidebar-count.png`, { ...STILL, mask: masks(page) });
   });
 }

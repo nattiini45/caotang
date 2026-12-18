@@ -1,11 +1,11 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './test.js';
 
+import { settle } from './a11y-support.js';
 import { NO_PIN } from './classic-pin.js';
-import { createProject, waitForSaved, waitForShell } from './support.js';
+import { storageKept, wallpaperColours } from './modern-support.js';
+import { runStep, switchToModern as switchFromClassic } from './modern-walk.js';
+import { projectWithScene } from './support.js';
 
 /**
  * The gaps the Modern accessibility gate (#313) found on surfaces already built, each held here on its own (modern-interface.md §9.1,
@@ -27,71 +27,29 @@ test.use({ storageState: NO_PIN, viewport: { width: 1440, height: 900 } });
 const SCHEMES = ['light', 'dark'] as const;
 type Scheme = (typeof SCHEMES)[number];
 
-/** Every colour each scheme's built-in wallpapers draw: the backdrop the glass is composited over (each taken as opaque, the worst case). */
-const WALLPAPER: Readonly<Record<Scheme, readonly string[]>> = Object.fromEntries(
-  SCHEMES.map((scheme) => [
-    scheme,
-    [
-      ...new Set(
-        ['harbour', 'mountains', 'dunes', 'lake', 'meadow', 'tide'].flatMap((id) =>
-          [...readFileSync(fileURLToPath(new URL(`../apps/desktop/src/components/shell/modern/wallpapers/${id}-${scheme}.svg`, import.meta.url)), 'utf8').matchAll(/#[0-9a-f]{6}\b/gi)].map((match) =>
-            match[0].toLowerCase(),
-          ),
-        ),
-      ),
-    ],
-  ]),
-) as Record<Scheme, string[]>;
+/** The wallpapers' colours, each taken as opaque (the worst case of any blend). */
+const WALLPAPER: Readonly<Record<Scheme, readonly string[]>> = { light: wallpaperColours('light'), dark: wallpaperColours('dark') };
 
 /** A project with one scene and its text, made in Classic, in the scheme asked for. */
 async function sceneInClassic(page: Page, scheme: Scheme = 'light'): Promise<void> {
   await page.addInitScript((chosen: string) => {
     localStorage.setItem('caotang.theme', chosen);
-    // The browser keeps this origin's storage, so the storage banner stays away.
-    const storage = (globalThis as unknown as { navigator: { storage?: object } }).navigator.storage;
-    if (storage !== undefined) {
-      const proto = Object.getPrototypeOf(storage) as Record<string, unknown>;
-      proto['persisted'] = async () => true;
-      proto['persist'] = async () => true;
-    }
   }, scheme);
-  await createProject(page, 'Gaps Book');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The crossing');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The ferry left at dawn. Nobody was on it.');
-  await waitForSaved(page);
+  // The browser keeps this origin's storage, so the storage banner stays away.
+  await storageKept(page, true);
+  await projectWithScene(page, 'Gaps Book', 'The crossing', 'The ferry left at dawn. Nobody was on it.');
 }
 
-/** Settings › Appearance › Interface › Modern, from Classic's toolbar. */
+/** Settings › Appearance › Interface › Modern, from Classic's toolbar; the document says so too. */
 async function switchToModern(page: Page): Promise<void> {
-  await page.locator('.toolbar').getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Appearance', exact: true }).click();
-  await settings.getByRole('group', { name: 'Interface', exact: true }).getByRole('radio', { name: /^Modern/ }).check();
-  await waitForShell(page, 'modern');
-  await settings.getByRole('button', { name: 'Close' }).click();
-  await expect(settings).toHaveCount(0);
+  await switchFromClassic(page);
   await expect(page.locator('html')).toHaveAttribute('data-shell', 'modern');
-}
-
-/** Lets a morph or a fade run out, so a measure reads the surface where it rests. */
-async function settle(page: Page): Promise<void> {
-  await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))));
 }
 
 /** Scene info, from the palette (Ctrl+K). */
 async function openSceneInfo(page: Page): Promise<Locator> {
   await page.getByRole('textbox', { name: 'Document text' }).click();
-  await page.keyboard.press('ControlOrMeta+k');
-  const palette = page.getByRole('dialog', { name: 'Search and commands' });
-  await palette.getByRole('combobox', { name: 'Search scenes, codex and commands' }).fill('Scene info');
-  await palette
-    .getByRole('option')
-    .filter({ has: page.locator('.modern-palette-label', { hasText: /^Scene info$/ }) })
-    .first()
-    .click();
+  await runStep(page, { palette: 'Scene info' });
   const dialog = page.getByRole('dialog', { name: 'Scene info' });
   await expect(dialog).toBeVisible();
   await settle(page);

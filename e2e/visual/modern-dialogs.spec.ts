@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { NO_PIN } from '../classic-pin.js';
-import { waitForSaved } from '../support.js';
+import { settle } from '../a11y-support.js';
+import { blur, landing, lighthouse, shot as pageShot, still } from './still.js';
 
 /**
  * Modern's dialogs and projects screen (modern-interface.md §15.4; M10, #311): Home, the Export dialog, Settings › Appearance and a
@@ -12,23 +13,9 @@ import { waitForSaved } from '../support.js';
 // A missing element fails in 15 s instead of holding the job until it is cancelled (#307's lesson).
 test.use({ storageState: NO_PIN, actionTimeout: 15_000 });
 
-const NOW = new Date('2026-06-01T09:00:00Z');
-
-type Scheme = 'light' | 'dark';
-
-function masks(page: Page): Locator[] {
-  return [page.locator('time'), page.getByTestId('save-state')];
-}
-
-async function start(page: Page, scheme: Scheme): Promise<void> {
+async function start(page: Page, scheme: 'light' | 'dark'): Promise<void> {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: scheme });
-  await page.clock.install({ time: NOW });
-  await page.addInitScript((chosen) => {
-    const store = (globalThis as unknown as { localStorage: { setItem(key: string, value: string): void } }).localStorage;
-    store.setItem('caotang.interface', 'modern');
-    store.setItem('caotang.theme', chosen);
-  }, scheme);
+  await still(page, { scheme, shell: 'modern', theme: true });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
 }
@@ -45,21 +32,15 @@ async function openBinder(page: Page): Promise<void> {
 }
 
 async function project(page: Page): Promise<void> {
-  await page.getByLabel('Project name').fill('The Lighthouse Keeper');
-  await page.getByRole('button', { name: 'Create project' }).click();
-  await expect(page.getByTestId('modern-stage')).toBeVisible();
+  await lighthouse(page);
   await openBinder(page);
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The boat came in with the tide. Nobody was on it.');
-  await waitForSaved(page);
+  await landing(page);
 }
 
+/** Photographed once nothing is animating. */
 async function shot(page: Page, name: string): Promise<void> {
-  await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running'));
-  await expect(page).toHaveScreenshot(`${name}.png`, { animations: 'disabled', caret: 'hide', mask: masks(page), maxDiffPixels: 0 });
+  await settle(page, 'idle');
+  await pageShot(page, name);
 }
 
 function more(page: Page): Locator {
@@ -69,7 +50,7 @@ function more(page: Page): Locator {
 for (const scheme of ['light', 'dark'] as const) {
   test(`Modern's projects screen, ${scheme}`, async ({ page }) => {
     await start(page, scheme);
-    await page.evaluate(() => (globalThis as unknown as { document: { activeElement: { blur?: () => void } | null } }).document.activeElement?.blur?.());
+    await blur(page);
     await shot(page, `modern-${scheme}-glass-projects`);
   });
 
