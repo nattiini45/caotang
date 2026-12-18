@@ -284,7 +284,7 @@ describe('the user guide’s reviewed claims match the code', () => {
 
   it('says the dismissal picker takes focus when it opens', () => {
     expect(guide).toContain('its picker takes focus');
-    expect(read('apps/desktop/src/components/FindingsPanel.tsx')).toContain('firstReason.current?.focus();');
+    expect(read('apps/desktop/src/components/findings/dismiss-picker.tsx')).toContain('firstReason.current?.focus();');
   });
 
   it('says a visual reference card names a picture no longer in the project', () => {

@@ -630,12 +630,12 @@ msgid "{action} the path {path} ({tool})"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "{added, plural, one {# finding} other {# findings}} kept."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "{added, plural, one {# finding} other {# findings}} kept. Start another review when you are ready."
 msgstr ""
 
@@ -780,7 +780,7 @@ msgid "{chosenCount, plural, one {# picture selected} other {# pictures selected
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "{citations, plural, one {# citation} other {# citations}}"
 msgstr ""
 
@@ -880,7 +880,7 @@ msgid "{comments, plural, one {Comments become scene notes (#)} other {Comments 
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "{completedCalls, plural, one {# model call completed.} other {# model calls completed.}}"
 msgstr ""
 
@@ -947,7 +947,7 @@ msgstr ""
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/run-history.tsx
 msgid "{count, plural, one {# finding} other {# findings}}"
 msgstr ""
 
@@ -1195,7 +1195,7 @@ msgid "{count, plural, one {The second read differs on # word: } other {The seco
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "{count, plural, one {This project’s hall suggests a check that is not on yet. Turning it on adds its findings to every scan of this project.} other {This project’s hall suggests # checks that are not on yet. Turning them on adds their findings to every scan of this project.}}"
 msgstr ""
 
@@ -4085,12 +4085,12 @@ msgid "About {about}."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "About {cost} for the whole plan, at this profile’s prices."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "About {cost} for the whole plan, including thinking, at this profile’s prices."
 msgstr ""
 
@@ -4115,7 +4115,7 @@ msgid "About {cost}."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "About {extractCalls, plural, one {# model call} other {# model calls}} to read them, then up to {verifyCalls} to check the pairs they raise; about {tokens} tokens at most (an estimate)."
 msgstr ""
 
@@ -4957,7 +4957,7 @@ msgid "Applying"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Approve a background review"
 msgstr ""
 
@@ -5322,6 +5322,7 @@ msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
+#: apps/desktop/src/components/findings/run-history.tsx
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "Back to Review Inbox"
 msgstr ""
@@ -5700,7 +5701,8 @@ msgstr ""
 #: apps/desktop/src/components/editor-labels.ts
 #: apps/desktop/src/components/ElicitationCard.tsx
 #: apps/desktop/src/components/EncodingDialog.tsx
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 #: apps/desktop/src/components/Home.tsx
 #: apps/desktop/src/components/InspectorGoals.tsx
 #: apps/desktop/src/components/InspectorSections.tsx
@@ -5725,17 +5727,17 @@ msgid "Cancel imports nothing."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Cancel queue request"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "Cancel scan"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Cancel this preview"
 msgstr ""
 
@@ -5757,7 +5759,7 @@ msgid "Cancelling the plan"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Cancelling the queue request. Waiting for its save to settle."
 msgstr ""
 
@@ -6242,6 +6244,7 @@ msgstr ""
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
+#: apps/desktop/src/components/findings/review-sections.tsx
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "Check stopped"
 msgstr ""
@@ -6273,7 +6276,7 @@ msgid "Checks that must pass"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "Checks this project’s hall suggests"
 msgstr ""
 
@@ -6350,7 +6353,7 @@ msgid "Choose a picture…"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Choose a reason from the picker."
 msgstr ""
 
@@ -7408,7 +7411,7 @@ msgid "Declarations and notes"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Declare a time skip on one of these scenes instead."
 msgstr ""
 
@@ -7721,12 +7724,12 @@ msgid "Discard log keeps what the run already wrote. Its restore point is delete
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/run-history.tsx
 msgid "Discard run"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/run-history.tsx
 msgid "Discard run from {at}"
 msgstr ""
 
@@ -7795,22 +7798,22 @@ msgid "Dismiss"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Dismiss finding"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Dismiss the finding: {message}"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Dismiss…"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Dismissal note"
 msgstr ""
 
@@ -7822,7 +7825,7 @@ msgid "Dismissed"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Dismissed as:"
 msgstr ""
 
@@ -8684,7 +8687,7 @@ msgid "Expected: {text}"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Expected: <0/>"
 msgstr ""
 
@@ -9183,7 +9186,7 @@ msgid "Fix the findings in this scope until the selected coherence checks pass."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Fix with agent"
 msgstr ""
 
@@ -9360,7 +9363,7 @@ msgid "Formatting was not kept."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Found again in {redetected, plural, one {# later run} other {# later runs}}."
 msgstr ""
 
@@ -10839,7 +10842,7 @@ msgid "Keep Scene info open beside the page"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Keep the dismissal note to {limit} characters or fewer."
 msgstr ""
 
@@ -11618,7 +11621,7 @@ msgid "Mara is the heir"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Mark fixed"
 msgstr ""
 
@@ -11849,7 +11852,7 @@ msgid "Model review"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Model review plan"
 msgstr ""
 
@@ -12406,7 +12409,7 @@ msgid "No check has run on this project yet, so there are no findings to report.
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/run-history.tsx
 msgid "No check has run on this project yet."
 msgstr ""
 
@@ -12992,7 +12995,7 @@ msgid "Not measured"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "Not now"
 msgstr ""
 
@@ -13060,7 +13063,7 @@ msgid "Note"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Note (optional)"
 msgstr ""
 
@@ -13089,7 +13092,7 @@ msgid "Note: {text}"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Note: <0/>"
 msgstr ""
 
@@ -14717,7 +14720,7 @@ msgid "Queue one coherence review at a time. Split this plan into one review per
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Queue this review"
 msgstr ""
 
@@ -14737,7 +14740,7 @@ msgid "Queuing the plan"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Queuing the review"
 msgstr ""
 
@@ -14760,7 +14763,7 @@ msgid "Quote"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Quoted passages"
 msgstr ""
 
@@ -14770,7 +14773,7 @@ msgid "Radio"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Re-open"
 msgstr ""
 
@@ -15101,7 +15104,7 @@ msgid "reads"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Reads {documentCount, plural, one {# document} other {# documents}}: {titles}."
 msgstr ""
 
@@ -15879,7 +15882,7 @@ msgid "Review criterion:"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Review in progress"
 msgstr ""
 
@@ -15966,7 +15969,7 @@ msgid "harness.progress.coherenceReview.active"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Reviewing with the model. This can take a while, and the findings appear here when it is done."
 msgstr ""
 
@@ -16080,6 +16083,7 @@ msgstr ""
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
+#: apps/desktop/src/components/findings/review-sections.tsx
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "Run a scan or start another review to try again. Any findings already recorded are kept below."
 msgstr ""
@@ -16090,12 +16094,12 @@ msgid "Run a scan to check the manuscript against the codex, the scene declarati
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/run-history.tsx
 msgid "Run again"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/run-history.tsx
 msgid "Run again the scan of {at}"
 msgstr ""
 
@@ -16103,7 +16107,7 @@ msgstr ""
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/run-history.tsx
 msgid "Run history"
 msgstr ""
 
@@ -16577,7 +16581,7 @@ msgid "Scan for continuity problems"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "Scan in progress"
 msgstr ""
 
@@ -16617,7 +16621,7 @@ msgid "harness.progress.continuityScan.active"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "Scanning the manuscript in the background. You can keep writing; the findings appear here when it is done."
 msgstr ""
 
@@ -17062,7 +17066,7 @@ msgid "Sends the one recorded request again, word for word. No tool runs, so not
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Sends the shown documents to the Background model and records its findings."
 msgstr ""
 
@@ -17334,7 +17338,7 @@ msgid "Show older runs"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Show on timeline"
 msgstr ""
 
@@ -17620,7 +17624,7 @@ msgid "Some selected checks require the whole manuscript. Deselect those checks 
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Some text did not fit the budget and is left out of the prompt: the longest passages are cut, and the least important codex entries and earlier scenes are dropped first."
 msgstr ""
 
@@ -17801,7 +17805,7 @@ msgid "Start the goal"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Start the review"
 msgstr ""
 
@@ -18001,7 +18005,7 @@ msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 #: apps/desktop/src/components/workspace-status.tsx
 msgid "Stop the review"
 msgstr ""
@@ -18703,12 +18707,13 @@ msgid "the agent instructions"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "The agent is busy with another turn. Let it finish, then fix the finding."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
+#: apps/desktop/src/components/findings/cards.tsx
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "The agent is not ready for this project yet. Open the agent panel, then try again."
 msgstr ""
@@ -19403,12 +19408,12 @@ msgid "The first lines of the container."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The first prompt the model reads"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "The fix has started in the agent panel. Its outcome shows there."
 msgstr ""
 
@@ -19709,22 +19714,22 @@ msgid "The model call that was in flight when the page closed was lost, and its 
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The model review did not run: {error}"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The model review in progress"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The model review is complete: {added, plural, one {# finding} other {# findings}} added or updated."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The model review is partial."
 msgstr ""
 
@@ -19739,12 +19744,12 @@ msgid "The model review needs a provider. Connect one in Settings to read the st
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The model review plan"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The model review was stopped."
 msgstr ""
 
@@ -20209,7 +20214,7 @@ msgid "The pseudo catalogue \"{tag}\" is available only in development and tests
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The queued model review plan"
 msgstr ""
 
@@ -20425,7 +20430,7 @@ msgid "The scan could not run. Nothing was written. Try again."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "The scan in progress"
 msgstr ""
 
@@ -21467,7 +21472,7 @@ msgid "This panel is empty. Drop, paste or choose a picture to add art."
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "This passage has changed since the scan. Scan again to find it."
 msgstr ""
 
@@ -21697,7 +21702,7 @@ msgid "This scope covers more than {limit} documents. Split it, or press “Scan
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "This scope is over the 20-document guard. Approving the plan approves reading all of it."
 msgstr ""
 
@@ -22669,7 +22674,7 @@ msgid "Use the page's source photo"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "Use them"
 msgstr ""
 
@@ -23152,7 +23157,7 @@ msgid "Why drafting failed"
 msgstr ""
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Why is this not a problem?"
 msgstr ""
 
