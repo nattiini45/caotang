@@ -562,10 +562,10 @@ describe('the user guide’s reviewed claims match the code', () => {
   });
 
   it('names the Agent setting in the words the section shows, and says it is off by default', () => {
-    const section = read('apps/desktop/src/components/Settings.tsx');
+    const section = read('apps/desktop/src/components/settings/sections.ts');
     // The English name is still in the source, as the message the section's button renders.
     expect(section).toContain("{ id: 'agent', label: msg`Agent` }");
-    expect(section).toContain('<span>Load every tool on every request</span>');
+    expect(read('apps/desktop/src/components/settings/agent-section.tsx')).toContain('<span>Load every tool on every request</span>');
     expect(read('apps/desktop/src/app/settings.ts')).toContain("DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({ loadEveryTool: false, defaultMode: 'ask'");
     expect(guide).toContain('**Settings › Agent** has **Load every tool on every request** for a model that searches poorly. It is off by default, and it makes every request longer.');
     expect(guide).toContain('- **Agent.** **Load every tool on every request**, off by default.');
@@ -574,7 +574,7 @@ describe('the user guide’s reviewed claims match the code', () => {
   });
 
   it('names the Interface setting and its default in the words Settings shows', () => {
-    const section = read('apps/desktop/src/components/Settings.tsx');
+    const section = read('apps/desktop/src/components/settings/appearance-section.tsx');
     expect(section).toContain('<legend>{t`Interface`}</legend>');
     expect(section).toContain("onChange={() => chooseShell('classic')} /> <Trans>Classic</Trans>");
     expect(section).toContain("onChange={() => chooseShell('modern')} />{' '}\n          {t`Modern`}");
@@ -665,7 +665,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     const panel = read('apps/desktop/src/components/MacrosPanel.tsx');
     for (const label of ['Run…', 'Show the card', 'Edit', 'Delete', 'This project has no macros yet.']) expect(panel).toContain(label);
     expect(read('apps/desktop/src/components/SaveAsMacro.tsx')).toContain('Save as macro…');
-    expect(read('apps/desktop/src/components/Settings.tsx')).toContain('{ id: \'macros\', label: msg`Macros` }');
+    expect(read('apps/desktop/src/components/settings/sections.ts')).toContain('{ id: \'macros\', label: msg`Macros` }');
     const section = guide.slice(guide.indexOf('## Macros'), guide.indexOf('## Export'));
     for (const label of ['**Save as macro…**', '**Run…**', '**Show the card**', '**Edit**', '**Delete**']) expect(section).toContain(label);
     expect(section).toContain(`A macro can hold at most ${MACRO_STEPS_MAX} steps, a project at most ${MACROS_MAX} macros, and a description at most ${MACRO_DESCRIPTION_MAX} characters`);

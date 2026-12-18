@@ -44,7 +44,17 @@
       "apps/desktop/src/components/providers/key-form.tsx",
       "apps/desktop/src/components/providers/models-step.tsx",
       "apps/desktop/src/components/providers/setup-config.ts",
-      "apps/desktop/src/components/providers/use-provider-setup.ts"
+      "apps/desktop/src/components/providers/use-provider-setup.ts",
+      "apps/desktop/src/components/settings/agent-section.tsx",
+      "apps/desktop/src/components/settings/appearance-section.tsx",
+      "apps/desktop/src/components/settings/data-section.tsx",
+      "apps/desktop/src/components/settings/form-message.tsx",
+      "apps/desktop/src/components/settings/providers-section.tsx",
+      "apps/desktop/src/components/settings/request-log-panel.tsx",
+      "apps/desktop/src/components/settings/role-model.ts",
+      "apps/desktop/src/components/settings/roles-panel.tsx",
+      "apps/desktop/src/components/settings/sections.ts",
+      "apps/desktop/src/components/settings/writing-section.tsx"
     ]
   },
   {

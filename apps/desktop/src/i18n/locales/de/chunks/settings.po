@@ -33,12 +33,12 @@ msgid ": {answer} for the answer ({capWords}) and {thinking} for the thinking th
 msgstr ": {answer} für die Antwort ({capWords}) und {thinking} für das Denken, mit dem die Anfrage gesendet wird"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "“{profile}” is now the active profile."
 msgstr "„{profile}“ ist jetzt das aktive Profil."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "“{profile}” is now the active profile. {note}"
 msgstr "„{profile}“ ist jetzt das aktive Profil. {note}"
 
@@ -115,7 +115,7 @@ msgid "{budget} for this project"
 msgstr "{budget} für dieses Projekt"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "{checkpointCap, plural, one {# checkpoint} other {# checkpoints}}, kept {checkpointDays, plural, one {# day} other {# days}}"
 msgstr "{checkpointCap, plural, one {# Sicherungspunkt} other {# Sicherungspunkte}}, {checkpointDays, plural, one {# Tag} other {# Tage}} aufbewahrt"
 
@@ -130,7 +130,7 @@ msgid "{count} by default"
 msgstr "{count} standardmäßig"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "{count} models: {models}"
 msgstr "{count} Modelle: {models}"
 
@@ -147,12 +147,12 @@ msgstr "{count}-Token-Fenster"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "{destination} model"
 msgstr "Modell für {destination}"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "{destination} thinking level"
 msgstr "Denkstufe für {destination}"
 
@@ -172,7 +172,7 @@ msgid "{field} (optional)"
 msgstr "{field} (optional)"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "{keptCount, plural, one {# checkpoint} other {# checkpoints}} across {keptDocuments, plural, one {# document} other {# documents}}"
 msgstr "{keptCount, plural, one {# Sicherungspunkt} other {# Sicherungspunkte}} über {keptDocuments, plural, one {# Dokument} other {# Dokumente}}"
 
@@ -247,12 +247,12 @@ msgid "{requestsTotal, plural, one {# request} other {# requests}}, about {promp
 msgstr "{requestsTotal, plural, one {# Anfrage} other {# Anfragen}}, etwa {prompt} Token ein und {completion} aus."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "{role} fallback {slot}"
 msgstr "Fallback {slot} für „{role}“"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "{role} profile"
 msgstr "{role}-Profil"
 
@@ -267,7 +267,7 @@ msgid "{sessionCount, plural, one {# session} other {# sessions}}"
 msgstr "{sessionCount, plural, one {# Sitzung} other {# Sitzungen}}"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "{step} profile"
 msgstr "Profil für {step}"
 
@@ -282,7 +282,7 @@ msgid "{summary} {catalog}"
 msgstr "{summary} {catalog}"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/agent-section.tsx
 msgid "<0>Load every tool on every request</0>"
 msgstr "<0>Jedes Werkzeug bei jeder Anfrage laden</0>"
 
@@ -331,7 +331,7 @@ msgid "A request’s temperature goes out, even on a model that takes none."
 msgstr "Die Temperatur einer Anfrage wird gesendet, auch bei einem Modell, das keine annimmt."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "A role can name up to two fallbacks. One answers only when the role’s own profile is rate-limited, overloaded or unreachable, and only before any of the reply has arrived; the request, context included, then goes to that profile."
 msgstr "Eine Rolle kann bis zu zwei Fallbacks benennen. Ein Fallback antwortet nur, wenn das eigene Profil der Rolle ratenbegrenzt, überlastet oder nicht erreichbar ist, und nur bevor ein Teil der Antwort eingetroffen ist; die Anfrage samt Kontext geht dann an dieses Profil."
 
@@ -354,7 +354,7 @@ msgstr "Die erfassten Kosten betragen etwa {cost}."
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: reason is a local storage error; count and days are configured upper bounds; size is a formatted byte estimate.
 #: apps/desktop/src/components/AgentSessionData.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "about {size}"
 msgstr "etwa {size}"
 
@@ -364,12 +364,12 @@ msgid "Accept edits"
 msgstr "Änderungen übernehmen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Active"
 msgstr "Aktiv"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "Active profile"
 msgstr "Aktives Profil"
 
@@ -386,7 +386,7 @@ msgstr "Überschrift hinzufügen"
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: model, name, provider, total
 #: apps/desktop/src/components/providers/key-form.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Add a provider"
 msgstr "Anbieter hinzufügen"
 
@@ -451,7 +451,7 @@ msgstr "Hinzugefügt: {paths}"
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/ProjectServer.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/request-log-panel.tsx
 msgid "Address"
 msgstr "Adresse"
 
@@ -482,7 +482,8 @@ msgstr "Nach der Ausführung des Agentenwerkzeugs"
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/agent-section.tsx
+#: apps/desktop/src/components/settings/sections.ts
 msgid "Agent"
 msgstr "Agent"
 
@@ -556,7 +557,8 @@ msgstr "API-Schlüssel (optional – nur wenn der Endpunkt einen braucht)"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
+#: apps/desktop/src/components/settings/sections.ts
 msgid "Appearance"
 msgstr "Darstellung"
 
@@ -633,7 +635,7 @@ msgstr "höchstens {count} Erweiterungen können installiert sein"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/request-log-panel.tsx
 msgid "Attempt"
 msgstr "Versuch"
 
@@ -654,7 +656,7 @@ msgid "Back to a key from a provider"
 msgstr "Zurück zu einem Schlüssel von einem Anbieter"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/role-model.ts
 msgid "Background"
 msgstr "Hintergrund"
 
@@ -740,7 +742,7 @@ msgstr "Cache-Schreibtoken"
 #: apps/desktop/src/components/ProfileEditor.tsx
 #: apps/desktop/src/components/providers/key-form.tsx
 #: apps/desktop/src/components/providers/models-step.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Cancel"
 msgstr "Abbrechen"
 
@@ -785,12 +787,12 @@ msgid "Changed. It applies from the agent’s next call, in this project only."
 msgstr "Geändert. Sie gilt ab dem nächsten Aufruf des Agenten, nur in diesem Projekt."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Changing the interface language…"
 msgstr "Die Sprache der Oberfläche wird geändert…"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/role-model.ts
 msgid "Chat"
 msgstr "Chat"
 
@@ -826,12 +828,12 @@ msgid "Checking the key…"
 msgstr "Der Schlüssel wird geprüft…"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Checking this browser’s storage…"
 msgstr "Der Speicher dieses Browsers wird geprüft…"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Checking this profile…"
 msgstr "Dieses Profil wird geprüft…"
 
@@ -841,17 +843,17 @@ msgid "checking…"
 msgstr "wird geprüft…"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Checkpoints"
 msgstr "Sicherungspunkte"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Checkpoints kept per project"
 msgstr "Pro Projekt aufbewahrte Sicherungspunkte"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/role-model.ts
 msgid "checks, encoding work and plans sent to the background"
 msgstr "Prüfungen, Kodierungsarbeiten und Pläne, die in den Hintergrund gesendet werden"
 
@@ -908,17 +910,17 @@ msgid "Choose the values sent"
 msgstr "Gesendete Werte selbst festlegen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Classic"
 msgstr "Klassisch"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Classic could not finish loading. Try again."
 msgstr "Classic konnte nicht vollständig geladen werden. Versuche es erneut."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Classic is the interface Caotang has had so far. Modern shows the page and a few controls, and brings the rest in when you ask for it. New writers start in Modern; if you used Caotang before, it stays Classic until you choose. The choice is kept in this browser and applies at once."
 msgstr "Klassisch ist die Oberfläche, die Caotang bisher hatte. Modern zeigt die Seite und wenige Bedienelemente und holt den Rest dazu, wenn Sie ihn brauchen. Wer neu beginnt, startet in Modern; haben Sie Caotang schon genutzt, bleibt es bei Klassisch, bis Sie wechseln. Die Wahl wird in diesem Browser gespeichert und gilt sofort."
 
@@ -928,14 +930,14 @@ msgid "Close"
 msgstr "Schließen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Closing the window quits Caotang unless you turn this on. If the system tray is available, scheduled tasks can still run there."
 msgstr "Beim Schließen des Fensters wird Caotang beendet, außer Sie aktivieren diese Einstellung. Wenn der Infobereich verfügbar ist, können geplante Aufgaben dort weiterlaufen."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: MAX_FINDINGS_CAP, max
 #: apps/desktop/src/components/CoherenceSettings.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/sections.ts
 msgid "Coherence"
 msgstr "Kohärenz"
 
@@ -994,7 +996,7 @@ msgstr "Verbindungshinweise:"
 #. Context budget copy. Interpolated values: answer, thinking, kept, window, sent, allowed, whole, l2, l4, l5, min, max and count are token counts; parts, capWords, windowNote and name complete the sentence; layerId is a layer key.
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/ContextSection.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/sections.ts
 msgid "Context"
 msgstr "Kontext"
 
@@ -1062,7 +1064,7 @@ msgid "Counting sessions and logs…"
 msgstr "Sitzungen und Protokolle werden gezählt…"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Counting the checkpoints…"
 msgstr "Die Sicherungspunkte werden gezählt…"
 
@@ -1078,18 +1080,19 @@ msgid "Custom URL"
 msgstr "Eigene URL"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/writing-section.tsx
 msgid "Daily target, in words (0 for none)"
 msgstr "Tagesziel, in Wörtern (0 für keins)"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Dark"
 msgstr "Dunkel"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
+#: apps/desktop/src/components/settings/sections.ts
 msgid "Data"
 msgstr "Daten"
 
@@ -1100,7 +1103,7 @@ msgid "Day"
 msgstr "Tag"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Days a checkpoint is kept"
 msgstr "Tage, die ein Sicherungspunkt aufbewahrt wird"
 
@@ -1161,7 +1164,7 @@ msgid "Deletes this private model hook"
 msgstr "Löscht diesen privaten Modell-Hook"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Demo, no key"
 msgstr "Demo, kein Schlüssel"
 
@@ -1173,12 +1176,12 @@ msgstr "Beschreibung"
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: model, name, provider, total
 #: apps/desktop/src/components/providers/key-form.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Desktop app or hosted only"
 msgstr "Nur Desktop-App oder gehostet"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Desktop window"
 msgstr "Desktop-Fenster"
 
@@ -1222,12 +1225,12 @@ msgid "Draft review"
 msgstr "Entwurfsprüfung"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/role-model.ts
 msgid "Drafting"
 msgstr "Wird entworfen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/role-model.ts
 msgid "Drafts"
 msgstr "Entwürfe"
 
@@ -1236,12 +1239,12 @@ msgid "Dunes"
 msgstr "Dünen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "Each kind of call can run on its own profile, model and thinking level. Drafting and background follow the chat choice unless they are pinned; chat with no pin is the active profile."
 msgstr "Jede Art von Aufruf kann mit einem eigenen Profil, Modell und Denkstufe laufen. Entwurf und Hintergrund folgen der Chat-Wahl, sofern sie nicht angeheftet sind; Chat ohne angeheftetes Profil ist das aktive Profil."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "Each kind of step can run on a profile of its own; one left on follow runs wherever the role runs. A step’s request, context included, goes to the profile you pick here."
 msgstr "Jede Art von Schritt kann auf einem eigenen Profil laufen; ein Schritt auf Folgen läuft dort, wo die Rolle läuft. Die Anfrage eines Schritts geht samt Kontext an das Profil, das Sie hier wählen."
 
@@ -1263,7 +1266,7 @@ msgstr "Jedes Hintergrundbild hat eine helle und eine dunkle Fassung, die dem De
 #: apps/desktop/src/components/MacrosPanel.tsx
 #: apps/desktop/src/components/McpHookSettings.tsx
 #: apps/desktop/src/components/ModelHookSettings.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Edit"
 msgstr "Bearbeiten"
 
@@ -1273,7 +1276,7 @@ msgid "Edit “{name}”"
 msgstr "„{name}“ bearbeiten"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Edit and save this profile to check it again."
 msgstr "Bearbeiten und speichern Sie dieses Profil, um es erneut zu prüfen."
 
@@ -1343,7 +1346,7 @@ msgid "Enables a hook that sends limited task text to the Background provider"
 msgstr "Aktiviert einen Hook, der einen begrenzten Teil des Aufgabentexts an den Hintergrundanbieter sendet"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/role-model.ts
 msgid "Encoding work"
 msgstr "Kodierungsarbeit"
 
@@ -1428,7 +1431,7 @@ msgstr "Erweiterungsordner"
 #. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #: apps/desktop/src/components/ExtensionsSection.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/sections.ts
 msgid "Extensions"
 msgstr "Erweiterungen"
 
@@ -1453,7 +1456,7 @@ msgid "Failed"
 msgstr "Fehlgeschlagen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "Fallbacks, in order"
 msgstr "Fallbacks, in Reihenfolge"
 
@@ -1483,12 +1486,12 @@ msgid "Folder the rule covers"
 msgstr "Ordner, den die Regel abdeckt"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "Follow {role}"
 msgstr "Wie {role}"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "Follow chat"
 msgstr "Chat folgen"
 
@@ -1500,7 +1503,7 @@ msgid "Follow the model"
 msgstr "Dem Modell folgen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Follow the system"
 msgstr "System folgen"
 
@@ -1575,7 +1578,7 @@ msgstr "Hook-Test"
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/sections.ts
 msgid "Hooks"
 msgstr "Hooks"
 
@@ -1615,7 +1618,7 @@ msgid "In every project"
 msgstr "In jedem Projekt"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/writing-section.tsx
 msgid "In focus mode, hide the binder and the inspector"
 msgstr "Blenden Sie im Fokusmodus den Binder und den Inspektor aus"
 
@@ -1672,12 +1675,12 @@ msgid "Installed the extension “{name}”. Its skills are offered once you tur
 msgstr "Die Erweiterung „{name}“ wurde installiert. Ihre Skills werden angeboten, sobald Sie sie im Kontext des Agenten einschalten."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Interface"
 msgstr "Oberfläche"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Interface language"
 msgstr "Oberflächensprache"
 
@@ -1708,12 +1711,12 @@ msgid "JSON-schema replies"
 msgstr "Antworten als JSON-Schema"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/agent-section.tsx
 msgid "Keep agent traces for this tab"
 msgstr "Agentenabläufe für diesen Tab aufzeichnen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Keep Caotang in the system tray when I close the window"
 msgstr "Caotang beim Schließen des Fensters im Infobereich weiterlaufen lassen"
 
@@ -1725,7 +1728,7 @@ msgstr "Schritt behalten"
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: size and budget are formatted sizes; count is a number.
 #: apps/desktop/src/components/PictureStorageMeter.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Kept"
 msgstr "Behalten"
 
@@ -1764,12 +1767,12 @@ msgid "Let this hook propose replacement text"
 msgstr "Diesen Hook Ersatztext vorschlagen lassen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Light"
 msgstr "Hell"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Limit"
 msgstr "Limit"
 
@@ -1784,7 +1787,7 @@ msgid "Limits you set on your own key. A turn is held to them in every mode: it 
 msgstr "Limits, die Sie für Ihren eigenen Schlüssel festlegen. Jeder Zug wird in jedem Modus an sie gehalten: Er stoppt bei einer Frage, bevor ein Modell-Aufruf eines überschreiten könnte, und ein Zug, der seine Minuten arbeitet, wird mitten im Aufruf beendet. Lassen Sie ein Feld leer für den Standardwert oder für kein Limit. Das Kostenlimit benötigt Preise im aktiven Profil (Einstellungen › Anbieter). In „Änderungen akzeptieren“ und „Auto“ wird ein Zug außerdem an {defaultTokens} Token und {defaultSteps} Schritte gehalten, wenn diese leer sind."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Loading the interface…"
 msgstr "Die Oberfläche wird geladen…"
 
@@ -1809,7 +1812,7 @@ msgid "Lower-case letters, digits and hyphens. It names the macro in the agent p
 msgstr "Kleinbuchstaben, Ziffern und Bindestriche. Es benennt das Makro in der Historie des Agenten-Panels und in Protokollen."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Machine-assisted translation; not reviewed by a native speaker"
 msgstr "Maschinell erstellte Übersetzung; nicht muttersprachlich geprüft"
 
@@ -1817,7 +1820,7 @@ msgstr "Maschinell erstellte Übersetzung; nicht muttersprachlich geprüft"
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #. Macro panel copy. Interpolated values: name is a macro's name, problem is why it cannot run, step and steps are step numbers and counts.
 #: apps/desktop/src/components/MacrosPanel.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/sections.ts
 msgid "Macros"
 msgstr "Makros"
 
@@ -1827,12 +1830,12 @@ msgid "Make folder rules from the binder menu; they stay in the project’s file
 msgstr "Erstellen Sie Ordnerregeln im Menü der Projektmappe. Sie bleiben in der Projektdatei und werden mit dem Projekt weitergegeben. Ihre folgenden Einstellungsregeln gelten für jedes Projekt."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/writing-section.tsx
 msgid "Mark the changes for review"
 msgstr "Die Änderungen zur Prüfung markieren"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/writing-section.tsx
 msgid "Marking keeps the agent’s new text in the scene and underlines or strikes only the words that changed, so you can keep or put back each change. The agent’s text is already saved when the marks appear, so other tools and git see the accepted version, and rejecting a change is what edits the file. It covers prose scenes only, not Ink or Fountain. Closing the tab with changes still marked keeps the agent’s text. A new agent edit accepts any earlier marks first. The choice applies the next time you open a document."
 msgstr "Das Markieren behält den neuen Text des Agenten in der Szene und unterstreicht oder streicht nur die Wörter, die sich geändert haben, damit Sie jede Änderung behalten oder zurücknehmen können. Der Text des Agenten ist bereits gespeichert, wenn die Markierungen erscheinen, sodass andere Werkzeuge und Git die angenommene Version sehen, und das Ablehnen einer Änderung ist es, was die Datei bearbeitet. Es deckt nur Prosaszenen ab, nicht Ink oder Fountain. Schließen Sie den Tab mit noch markierten Änderungen, bleibt der Text des Agenten. Eine neue Agenten-Änderung nimmt frühere Markierungen zuerst an. Die Wahl gilt beim nächsten Öffnen eines Dokuments."
 
@@ -1843,7 +1846,7 @@ msgstr "Max"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/request-log-panel.tsx
 msgid "Max tokens"
 msgstr "Max. Token"
 
@@ -1855,7 +1858,7 @@ msgstr "Höchste Wortanzahl (optional)"
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/McpSection.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/sections.ts
 msgid "MCP & tools"
 msgstr "MCP & Werkzeuge"
 
@@ -1934,17 +1937,17 @@ msgid "Models you can use with {provider}"
 msgstr "Modelle, die Sie mit {provider} nutzen können"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Modern"
 msgstr "Modern"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Modern could not load. The current interface is still in use. Try again or choose Classic."
 msgstr "Modern konnte nicht geladen werden. Die aktuelle Oberfläche bleibt aktiv. Versuche es erneut oder wähle Classic."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Modern interface"
 msgstr "Moderne Oberfläche"
 
@@ -2032,7 +2035,7 @@ msgid "No extensions are installed."
 msgstr "Es sind keine Erweiterungen installiert."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "No fallback"
 msgstr "Kein Fallback"
 
@@ -2048,7 +2051,7 @@ msgid "No model matches that filter."
 msgstr "Kein Modell passt zu diesem Filter."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "No provider is active, so the agent cannot run."
 msgstr "Es ist kein Provider aktiv, daher kann der Agent nicht laufen."
 
@@ -2059,7 +2062,7 @@ msgid "No recorded cost."
 msgstr "Keine Kosten erfasst."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/request-log-panel.tsx
 msgid "No request has been sent yet."
 msgstr "Es wurde noch keine Anfrage gesendet."
 
@@ -2110,7 +2113,7 @@ msgid "Not running"
 msgstr "Läuft nicht"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Not verified"
 msgstr "Nicht verifiziert"
 
@@ -2118,7 +2121,7 @@ msgstr "Nicht verifiziert"
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #: apps/desktop/src/components/HookSettings.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/request-log-panel.tsx
 msgid "Note"
 msgstr "Notiz"
 
@@ -2183,7 +2186,7 @@ msgid "Open a project to manage its hooks."
 msgstr "Öffnen Sie ein Projekt, um seine Hooks zu verwalten."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Open a project to see its checkpoints."
 msgstr "Öffnen Sie ein Projekt, um seine Sicherungspunkte zu sehen."
 
@@ -2202,7 +2205,7 @@ msgid "Open a scene to see the prompt the agent would send for it."
 msgstr "Öffnen Sie eine Szene, um den Prompt zu sehen, den der Agent für sie senden würde."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "OpenAI-compatible endpoint"
 msgstr "OpenAI-kompatibler Endpunkt"
 
@@ -2218,7 +2221,7 @@ msgstr "Optional. Leer lassen, um den gespeicherten Schlüssel zu behalten."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/request-log-panel.tsx
 msgid "Outcome"
 msgstr "Ergebnis"
 
@@ -2248,7 +2251,7 @@ msgid "Patterns use this sample. Word counts use it before an action, but read t
 msgstr "Muster verwenden diesen Beispieltext. Wortzählungen verwenden ihn vor einer Aktion, lesen nach einer Werkzeugaktion aber das Dokument. Status- und Kontinuitätsprüfungen lesen das ausgewählte Dokument in seinem aktuellen Projektzustand."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "Per step"
 msgstr "Pro Schritt"
 
@@ -2283,12 +2286,12 @@ msgid "Plan only"
 msgstr "Nur Plan"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/role-model.ts
 msgid "Planning"
 msgstr "Planung"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Preview, partly English"
 msgstr "Vorschau, teils Englisch"
 
@@ -2301,7 +2304,7 @@ msgstr "Preis pro 1.000 Token in Dollar (optional)"
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: cost, prompt, completion, requestsTotal
 #. Interpolated values: cost, prompt, completion, requestsTotal
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/request-log-panel.tsx
 #: apps/desktop/src/components/UsagePanel.tsx
 msgid "Profile"
 msgstr "Profil"
@@ -2357,12 +2360,12 @@ msgid "prompts unavailable: {reason}"
 msgstr "Prompts nicht verfügbar: {reason}"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "Provider default"
 msgstr "Provider-Standard"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Provider profiles"
 msgstr "Provider-Profile"
 
@@ -2375,7 +2378,8 @@ msgstr "Antwort des Anbieters:"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
+#: apps/desktop/src/components/settings/sections.ts
 msgid "Providers"
 msgstr "Provider"
 
@@ -2395,7 +2399,7 @@ msgid "Read “{name}”"
 msgstr "„{name}“ lesen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Read the user guide"
 msgstr "Benutzerhandbuch lesen"
 
@@ -2410,7 +2414,7 @@ msgid "Read-only MCP hooks"
 msgstr "Schreibgeschützte MCP-Hooks"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/role-model.ts
 msgid "Reading"
 msgstr "Lesen"
 
@@ -2435,12 +2439,12 @@ msgid "Recommended"
 msgstr "Empfohlen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Reduce motion"
 msgstr "Bewegung reduzieren"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Reduce transparency"
 msgstr "Transparenz reduzieren"
 
@@ -2463,12 +2467,12 @@ msgstr "Verweigerte Einträge"
 #: apps/desktop/src/components/ExtensionsSection.tsx
 #: apps/desktop/src/components/mcp/server-card.tsx
 #: apps/desktop/src/components/ProviderFormParts.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Remove"
 msgstr "Entfernen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Remove {profile}"
 msgstr "{profile} entfernen"
 
@@ -2492,12 +2496,12 @@ msgid "Remove pattern"
 msgstr "Muster entfernen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Remove provider"
 msgstr "Anbieter entfernen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Remove provider “{profile}”?"
 msgstr "Anbieter „{profile}“ entfernen?"
 
@@ -2512,7 +2516,7 @@ msgid "Remove step"
 msgstr "Schritt entfernen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Removed “{profile}” and its stored key."
 msgstr "„{profile}“ und der gespeicherte Schlüssel wurden entfernt."
 
@@ -2554,7 +2558,7 @@ msgid "Replace the API key"
 msgstr "API-Schlüssel ersetzen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/writing-section.tsx
 msgid "Replace the text"
 msgstr "Den Text ersetzen"
 
@@ -2564,7 +2568,7 @@ msgid "Reply"
 msgstr "Antworten"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/request-log-panel.tsx
 msgid "Request log"
 msgstr "Anfrageprotokoll"
 
@@ -2576,12 +2580,12 @@ msgstr "Anfragen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/request-log-panel.tsx
 msgid "Requests, newest first"
 msgstr "Anfragen, neueste zuerst"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/request-log-panel.tsx
 msgid "Requests, retries included. Nothing here holds a key or a message."
 msgstr "Anfragen, Wiederholungen eingeschlossen. Hier steht kein Schlüssel und keine Nachricht."
 
@@ -2641,7 +2645,7 @@ msgid "Review the tool list"
 msgstr "Werkzeugliste prüfen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/role-model.ts
 msgid "Reviews"
 msgstr "Prüfungen"
 
@@ -2715,7 +2719,7 @@ msgid "Save"
 msgstr "Speichern"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/writing-section.tsx
 msgid "Save after typing stops, in milliseconds ({DEBOUNCE_MIN_MS}–{DEBOUNCE_MAX_MS})"
 msgstr "Speichern, nachdem die Eingabe stoppt, in Millisekunden ({DEBOUNCE_MIN_MS}–{DEBOUNCE_MAX_MS})"
 
@@ -2760,7 +2764,7 @@ msgid "Save session limits"
 msgstr "Sitzungsgrenzen speichern"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "Save task roles"
 msgstr "Aufgabenrollen speichern"
 
@@ -2770,7 +2774,7 @@ msgid "Save the change"
 msgstr "Änderung speichern"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Save the limits"
 msgstr "Limits speichern"
 
@@ -2780,12 +2784,12 @@ msgid "Save token"
 msgstr "Token speichern"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/writing-section.tsx
 msgid "Save writing settings"
 msgstr "Schreib-Einstellungen speichern"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Saved “{profile}”."
 msgstr "„{profile}“ gespeichert."
 
@@ -2806,7 +2810,7 @@ msgid "Saved the model hook."
 msgstr "Modell-Hook gespeichert."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "Saved the task roles."
 msgstr "Aufgabenrollen gespeichert."
 
@@ -2826,12 +2830,12 @@ msgid "Saved. It applies from the next card."
 msgstr "Gespeichert. Es gilt ab der nächsten Karte."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/agent-section.tsx
 msgid "Saved. It applies to the agent’s next request."
 msgstr "Gespeichert. Es gilt für die nächste Anfrage des Agents."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/agent-section.tsx
 msgid "Saved. It applies to what the agent records next."
 msgstr "Gespeichert. Es gilt für das, was der Agent als Nächstes aufzeichnet."
 
@@ -2856,12 +2860,12 @@ msgid "Saved. The hook applies to the next matching event."
 msgstr "Gespeichert. Der Hook gilt beim nächsten passenden Ereignis."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Saved. The limits apply to the projects you open from now on, and to the next trim."
 msgstr "Gespeichert. Die Limits gelten für die Projekte, die Sie von jetzt an öffnen, und für das nächste Kürzen."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/writing-section.tsx
 msgid "Saved. The save delay applies to the projects you open from now on, and the agent-edit choice to the next document you open."
 msgstr "Gespeichert. Die Speicherverzögerung gilt für die Projekte, die Sie ab jetzt öffnen, und die Wahl für Agentenbearbeitungen für das nächste Dokument, das Sie öffnen."
 
@@ -3030,7 +3034,7 @@ msgstr "Anmeldung: keine erforderlich."
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: size and budget are formatted sizes; count is a number.
 #: apps/desktop/src/components/PictureStorageMeter.tsx
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Size"
 msgstr "Größe"
 
@@ -3054,7 +3058,7 @@ msgstr "Startet …"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/request-log-panel.tsx
 msgid "Status"
 msgstr "Status"
 
@@ -3083,12 +3087,12 @@ msgid "Stopped"
 msgstr "Gestoppt"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Storage"
 msgstr "Speicher"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Storage location: this browser (read-only in the browser app)."
 msgstr "Speicherort: dieser Browser (schreibgeschützt in der Browser-App)."
 
@@ -3098,22 +3102,22 @@ msgid "Strict tool schemas"
 msgstr "Strikte Werkzeugschemas"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Structured output accepted"
 msgstr "Strukturierte Ausgabe akzeptiert"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Structured output not accepted"
 msgstr "Strukturierte Ausgabe nicht akzeptiert"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/role-model.ts
 msgid "Synopses"
 msgstr "Zusammenfassungen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "Task roles"
 msgstr "Aufgabenrollen"
 
@@ -3226,12 +3230,12 @@ msgid "The address an MCP host connects to"
 msgstr "Die Adresse, mit der ein MCP-Host sich verbindet"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "The agent calls the active profile. Keys are encrypted in this browser and never written into a project. The built-in demo profile answers only the three demo requests."
 msgstr "Der Agent ruft das aktive Profil auf. Schlüssel werden in diesem Browser verschlüsselt und nie in ein Projekt geschrieben. Das integrierte Demo-Profil beantwortet nur die drei Demo-Anfragen."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "The agent calls the active profile. Keys are held by this computer's keychain and never written into a project, and none of them reaches this page. The built-in demo profile answers only the three demo requests."
 msgstr "Der Agent ruft das aktive Profil auf. Schlüssel liegen im Schlüsselbund dieses Computers und werden nie in ein Projekt geschrieben; keiner von ihnen erreicht diese Seite. Das integrierte Demo-Profil beantwortet nur die drei Demo-Anfragen."
 
@@ -3266,12 +3270,12 @@ msgid "The agent now uses <0>{doneModel}</0>."
 msgstr "Der Agent verwendet jetzt <0>{doneModel}</0>."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/role-model.ts
 msgid "the agent panel"
 msgstr "das Agenten-Panel"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/agent-section.tsx
 msgid "The agent starts each request with a short list of tools and finds the others with a search when a task needs them. Some models search poorly. Turn this on to give such a model every tool on every request, at the cost of a longer prompt each time."
 msgstr "Der Agent startet jede Anfrage mit einer kurzen Werkzeugliste und findet die übrigen per Suche, wenn eine Aufgabe sie braucht. Manche Modelle suchen schlecht. Schalten Sie dies ein, um einem solchen Modell bei jeder Anfrage jedes Werkzeug zu geben – zum Preis eines jedes Mal längeren Prompts."
 
@@ -3302,17 +3306,17 @@ msgid "The check found no problem."
 msgstr "Die Prüfung hat kein Problem gefunden."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "The checkpoint limit is a whole number from 1 to {max}."
 msgstr "Das Sicherungspunkt-Limit ist eine ganze Zahl von 1 bis {max}."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "The checkpoints could not be counted: {error}"
 msgstr "Die Sicherungspunkte konnten nicht gezählt werden: {error}"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "The choice is kept in this browser. Until you choose, the page follows the system."
 msgstr "Die Auswahl wird in diesem Browser gespeichert. Bis Sie sich entscheiden, folgt die Seite dem System."
 
@@ -3322,7 +3326,7 @@ msgid "The connection was cancelled. Choose Connect to try again."
 msgstr "Die Verbindung wurde abgebrochen. Wählen Sie Verbinden, um es erneut zu versuchen."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/roles-panel.tsx
 msgid "The connection’s default"
 msgstr "Standard der Verbindung"
 
@@ -3331,7 +3335,7 @@ msgid "The copy was refused here. Select the text and copy it by hand."
 msgstr "Das Kopieren wurde hier abgelehnt. Markiere den Text und kopiere ihn von Hand."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/writing-section.tsx
 msgid "The daily target is a whole number of words from 0 to {max}; 0 means no target."
 msgstr "Das Tagesziel ist eine ganze Zahl von Wörtern von 0 bis {max}; 0 bedeutet kein Ziel."
 
@@ -3341,7 +3345,7 @@ msgid "The demo does not run model hooks. To use them, choose a non-demo provide
 msgstr "Die Demo führt keine Modell-Hooks aus. Wählen Sie unter „Provider“ für die Rolle „Hintergrund“ einen anderen Anbieter als die Demo. Beim Speichern eines Hooks wird keine Testanfrage gesendet."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "The demo profile is named “{DEMO_PROFILE_NAME}”. A bundle export is the copy to keep: browser storage can be cleared."
 msgstr "Das Demo-Profil heißt „{DEMO_PROFILE_NAME}“. Ein Bundle-Export ist die Kopie, die Sie behalten sollten: Der Browser-Speicher kann geleert werden."
 
@@ -3376,7 +3380,7 @@ msgid "The hook can only propose a change to the note or synopsis text. You revi
 msgstr "Der Hook kann nur Änderungen am Notiz- oder Zusammenfassungstext vorschlagen. Prüfen Sie den ursprünglichen und den vorgeschlagenen Text auf einer neuen Freigabekarte, auch im Auto-Modus."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "The interface language changes straight away. The manuscript stays in its own language."
 msgstr "Die Sprache der Oberfläche ändert sich sofort. Das Manuskript bleibt in seiner eigenen Sprache."
 
@@ -3386,7 +3390,7 @@ msgid "The key could not be checked. Try again."
 msgstr "Der Schlüssel konnte nicht geprüft werden. Versuchen Sie es erneut."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/request-log-panel.tsx
 msgid "The last {entryCount, plural, one {# request} other {# requests}}, retries included. Nothing here holds a key or a message."
 msgstr "Die {entryCount, plural, one {letzte Anfrage (#)} other {letzten # Anfragen}}, Wiederholungen eingeschlossen. Hier steht weder ein Schlüssel noch eine Nachricht."
 
@@ -3429,7 +3433,7 @@ msgid "The picture could not be loaded. Try again."
 msgstr "Das Bild konnte nicht geladen werden. Versuchen Sie es erneut."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/role-model.ts
 msgid "the prompt pack’s generations"
 msgstr "die Generierungen des Prompt-Pakets"
 
@@ -3444,12 +3448,12 @@ msgid "the reply cap of “{name}”"
 msgstr "das Antwortlimit von „{name}“"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "The retention is a whole number of days from 1 to {max}."
 msgstr "Die Aufbewahrungsfrist ist eine ganze Zahl von Tagen von 1 bis {max}."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/writing-section.tsx
 msgid "The save delay is a whole number of milliseconds from {min} to {max}."
 msgstr "Die Speicherverzögerung ist eine ganze Zahl von Millisekunden von {min} bis {max}."
 
@@ -3536,12 +3540,12 @@ msgid "The tools are unchanged and stay as they are. {catalog}"
 msgstr "Die Tools sind unverändert und bleiben, wie sie sind. {catalog}"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/agent-section.tsx
 msgid "The Trace tab shows what each turn sent to the model and got back. It holds your prompts and manuscript text, only in this tab’s memory, and a reload clears it. Turn it off to gather nothing."
 msgstr "Der Trace-Tab zeigt, was jeder Zug an das Modell gesendet und zurückbekommen hat. Er hält Ihre Prompts und Manuskripttexte nur im Gedächtnis dieses Tabs, und ein Neuladen löscht sie. Schalten Sie ihn aus, um nichts zu sammeln."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "The trim did not finish: {error}"
 msgstr "Das Kürzen wurde nicht abgeschlossen: {error}"
 
@@ -3566,12 +3570,12 @@ msgid "The whole prompt is a whole number of tokens from {min} to {max}, or empt
 msgstr "Der ganze Prompt umfasst eine ganze Zahl von Tokens von {min} bis {max} oder bleibt leer für die Standardeinstellung des Profils."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Theme"
 msgstr "Design"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "These apply to the Modern interface: glass becomes solid, and nothing slides or grows. Your system’s own settings for transparency and motion are always followed as well."
 msgstr "Diese Einstellungen gelten für die moderne Oberfläche: Glas wird undurchsichtig, und nichts gleitet oder wächst. Die Einstellungen Ihres Systems für Transparenz und Bewegung werden außerdem immer befolgt."
 
@@ -3724,7 +3728,7 @@ msgstr "Dieser Anbieter dokumentiert keine Modellliste, daher sind das die Model
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "This removes the provider profile and its stored key."
 msgstr "Dadurch werden das Anbieterprofil und der gespeicherte Schlüssel entfernt."
 
@@ -3758,7 +3762,7 @@ msgid "Tide"
 msgstr "Gezeiten"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/request-log-panel.tsx
 msgid "Time"
 msgstr "Zeit"
 
@@ -3832,12 +3836,12 @@ msgid "top_p, stop"
 msgstr "top_p, stop"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Trim to the limits now"
 msgstr "Jetzt auf die Grenzen kürzen"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Trimmed to the limits. The count below is what is left."
 msgstr "Auf die Grenzen gekürzt. Die Zahl unten ist das, was übrig bleibt."
 
@@ -3858,7 +3862,8 @@ msgstr "Für Lesezugriffe vertraut. Lässt Nur-Lese-Tools ohne Nachfrage laufen,
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
+#: apps/desktop/src/components/settings/data-section.tsx
 msgid "Try again"
 msgstr "Erneut versuchen"
 
@@ -3954,7 +3959,7 @@ msgid "Use this model"
 msgstr "Dieses Modell verwenden"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Use this profile"
 msgstr "Dieses Profil verwenden"
 
@@ -4010,7 +4015,7 @@ msgid "When the check fails"
 msgstr "Wenn die Prüfung fehlschlägt"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/writing-section.tsx
 msgid "When you apply an agent edit"
 msgstr "Wenn Sie eine Agenten-Änderung anwenden"
 
@@ -4029,12 +4034,12 @@ msgid "Whole prompt"
 msgstr "Ganzer Prompt"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Windows"
 msgstr "Fenster"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/appearance-section.tsx
 msgid "Windows puts the studio in windows with a taskbar. It needs a window at least 960 pixels wide."
 msgstr "Fenster legt das Studio in Fenster mit einer Taskleiste. Dafür muss das Browserfenster mindestens 960 Pixel breit sein."
 
@@ -4071,7 +4076,8 @@ msgstr "Schreibende Person oder Agent"
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/sections.ts
+#: apps/desktop/src/components/settings/writing-section.tsx
 msgid "Writing"
 msgstr "Schreiben"
 
@@ -4090,7 +4096,7 @@ msgid "Your picture is the wallpaper. Glass over it is made as dense as the text
 msgstr "Ihr Bild ist jetzt das Hintergrundbild. Das Glas darüber wird so dicht, wie der Text es braucht, um lesbar zu bleiben."
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
-#: apps/desktop/src/components/Settings.tsx
+#: apps/desktop/src/components/settings/providers-section.tsx
 msgid "Your text stays on this computer"
 msgstr "Ihr Text bleibt auf diesem Computer"
 
