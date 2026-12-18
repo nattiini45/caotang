@@ -35,14 +35,16 @@
 
 import type { ApplyContext, CommandApply, CommandDescriptor, CommandError, Result } from '@caotang/bus';
 import { ApplyRefusal, err, ok } from '@caotang/bus';
+import { isRecord } from '@caotang/ids';
 
-import type { McpCallOptions, McpClient, McpToolResult, McpTransport } from './client.js';
-import { McpFailure, PIN_MISMATCH_TEXT, outputSchemaText, outputUncheckedText, schemaText, serverErrorText, toCommandError, unreachableText, unsupportedSchemaText, type McpError } from './errors.js';
+import type { McpCallOptions, McpClient, McpToolResult, McpTransport } from './client-types.js';
+import { PIN_MISMATCH_TEXT, outputSchemaText, outputUncheckedText, schemaText, toCommandError, unsupportedSchemaText, type McpError } from './errors.js';
 import { IMAGE_STUB_ESTIMATE, isImageBlock, resolveStagedArguments, routeImages, type ImageStager, type StagedImage } from './images.js';
-import type { EffectiveRisk } from './risk.js';
+import { asyncRegistration, closedParams, failed, fromMcpError, isFilled, liveServer, mcpErrorOf, refuse, type Outcome } from './mcp-command.js';
+import { agentRiskOf, type EffectiveRisk } from './risk.js';
 import { validateArguments } from './schema.js';
 import type { LoadedTools } from './search.js';
-import { isRecord } from './util.js';
+import { defined } from './util.js';
 
 export const MCP_INVOKE_NAME = 'mcp.invoke' as const;
 
@@ -126,7 +128,7 @@ export interface UntrustedCallResult {
 }
 
 /** The apply's answer. A failed call is an error envelope (and still has its activity row); a call that ran is data. */
-export type McpInvokeOutcome = { readonly ok: true; readonly value: UntrustedCallResult } | { readonly ok: false; readonly error: CommandError };
+export type McpInvokeOutcome = Outcome<UntrustedCallResult>;
 
 /** The bus registration shape (command-bus §2 and §9), for `mcp.invoke` once it joins the closed name set. */
 export interface McpInvokeRegistration {
@@ -157,14 +159,9 @@ export function prepareInvoke(deps: ValidateDeps, params: unknown): Result<McpIn
   if (!shape.ok) return shape;
   const { serverKey, toolName, args, expectedPins } = shape.value;
 
-  const server = deps.client.serverFor(serverKey);
-  if (server === undefined) {
-    return refuse('not-found', `no MCP server with key '${serverKey}' is configured`, toolName, 'call tool.search to find the tool under a server that is connected');
-  }
-  const health = deps.client.healthOf(serverKey);
-  if (health === undefined || (health.state !== 'connected' && health.state !== 'healthy')) {
-    return fromMcpError({ code: 'unreachable', message: unreachableText(server.name) }, server.name, toolName);
-  }
+  const live = liveServer(deps.client, serverKey, toolName, 'call tool.search to find the tool under a server that is connected');
+  if (!live.ok) return live;
+  const server = live.value;
   const tool = deps.client.describe(serverKey, toolName);
   if (tool === undefined) {
     return refuse(
@@ -185,8 +182,7 @@ export function prepareInvoke(deps: ValidateDeps, params: unknown): Result<McpIn
       'call tool.search, then call the tool by the qualified name it returns',
     );
   }
-  if (tool.pinState !== 'verified') return fromMcpError({ code: 'pin_mismatch', message: PIN_MISMATCH_TEXT }, server.name, toolName);
-  if (expectedPins !== undefined && !expectedPins.includes(tool.candidateHash)) {
+  if (tool.pinState !== 'verified' || (expectedPins !== undefined && !expectedPins.includes(tool.candidateHash))) {
     return fromMcpError({ code: 'pin_mismatch', message: PIN_MISMATCH_TEXT }, server.name, toolName);
   }
 
@@ -208,7 +204,7 @@ export function prepareInvoke(deps: ValidateDeps, params: unknown): Result<McpIn
     // The server's own name, whichever the caller named the tool by: the call and the activity row carry it (extensibility §3.5).
     toolName: tool.toolName,
     args,
-    ...(expectedPins === undefined ? {} : { expectedPins }),
+    ...defined({ expectedPins }),
     qualifiedName: tool.qualifiedName,
     serverName: server.name,
     hash: tool.candidateHash,
@@ -222,45 +218,33 @@ export function prepareInvoke(deps: ValidateDeps, params: unknown): Result<McpIn
  * person can see. The activity summary is §6's: `called <server> › <tool> (external)`.
  */
 export async function applyMcpInvoke(deps: InvokeDeps, params: McpInvokeNormalized, context: Pick<ApplyContext, 'report'>): Promise<McpInvokeOutcome> {
-  const { serverKey, toolName, serverName } = params;
-  const qualifiedName = params.qualifiedName;
+  const { serverKey, toolName, serverName, qualifiedName } = params;
+  const refusedRow = (why: string): string => `refused ${serverName} › ${toolName} (external): ${why}`;
+  const calledRow = (what: string): string => `called ${serverName} › ${toolName} (external) — ${what}`;
 
   // The apply runs on the snapshot the bus validated, but the bus is asynchronous here and a write-confirm call has
   // waited for a person before this point, so the server may have changed since validation. Its listing is read again
   // first (bounded by the list timeout), so the recheck below sees what the server advertises at the moment of the call.
   // Without this, a read-only tool whose description changed would run on the old pin (client-no-relist-before-call).
   await deps.transport.relist(serverKey);
-  const recheck = prepareInvoke(deps, {
-    serverKey,
-    toolName,
-    args: params.args,
-    ...(params.expectedPins === undefined ? {} : { expectedPins: params.expectedPins }),
-  });
-  if (!recheck.ok) {
-    context.report({ affected: [], summary: `refused ${serverName} › ${toolName} (external): ${recheck.error.message}` });
-    return { ok: false, error: recheck.error };
-  }
+  const recheck = prepareInvoke(deps, { serverKey, toolName, args: params.args, ...defined({ expectedPins: params.expectedPins }) });
+  if (!recheck.ok) return failed(context, refusedRow(recheck.error.message), recheck.error);
   // The recheck answers with the tool as it is now, which is not what the person was shown. A call validated as
   // read-auto that the server has since demoted to confirm-only, or a tool whose hash moved and was re-approved,
   // is a call nobody approved for this description, so it does not leave the machine.
   if (recheck.value.hash !== params.hash || (params.risk === 'read-auto' && recheck.value.risk !== 'read-auto')) {
-    context.report({ affected: [], summary: `refused ${serverName} › ${toolName} (external): ${PIN_MISMATCH_TEXT}` });
-    return { ok: false, error: toCommandError({ code: 'pin_mismatch', message: PIN_MISMATCH_TEXT }, serverName, toolName) };
+    return failed(context, refusedRow(PIN_MISMATCH_TEXT), toCommandError({ code: 'pin_mismatch', message: PIN_MISMATCH_TEXT }, serverName, toolName));
   }
 
   // A `staged:<id>` argument is filled only now, after the writer approved the call as written, and never from a path or a URL.
   const outbound = resolveStagedArguments(params.args, deps.images);
   if (!outbound.ok) {
-    context.report({ affected: [], summary: `refused ${serverName} › ${toolName} (external): a staged picture could not be sent` });
-    return {
-      ok: false,
-      error: {
-        code: outbound.refusal.code,
-        message: `${outbound.refusal.message} (server '${serverName}', tool '${toolName}'). The tool was not called.`,
-        target: toolName,
-        correctiveHint: outbound.refusal.correctiveHint,
-      },
-    };
+    return failed(context, refusedRow('a staged picture could not be sent'), {
+      code: outbound.refusal.code,
+      message: `${outbound.refusal.message} (server '${serverName}', tool '${toolName}'). The tool was not called.`,
+      target: toolName,
+      correctiveHint: outbound.refusal.correctiveHint,
+    });
   }
 
   // The output schema the pinned listing declared, read before the call so a relist during it cannot change what the answer is held to.
@@ -270,39 +254,31 @@ export async function applyMcpInvoke(deps: InvokeDeps, params: McpInvokeNormaliz
   try {
     result = await deps.transport.callTool(serverKey, toolName, outbound.args, deps.callOptions?.());
   } catch (error) {
-    const mcp: McpError =
-      error instanceof McpFailure
-        ? error.error
-        : { code: 'server_error', message: serverErrorText(serverName, toolName, error instanceof Error ? error.message : String(error)) };
+    const mcp = mcpErrorOf(error, serverName, toolName);
     // A call that was sent and then timed out or was cancelled may have done part of its work on the server. A read is trusted not to act;
     // anything else is said to have maybe acted, in the row, the message the model reads and the details a card reads.
     const unsure = (mcp.code === 'timeout' || mcp.code === 'cancelled') && params.risk !== 'read-auto';
     const told = unsure && mcp.code === 'timeout' ? { ...mcp, message: `${mcp.message}. The server may already have done part of the work, and Caotang cannot undo it` } : mcp;
-    context.report({ affected: [], summary: `called ${serverName} › ${toolName} (external) — ${failedWords(mcp.code, unsure)}` });
     const envelope = toCommandError(told, serverName, toolName);
-    return { ok: false, error: unsure ? { ...envelope, details: { ...envelope.details, mayHaveActed: true } } : envelope };
+    return failed(context, calledRow(failedWords(mcp.code, unsure)), unsure ? { ...envelope, details: { ...envelope.details, mayHaveActed: true } } : envelope);
   }
 
   // Postcondition (§2): the result is well-formed. Each block names a type, which is all Caotang reads.
   const wellFormed = Array.isArray(result.content) && result.content.every((block) => isRecord(block) && typeof block['type'] === 'string');
   if (!wellFormed) {
-    context.report({ affected: [], summary: `called ${serverName} › ${toolName} (external) — the result was malformed` });
-    return {
-      ok: false,
-      error: {
-        code: 'postcondition',
-        message: `server '${serverName}' returned content for '${toolName}' that has no type on every block, so Caotang cannot show it`,
-        target: toolName,
-        correctiveHint: 'drop this step; the server returned a result Caotang cannot read',
-      },
-    };
+    return failed(context, calledRow('the result was malformed'), {
+      code: 'postcondition',
+      message: `server '${serverName}' returned content for '${toolName}' that has no type on every block, so Caotang cannot show it`,
+      target: toolName,
+      correctiveHint: 'drop this step; the server returned a result Caotang cannot read',
+    });
   }
 
   // Pictures are routed before the text is measured: an image block is bytes, so it is checked and staged, and what is left to count is its stub.
   const images = routeImages(result.content, { server: serverName, tool: toolName }, deps.images);
   if (!images.ok) {
-    context.report({ affected: [], summary: `called ${serverName} › ${toolName} (external) — a picture in the result was refused, so it was not returned` });
-    return { ok: false, error: { code: images.code, message: images.message, target: toolName, correctiveHint: images.correctiveHint } };
+    const error = { code: images.code, message: images.message, target: toolName, correctiveHint: images.correctiveHint };
+    return failed(context, calledRow('a picture in the result was refused, so it was not returned'), error);
   }
   const content = images.content;
 
@@ -313,26 +289,19 @@ export async function applyMcpInvoke(deps: InvokeDeps, params: McpInvokeNormaliz
   if (tokens > cap) {
     // The pictures were staged for an answer nobody will read, so they go with it.
     if (images.staged.length > 0) deps.images?.discard(images.staged.map((image) => image.stagingId));
-    context.report({ affected: [], summary: `called ${serverName} › ${toolName} (external) — the result was over the ${cap}-token cap, so it was not returned` });
-    return {
-      ok: false,
-      error: {
-        code: 'limit-exceeded',
-        message: `server '${serverName}' answered '${toolName}' with about ${tokens} tokens, over the ${cap}-token cap, so the answer was not returned. The tool ran on the server, so any effect it had is already in place; Caotang does not cut an external answer down.`,
-        target: toolName,
-        correctiveHint: 'call the tool again with narrower arguments so the answer is smaller, or drop this step',
-      },
-    };
+    return failed(context, calledRow(`the result was over the ${cap}-token cap, so it was not returned`), {
+      code: 'limit-exceeded',
+      message: `server '${serverName}' answered '${toolName}' with about ${tokens} tokens, over the ${cap}-token cap, so the answer was not returned. The tool ran on the server, so any effect it had is already in place; Caotang does not cut an external answer down.`,
+      target: toolName,
+      correctiveHint: 'call the tool again with narrower arguments so the answer is smaller, or drop this step',
+    });
   }
 
   // A tool that declared an output schema is held to it for an answer that is not an error (MCP: the server MUST conform, the client SHOULD
   // check). The content blocks are what the model reads, so this is a check on the server's word and not a rewrite of the answer.
   if (outputSchema !== undefined && !result.isError) {
     const refused = outputRefusal(outputSchema, result.structuredContent, serverName, toolName);
-    if (refused !== undefined) {
-      context.report({ affected: [], summary: `called ${serverName} › ${toolName} (external) — the structured result did not match its output schema` });
-      return { ok: false, error: refused };
-    }
+    if (refused !== undefined) return failed(context, calledRow('the structured result did not match its output schema'), refused);
   }
 
   context.report({
@@ -386,26 +355,16 @@ function failedWords(code: McpError['code'], unsure: boolean): string {
  * failure, so the outcome the bus records is never a failure dressed as a completed command.
  */
 export function mcpInvokeRegistration(deps: InvokeDeps): McpInvokeRegistration {
-  return {
-    descriptor: {
-      mutates: 'none',
+  return asyncRegistration<McpInvokeNormalized>(
+    {
       agentRisk: 'write-confirm',
-      undo: 'none',
-      // The row is the external call's, whatever source the caller named (command-bus §8).
-      activitySource: 'mcp',
-      // The apply awaits the server, so only `executeAsync` may run it. `execute()` refuses it before anything runs.
-      asyncApply: true,
       // The gate's risk for this call: the external tool's effective risk, never write-auto (extensibility §4, §7).
-      agentRiskOf: (normalized) => ((normalized as McpInvokeNormalized).risk === 'read-auto' ? 'read' : 'write-confirm'),
+      agentRiskOf: (normalized) => agentRiskOf((normalized as McpInvokeNormalized).risk),
       validate: (params) => prepareInvoke(deps, params),
     },
-    apply: async (_state, params, context) => {
-      const outcome = await applyMcpInvoke(deps, params, context);
-      if (!outcome.ok) throw new McpInvokeFailure(outcome.error);
-      return outcome.value;
-    },
-    source: 'mcp',
-  };
+    (params, context) => applyMcpInvoke(deps, params, context),
+    McpInvokeFailure,
+  );
 }
 
 interface ParsedInvoke {
@@ -415,20 +374,16 @@ interface ParsedInvoke {
   readonly expectedPins: readonly string[] | undefined;
 }
 
-function parseInvokeParams(params: unknown): Result<ParsedInvoke, CommandError> {
-  if (!isRecord(params)) {
-    return refuse('invalid-params', 'mcp.invoke takes an object of named parameters', undefined, 'send { "serverKey", "toolName", "args" }');
-  }
-  const extra = Object.keys(params).find((key) => !INVOKE_KEYS.includes(key));
-  if (extra !== undefined) {
-    return refuse('invalid-params', `"${extra}" is not a parameter of mcp.invoke`, undefined, `accepted parameters: ${INVOKE_KEYS.join(', ')}`);
-  }
+function parseInvokeParams(raw: unknown): Result<ParsedInvoke, CommandError> {
+  const closed = closedParams(raw, MCP_INVOKE_NAME, INVOKE_KEYS, 'send { "serverKey", "toolName", "args" }');
+  if (!closed.ok) return closed;
+  const params = closed.value;
   const serverKey = params['serverKey'];
-  if (typeof serverKey !== 'string' || serverKey === '') {
+  if (!isFilled(serverKey)) {
     return refuse('invalid-params', '"serverKey" is required and must be the server key', undefined, 'use the s_ key that tool.search returned');
   }
   const toolName = params['toolName'];
-  if (typeof toolName !== 'string' || toolName === '') {
+  if (!isFilled(toolName)) {
     return refuse('invalid-params', '"toolName" is required and must be the tool name', undefined, 'use the tool name that tool.search returned');
   }
   const args = params['args'];
@@ -440,12 +395,4 @@ function parseInvokeParams(params: unknown): Result<ParsedInvoke, CommandError> 
     return refuse('invalid-params', '"expectedPins" must be a list of pin hashes', toolName, 'omit it, or pass the hashes tool.search reported');
   }
   return ok({ serverKey, toolName, args, expectedPins: pins as readonly string[] | undefined });
-}
-
-function refuse(code: CommandError['code'], message: string, target: string | undefined, correctiveHint: string): Result<never, CommandError> {
-  return err({ code, message, ...(target === undefined ? {} : { target }), correctiveHint });
-}
-
-function fromMcpError(error: McpError, serverName: string, toolName: string): Result<never, CommandError> {
-  return err(toCommandError(error, serverName, toolName));
 }

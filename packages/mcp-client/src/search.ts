@@ -20,8 +20,10 @@
 import type { CommandError, Result } from '@caotang/bus';
 import { err, ok, param, type ObjectSpec } from '@caotang/bus';
 
-import type { ExternalToolDescriptor, IndexedTools } from './client.js';
-import { clipChars, hasOwn, isRecord } from './util.js';
+import type { ExternalToolDescriptor, IndexedTools } from './client-types.js';
+import { isRecord } from '@caotang/ids';
+
+import { byKey, clipChars } from './util.js';
 
 export const TOOL_SEARCH_NAME = 'tool.search' as const;
 
@@ -192,7 +194,7 @@ export interface LoadedTools {
 export function createLoadedTools(): LoadedTools {
   let turn: string | undefined;
   let loaded = new Map<string, LoadedTool>();
-  const sorted = (): LoadedTool[] => [...loaded.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, tool]) => tool);
+  const sorted = (): LoadedTool[] => [...loaded.entries()].sort(byKey(([name]) => name)).map(([, tool]) => tool);
   return {
     beginTurn(turnId) {
       turn = turnId;
@@ -276,9 +278,40 @@ export interface ToolSearchContext {
   readonly loaded: LoadedTools;
 }
 
-type Candidate =
-  | { readonly source: 'native'; readonly row: NativeIndexRow }
-  | { readonly source: 'external'; readonly tool: ExternalToolDescriptor };
+/** One searchable tool: what the model is shown, what the query is matched against, and what loading it records. */
+interface Candidate {
+  readonly match: SearchMatch;
+  readonly haystack: readonly string[];
+  readonly load: LoadedTool;
+  /** The external tool's descriptor; a native row has none. */
+  readonly tool?: ExternalToolDescriptor;
+}
+
+function nativeCandidate(row: NativeIndexRow): Candidate {
+  return {
+    match: { source: 'native', name: row.name, excerpt: clipChars(row.description, EXCERPT_CHARS), risk: row.risk },
+    haystack: [row.name, row.description, ...row.keywords],
+    load: { source: 'native', name: row.name },
+  };
+}
+
+/** An external match is loaded under the candidate hash it is shown with, so a call that follows is bound to this definition. */
+function externalCandidate(tool: ExternalToolDescriptor): Candidate {
+  return {
+    match: {
+      source: 'external',
+      name: tool.qualifiedName,
+      serverKey: tool.serverKey,
+      serverName: tool.serverName,
+      toolName: tool.toolName,
+      excerpt: clipChars(tool.description, EXCERPT_CHARS),
+      risk: riskBadge(tool),
+    },
+    haystack: [tool.qualifiedName, tool.toolName, tool.description],
+    load: { qualifiedName: tool.qualifiedName, candidateHash: tool.candidateHash },
+    tool,
+  };
+}
 
 /** The handler. Refusals are `invalid-params`; an empty result, a server that is off, and an unhealthy server are results with notes. */
 export function toolSearch(params: unknown, context: ToolSearchContext): Result<ToolSearchValue, CommandError> {
@@ -291,18 +324,16 @@ export function toolSearch(params: unknown, context: ToolSearchContext): Result<
   // names an external server, so it leaves the native rows out.
   const natives = server === undefined ? (context.native?.() ?? []) : [];
   let candidates: Candidate[] = [
-    ...natives.map((row): Candidate => ({ source: 'native', row })),
-    ...index.tools.filter((tool) => server === undefined || tool.serverKey === server).map((tool): Candidate => ({ source: 'external', tool })),
+    ...natives.map(nativeCandidate),
+    ...index.tools.filter((tool) => server === undefined || tool.serverKey === server).map(externalCandidate),
   ];
-  if (risk !== undefined) candidates = candidates.filter((item) => (item.source === 'native' ? item.row.risk : riskBadge(item.tool)) === risk);
+  if (risk !== undefined) candidates = candidates.filter((item) => item.match.risk === risk);
   const needle = query.trim().toLowerCase();
   if (needle !== '') {
     // Every word of the query must appear somewhere in the name, the description or a native row's keywords.
     const words = needle.split(/\s+/);
     candidates = candidates.filter((item) => {
-      const haystack = (item.source === 'native' ? [item.row.name, item.row.description, ...item.row.keywords] : [item.tool.qualifiedName, item.tool.toolName, item.tool.description])
-        .join('\n')
-        .toLowerCase();
+      const haystack = item.haystack.join('\n').toLowerCase();
       return words.every((word) => haystack.includes(word));
     });
   }
@@ -316,24 +347,8 @@ export function toolSearch(params: unknown, context: ToolSearchContext): Result<
     notes.push(`no searchable tool on server ${server}`);
   }
 
-  // An external match is loaded under the candidate hash it is shown with, so a call that follows is bound to this definition.
-  // A native match is loaded by its registry name.
-  context.loaded.load(
-    picked.map((item): LoadedTool => (item.source === 'native' ? { source: 'native', name: item.row.name } : { qualifiedName: item.tool.qualifiedName, candidateHash: item.tool.candidateHash })),
-  );
-  const matches: SearchMatch[] = picked.map((item) =>
-    item.source === 'native'
-      ? { source: 'native', name: item.row.name, excerpt: clipChars(item.row.description, EXCERPT_CHARS), risk: item.row.risk }
-      : {
-          source: 'external',
-          name: item.tool.qualifiedName,
-          serverKey: item.tool.serverKey,
-          serverName: item.tool.serverName,
-          toolName: item.tool.toolName,
-          excerpt: clipChars(item.tool.description, EXCERPT_CHARS),
-          risk: riskBadge(item.tool),
-        },
-  );
+  context.loaded.load(picked.map((item) => item.load));
+  const matches = picked.map((item) => item.match);
   const surfaced = matches.map((match) => match.name);
 
   const summary =
@@ -345,7 +360,7 @@ export function toolSearch(params: unknown, context: ToolSearchContext): Result<
     data: { matches, surfaced },
     summary,
     notes,
-    surfaced: picked.flatMap((item) => (item.source === 'external' ? [item.tool] : [])),
+    surfaced: picked.flatMap((item) => (item.tool === undefined ? [] : [item.tool])),
   });
 }
 
@@ -371,7 +386,7 @@ function parseParams(params: unknown): Result<SearchParams, CommandError> {
   if (extra !== undefined) {
     return refuse(`"${extra}" is not a parameter of tool.search`, `accepted parameters: ${ACCEPTED_PARAMS.join(', ')}`);
   }
-  if (!hasOwn(params, 'query') || typeof params['query'] !== 'string') {
+  if (!Object.hasOwn(params, 'query') || typeof params['query'] !== 'string') {
     return refuse('"query" is required and must be a string', 'pass an empty string to list the first matches');
   }
   const query = params['query'];

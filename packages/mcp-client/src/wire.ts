@@ -35,26 +35,17 @@ import {
   type jsonSchemaValidator as SchemaValidatorProvider,
 } from '@modelcontextprotocol/client';
 
+import { messageOf } from '@caotang/ids';
+
+import { boundedResponse, MAX_ANSWER_BYTES, sizeRefusalOf } from './bounded-response.js';
 import { checkAsk, type ElicitationAnswer, type ElicitationAsk } from './elicitation.js';
 import { egressAllowed } from './egress.js';
 import type { McpServerConfig } from './config.js';
 import { cleanProgress, type WireProgress } from './progress.js';
-import { CLIENT_NAME, CLIENT_VERSION, WireError } from './wire-error.js';
+import { CLIENT_NAME, CLIENT_VERSION, WireError, type WireErrorKind } from './wire-error.js';
 
 export { CLIENT_NAME, CLIENT_VERSION, MODERN_REVISION, WireError, WireLoadError, corsProbe, type WireErrorKind } from './wire-error.js';
 export type { WireProgress } from './progress.js';
-
-/**
- * The most bytes one answer from a server may carry before it is refused. A server the writer
- * connected is untrusted for its output (§4 rule 6), and the 8k answer cap is applied to the
- * parsed result, which is after the memory is already spent. This is the bound that stops a
- * 300 MB `tools/list` or `tools/call` body ever being materialised. It is well over any real
- * listing or answer, and well under what the tab can hold.
- *
- * An event stream is bounded event by event rather than as a whole, because it is a sequence of
- * answers rather than one: see `eventStreamResponse`.
- */
-export const MAX_ANSWER_BYTES = 16 * 1024 * 1024;
 
 /** The start of the SDK's message when the server's `initialize` answer names a revision the client does not offer. */
 const UNSUPPORTED_SERVER_REVISION = "Server's protocol version is not supported";
@@ -192,6 +183,8 @@ export interface WireDeps {
 
 export type WireFactory = (server: McpServerConfig, deps: WireDeps) => McpWire;
 
+type Feature = 'tools' | 'resources' | 'prompts' | 'completions';
+
 /** The SDK-backed wire for one server. It opens its connection on first use. */
 class StreamableHttpWire implements McpWire {
   private readonly server: McpServerConfig;
@@ -208,11 +201,8 @@ class StreamableHttpWire implements McpWire {
   }
 
   async listTools(options: WireOptions): Promise<readonly WireTool[]> {
-    this.networkFailure = undefined;
-    this.sizeRefusal = undefined;
-    try {
-      const client = await this.open(options.timeoutMs, options.signal);
-      const listed = await client.listTools(undefined, { cacheMode: 'refresh', timeout: options.timeoutMs, signal: options.signal });
+    return this.request(options, 'tools', async (client) => {
+      const listed = await client.listTools(undefined, { cacheMode: 'refresh', ...sdkOptions(options) });
       return listed.tools.map((tool) => ({
         name: tool.name,
         description: tool.description,
@@ -225,9 +215,7 @@ class StreamableHttpWire implements McpWire {
           openWorldHint: tool.annotations.openWorldHint,
         },
       }));
-    } catch (error) {
-      throw this.classify(error, options.signal);
-    }
+    });
   }
 
   async callTool(name: string, args: Record<string, unknown>, options: WireOptions): Promise<WireCallResult> {
@@ -281,11 +269,9 @@ class StreamableHttpWire implements McpWire {
 
   async listResources(options: WireOptions): Promise<WireResourceListing> {
     return this.request(options, 'resources', async (client) => {
-      this.require(client, 'resources');
       // Without `cacheMode: 'refresh'`: the SDK keeps a list for the server's own `ttlMs`, which is what a picker opened twice in a row should do.
-      const requestOptions = { timeout: options.timeoutMs, signal: options.signal };
-      const listed = await client.listResources(undefined, requestOptions);
-      const templates = await client.listResourceTemplates(undefined, requestOptions);
+      const listed = await client.listResources(undefined, sdkOptions(options));
+      const templates = await client.listResourceTemplates(undefined, sdkOptions(options));
       return {
         resources: listed.resources.map((resource) => ({
           uri: resource.uri,
@@ -308,8 +294,7 @@ class StreamableHttpWire implements McpWire {
 
   async readResource(uri: string, options: WireOptions): Promise<readonly WireResourceContents[]> {
     return this.request(options, 'resources', async (client) => {
-      this.require(client, 'resources');
-      const read = await client.readResource({ uri }, { timeout: options.timeoutMs, signal: options.signal });
+      const read = await client.readResource({ uri }, sdkOptions(options));
       return read.contents.map((content): WireResourceContents => {
         if ('text' in content && typeof content.text === 'string') return { uri: content.uri, mimeType: content.mimeType, text: content.text };
         return { uri: content.uri, mimeType: content.mimeType, blob: 'blob' in content && typeof content.blob === 'string' ? content.blob : '' };
@@ -319,8 +304,7 @@ class StreamableHttpWire implements McpWire {
 
   async listPrompts(options: WireOptions): Promise<readonly WirePrompt[]> {
     return this.request(options, 'prompts', async (client) => {
-      this.require(client, 'prompts');
-      const listed = await client.listPrompts(undefined, { timeout: options.timeoutMs, signal: options.signal, cacheMode: options.cacheMode });
+      const listed = await client.listPrompts(undefined, { ...sdkOptions(options), cacheMode: options.cacheMode });
       return listed.prompts.map((prompt) => ({
         name: prompt.name,
         title: prompt.title,
@@ -332,16 +316,14 @@ class StreamableHttpWire implements McpWire {
 
   async getPrompt(name: string, args: Record<string, string>, options: WireOptions): Promise<WirePromptResult> {
     return this.request(options, 'prompts', async (client) => {
-      this.require(client, 'prompts');
-      const got = await client.getPrompt({ name, arguments: args }, { timeout: options.timeoutMs, signal: options.signal });
+      const got = await client.getPrompt({ name, arguments: args }, sdkOptions(options));
       return { description: got.description, messages: got.messages.map((message) => ({ role: message.role, content: message.content })) };
     });
   }
 
   async complete(ref: WireCompletionRef, argument: { readonly name: string; readonly value: string }, options: WireOptions): Promise<readonly string[]> {
     return this.request(options, 'completions', async (client) => {
-      this.require(client, 'completions');
-      const done = await client.complete({ ref, argument }, { timeout: options.timeoutMs, signal: options.signal });
+      const done = await client.complete({ ref, argument }, sdkOptions(options));
       return done.completion.values;
     });
   }
@@ -352,21 +334,21 @@ class StreamableHttpWire implements McpWire {
     if (client !== undefined) await client.close();
   }
 
-  /** One request on the open connection, with the failure classified. `what` says which feature the request is for, to read a not-found right. */
-  private async request<T>(options: WireOptions, what: 'tools' | 'resources' | 'prompts' | 'completions', run: (client: Client) => Promise<T>): Promise<T> {
+  /**
+   * One request on the open connection, with the failure classified. `what` says which feature the request is for, to read a not-found
+   * right; a feature beyond tools that the server did not advertise is never asked for, so the wire refuses before anything is sent.
+   */
+  private async request<T>(options: WireOptions, what: Feature, run: (client: Client) => Promise<T>): Promise<T> {
     this.networkFailure = undefined;
     this.sizeRefusal = undefined;
     try {
-      return await run(await this.open(options.timeoutMs, options.signal));
+      const client = await this.open(options.timeoutMs, options.signal);
+      if (what !== 'tools' && client.getServerCapabilities()?.[what] === undefined) {
+        throw new WireError('protocol', `the server does not advertise ${what}, so Caotang did not ask for them`);
+      }
+      return await run(client);
     } catch (error) {
       throw this.classify(error, options.signal, what);
-    }
-  }
-
-  /** A feature the server did not advertise is never asked for: the wire refuses before anything is sent. */
-  private require(client: Client, feature: 'resources' | 'prompts' | 'completions'): void {
-    if (client.getServerCapabilities()?.[feature] === undefined) {
-      throw new WireError('protocol', `the server does not advertise ${feature}, so Caotang did not ask for them`);
     }
   }
 
@@ -455,7 +437,7 @@ class StreamableHttpWire implements McpWire {
   private classify(
     error: unknown,
     signal: AbortSignal | undefined,
-    what: 'tools' | 'resources' | 'prompts' | 'completions' = 'tools',
+    what: Feature = 'tools',
     wallClockFired = false,
   ): WireError {
     if (error instanceof WireError) return error;
@@ -469,7 +451,7 @@ class StreamableHttpWire implements McpWire {
     if (isAbort(error) || signal?.aborted === true) return new WireError('abort', 'the call was aborted');
     // The SDK wraps a failed request in its own error (the version probe reports "Failed to fetch" as a
     // ProtocolError, for one). The fetch wrapper saw the real failure and recorded it, so that record wins.
-    if (this.networkFailure !== undefined) return new WireError(this.networkFailure, errorMessage(error));
+    if (this.networkFailure !== undefined) return new WireError(this.networkFailure, messageOf(error));
     if (error instanceof SdkHttpError) {
       const status = error.status;
       if (status === 401 || status === 403) return new WireError('auth', `the server answered HTTP ${status}`, status);
@@ -489,24 +471,13 @@ class StreamableHttpWire implements McpWire {
       return new WireError('not-found', error.message);
     }
     if (error instanceof SdkError) {
-      switch (error.code) {
-        case SdkErrorCode.RequestTimeout:
-          // The SDK's own total cap carries the cap in its data; any other timeout is the idle limit.
-          return new WireError('timeout', error.message, undefined, { limit: (error as { data?: { maxTotalTimeout?: unknown } }).data?.maxTotalTimeout === undefined ? 'idle' : 'total' });
-        case SdkErrorCode.InvalidResult:
-        case SdkErrorCode.UnsupportedResultType:
-          return new WireError('result', error.message);
-        // The probe itself failed (an unusable reply, or a close with no answer). That is a protocol failure. A revision
-        // with no common one is `UnsupportedProtocolVersionError`, classified below.
-        case SdkErrorCode.EraNegotiationFailed:
-          return new WireError('protocol', error.message);
-        case SdkErrorCode.SendFailed:
-        case SdkErrorCode.ConnectionClosed:
-        case SdkErrorCode.NotConnected:
-          return new WireError('network', error.message);
-        default:
-          return new WireError('protocol', error.message);
+      if (error.code === SdkErrorCode.RequestTimeout) {
+        // The SDK's own total cap carries the cap in its data; any other timeout is the idle limit.
+        return new WireError('timeout', error.message, undefined, { limit: (error as { data?: { maxTotalTimeout?: unknown } }).data?.maxTotalTimeout === undefined ? 'idle' : 'total' });
       }
+      // A failed probe (an unusable reply, or a close with no answer) is a protocol failure, as is any code not listed. A revision with no
+      // common one is `UnsupportedProtocolVersionError`, classified below.
+      return new WireError(SDK_ERROR_KIND.get(error.code) ?? 'protocol', error.message);
     }
     if (error instanceof UnsupportedProtocolVersionError) return new WireError('revision', error.message, undefined, { supported: revisionTokens(error.supported) });
     // The legacy handshake's own check, on the revision the server answered `initialize` with. The SDK throws a plain
@@ -516,7 +487,7 @@ class StreamableHttpWire implements McpWire {
     }
     if (error instanceof ProtocolError) return new WireError('protocol', error.message);
     if (error instanceof TypeError) return new WireError('network', error.message);
-    return new WireError('protocol', errorMessage(error));
+    return new WireError('protocol', messageOf(error));
   }
 }
 
@@ -558,240 +529,19 @@ function wallClock(
   };
 }
 
+/** The kind each SDK error code is told as; any other code is a protocol failure. */
+const SDK_ERROR_KIND: ReadonlyMap<SdkErrorCode, WireErrorKind> = new Map([
+  [SdkErrorCode.InvalidResult, 'result'],
+  [SdkErrorCode.UnsupportedResultType, 'result'],
+  [SdkErrorCode.SendFailed, 'network'],
+  [SdkErrorCode.ConnectionClosed, 'network'],
+  [SdkErrorCode.NotConnected, 'network'],
+]);
+
+const sdkOptions = (options: WireOptions) => ({ timeout: options.timeoutMs, signal: options.signal });
+
 function isAbort(error: unknown): boolean {
   return error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
-}
-
-/**
- * An answer whose body is kept under `max` bytes, whichever way the server framed its length. A
- * declared `Content-Length` over the budget is refused before a byte is read, and a body the
- * server left unbounded is read through a counting stream that stops at the same limit, so a
- * chunked answer is cut where a declared one is refused. The whole body is refused, never cut
- * down: the SDK's own parse of a truncated message would be a worse failure than no answer at all.
- *
- * An event stream is the one answer that is not one answer. The SDK reads it event by event, and
- * a server that keeps a connection open carries every notification for the life of that
- * connection in one body, so the bytes of the body add up past the budget while every event in it
- * stays small. The bound there is on one event, not on the stream, and `onRefusal` is told when
- * an event is refused, because a refusal inside a stream reaches the SDK as a broken connection
- * rather than as an answer that was too big.
- */
-function boundedResponse(response: Response, max: number, onRefusal: (error: WireError) => void): Response {
-  if (isEventStream(response)) return eventStreamResponse(response, max, onRefusal);
-  const declared = Number(response.headers.get('content-length') ?? '');
-  if (Number.isFinite(declared) && declared > max) {
-    const error = tooLarge(declared, max);
-    // The refusal is told before it is thrown, so it is told as a refusal and not as whatever
-    // the SDK makes of it. The body is cancelled, so a server that answers every request with
-    // an oversized length does not leave a connection open behind every one of them.
-    onRefusal(error);
-    void response.body?.cancel().catch(() => undefined);
-    throw error;
-  }
-  if (response.body === null) return response;
-  const reader = response.body.getReader();
-  let seen = 0;
-  const counted = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const { done, value } = await reader.read();
-      if (done) {
-        controller.close();
-        return;
-      }
-      seen += value?.byteLength ?? 0;
-      if (seen > max) {
-        await reader.cancel().catch(() => undefined);
-        const error = tooLarge(seen, max);
-        onRefusal(error);
-        controller.error(error);
-        return;
-      }
-      controller.enqueue(value);
-    },
-    cancel(reason) {
-      return reader.cancel(reason);
-    },
-  });
-  return new Response(counted, { status: response.status, statusText: response.statusText, headers: response.headers });
-}
-
-/** Whether the answer is an event stream: a sequence of events, not one body. */
-function isEventStream(response: Response): boolean {
-  const type = response.headers.get('content-type') ?? '';
-  return type.split(';')[0]?.trim().toLowerCase() === 'text/event-stream';
-}
-
-/** One byte of a line terminator. */
-const LF = 10;
-const CR = 13;
-
-/**
- * The size of the events in one event stream, counted between the blank lines that end them.
- *
- * The framing is the one the SDK's parser uses: a line ends at LF, CR or CRLF, and an event ends
- * at a blank line. The size of an event is the bytes it occupies in the stream — its lines and
- * their terminators, without the blank line that ends it.
- */
-class EventSize {
-  /** The bytes of the lines of the event being read. */
-  private event = 0;
-  /** The bytes of the line being read. */
-  private line = 0;
-  /** The last byte was a CR, which may still be the first half of a CRLF. */
-  private pendingCr = false;
-  /** The size of the event that was over the budget, once one of them has been. */
-  private refused: number | undefined;
-
-  constructor(private readonly budget: number) {}
-
-  /** Whether an event of this stream has been over the budget. */
-  get over(): boolean {
-    return this.refused !== undefined;
-  }
-
-  /** The size of the event that was over the budget. */
-  get size(): number {
-    return this.refused ?? this.event + this.line;
-  }
-
-  /** Adds the bytes of a line's content. */
-  addContent(count: number): void {
-    // A CR that ended the line before this content was deferred, because it may have been the
-    // first half of a CRLF. It is resolved here: that CR ended the line it came after, and these
-    // bytes are the next one's. Without this, a line framed with a CR alone is counted without
-    // its terminator, and an event of it is counted one byte short.
-    if (this.pendingCr) {
-      this.pendingCr = false;
-      this.endLine(1);
-    }
-    this.line += count;
-    this.check(this.event + this.line);
-  }
-
-  /** Adds one line terminator. */
-  addTerminator(byte: number): void {
-    if (this.pendingCr) {
-      this.pendingCr = false;
-      if (byte === LF) {
-        this.endLine(2);
-        return;
-      }
-      this.endLine(1);
-    }
-    if (byte === CR) {
-      this.pendingCr = true;
-      return;
-    }
-    this.endLine(1);
-  }
-
-  /** The stream ended: an event that never got its blank line is measured all the same. */
-  end(): void {
-    this.check(this.event + this.line);
-  }
-
-  /** One line ended: either a line of the event, or the blank line that ends the event. */
-  private endLine(terminatorBytes: number): void {
-    if (this.line === 0) {
-      // A blank line ends the event. The blank line is the boundary, not part of the event.
-      this.check(this.event);
-      this.event = 0;
-      return;
-    }
-    this.event += this.line + terminatorBytes;
-    this.line = 0;
-    this.check(this.event);
-  }
-
-  private check(size: number): void {
-    if (this.refused === undefined && size > this.budget) this.refused = size;
-  }
-}
-
-/**
- * An event stream whose events are kept under `max` bytes each. The stream itself is not bounded:
- * a server that keeps a connection open carries every notification for the life of it in one
- * body, and a healthy server that streams more than the budget over that life is not cut off for
- * it. One event over the budget is refused, whole.
- */
-function eventStreamResponse(response: Response, max: number, onRefusal: (error: WireError) => void): Response {
-  if (response.body === null) return response;
-  const reader = response.body.getReader();
-  const size = new EventSize(max);
-  const counted = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      const { done, value } = await reader.read();
-      if (done) {
-        size.end();
-        if (size.over) {
-          const error = tooLarge(size.size, max);
-          onRefusal(error);
-          controller.error(error);
-          return;
-        }
-        controller.close();
-        return;
-      }
-      if (value !== undefined) {
-        let start = 0;
-        while (start < value.length) {
-          const cr = value.indexOf(CR, start);
-          const lf = value.indexOf(LF, start);
-          const next = cr === -1 ? lf : lf === -1 ? cr : Math.min(cr, lf);
-          if (next === -1) {
-            size.addContent(value.length - start);
-            break;
-          }
-          if (next > start) size.addContent(next - start);
-          const terminator = value[next];
-          if (terminator === undefined) break;
-          size.addTerminator(terminator);
-          start = next + 1;
-          if (size.over) break;
-        }
-        if (size.over) {
-          await reader.cancel().catch(() => undefined);
-          const error = tooLarge(size.size, max);
-          onRefusal(error);
-          controller.error(error);
-          return;
-        }
-        controller.enqueue(value);
-        return;
-      }
-      controller.enqueue(value);
-    },
-    cancel(reason) {
-      return reader.cancel(reason);
-    },
-  });
-  return new Response(counted, { status: response.status, statusText: response.statusText, headers: response.headers });
-}
-
-function tooLarge(seen: number, max: number): WireError {
-  return new WireError('result', `the server's answer is over the ${max}-byte budget (about ${seen} bytes), so it was refused and not read`);
-}
-
-/**
- * This module's own refusal of an oversized answer, at whatever depth the SDK wrapped it, and the
- * refusal's own words: a wrapper's message says nothing of the budget or of the size that was
- * refused.
- */
-function sizeRefusalOf(error: unknown, seen = 0): WireError | undefined {
-  if (error instanceof WireError) return error;
-  if (seen > 5 || typeof error !== 'object' || error === null) return undefined;
-  if ('cause' in error) {
-    const found = sizeRefusalOf((error as { cause: unknown }).cause, seen + 1);
-    if (found !== undefined) return found;
-  }
-  if ('message' in error && /over the \d+-byte budget/.test(String((error as { message: unknown }).message))) {
-    return new WireError('result', String((error as { message: unknown }).message));
-  }
-  return undefined;
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /** How many revisions a refusal names at most. A server's own list is shown in full up to this many. */

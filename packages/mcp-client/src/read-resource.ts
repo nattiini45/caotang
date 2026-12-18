@@ -25,12 +25,13 @@
  */
 
 import type { ApplyContext, CommandApply, CommandDescriptor, CommandError, Result } from '@caotang/bus';
-import { ApplyRefusal, err, ok } from '@caotang/bus';
+import { ApplyRefusal, ok } from '@caotang/bus';
 
-import type { McpClient, McpTransport } from './client.js';
-import { McpFailure, serverErrorText, toCommandError, unreachableText, type McpError } from './errors.js';
+import type { McpClient, McpTransport } from './client-types.js';
+import { toCommandError } from './errors.js';
 import { EXTERNAL_RESULT_TOKEN_CAP, resultTokens } from './invoke.js';
-import { isRecord } from './util.js';
+import { asyncRegistration, closedParams, failed, isFilled, liveServer, mcpErrorOf, refuse, type Outcome } from './mcp-command.js';
+import { defined } from './util.js';
 import type { WireResourceContents } from './wire.js';
 
 export const MCP_READ_RESOURCE_NAME = 'mcp.readResource' as const;
@@ -75,7 +76,7 @@ export interface ReadResourceDeps extends ReadResourceValidateDeps {
   readonly resultTokenCap?: number;
 }
 
-export type McpReadResourceOutcome = { readonly ok: true; readonly value: UntrustedResource } | { readonly ok: false; readonly error: CommandError };
+export type McpReadResourceOutcome = Outcome<UntrustedResource>;
 
 /** The bus registration shape (command-bus §2 and §9) for `mcp.readResource`. */
 export interface McpReadResourceRegistration {
@@ -106,14 +107,9 @@ export function prepareReadResource(deps: ReadResourceValidateDeps, params: unkn
   if (!shape.ok) return shape;
   const { serverKey, uri, viaTemplate } = shape.value;
 
-  const server = deps.client.serverFor(serverKey);
-  if (server === undefined) {
-    return refuse('not-found', `no MCP server with key '${serverKey}' is configured`, uri, 'pick the resource again from a server that is connected');
-  }
-  const health = deps.client.healthOf(serverKey);
-  if (health === undefined || (health.state !== 'connected' && health.state !== 'healthy')) {
-    return fromMcpError({ code: 'unreachable', message: unreachableText(server.name) }, server.name, uri);
-  }
+  const live = liveServer(deps.client, serverKey, uri, 'pick the resource again from a server that is connected');
+  if (!live.ok) return live;
+  const server = live.value;
 
   const listed = deps.client.listResources(serverKey);
   if (viaTemplate === undefined) {
@@ -145,7 +141,7 @@ export function prepareReadResource(deps: ReadResourceValidateDeps, params: unkn
     }
   }
 
-  return ok({ serverKey, uri, pickedBy: 'writer', ...(viaTemplate === undefined ? {} : { viaTemplate }), serverName: server.name });
+  return ok({ serverKey, uri, pickedBy: 'writer', ...defined({ viaTemplate }), serverName: server.name });
 }
 
 /**
@@ -162,31 +158,18 @@ export async function applyMcpReadResource(
   // The validation was made on a snapshot that may be old: the writer's click and this read are not the same moment. The catalog is
   // listed again (the wire keeps a list for the server's own ttl, so this is not a request every time) and the call is checked again.
   await deps.transport.refreshCatalog(serverKey);
-  const recheck = prepareReadResource(deps, {
-    serverKey,
-    uri,
-    pickedBy: params.pickedBy,
-    ...(params.viaTemplate === undefined ? {} : { viaTemplate: params.viaTemplate }),
-  });
-  if (!recheck.ok) {
-    context.report({ affected: [], summary: `refused ${serverName} › ${uri} (external resource): ${recheck.error.message}` });
-    return { ok: false, error: recheck.error };
-  }
+  const recheck = prepareReadResource(deps, { serverKey, uri, pickedBy: params.pickedBy, ...defined({ viaTemplate: params.viaTemplate }) });
+  if (!recheck.ok) return failed(context, `refused ${serverName} › ${uri} (external resource): ${recheck.error.message}`, recheck.error);
 
   let contents: readonly WireResourceContents[];
   try {
     contents = await deps.transport.readResource(serverKey, uri);
   } catch (error) {
-    const mcp: McpError =
-      error instanceof McpFailure ? error.error : { code: 'server_error', message: serverErrorText(serverName, uri, error instanceof Error ? error.message : String(error)) };
-    context.report({ affected: [], summary: `read ${serverName} › ${uri} (external resource) — failed: ${mcp.code}` });
-    return { ok: false, error: toCommandError(mcp, serverName, uri) };
+    const mcp = mcpErrorOf(error, serverName, uri);
+    return failed(context, `read ${serverName} › ${uri} (external resource) — failed: ${mcp.code}`, toCommandError(mcp, serverName, uri));
   }
 
-  const refused = (summary: string, error: CommandError): McpReadResourceOutcome => {
-    context.report({ affected: [], summary: `read ${serverName} › ${uri} (external resource) — ${summary}` });
-    return { ok: false, error };
-  };
+  const refused = (summary: string, error: CommandError): McpReadResourceOutcome => failed(context, `read ${serverName} › ${uri} (external resource) — ${summary}`, error);
 
   if (contents.length === 0) {
     return refused('the server returned nothing', {
@@ -242,39 +225,23 @@ export async function applyMcpReadResource(
  * {@link McpReadResourceFailure} for every failure.
  */
 export function mcpReadResourceRegistration(deps: ReadResourceDeps): McpReadResourceRegistration {
-  return {
-    descriptor: {
-      mutates: 'none',
-      agentRisk: 'never',
-      undo: 'none',
-      activitySource: 'mcp',
-      // The apply awaits the server, so only `executeAsync` may run it. `execute()` refuses it before anything runs.
-      asyncApply: true,
-      validate: (params) => prepareReadResource(deps, params),
-    },
-    apply: async (_state, params, context) => {
-      const outcome = await applyMcpReadResource(deps, params, context);
-      if (!outcome.ok) throw new McpReadResourceFailure(outcome.error);
-      return outcome.value;
-    },
-    source: 'mcp',
-  };
+  return asyncRegistration<McpReadResourceNormalized>(
+    { agentRisk: 'never', validate: (params) => prepareReadResource(deps, params) },
+    (params, context) => applyMcpReadResource(deps, params, context),
+    McpReadResourceFailure,
+  );
 }
 
-function parseReadParams(params: unknown): Result<McpReadResourceParams, CommandError> {
-  if (!isRecord(params)) {
-    return refuse('invalid-params', 'mcp.readResource takes an object of named parameters', undefined, 'send { "serverKey", "uri", "pickedBy": "writer" }');
-  }
-  const extra = Object.keys(params).find((key) => !READ_KEYS.includes(key));
-  if (extra !== undefined) {
-    return refuse('invalid-params', `"${extra}" is not a parameter of mcp.readResource`, undefined, `accepted parameters: ${READ_KEYS.join(', ')}`);
-  }
+function parseReadParams(raw: unknown): Result<McpReadResourceParams, CommandError> {
+  const closed = closedParams(raw, MCP_READ_RESOURCE_NAME, READ_KEYS, 'send { "serverKey", "uri", "pickedBy": "writer" }');
+  if (!closed.ok) return closed;
+  const params = closed.value;
   const serverKey = params['serverKey'];
-  if (typeof serverKey !== 'string' || serverKey === '') {
+  if (!isFilled(serverKey)) {
     return refuse('invalid-params', '"serverKey" is required and must be the server key', undefined, 'use the key of the server the resource was listed on');
   }
   const uri = params['uri'];
-  if (typeof uri !== 'string' || uri === '') {
+  if (!isFilled(uri)) {
     return refuse('invalid-params', '"uri" is required and must be the resource URI', undefined, 'use the URI the server listed');
   }
   if (params['pickedBy'] !== 'writer') {
@@ -286,16 +253,8 @@ function parseReadParams(params: unknown): Result<McpReadResourceParams, Command
     );
   }
   const viaTemplate = params['viaTemplate'];
-  if (viaTemplate !== undefined && (typeof viaTemplate !== 'string' || viaTemplate === '')) {
+  if (viaTemplate !== undefined && !isFilled(viaTemplate)) {
     return refuse('invalid-params', '"viaTemplate" must be a listed resource template', undefined, 'omit it, or name the template the URI comes through');
   }
-  return ok({ serverKey, uri, pickedBy: 'writer', ...(viaTemplate === undefined ? {} : { viaTemplate }) });
-}
-
-function refuse(code: CommandError['code'], message: string, target: string | undefined, correctiveHint: string): Result<never, CommandError> {
-  return err({ code, message, ...(target === undefined ? {} : { target }), correctiveHint });
-}
-
-function fromMcpError(error: McpError, serverName: string, uri: string): Result<never, CommandError> {
-  return err(toCommandError(error, serverName, uri));
+  return ok({ serverKey, uri, pickedBy: 'writer', ...defined({ viaTemplate }) });
 }

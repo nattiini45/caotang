@@ -10,6 +10,7 @@
 import { canonicalJson, sha256Hex, subjectHash } from './canonical.js';
 import type { ToolPin } from './config.js';
 import { pinStateOf, type PinState } from './pins.js';
+import { byKey } from './util.js';
 import type { WirePrompt, WireResource, WireResourceTemplate } from './wire.js';
 
 /** The most of each kind that is kept from one server. A listing past it is cut, and the card says so. */
@@ -62,7 +63,7 @@ export const EMPTY_CATALOG: Catalog = { resources: [], templates: [], prompts: [
 function byName<T>(items: readonly T[], keyOf: (item: T) => string): T[] {
   const seen = new Set<string>();
   const kept: T[] = [];
-  for (const item of [...items].sort((a, b) => (keyOf(a) < keyOf(b) ? -1 : keyOf(a) > keyOf(b) ? 1 : 0))) {
+  for (const item of [...items].sort(byKey(keyOf))) {
     const key = keyOf(item);
     // A name that would be an own key of a pin map under the wrong name is not kept; the rest of the list is.
     if (seen.has(key) || key === '__proto__') continue;
@@ -130,31 +131,13 @@ export async function catalogFingerprint(
   );
 }
 
-/** A pin map, whether or not the server has one yet. */
-export function pinsOf(pins: Readonly<Record<string, ToolPin>> | undefined): Readonly<Record<string, ToolPin>> {
-  return pins ?? {};
-}
-
-/** The pins a review keeps for a list: each listed item at its candidate hash, keeping `firstSeen` for one it already knew. */
-export function reviewedPins(
-  previous: Readonly<Record<string, ToolPin>> | undefined,
-  listed: readonly { readonly key: string; readonly hash: string }[],
-  reviewedAt: string,
-): Record<string, ToolPin> | undefined {
-  const next: Record<string, ToolPin> = {};
-  for (const item of listed) {
-    const prior = previous !== undefined && Object.prototype.hasOwnProperty.call(previous, item.key) ? previous[item.key] : undefined;
-    next[item.key] = { hash: item.hash, firstSeen: prior?.firstSeen ?? reviewedAt, lastReviewedAt: reviewedAt };
-  }
-  return Object.keys(next).length === 0 ? undefined : next;
-}
-
+/** A pin state against a pin map the server may not have yet. */
 export function stateOf(pins: Readonly<Record<string, ToolPin>> | undefined, key: string, hash: string): PinState {
-  return pinStateOf(pinsOf(pins), key, hash);
+  return pinStateOf(pins ?? {}, key, hash);
 }
 
 /** The pinned names that a listing no longer has. */
 export function removedFrom(pins: Readonly<Record<string, ToolPin>> | undefined, listedKeys: readonly string[]): string[] {
   const kept = new Set(listedKeys);
-  return Object.keys(pinsOf(pins)).filter((key) => !kept.has(key)).sort();
+  return Object.keys(pins ?? {}).filter((key) => !kept.has(key)).sort();
 }

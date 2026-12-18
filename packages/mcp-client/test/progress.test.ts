@@ -11,37 +11,33 @@ import {
   CALL_TIMEOUT_MS,
   McpFailure,
   cancelledText,
-  createMcpClient,
   createMcpTransport,
   timeoutText,
   totalTimeoutText,
   type McpClient,
   type WireProgress,
 } from '../src/index.js';
-import { FIXED_NOW, serverFor, startInProcessServer, textResult, type FixtureCall, type FixtureState, type InProcessServer } from './support.js';
+import {
+  SERVER_KEY as KEY,
+  connectApproved,
+  legacyOnly,
+  startInProcessServer,
+  textResult,
+  wireClient,
+  type FixtureCall,
+  type FixtureState,
+  type InProcessServer,
+} from './support.js';
 
-const KEY = 's_AAAAAAAAAA';
 const TOOLS = [
   { name: 'slow_search', description: 'Search the shelf.', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } },
   { name: 'slow_write', description: 'Write a note.', inputSchema: { type: 'object' } },
 ];
 
-const fixtures: InProcessServer[] = [];
-afterEach(async () => {
+// The fixture servers close after this, on the real clock.
+afterEach(() => {
   vi.useRealTimers();
-  while (fixtures.length > 0) await fixtures.pop()?.close();
 });
-
-/** A server with no modern revision answers the 2026 probe with "method not found"; every other request goes to the fixture. */
-function legacyOnly(server: InProcessServer): (input: string | URL, init?: RequestInit) => Promise<Response> {
-  return async (input, init) => {
-    const parsed = JSON.parse(typeof init?.body === 'string' ? init.body : 'null') as { id?: unknown; method?: unknown } | null;
-    if (parsed?.method === 'server/discover') {
-      return new Response(JSON.stringify({ jsonrpc: '2.0', id: parsed.id, error: { code: -32601, message: 'Method not found' } }), { status: 200, headers: { 'content-type': 'application/json' } });
-    }
-    return server.fetch(input, init);
-  };
-}
 
 /** Waits on the faked clock, or until the caller has gone. */
 function sleep(ms: number, call: FixtureCall): Promise<void> {
@@ -54,15 +50,8 @@ function sleep(ms: number, call: FixtureCall): Promise<void> {
 /** A connected, reviewed client over a server whose `slow_search` runs `respond`. The clock is faked after the connection, which needs none. */
 async function opened(respond: FixtureState['respond'], revisions?: readonly string[]): Promise<{ client: McpClient; server: InProcessServer }> {
   const server = startInProcessServer({ tools: TOOLS.map((tool) => ({ ...tool })), respond }, revisions === undefined ? {} : { revisions });
-  fixtures.push(server);
-  const client = createMcpClient({
-    settings: { enabled: true, servers: [serverFor(KEY)] },
-    fetch: revisions === undefined ? server.fetch : legacyOnly(server),
-    probe: async () => false,
-    now: () => FIXED_NOW,
-  });
-  await client.connect(KEY);
-  await client.approveReview(KEY, client.review(KEY)?.fingerprint ?? '');
+  const client = wireClient(server, { fetch: revisions === undefined ? server.fetch : legacyOnly(server) });
+  await connectApproved(client);
   vi.useFakeTimers();
   return { client, server };
 }

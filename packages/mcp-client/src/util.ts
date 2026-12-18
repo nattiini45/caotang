@@ -1,11 +1,6 @@
-/** A JSON object, as opposed to an array, `null` or a scalar. */
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/** An own property, never one inherited from `Object.prototype`. */
-export function hasOwn(record: object, key: string): boolean {
-  return Object.prototype.hasOwnProperty.call(record, key);
+/** The members of `fields` that are set, so an absent optional member stays absent rather than present as `undefined`. */
+export function defined<T extends object>(fields: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined)) as { [K in keyof T]?: Exclude<T[K], undefined> };
 }
 
 /**
@@ -21,4 +16,13 @@ export function clipChars(text: string, max: number): string {
     out += point;
   }
   return `${out}…`;
+}
+
+/** A comparator on one string key, in UTF-16 code-unit order (the order `sort()` gives strings), so no order depends on the locale. */
+export function byKey<T>(keyOf: (item: T) => string): (a: T, b: T) => number {
+  return (a, b) => {
+    const x = keyOf(a);
+    const y = keyOf(b);
+    return x < y ? -1 : x > y ? 1 : 0;
+  };
 }

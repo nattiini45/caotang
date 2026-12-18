@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { createMcpClient, createMcpTransport, createMockWire, WireError, type MockMcpScript, type WireDeps, type WirePromptResult } from '../src/index.js';
+import { createMcpClient, createMcpTransport, createMockWire, WireError, type McpWire, type MockMcpScript, type WireDeps, type WirePromptResult } from '../src/index.js';
 import { STORY_KEY, echoScript, storyTools } from './fixtures.js';
-import { serverFor } from './support.js';
+import { approveShown, connectApproved, deferred, serverFor } from './support.js';
 
 const PROMPT = { name: 'recap', description: 'A recap', arguments: [{ name: 'chapter', required: true }] };
 const ANSWER: WirePromptResult = { messages: [{ role: 'user', content: { type: 'text', text: '  words\n' } }] };
@@ -13,8 +13,26 @@ async function setup(answer: () => Promise<WirePromptResult> = async () => ANSWE
   wire.getPrompt = answer;
   const client = createMcpClient({ settings: { enabled: true, servers: [serverFor(STORY_KEY, 'Story Bible')] }, wire: () => wire });
   await client.connect(STORY_KEY);
-  if (approve) await client.approveReview(STORY_KEY, client.review(STORY_KEY)?.fingerprint ?? '');
+  if (approve) await approveShown(client, STORY_KEY);
   return { client, script, wire, transport: createMcpTransport(client) };
+}
+
+/** Holds the wire's next prompt listing once it has its answer, until `release`; `started` settles when it is held. */
+function holdNextPromptListing(wire: McpWire): { readonly started: Promise<void>; readonly release: () => void } {
+  const started = deferred();
+  const held = deferred();
+  const listPrompts = wire.listPrompts;
+  let hold = true;
+  wire.listPrompts = async (options) => {
+    const prompts = await listPrompts(options);
+    if (hold) {
+      hold = false;
+      started.resolve();
+      await held.promise;
+    }
+    return prompts;
+  };
+  return { started: started.promise, release: () => held.resolve() };
 }
 
 async function sdkSetup() {
@@ -38,8 +56,7 @@ async function sdkSetup() {
     }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
   const client = createMcpClient({ settings: { enabled: true, servers: [serverFor(STORY_KEY)] }, fetch, probe: async () => false });
-  await client.connect(STORY_KEY);
-  expect((await client.approveReview(STORY_KEY, client.review(STORY_KEY)?.fingerprint ?? '')).ok).toBe(true);
+  expect((await connectApproved(client, STORY_KEY)).ok).toBe(true);
   return { client, state, methods, transport: createMcpTransport(client) };
 }
 
@@ -119,23 +136,9 @@ describe('reviewed prompt transport', () => {
   it.each(['catalogue', 'tools'] as const)('waits for an older %s listing and lists again before getPrompt', async (listing) => {
     const getPrompt = vi.fn(async () => ANSWER);
     const { client, script, wire, transport } = await setup(getPrompt);
-    let started!: () => void;
-    const listingStarted = new Promise<void>((resolve) => { started = resolve; });
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    const listPrompts = wire.listPrompts;
-    let hold = true;
-    wire.listPrompts = async (options) => {
-      const prompts = await listPrompts(options);
-      if (hold) {
-        hold = false;
-        started();
-        await held;
-      }
-      return prompts;
-    };
+    const { started, release } = holdNextPromptListing(wire);
     const older = listing === 'catalogue' ? client.refreshCatalog(STORY_KEY) : client.refresh(STORY_KEY);
-    await listingStarted;
+    await started;
     const refused = expect(transport.readPrompt(STORY_KEY, 'recap', { chapter: 'one' })).rejects.toMatchObject({ error: { code: 'pin_mismatch' } });
     script.prompts = [{ ...PROMPT, description: 'changed after the older listing started' }];
     release();
@@ -163,25 +166,10 @@ describe('reviewed prompt transport', () => {
     const replacementRead = vi.spyOn(replacement, 'getPrompt').mockResolvedValue(ANSWER);
     let current = original;
     const client = createMcpClient({ settings: { enabled: true, servers: [serverFor(STORY_KEY)] }, wire: () => current });
-    await client.connect(STORY_KEY);
-    expect((await client.approveReview(STORY_KEY, client.review(STORY_KEY)!.fingerprint)).ok).toBe(true);
-    let started!: () => void;
-    const listingStarted = new Promise<void>((resolve) => { started = resolve; });
-    let release!: () => void;
-    const pending = new Promise<void>((resolve) => { release = resolve; });
-    const listPrompts = original.listPrompts;
-    let hold = true;
-    original.listPrompts = async (options) => {
-      const prompts = await listPrompts(options);
-      if (hold) {
-        hold = false;
-        started();
-        await pending;
-      }
-      return prompts;
-    };
+    expect((await connectApproved(client, STORY_KEY)).ok).toBe(true);
+    const { started, release } = holdNextPromptListing(original);
     const read = createMcpTransport(client).readPrompt(STORY_KEY, 'recap', { chapter: 'private pending arguments' });
-    await listingStarted;
+    await started;
     if (change === 'configuration') await client.updateServer(STORY_KEY, { name: 'Renamed source' });
     else if (change === 'review') {
       script.prompts = [{ ...PROMPT, description: 'Newly reviewed definition' }];
@@ -194,7 +182,7 @@ describe('reviewed prompt transport', () => {
       } else await client.disconnect(STORY_KEY);
       await client.connect(STORY_KEY);
     }
-    expect((await client.approveReview(STORY_KEY, client.review(STORY_KEY)!.fingerprint)).ok).toBe(true);
+    expect((await approveShown(client, STORY_KEY)).ok).toBe(true);
     const refused = expect(read).rejects.toMatchObject({ error: { code: 'pin_mismatch' } });
     release();
     await refused;
@@ -262,23 +250,21 @@ describe('reviewed prompt transport', () => {
   });
 
   it.each(['review', 'disabled', 'server-disabled', 'disconnected', 'configuration'] as const)('refuses an answer when %s changes during the read', async (change) => {
-    let finish!: (result: WirePromptResult) => void;
-    const pending = new Promise<WirePromptResult>((resolve) => { finish = resolve; });
-    let started!: () => void;
-    const reading = new Promise<void>((resolve) => { started = resolve; });
-    const { client, script, transport } = await setup(() => { started(); return pending; });
+    const answer = deferred<WirePromptResult>();
+    const reading = deferred();
+    const { client, script, transport } = await setup(() => { reading.resolve(); return answer.promise; });
     const read = transport.readPrompt(STORY_KEY, 'recap', { chapter: 'one' });
-    await reading;
+    await reading.promise;
     if (change === 'review') {
       script.prompts = [{ ...PROMPT, description: 'changed' }];
       await client.refreshCatalog(STORY_KEY);
-      await client.approveReview(STORY_KEY, client.review(STORY_KEY)?.fingerprint ?? '');
+      await approveShown(client, STORY_KEY);
     } else if (change === 'disabled') {
       await client.setMasterEnabled(false);
     } else if (change === 'server-disabled') await client.updateServer(STORY_KEY, { enabled: false });
     else if (change === 'disconnected') await client.disconnect(STORY_KEY);
     else await client.updateServer(STORY_KEY, { name: 'Changed name' });
-    finish(ANSWER);
+    answer.resolve(ANSWER);
     await expect(read).rejects.toBeDefined();
   });
 

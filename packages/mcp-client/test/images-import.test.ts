@@ -4,19 +4,7 @@
  * is in the manifest, and a view or an export reads it back. A declined import writes nothing and leaves no staged bytes.
  */
 
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  executeAsync,
-  type BusContext,
-  type Command,
-  type CommandError,
-  type ExecutionOutcome,
-  type Result,
-} from '@caotang/bus';
+import type { CommandError, ExecutionOutcome, Result } from '@caotang/bus';
 import {
   addDocument,
   createAssetStaging,
@@ -30,31 +18,25 @@ import {
   type ProjectState,
   type RetryableAssetStaging,
 } from '@caotang/store';
-import { afterEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { createTestBus, okValue, refusalOf } from '@caotang/bus/testing';
 
 import {
   STAGED_IMAGE_LIFETIME_MS,
   applyMcpInvoke,
   createImageStager,
-  createLoadedTools,
-  createMcpClient,
   createMcpTransport,
   prepareInvoke,
   type ImageStager,
   type McpClient,
 } from '../src/index.js';
 import { base64, png } from './pictures-support.js';
-import { FIXED_NOW, serverFor, startInProcessServer, type FixtureState, type InProcessServer } from './support.js';
+import { loadedWith } from './fixtures.js';
+import { SERVER_KEY as KEY, connectApproved, serverFor, startInProcessServer, wireClient, type FixtureState, type InProcessServer } from './support.js';
 
 const NOW = new Date('2026-10-09T09:00:00.000Z');
-const KEY = 's_AAAAAAAAAA';
 const LANDING = 'n_7K2QX9M4A1';
 const clock = { now: () => 1_000 };
-
-const servers: InProcessServer[] = [];
-afterEach(async () => {
-  while (servers.length > 0) await servers.pop()?.close();
-});
 
 function project(uuid: string): ProjectState {
   const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW, { uuid: () => uuid, locale: 'en-US' }));
@@ -85,16 +67,7 @@ function host(uuid: string, staging?: RetryableAssetStaging): Host {
     list: async () => ({ authoritative: true, files: [...files.keys()].map((path) => path.slice('assets/'.length)) }),
     readBytes: async (path) => files.get(path),
   };
-  const registry = createProjectCommandRegistry({ clock, assets });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo: createUndoStore({ dispatch: (command) => execute(command, bus, registry) }),
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => undefined,
-  };
+  const bus = createTestBus(createProjectCommandRegistry({ clock, assets }), state);
   let ordinal = 0;
   return {
     state,
@@ -103,8 +76,7 @@ function host(uuid: string, staging?: RetryableAssetStaging): Host {
     writes,
     run: (params) => {
       ordinal += 1;
-      const command: Command = { id: `cmd_MCPIMAGE${String(ordinal).padStart(3, '0')}`, name: 'asset.import', params, issuedBy: 'user', createdAt: 1_000 };
-      return executeAsync(command, bus, registry);
+      return bus.executeAsync({ id: `cmd_MCPIMAGE${String(ordinal).padStart(3, '0')}`, name: 'asset.import', params, issuedBy: 'user', createdAt: 1_000 });
     },
   };
 }
@@ -123,27 +95,19 @@ async function connect(respond: FixtureState['respond']): Promise<Connected> {
     tools: [{ name: 'get_map', description: 'Draw the harbour.', inputSchema: { type: 'object', properties: { place: { type: 'string' } }, required: ['place'] } }],
     respond,
   });
-  servers.push(server);
-  const client = createMcpClient({
+  const client = wireClient(server, {
     settings: { enabled: true, servers: [serverFor(KEY, 'Map Maker', { url: 'https://maps.fixture.test/mcp' })] },
-    fetch: server.fetch,
-    probe: async () => false,
-    now: () => FIXED_NOW,
     listTimeoutMs: 2_000,
     callTimeoutMs: 2_000,
   });
-  await client.connect(KEY);
-  await client.approveReview(KEY, client.review(KEY)?.fingerprint ?? '');
+  await connectApproved(client, KEY);
   return { client, server };
 }
 
 async function callGetMap(client: McpClient, images: ImageStager) {
-  const loaded = createLoadedTools();
-  loaded.beginTurn('turn-1');
-  loaded.load([`mcp__${KEY}__get_map`]);
-  const prepared = prepareInvoke({ client, loaded }, { serverKey: KEY, toolName: 'get_map', args: { place: 'the jetty' } });
-  if (!prepared.ok) throw new Error(prepared.error.message);
-  return applyMcpInvoke({ client, loaded, transport: createMcpTransport(client), images }, prepared.value, { report: () => undefined });
+  const loaded = loadedWith(`mcp__${KEY}__get_map`);
+  const prepared = okValue(prepareInvoke({ client, loaded }, { serverKey: KEY, toolName: 'get_map', args: { place: 'the jetty' } }));
+  return applyMcpInvoke({ client, loaded, transport: createMcpTransport(client), images }, prepared, { report: () => undefined });
 }
 
 function manualTime() {
@@ -165,9 +129,8 @@ describe('an external tool returns a picture', () => {
   async function answered(h: Host, time = manualTime()) {
     const { client, server } = await connect(() => ({ content: [{ type: 'text', text: 'The jetty, drawn.' }, { type: 'image', data: base64(bytes), mimeType: 'image/png' }] }));
     const stager = createImageStager({ staging: h.staging, now: time.now, timers: time.timers });
-    const outcome = await callGetMap(client, stager);
-    if (!outcome.ok) throw new Error(outcome.error.message);
-    return { stager, result: outcome.value, server, time };
+    const outcome = okValue(await callGetMap(client, stager));
+    return { stager, result: outcome, server, time };
   }
 
   it('gives the model a stub over the wire and no bytes, then saves the staged picture with the server and tool as its source', async () => {
@@ -220,9 +183,8 @@ describe('an external tool returns a picture', () => {
     expect(h.staging.take(stagingId)).toBeUndefined();
     expect(h.writes).toEqual([]);
     expect(h.state.manifest.assets ?? []).toEqual([]);
-    const late = await h.run({ stagingId });
-    if (late.ok) throw new Error('expected a refusal');
-    expect(late.error.code).toBe('not-found');
+    const late = refusalOf(await h.run({ stagingId }));
+    expect(late.code).toBe('not-found');
     expect(h.writes).toEqual([]);
   });
 
@@ -234,18 +196,16 @@ describe('an external tool returns a picture', () => {
     time.advance(STAGED_IMAGE_LIFETIME_MS);
 
     expect(stager.heldIds()).toEqual([]);
-    const stale = await h.run({ stagingId });
-    if (stale.ok) throw new Error('expected a refusal');
-    expect(stale.error.code).toBe('not-found');
+    const stale = refusalOf(await h.run({ stagingId }));
+    expect(stale.code).toBe('not-found');
     expect(h.writes).toEqual([]);
     expect(h.state.manifest.assets ?? []).toEqual([]);
   });
 
   it('refuses an id that was never staged', async () => {
     const h = host(UUID_A);
-    const refused = await h.run({ stagingId: 'stg_NEVERSTAGED' });
-    if (refused.ok) throw new Error('expected a refusal');
-    expect(refused.error.code).toBe('not-found');
+    const refused = refusalOf(await h.run({ stagingId: 'stg_NEVERSTAGED' }));
+    expect(refused.code).toBe('not-found');
     expect(h.writes).toEqual([]);
   });
 
@@ -256,10 +216,9 @@ describe('an external tool returns a picture', () => {
     const b = host(UUID_B, a.staging);
     expect(b.state.manifest.project.id).not.toBe(a.state.manifest.project.id);
 
-    const refused = await b.run({ stagingId });
-    if (refused.ok) throw new Error('expected a refusal');
-    expect(refused.error.code).toBe('not-found');
-    expect(refused.error.message).toContain('another project');
+    const refused = refusalOf(await b.run({ stagingId }));
+    expect(refused.code).toBe('not-found');
+    expect(refused.message).toContain('another project');
     expect(b.writes).toEqual([]);
     expect(b.state.manifest.assets ?? []).toEqual([]);
     expect(a.writes).toEqual([]);
@@ -280,9 +239,8 @@ describe('an external tool returns a picture', () => {
     const h = host(UUID_A);
     const { client } = await connect(() => ({ content: [{ type: 'image', data: base64(bytes), mimeType: 'image/jpeg' }] }));
     const stager = createImageStager({ staging: h.staging });
-    const outcome = await callGetMap(client, stager);
-    if (outcome.ok) throw new Error('expected a refusal');
-    expect(outcome.error.code).toBe('postcondition');
+    const outcome = refusalOf(await callGetMap(client, stager));
+    expect(outcome.code).toBe('postcondition');
     expect(stager.heldIds()).toEqual([]);
     stager.releaseAll();
   });
