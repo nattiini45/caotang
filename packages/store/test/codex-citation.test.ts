@@ -7,18 +7,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-} from '@caotang/bus';
-
-import {
   createEmptyManifest,
-  createProjectCommandRegistry,
-  createProjectState,
   formatCodexFrontMatter,
   parseCodexFile,
   serializeManifest,
@@ -26,8 +15,8 @@ import {
   type CodexEntry,
   type CodexFrontMatter,
   type Manifest,
-  type ProjectState,
 } from '../src/index.js';
+import { codexEntry, storeHarness } from '../src/testing.js';
 
 const PAPER = 'c_7K2QX9M4A1';
 
@@ -58,27 +47,20 @@ function frontMatter(overrides: Partial<CodexFrontMatter> = {}): CodexFrontMatte
 }
 
 function entry(overrides: Partial<CodexEntry> = {}): CodexEntry {
-  return {
-    id: PAPER,
-    name: 'The Harbour and Its Keepers',
-    aliases: [],
-    type: 'source',
-    description: 'A history of the harbour.',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    ...overrides,
-  };
+  return codexEntry({ id: PAPER, name: 'The Harbour and Its Keepers', type: 'source', description: 'A history of the harbour.', ...overrides });
 }
 
 function manifestWith(codex: CodexEntry): Manifest {
   const manifest = createEmptyManifest('The Lighthouse Keeper', new Date('2026-10-01T09:00:00.000Z'));
   manifest.codex = [codex];
   return manifest;
+}
+
+/** A written manifest whose entry's citation a hand edit replaced, through the load. The writer never holds such a value. */
+function loadHandEdited(citation: unknown) {
+  const raw = JSON.parse(serializeManifest(manifestWith(entry({ citation: CITATION })))) as { codex: Record<string, unknown>[] };
+  raw.codex[0]!['citation'] = citation;
+  return validateManifest(raw);
 }
 
 describe('the citation line in the redundancy file', () => {
@@ -126,14 +108,7 @@ describe('the citation line in the manifest', () => {
   });
 
   it('drops a field of the wrong type with a warning rather than refusing the project', () => {
-    // A hand-edited manifest: the writer never holds these values, so the check is on the text the loader reads.
-    const raw = JSON.parse(serializeManifest(manifestWith(entry({ citation: CITATION })))) as {
-      codex: { citation?: Record<string, unknown> }[];
-    };
-    const first = raw.codex[0];
-    if (first === undefined) throw new Error('the manifest holds no codex entry');
-    first.citation = { ...CITATION, author: 'typo', year: 'soon', authors: 'Ada Example' };
-    const validated = validateManifest(raw);
+    const validated = loadHandEdited({ ...CITATION, author: 'typo', year: 'soon', authors: 'Ada Example' });
     const warnings = validated.warnings.map((warning) => warning.path);
     expect(warnings).toContain('codex[0].citation.year');
     expect(warnings).toContain('codex[0].citation.authors');
@@ -146,13 +121,7 @@ describe('the citation line in the manifest', () => {
   });
 
   it('drops a hand-edited `citation: null`, so the next save reads the entry rather than failing on it', () => {
-    const raw = JSON.parse(serializeManifest(manifestWith(entry({ citation: CITATION })))) as {
-      codex: { citation?: unknown }[];
-    };
-    const first = raw.codex[0];
-    if (first === undefined) throw new Error('the manifest holds no codex entry');
-    first.citation = null;
-    const validated = validateManifest(raw);
+    const validated = loadHandEdited(null);
     const loaded = validated.manifest?.codex?.[0];
     expect(loaded?.citation).toBeUndefined();
     // The project it read writes back: a null left in place was a value the serializer could not read.
@@ -160,46 +129,18 @@ describe('the citation line in the manifest', () => {
   });
 
   it('drops a citation that is not an object, and says so', () => {
-    const raw = JSON.parse(serializeManifest(manifestWith(entry({ citation: CITATION })))) as {
-      codex: { citation?: unknown }[];
-    };
-    const first = raw.codex[0];
-    if (first === undefined) throw new Error('the manifest holds no codex entry');
-    first.citation = 'example2021';
-    const validated = validateManifest(raw);
+    const validated = loadHandEdited('example2021');
     expect(validated.warnings.map((warning) => warning.path)).toContain('codex[0].citation');
     expect(validated.manifest?.codex?.[0]?.citation).toBeUndefined();
   });
 });
 
-
 describe('codex.upsert apply of the citation line', () => {
   it('a create carries the line the op holds, so a source made in one command already resolves', () => {
-    const clock = { now: () => Date.parse('2026-10-08T10:00:00.000Z') };
-    const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', new Date('2026-10-01T09:00:00.000Z')));
-    const registry = createProjectCommandRegistry({ clock });
-    const undo = createUndoStore({ dispatch: (command) => execute(command, context, registry) });
-    const context: BusContext<ProjectState> = {
-      state,
-      view: createViewState(),
-      read: () => state,
-      undo,
-      log: createActivityLog(),
-      idempotency: createIdempotencyCache(),
-      notify: () => {},
-    };
-    const result = execute(
-      {
-        id: 'cmd_test0001',
-        name: 'codex.upsert',
-        params: { entries: [{ action: 'create', name: 'A source', type: 'source', citation: CITATION }] },
-        issuedBy: 'user',
-        createdAt: clock.now(),
-      },
-      context,
-      registry,
-    );
+    const now = Date.parse('2026-10-08T10:00:00.000Z');
+    const h = storeHarness({ clock: { now: () => now }, createdAt: now });
+    const result = h.send('codex.upsert', { entries: [{ action: 'create', name: 'A source', type: 'source', citation: CITATION }] });
     if (!result.ok) throw new Error(result.error.message);
-    expect((state.manifest.codex ?? [])[0]?.citation).toEqual(CITATION);
+    expect((h.state.manifest.codex ?? [])[0]?.citation).toEqual(CITATION);
   });
 });

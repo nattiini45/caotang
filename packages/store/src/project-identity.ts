@@ -1,14 +1,7 @@
 /**
- * The project's EPUB identity and language — [epub-metadata.md](docs/architecture/epub-metadata.md), the floor.
- *
- * Two values are needed by every EPUB and are not the writer's to type: the persistent identifier and the
- * language. The identifier is `urn:uuid:` followed by a random UUID, minted **once** and never regenerated, because
- * a retailer dedupes a book by its identifier and a fresh one per export would split its record (EPUB 3.3 §5.5.2).
- * The language defaults to the app locale's language subtag (`en`, not `en-US`).
- *
- * Both are created with a new project ({@link createEmptyManifest}). A project that predates them is filled in
- * **once**, on open, by {@link backfillProjectIdentity}: that function only ever sets what is missing, so calling it
- * on an already-filled manifest changes nothing, and that idempotence is what lets both loaders call it.
+ * The project's EPUB identity and language (epub-metadata.md). The identifier is minted once and never regenerated, because a
+ * retailer dedupes a book by it (EPUB 3.3 §5.5.2); the language defaults to the app locale's subtag. A project that predates them
+ * is filled in on open by {@link backfillProjectIdentity}, which only sets what is missing, so both loaders may call it.
  */
 
 import type { Manifest } from './manifest.js';
@@ -21,15 +14,12 @@ export type UuidSource = () => string;
 
 const defaultUuid: UuidSource = () => globalThis.crypto.randomUUID();
 
-/** A fresh `urn:uuid:` identifier. Minted here and nowhere else, so the one generator is the one place to read. */
+/** A fresh `urn:uuid:` identifier; the one generator. */
 export function mintIdentifier(uuid: UuidSource = defaultUuid): string {
   return `${IDENTIFIER_PREFIX}${uuid()}`;
 }
 
-/**
- * The stored identifier in its URN form. A value written as a bare UUID is given the prefix rather than refused:
- * the writer already chose that identity, and the export must carry it byte-for-byte as the same URN on every pack.
- */
+/** The stored identifier in its URN form: a bare UUID is the writer's chosen identity, so it gets the prefix rather than a refusal. */
 export function identifierUrn(stored: string): string {
   return stored.startsWith(IDENTIFIER_PREFIX) ? stored : `${IDENTIFIER_PREFIX}${stored}`;
 }
@@ -71,12 +61,8 @@ export interface BackfillOptions {
 }
 
 /**
- * Fills the identifier and the language a manifest is missing, and reports which fields it set.
- *
- * **Only missing values are set.** An identifier whose uuid is present is never replaced: the validator drops a
- * malformed ISBN and keeps the uuid, so only a manifest with no uuid string at all is missing one, and only then is
- * a new one made. An empty return means the manifest was already complete, which is the common case after the first
- * open.
+ * Fills the identifier and the language a manifest is missing, and reports which fields it set. A present identifier is never
+ * replaced: the validator keeps the uuid when it drops a malformed ISBN, so only a block with no uuid string is missing one.
  */
 export function backfillProjectIdentity(manifest: Manifest, options: BackfillOptions = {}): string[] {
   const project = manifest.project;
@@ -92,8 +78,5 @@ export function backfillProjectIdentity(manifest: Manifest, options: BackfillOpt
   return set;
 }
 
-/**
- * Field paths a backfill may set, in the order {@link backfillProjectIdentity} reports them. Named once so the load
- * notice and the test that pins the rule read the same words.
- */
+/** The field paths a backfill may set, in the order {@link backfillProjectIdentity} reports them. */
 export const BACKFILLABLE_FIELDS = ['project.identifier.uuid', 'project.language'] as const;

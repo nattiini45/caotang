@@ -527,13 +527,13 @@ msgstr ""
 
 #. Interpolated values: title, folder
 #. js-lingui-explicit-id
-#: packages/store/src/read.ts
+#: packages/store/src/read-orphans.ts
 msgid "store.load.recovered"
 msgstr ""
 
 #. Interpolated values: title, folder
 #. js-lingui-explicit-id
-#: packages/store/src/read.ts
+#: packages/store/src/read-orphans.ts
 msgid "store.load.recoveredUnreadable"
 msgstr ""
 
@@ -19213,7 +19213,7 @@ msgstr ""
 
 #. Interpolated values: name
 #. js-lingui-explicit-id
-#: packages/store/src/read.ts
+#: packages/store/src/read-orphans.ts
 msgid "store.load.recoveredCodexEntry"
 msgstr ""
 

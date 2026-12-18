@@ -527,13 +527,13 @@ msgstr "„{title}“ verweist auf „{value}“, das keine Notizmarke definiert
 
 #. Interpolated values: title, folder
 #. js-lingui-explicit-id
-#: packages/store/src/read.ts
+#: packages/store/src/read-orphans.ts
 msgid "store.load.recovered"
 msgstr "„{title}“ war im Ordner des Projekts, aber nicht im Projekt, daher wird es unter {folder} hinzugefügt."
 
 #. Interpolated values: title, folder
 #. js-lingui-explicit-id
-#: packages/store/src/read.ts
+#: packages/store/src/read-orphans.ts
 msgid "store.load.recoveredUnreadable"
 msgstr "„{title}“ war im Ordner des Projekts, aber nicht im Projekt, daher wird es unter {folder} hinzugefügt. Caotang kann seinen Text nicht lesen, daher öffnet er leer, und Speichern überschreibt seine Datei nicht."
 
@@ -19213,7 +19213,7 @@ msgstr "der Kodex"
 
 #. Interpolated values: name
 #. js-lingui-explicit-id
-#: packages/store/src/read.ts
+#: packages/store/src/read-orphans.ts
 msgid "store.load.recoveredCodexEntry"
 msgstr "Der Kodex-Eintrag „{name}“ war im Ordner des Projekts, aber nicht im Projekt, daher wird er dem Kodex hinzugefügt."
 

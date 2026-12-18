@@ -7,6 +7,8 @@
  * owns the shape and the tolerant read, so the manifest loader and the app's settings read one definition.
  */
 
+import { isRecord } from '@caotang/ids';
+
 export const RULE_EFFECTS = ['deny', 'ask', 'allow'] as const;
 export type RuleEffect = (typeof RULE_EFFECTS)[number];
 
@@ -52,10 +54,6 @@ export interface ParseRulesOptions {
   readonly trustedSettings?: boolean;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 function scopeOf(raw: unknown): RuleScope | undefined {
   if (!isRecord(raw)) return undefined;
   const { subtree, path } = raw;
@@ -63,6 +61,18 @@ function scopeOf(raw: unknown): RuleScope | undefined {
   if (typeof path === 'string' && path.trim() !== '' && path.length <= RULE_SCOPE_MAX && subtree === undefined) return { path: path.trim() };
   return undefined;
 }
+
+/** What a rule's fields are checked for, in order, with the words that drop it: the first failing check names the rule's problem. */
+const RULE_CHECKS: ReadonlyArray<readonly [(item: Record<string, unknown>, scope: RuleScope | undefined, options: ParseRulesOptions) => boolean, string]> = [
+  [({ effect }) => typeof effect === 'string' && (RULE_EFFECTS as readonly string[]).includes(effect), 'expected an effect of deny, ask or allow; dropped'],
+  [({ tool }) => typeof tool === 'string' && tool.trim() !== '' && tool.length <= RULE_TOOL_MAX, 'expected a tool name or pattern; dropped'],
+  [({ access }) => access === undefined || (typeof access === 'string' && (RULE_ACCESSES as readonly string[]).includes(access)), 'expected an access of read, write or any; dropped'],
+  [(item, scope) => item['scope'] === undefined || scope !== undefined, 'expected a scope of one subtree id or one title path; dropped'],
+  [
+    (_, scope, options) => scope === undefined || options.toolOnly !== true,
+    "rules in the app's settings apply to tools only, since a binder id belongs to one project; dropped. Use the binder menu to restrict a folder",
+  ],
+];
 
 /**
  * Reads a list of rules, tolerantly: a rule that cannot be read is dropped with a warning and never blocks a load. A dropped
@@ -87,48 +97,24 @@ export function parseRules(raw: unknown, options: ParseRulesOptions = {}): Parse
       lost += 1;
       continue;
     }
-    const effect = item['effect'];
+    const { effect, tool, access } = item;
     if (effect === 'allow' && options.trustedSettings !== true) {
       warnings.push(`${where}: only rules authored in Settings may allow automatic approval; this rule has no effect and was dropped`);
       continue;
     }
-    if (typeof effect !== 'string' || !(RULE_EFFECTS as readonly string[]).includes(effect)) {
-      warnings.push(`${where}: expected an effect of deny, ask or allow; dropped`);
+    const scope = item['scope'] === undefined ? undefined : scopeOf(item['scope']);
+    const problem = RULE_CHECKS.find(([holds]) => !holds(item, scope, options))?.[1];
+    if (problem !== undefined) {
+      warnings.push(`${where}: ${problem}`);
       lost += 1;
       continue;
-    }
-    const tool = item['tool'];
-    if (typeof tool !== 'string' || tool.trim() === '' || tool.length > RULE_TOOL_MAX) {
-      warnings.push(`${where}: expected a tool name or pattern; dropped`);
-      lost += 1;
-      continue;
-    }
-    const access = item['access'];
-    if (access !== undefined && !(typeof access === 'string' && (RULE_ACCESSES as readonly string[]).includes(access))) {
-      warnings.push(`${where}: expected an access of read, write or any; dropped`);
-      lost += 1;
-      continue;
-    }
-    let scope: RuleScope | undefined;
-    if (item['scope'] !== undefined) {
-      scope = scopeOf(item['scope']);
-      if (scope === undefined) {
-        warnings.push(`${where}: expected a scope of one subtree id or one title path; dropped`);
-        lost += 1;
-        continue;
-      }
-      if (options.toolOnly === true) {
-        warnings.push(`${where}: rules in the app's settings apply to tools only, since a binder id belongs to one project; dropped. Use the binder menu to restrict a folder`);
-        lost += 1;
-        continue;
-      }
     }
     const note = item['note'];
     const kept = typeof note === 'string' && note.trim() !== '' ? note.trim().slice(0, RULE_NOTE_MAX) : undefined;
     if (note !== undefined && typeof note !== 'string') warnings.push(`${where}.note: expected text; dropped, and the rule is kept`);
     rules.push({
       effect: effect as RuleEffect,
-      tool: tool.trim(),
+      tool: (tool as string).trim(),
       ...(scope === undefined ? {} : { scope }),
       ...(access === undefined ? {} : { access: access as RuleAccess }),
       ...(kept === undefined ? {} : { note: kept }),

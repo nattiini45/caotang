@@ -1,10 +1,4 @@
-/**
- * Manifest schema v1 — [project-format.md §2](docs/architecture/project-format.md).
- *
- * Transcribed from the spec, including the additive-by-construction fields
- * (codex, filters, goals, node timestamps, media-track types) and the
- * unknown-tolerant rules that make them safe.
- */
+/** Manifest schema — [project-format.md §2](docs/architecture/project-format.md), with its additive fields and tolerant types. */
 
 import type { CitationStyleId, CodexDetailField, ProjectHook, ProjectMacro, RecipeScriptFont, SceneNumbersOption } from '@caotang/bus';
 
@@ -25,19 +19,17 @@ export const FORMAT_VERSION = CODEX_TYPES_FORMAT_VERSION;
 /** The codex types appended after `other` (halls.md §4.3); a project holding one is written at v5. */
 const V5_CODEX_TYPES: ReadonlySet<string> = new Set(['source', 'term', 'authority']);
 
+/** The lowest version a manifest's content needs, newest first: the first that applies wins. */
+const VERSION_NEEDS: ReadonlyArray<readonly [number, (manifest: Manifest) => boolean]> = [
+  [CODEX_TYPES_FORMAT_VERSION, (m) => m.codex?.some((entry) => V5_CODEX_TYPES.has(entry.type)) ?? false],
+  [CODEX_RELATIONS_FORMAT_VERSION, (m) => m.codex?.some((entry) => (entry.relations?.length ?? 0) > 0) ?? false],
+  [CODEX_REFERENCES_FORMAT_VERSION, (m) => m.codex?.some((entry) => (entry.references?.length ?? 0) > 0) ?? false],
+  [CODEX_DETAILS_FORMAT_VERSION, (m) => (m.codexDetailFields?.length ?? 0) > 0 || (m.codex?.some((entry) => entry.details !== undefined) ?? false)],
+];
+
 export function requiredManifestVersion(manifest: Manifest): number {
-  if (manifest.codex?.some((entry) => V5_CODEX_TYPES.has(entry.type))) {
-    return Math.max(manifest.formatVersion, CODEX_TYPES_FORMAT_VERSION);
-  }
-  if (manifest.codex?.some((entry) => (entry.relations?.length ?? 0) > 0)) {
-    return Math.max(manifest.formatVersion, CODEX_RELATIONS_FORMAT_VERSION);
-  }
-  if (manifest.codex?.some((entry) => (entry.references?.length ?? 0) > 0)) {
-    return Math.max(manifest.formatVersion, CODEX_REFERENCES_FORMAT_VERSION);
-  }
-  const hasDetails = (manifest.codexDetailFields?.length ?? 0) > 0
-    || manifest.codex?.some((entry) => entry.details !== undefined);
-  return hasDetails ? Math.max(manifest.formatVersion, CODEX_DETAILS_FORMAT_VERSION) : manifest.formatVersion;
+  const need = VERSION_NEEDS.find(([, needs]) => needs(manifest));
+  return need === undefined ? manifest.formatVersion : Math.max(manifest.formatVersion, need[0]);
 }
 
 /** Fixed roots, reserved and not deletable. */
@@ -171,43 +163,32 @@ export interface TreeNode {
   /** additive — app-owned; structure ops deliberately do not bump it */
   updatedAt?: string;
   /**
-   * The media-track kind marker (project-format.md §2, media note): `screenplay` or `av-script` on a document,
-   * `storyboard` or `show` on a folder, `branching` on a dialogue container. Absent on a plain node. Typed as a string because a later kind must
-   * load as a kept, unknown value, not a refused one.
+   * The media-track kind marker (project-format.md §2, media note): `screenplay` or `av-script` on a document, `storyboard` or
+   * `show` on a folder, `branching` on a dialogue container. A string, so a later kind loads as a kept, unknown value.
    */
   kind?: string;
-  /**
-   * The scene's export style (exporter.md §2, Per-scene styling): `normal` or `section`. Absent is `normal`. Typed as a string
-   * because a later style must load as a kept, unknown value; the exporter renders one it does not know as `normal`.
-   */
+  /** The scene's export style (exporter.md §2): `normal` (also when absent) or `section`; an unknown one renders as `normal`. */
   style?: string;
   /**
-   * A shot's stored metadata (storyboard.md §2.2). The store carries it as an object and does not read its fields:
-   * `@caotang/storyboard` owns the vocabulary, and it checks what it reads.
+   * A shot's stored metadata (storyboard.md §2.2). This and the other object fields below are carried unread: the package that
+   * owns each vocabulary checks what it reads.
    */
   shot?: Record<string, unknown>;
   /** A dialogue container's metadata (dialogue-narrative.md §2.1): speaker, locBaseline, engineTarget, autoLineIds. */
   dialogue?: Record<string, unknown>;
   /** Kept in the binder but left out of every compile (import-scrivener.md, decision: Scrivener IncludeInCompile = No). Additive in format v1; absent means included. */
   excludeFromCompile?: boolean;
-  /**
-   * A comic folder's book settings (comics.md §2). The store carries it as an object and does not read its fields:
-   * `@caotang/comic` owns the vocabulary, loads it tolerantly and validates it on a write.
-   */
+  /** A comic folder's book settings (comics.md §2), owned by `@caotang/comic`. */
   comic?: Record<string, unknown>;
-  /** A comic page's stored value: its size, layout and panels (comics.md §2), carried unread like {@link TreeNode.comic}. */
+  /** A comic page's stored value: its size, layout and panels (comics.md §2). */
   comicPage?: Record<string, unknown>;
-  /**
-   * A show folder's settings (av-script.md §2): feed title, description, default speaker, speech rate, cue vocabulary and
-   * the feed's channel fields. The store carries it as an object and does not read its fields: `@caotang/script` does.
-   */
+  /** A show folder's settings (av-script.md §2): feed, default speaker, speech rate and cues, owned by `@caotang/script`. */
   showMeta?: Record<string, unknown>;
   /** An episode document's settings (av-script.md §2): the enclosure, episode and season numbers, and two feed URLs. */
   episodeMeta?: Record<string, unknown>;
   /**
-   * A document's publish metadata (web-publishing.md §2): slug, `publishedAt`, tags, `canonical`, `description` and
-   * `layout`, tolerant of unknown keys. A document with no `publishedAt` is a draft; there is no separate flag. The
-   * store carries it as an object and does not read its fields: the web-publishing exports do.
+   * A document's publish metadata (web-publishing.md §2): slug, `publishedAt`, tags, `canonical`, `description` and `layout`,
+   * tolerant of unknown keys. A document with no `publishedAt` is a draft.
    */
   publish?: Record<string, unknown>;
 }
@@ -228,12 +209,7 @@ export interface Derived {
 
 export type CodexIncludePolicy = 'always' | 'detected' | 'never' | 'manual';
 
-/**
- * codex.md §2's `EntrySource`. `from`, `to` and `extractedAt` are in the spec, and
- * they are optional here so a manifest written before they were kept still loads;
- * the serializer writes whichever are present, so a citation is not shortened on
- * the way to disk.
- */
+/** codex.md §2's `EntrySource`; the offsets and time are optional so an older manifest still loads. */
 export interface CodexSource {
   docId: string;
   quote: string;
@@ -289,14 +265,7 @@ export interface CodexEntry {
   /** additive (codex.md §10 K4) — missing on load = 'manual' */
   origin: 'manual' | 'agent' | 'import';
   sources: CodexSource[];
-  /**
-   * Optional, unlike codex.md §2's type. codex.md §3 fixes the redundancy file's
-   * key list at nine keys — timestamps are not among them — so an entry restored
-   * by the §5.4 rebuild genuinely has no known creation time. Absent means
-   * "never recorded", and the serializer then omits the key, exactly as it does
-   * for the additive `tree[].createdAt`. Stamping the recovery instant instead
-   * would put a factually wrong date on a year-old entry.
-   */
+  /** Optional: the redundancy file carries no timestamps, so an entry the §5.4 rebuild restores has none, and none is invented. */
   createdAt?: string;
   updatedAt?: string;
 }
@@ -314,10 +283,7 @@ export interface SavedFilter {
   updatedAt: string;
 }
 
-/**
- * A project goal (goals-progress §2.2). This is the spec's shape. The pre-spec `name` and `target`-only record is
- * gone, because its serializer wrote `"name": undefined` for a goal of the spec's shape, which is not valid JSON.
- */
+/** A project goal (goals-progress §2.2). */
 export interface ProjectGoal {
   id: string;
   nodeId: string;
