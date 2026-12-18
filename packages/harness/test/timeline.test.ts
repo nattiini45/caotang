@@ -41,6 +41,7 @@ import {
 } from '../src/index.js';
 import { estimateTokens } from '../src/tokens.js';
 import { PRIMITIVE_TOOLS } from '../src/tools/primitive-tools.js';
+import { metaExpect } from '../src/tools/timeline-edit.js';
 import { mockGateway } from './agent/gateway.js';
 import { answer, steps, transcript } from './agent/scripts.js';
 import { CHAPTER_ONE, CHAPTER_TWO, FRIEND, LANDING, OPENED, STORM, canonical, makeHarness, makeState, refusalOf, run, snapshotOf, valueOf } from './fixtures.js';
@@ -218,6 +219,27 @@ describe('timeline.edit: what it is', () => {
       expect(refusalOf(run(harness, 'timeline.edit', { ops }, confirmed)).code).toBe('invalid-params');
     }
     expect(everything(state)).toBe(before);
+  });
+});
+
+describe('timeline.edit: prototype keys in its tables', () => {
+  const tool = PRIMITIVE_TOOLS.find((candidate) => candidate.meta.name === 'timeline.edit');
+
+  it.each(['constructor', 'toString'])('treats an op tagged %s, which names no builder, as a shift', (op) => {
+    const state = timelineState();
+    const harness = makeHarness({}, state);
+    const prepared = tool?.prepare({ ops: [{ op, delta: 1, nodeIds: [STORM] }] }, { state, registry: harness.registry });
+    if (prepared === undefined || !prepared.ok) throw new Error('expected a prepared call');
+    const command = prepared.value.commands[0];
+    if (command === undefined || typeof command.params === 'function') throw new Error('expected fixed params');
+    expect(command.params['ops']).toMatchObject([{ op: 'shift', delta: 1, nodeIds: [STORM] }]);
+  });
+
+  it.each(['constructor', 'toString'])('reads a patch field %s, which names no expect reader, through the after fallback', (key) => {
+    const state = timelineState();
+    state.coherence!.sceneMeta[STORM] = { dayOffset: 5, after: [LANDING] };
+    expect(metaExpect(undefined, { [key]: null })).toEqual({ after: null });
+    expect(metaExpect(state.coherence?.sceneMeta[STORM], { [key]: null })).toEqual({ after: [LANDING] });
   });
 });
 

@@ -6,9 +6,12 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { setBody, type ProjectState } from '@caotang/store';
+import { err, ok } from '@caotang/bus';
+import { getBody, setBody, type ProjectState } from '@caotang/store';
 
+import { sceneDraftPort } from '../../src/agent/ports/write-ports.js';
 import { createAgentPorts, type Harness, type PlanStep } from '../../src/index.js';
+import type { PortContext } from '../../src/types.js';
 import { checkedHarness, FRIEND, LANDING, LANDING_BODY, makeState, refusalOf, snapshotOf, STORM, valueOf } from '../fixtures.js';
 
 type Permission = { readonly approvedPlan?: boolean; readonly confirmed?: boolean };
@@ -155,6 +158,44 @@ describe('scene.draft', () => {
       error: message('cut off'),
     },
   ])('$name, and writes nothing', refusesAndWritesNothing);
+});
+
+describe('scene.draft: a mode outside its verb table', () => {
+  /** A direct port context whose inherited dispatch applies the range replacement to the state, as `editor.replaceRange` does. */
+  function portContextWithReplace(state: ProjectState): PortContext {
+    return {
+      state,
+      turnId: 'turn-port-mode',
+      proposal: { text: 'A boat', words: 2, revision: 0 },
+      dispatch: () => err({ code: 'internal', message: 'not used in this test' }),
+      dispatchInherited: (name, params) => {
+        const docId = String(params['docId']);
+        const range = params['range'] as { readonly from: number; readonly to: number };
+        const body = getBody(state, docId);
+        setBody(state, docId, `${body.slice(0, range.from)}${String(params['text'])}${body.slice(range.to)}`);
+        return ok({
+          commandId: 'cmd_PORT000001',
+          name,
+          params,
+          result: undefined,
+          grant: { risk: 'write-confirm', via: 'confirm-card', requiresUserConfirm: true },
+          affected: [],
+          postconditions: [],
+        });
+      },
+      dispatchAsync: async () => err({ code: 'internal', message: 'not used in this test' }),
+      recordEffect: () => undefined,
+      logRow: () => undefined,
+    };
+  }
+
+  it.each(['constructor', 'toString'])('reports a mode %s as a plain draft, never a value inherited from the verb table', (mode) => {
+    const state = makeState();
+    const selection = { from: 0, to: 9, exact: 'The ferry', prefix: '', suffix: ' was late', capturedRevision: 0 };
+    const outcome = valueOf(sceneDraftPort({ doc: LANDING, mode, instruction: 'Tighten.', selection }, portContextWithReplace(state)));
+    expect(outcome.summary).toBe('drafted "The Landing" (2 words)');
+    expect(state.documents.get(LANDING)?.body).toBe(`A boat${LANDING_BODY.slice(9)}`);
+  });
 });
 
 describe('the mode rule at a plan preflight (agent-harness §2, §3)', () => {
