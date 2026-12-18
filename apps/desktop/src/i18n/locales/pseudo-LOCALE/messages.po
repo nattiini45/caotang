@@ -310,7 +310,7 @@ msgid "“{name}” is removed from tasks.json, and the runs kept for it in this
 msgstr ""
 
 #. Interpolated values: error, name, reason, refused
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/store.ts
 msgid "“{name}”: {reason}"
 msgstr ""
 
@@ -3660,7 +3660,7 @@ msgid "A goal run was interrupted"
 msgstr ""
 
 #. Interpolated values: error, name, reason, refused
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/store.ts
 msgid "a goal: {reason}"
 msgstr ""
 
@@ -17610,7 +17610,7 @@ msgid "Some review work did not finish. See the findings report before deciding 
 msgstr ""
 
 #. Interpolated values: error, name, reason, refused
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/store.ts
 msgid "Some saved filters or goals could not be moved into the project, so they are kept in this browser and will be tried again on the next open. {refused}"
 msgstr ""
 
@@ -20399,17 +20399,17 @@ msgid "The sample could not be opened: {error}"
 msgstr ""
 
 #. Interpolated values: error, name, reason, refused
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/store.ts
 msgid "The saved filters and goals could not be read from this browser, so none were moved into the project: {error}"
 msgstr ""
 
 #. Interpolated values: error, name, reason, refused
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/store.ts
 msgid "The saved filters and goals moved into the project, but the stored copy could not be marked: {error}"
 msgstr ""
 
 #. Interpolated values: error, name, reason, refused
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/store.ts
 msgid "The saved filters and goals were added to the project, but the project has not saved them yet. They are kept in this browser and will be tried again on the next open."
 msgstr ""
 
@@ -22379,7 +22379,7 @@ msgstr ""
 #. Interpolated values: error, name, reason, refused
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/model.ts
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/BinderFilters.tsx
 #: apps/desktop/src/components/Inspector.tsx
@@ -22410,7 +22410,7 @@ msgstr ""
 #. Storyboard board text and refusals. Interpolated values: sceneTitle is a scene title the writer wrote; shotId and folderId are ids; field and the quoted value come from the shot record; count is a number.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/model.ts
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/BinderFilters.tsx
 #: apps/desktop/src/components/Corkboard.tsx
