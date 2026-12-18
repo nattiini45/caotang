@@ -138,6 +138,7 @@
       "apps/desktop/src/app/timeline-edit-model.ts",
       "apps/desktop/src/app/timeline-pictures.ts",
       "apps/desktop/src/app/timeline-proposals.ts",
+      "apps/desktop/src/app/timeline-proposals/build.ts",
       "apps/desktop/src/app/timeline-quick-actions.ts",
       "apps/desktop/src/app/timeline-tray-update.ts",
       "apps/desktop/src/components/timeline/Agenda.tsx",

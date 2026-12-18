@@ -310,7 +310,7 @@ msgid "“{name}” is removed from tasks.json, and the runs kept for it in this
 msgstr "„{name}“ wird aus tasks.json entfernt, und die dafür in diesem Browser aufbewahrten Durchläufe gehen mit. Nichts, was es an Ihrem Projekt tat, wird rückgängig gemacht."
 
 #. Interpolated values: error, name, reason, refused
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/store.ts
 msgid "“{name}”: {reason}"
 msgstr "„{name}“: {reason}"
 
@@ -595,7 +595,7 @@ msgid "(no text)"
 msgstr "(kein Text)"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "(none)"
 msgstr "(keine)"
 
@@ -695,7 +695,7 @@ msgid "{callouts, plural, one {# callout stayed a labelled blockquote} other {# 
 msgstr "{callouts, plural, one {# Callout blieb ein beschriftetes Blockzitat} other {# Callouts blieben beschriftete Blockzitate}}"
 
 #. Number of model calls reserved for the delegated agent.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "{calls, plural, one {# model call reserved} other {# model calls reserved}}"
 msgstr "{calls, plural, one {# Modellaufruf reserviert} other {# Modellaufrufe reserviert}}"
 
@@ -890,7 +890,7 @@ msgid "{containers, plural, one {Import # container} other {Import # containers}
 msgstr "{containers, plural, one {# Container importieren} other {# Container importieren}}"
 
 #. Live USD spend against its USD limit; values include the currency sign.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "{cost} of {costLimit}"
 msgstr "{cost} von {costLimit}"
 
@@ -1472,7 +1472,7 @@ msgid "{detail} · opens on desktop"
 msgstr "{detail} · öffnet am Desktop"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "{documents, plural, one {# document} other {# documents}}"
 msgstr "{documents, plural, one {# Dokument} other {# Dokumente}}"
 
@@ -2050,7 +2050,7 @@ msgid "{minted, plural, one {Added # line id to the Ink text.} other {Added # li
 msgstr "{minted, plural, one {# Zeilen-ID zum Ink-Text hinzugefügt.} other {# Zeilen-IDs zum Ink-Text hinzugefügt.}}"
 
 #. Elapsed minutes and remaining seconds, each a formatted count.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "{minutes} min {seconds} s"
 msgstr "{minutes} min {seconds} s"
 
@@ -2262,7 +2262,7 @@ msgid "{others, plural, one {The compile will write {fileName}, and # more file:
 msgstr "{others, plural, one {Das Kompilieren schreibt {fileName} und # weitere Datei: {files}.} other {Das Kompilieren schreibt {fileName} und # weitere Dateien: {files}.}}"
 
 #. Outcome of a delegated agent; partial means stopped before completion.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "{outcome, select, running {Working} done {Finished} partial {Stopped before it finished} other {Failed}}"
 msgstr "{outcome, select, running {In Arbeit} done {Fertig} partial {Vorzeitig gestoppt} other {Fehlgeschlagen}}"
 
@@ -2373,7 +2373,7 @@ msgid "gateway.localCors"
 msgstr "{product} hat die Anfrage dieser Seite nicht akzeptiert, daher hat der Browser sie blockiert. {fix}"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "{progress} of {total}"
 msgstr "{progress} von {total}"
 
@@ -2393,22 +2393,22 @@ msgid "{project} is open. Scheduled tasks run while this window is open."
 msgstr "{project} ist geöffnet. Geplante Aufgaben laufen, solange dieses Fenster geöffnet ist."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "{prompt} tokens in, {completion} out"
 msgstr "{prompt} Token ein, {completion} aus"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "{prompt} tokens in, {completion} out ({model})"
 msgstr "{prompt} Token ein, {completion} aus ({model})"
 
 #. Delegated proposals are not executed; proposed is the number of suggested steps.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "{proposed, plural, one {# step proposed. None has run: a step only runs if it is in a plan you approve.} other {# steps proposed. None has run: a step only runs if it is in a plan you approve.}}"
 msgstr "{proposed, plural, one {# Schritt vorgeschlagen. Keiner wurde ausgeführt: Ein Schritt läuft nur, wenn er in einem Plan steht, den Sie genehmigen.} other {# Schritte vorgeschlagen. Keiner wurde ausgeführt: Ein Schritt läuft nur, wenn er in einem Plan steht, den Sie genehmigen.}}"
 
 #. Names the agent that proposed this step. agent is an isolated identifier for an unknown agent.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "{proposedBy, select, reader {Proposed by the reader agent} general {Proposed by the general agent} other {Proposed by the {agent} agent}}"
 msgstr "{proposedBy, select, reader {Vom Lese-Agenten vorgeschlagen} general {Vom allgemeinen Agenten vorgeschlagen} other {Vom Agenten „{agent}“ vorgeschlagen}}"
 
@@ -2458,7 +2458,7 @@ msgid "{records, plural, one {# record} other {# records}}"
 msgstr "{records, plural, one {# Eintrag} other {# Einträge}}"
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "{refusal} Select a chapter first, or make one with New folder."
 msgstr "{refusal} Wählen Sie zuerst ein Kapitel aus oder legen Sie mit „Neuer Ordner“ eines an."
 
@@ -2607,7 +2607,7 @@ msgstr "{searchCount, plural, one {# gespeicherte Suche bleibt ausgelassen; ihre
 #. Elapsed seconds, with one decimal place; s is the unit abbreviation.
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #. The prompt pack panel. Interpolated values: label names a pack file; fileName is a file name; vendor is a video model's name; number is a shot number; seconds and the counts are numbers.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 #: apps/desktop/src/import-preview/captions-source.ts
 #: apps/desktop/src/media/PromptPackPanel.tsx
 msgid "{seconds} s"
@@ -2808,7 +2808,7 @@ msgid "{steps, plural, one {Run a plan of # step} other {Run a plan of # steps}}
 msgstr "{steps, plural, one {Einen Plan mit # Schritt ausführen} other {Einen Plan mit # Schritten ausführen}}"
 
 #. Completed agent steps against the allowed total; values are formatted counts.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "{steps} of {stepLimit} steps"
 msgstr "{steps} von {stepLimit} Schritten"
 
@@ -2953,7 +2953,7 @@ msgid "{title} line {line}"
 msgstr "{title} Zeile {line}"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "{title}, in {parent}"
 msgstr "{title}, in {parent}"
 
@@ -2983,7 +2983,7 @@ msgid "{tokens} of {budget} tokens"
 msgstr "{tokens} von {budget} Token"
 
 #. Live token spend against its limit; both values are locale-formatted counts.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "{tokens} of {tokenLimit} tokens used"
 msgstr "{tokens} von {tokenLimit} Token verbraucht"
 
@@ -2999,7 +2999,7 @@ msgid "{tokens} tokens"
 msgstr "{tokens} Token"
 
 #. Live token spend; tokens is a locale-formatted count.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "{tokens} tokens used"
 msgstr "{tokens} Token verbraucht"
 
@@ -3197,12 +3197,12 @@ msgid "{wordsGained, plural, one {# word} other {# words}}"
 msgstr "{wordsGained, plural, one {# Wort} other {# Wörter}}"
 
 #. Active work time; worked is minutes:seconds, not wall-clock time.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "{worked} worked"
 msgstr "{worked} gearbeitet"
 
 #. Active work time, then the active time the writer allowed; both values are minutes:seconds, not wall-clock time.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "{worked} worked of {timeLimit} allowed"
 msgstr "{worked} gearbeitet von {timeLimit} erlaubt"
 
@@ -3418,12 +3418,12 @@ msgid "coherence.comic.emDash"
 msgstr "Eine Sprechblase auf Seite {page}, Panel {panel}, verwendet einen Geviertstrich. Im Comic-Lettering wird ein Doppelstrich (--) verwendet. Ersetzen Sie den Geviertstrich durch zwei Bindestriche."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A balloon or panel carries more words than the lettering guidance"
 msgstr "Eine Sprechblase oder ein Panel enthält mehr Wörter als die Lettering-Richtlinie vorsieht"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A balloon uses an em dash instead of a double dash"
 msgstr "Eine Sprechblase verwendet einen Geviertstrich statt eines Doppelstrichs"
 
@@ -3438,12 +3438,12 @@ msgid "a change could not be taken back"
 msgstr "Eine Änderung konnte nicht zurückgenommen werden"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A character expected in a scene is never named there"
 msgstr "Eine in einer Szene erwartete Figur wird dort nie genannt"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A character knows something before they learn it"
 msgstr "Eine Figur weiß etwas, bevor sie es erfährt"
 
@@ -3453,7 +3453,7 @@ msgid "a character that is gone"
 msgstr "eine Figur, die nicht mehr da ist"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A codex entry is never named in the manuscript"
 msgstr "Ein Kodex-Eintrag wird im Manuskript nie genannt"
 
@@ -3502,7 +3502,7 @@ msgid "a date the export did not carry"
 msgstr "ein Datum, das der Export nicht mitbrachte"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A declared point of view is never named in its scene"
 msgstr "Ein deklarierter Blickwinkel wird in seiner Szene nie genannt"
 
@@ -3518,22 +3518,22 @@ msgid "coherence.script.anchorDrift"
 msgstr "Ein Dialog-Anker von „{shotTitle}“ stimmt nicht mehr mit dem Text von „{sceneTitle}“ überein"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A dialogue branch runs out without an ending"
 msgstr "Ein Dialog-Zweig endet ohne Schluss"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A dialogue knot can never be reached"
 msgstr "Ein Dialog-Knoten ist nie erreichbar"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A dialogue speaker matches no codex entry"
 msgstr "Ein Dialog-Sprecher passt zu keinem Kodex-Eintrag"
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "A document cannot hold other items."
 msgstr "Ein Dokument kann keine anderen Einträge aufnehmen."
 
@@ -3550,8 +3550,8 @@ msgstr "ein Dokument, das nicht mehr da ist"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/findings-model.ts
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/findings-model/views.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "a document that is no longer in the project"
 msgstr "ein Dokument, das nicht mehr im Projekt ist"
 
@@ -3629,7 +3629,7 @@ msgid "A Fountain file becomes screenplay scenes under its sections."
 msgstr "Aus einer Fountain-Datei werden Drehbuchszenen unter ihren Abschnitten."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A gap in time"
 msgstr "Eine zeitliche Lücke"
 
@@ -3660,7 +3660,7 @@ msgid "A goal run was interrupted"
 msgstr "Ein Ziellauf wurde unterbrochen"
 
 #. Interpolated values: error, name, reason, refused
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/store.ts
 msgid "a goal: {reason}"
 msgstr "ein Ziel: {reason}"
 
@@ -3809,7 +3809,7 @@ msgid "A picture may have at most {max} tags."
 msgstr "Ein Bild darf höchstens {max} Tags haben."
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "a picture that is no longer in the project"
 msgstr "ein Bild, das nicht mehr im Projekt ist"
 
@@ -3889,14 +3889,14 @@ msgstr "Ein erforderlicher Wert fehlt in Zeile {line}."
 #. Interpolated values: error is why the findings file could not be saved.
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #: apps/desktop/src/app/recurring-tasks.ts
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "A review is running. Wait for it to finish before scanning."
 msgstr "Eine Prüfung läuft. Warte, bis sie fertig ist, bevor du scannst."
 
 #. Interpolated values: error is why the findings file could not be saved.
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #: apps/desktop/src/app/recurring-tasks.ts
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "A scan is already running. Wait for it to finish, or cancel it."
 msgstr "Ein Scan läuft bereits. Warte, bis er fertig ist, oder brich ihn ab."
 
@@ -3910,22 +3910,22 @@ msgid "A scan is running. Wait for it to finish, or cancel it, before starting a
 msgstr "Ein Scan läuft. Warte, bis er fertig ist, oder brich ihn ab, bevor du eine Prüfung startest."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A scene falls outside its folder’s declared days"
 msgstr "Eine Szene liegt außerhalb der deklarierten Handlungstage ihres Ordners"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A scene is days after the scene before it"
 msgstr "Eine Szene liegt Tage nach der Szene davor"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A scene is placed before a scene it must follow"
 msgstr "Eine Szene wird vor eine Szene gesetzt, der sie folgen muss"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A screenplay character cue matches no codex entry"
 msgstr "Eine Drehbuch-Figurenangabe passt zu keinem Kodex-Eintrag"
 
@@ -3940,7 +3940,7 @@ msgid "A script coverage entry in “{shot}” uses the unrecognised kind “{ki
 msgstr "Ein Skript-Abdeckungseintrag in „{shot}“ verwendet die nicht erkannte Art „{kind}“. Er wurde beibehalten."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A script line has no balloon, or a balloon no longer matches its script line"
 msgstr "Eine Skriptzeile hat keine Sprechblase oder eine Sprechblase passt nicht mehr zu ihrer Skriptzeile"
 
@@ -3995,7 +3995,7 @@ msgid "A slug is 1 to {MACRO_SLUG_MAX} lower-case letters, digits and hyphens."
 msgstr "Ein Kürzel besteht aus 1 bis {MACRO_SLUG_MAX} Kleinbuchstaben, Ziffern und Bindestrichen."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A ß in a caps book will be lettered as SS"
 msgstr "Ein ß in einem Buch in Großbuchstaben wird als SS gesetzt"
 
@@ -4035,7 +4035,7 @@ msgid "A text box was kept as text."
 msgstr "Ein Textfeld wurde als Text behalten."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "A thread’s declared payoff is not in the manuscript"
 msgstr "Die deklarierte Auflösung eines Handlungsstrangs ist nicht im Manuskript"
 
@@ -4217,7 +4217,7 @@ msgstr "Limit für aktive Zeit (Minuten)"
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/ActivityPanel.tsx
 #: apps/desktop/src/components/shell/center-views.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
@@ -4226,7 +4226,7 @@ msgstr "Aktivität"
 
 #. Interpolated values: parent, title, amount
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/InspectorSections.tsx
 msgid "Add"
 msgstr "Hinzufügen"
@@ -4517,7 +4517,8 @@ msgstr "Nach dem Laden dieses Skills kann der Agent Textdateien unter references
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #: apps/desktop/src/app/activity-model.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/shell/modern/binder-sidebar.tsx
 #: apps/desktop/src/components/shell/modern/companion.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
@@ -4618,7 +4619,7 @@ msgstr "Aliase"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 #: apps/desktop/src/import-preview/scrivener-source.ts
 msgid "All"
 msgstr "Alle"
@@ -4662,11 +4663,11 @@ msgid "Allowed tools:"
 msgstr "Erlaubte Werkzeuge:"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Also known as"
 msgstr "Auch bekannt als"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Alt"
 msgstr "Alt"
@@ -4701,12 +4702,12 @@ msgid "Always codex entries need {need} tokens; the layer budget is {budget}."
 msgstr "Immer einbezogene Codex-Einträge benötigen {need} Tokens; das Ebenenbudget beträgt {budget}."
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Always included: this entry goes into every drafting call"
 msgstr "Immer einbezogen: Dieser Eintrag geht in jeden Entwurfsaufruf ein"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Always, in every drafting call"
 msgstr "Immer, in jedem Entwurfsaufruf"
 
@@ -4720,17 +4721,17 @@ msgid "An agent run was interrupted"
 msgstr "Ein Agent-Durchlauf wurde unterbrochen"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "An AV episode runs over its target runtime"
 msgstr "Eine AV-Episode überschreitet ihre Ziel-Laufzeit"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "An AV segment has no timing and is left out of the episode total"
 msgstr "Ein AV-Segment hat keine Zeitangabe und zählt nicht zur Gesamtdauer der Episode"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "An AV speaker matches no codex entry"
 msgstr "Ein AV-Sprecher passt zu keinem Kodex-Eintrag"
 
@@ -4769,7 +4770,7 @@ msgid "An instruction needs a plan before it can start by itself. Give this task
 msgstr "Eine Anweisung braucht einen Plan, bevor sie automatisch starten kann. Geben Sie dieser Aufgabe einen Plan oder starten Sie sie, wenn sie angeboten wird."
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "An item cannot be moved into itself."
 msgstr "Ein Element kann nicht in sich selbst verschoben werden."
 
@@ -4913,7 +4914,7 @@ msgstr "AO3-Sicherheit"
 
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 msgid "Appearance"
 msgstr "Darstellung"
@@ -4952,7 +4953,7 @@ msgid "Apply writes it into the scene. Retry drafts it again. Discard leaves the
 msgstr "„Übernehmen“ schreibt ihn in die Szene. „Erneut versuchen“ entwirft ihn noch einmal. „Verwerfen“ lässt die Szene, wie sie ist."
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Applying"
 msgstr "Wird übernommen"
 
@@ -5005,7 +5006,7 @@ msgstr "Genehmigt. Der Agent wird darüber informiert."
 msgid "Arc/plotline"
 msgstr "Handlungsbogen/Handlungsstrang"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgid "Arrow keys"
 msgstr "Pfeiltasten"
 
@@ -5042,7 +5043,7 @@ msgstr "Noch einmal fragen"
 #. Interpolated values: calls
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "Ask the agent"
 msgstr "Den Agenten fragen"
@@ -5053,7 +5054,7 @@ msgid "Ask the agent ({shortcut})"
 msgstr "Den Agenten fragen ({shortcut})"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/results.ts
 msgid "Ask the agent: “{text}”"
 msgstr "Den Agenten fragen: „{text}“"
 
@@ -5370,7 +5371,7 @@ msgid "Background work runs only while this project is open in this tab."
 msgstr "Hintergrundarbeit läuft nur, solange dieses Projekt in diesem Tab geöffnet ist."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Backstory"
 msgstr "Vorgeschichte"
 
@@ -5395,12 +5396,12 @@ msgid "Balloon kind"
 msgstr "Art der Sprechblase"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Balloon missing from its panel"
 msgstr "Sprechblase fehlt auf ihrem Panel"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Balloon’s script text changed"
 msgstr "Der Skripttext der Sprechblase hat sich geändert"
 
@@ -5475,7 +5476,7 @@ msgstr "Über der Bereichsgrenze von {limit} Dokumenten. Teilen Sie den Bereich 
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/binder-sidebar.tsx
@@ -5509,7 +5510,7 @@ msgstr "Binder-Fußzeile"
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Board"
@@ -5627,7 +5628,7 @@ msgid "Cache writes"
 msgstr "Cache-Schreibtoken"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cache.ts
 msgid "Call {call} read nothing from the cache: {cause}."
 msgstr "Aufruf {call} hat nichts aus dem Cache gelesen: {cause}."
 
@@ -5748,7 +5749,7 @@ msgstr "abgebrochen"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
 #. Interpolated values: done, intent, outdated, staged, total
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 #: apps/desktop/src/app/task-model.ts
 msgid "Cancelled"
 msgstr "Abgebrochen"
@@ -5969,7 +5970,7 @@ msgid "Cards in {scope}"
 msgstr "Karten in {scope}"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Cards that change the project’s own text or fields (including dialogue drafts, prompt drafts and storyboard shots) are approved as shown. Everything else asks."
 msgstr "Karten, die den eigenen Text oder die eigenen Felder des Projekts ändern (einschließlich Dialogentwürfen, Prompt-Entwürfen und Storyboard-Einstellungen), werden wie gezeigt genehmigt. Alles andere fragt nach."
 
@@ -6038,7 +6039,7 @@ msgid "Changed since the last review"
 msgstr "Seit der letzten Prüfung geändert"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "Changed since the last scan"
 msgstr "Seit dem letzten Scan geändert"
 
@@ -6531,7 +6532,7 @@ msgid "Chosen pictures"
 msgstr "Gewählte Bilder"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Circular"
 msgstr "Kreisförmig"
 
@@ -6665,7 +6666,7 @@ msgstr "Wenn Sie diesen Tab schließen, gehen diese Änderungen verloren."
 #. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/CommandComposer.tsx
 #: apps/desktop/src/components/InspectorSections.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
@@ -6736,7 +6737,7 @@ msgid "Codex view"
 msgstr "Kodexansicht"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Coherence"
 msgstr "Kohärenz"
 
@@ -6864,7 +6865,7 @@ msgstr "Befehlsname"
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #. Slash command replies. Interpolated values: id and name are a context layer's key and name, tokens and budget are token counts, budgetNote is the budget phrase, topic is a command name, drop is a dropped layer, number and arg are turn numbers.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/app/slash-model.ts
 #: apps/desktop/src/components/CommandComposer.tsx
 msgid "Commands"
@@ -6936,7 +6937,7 @@ msgid "harness.progress.exportCompile.none.active"
 msgstr "Ein Export wird kompiliert"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "complete"
 msgstr "abgeschlossen"
 
@@ -7006,7 +7007,7 @@ msgid "Contents: {title}"
 msgstr "Inhalt: {title}"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Context"
 msgstr "Kontext"
 
@@ -7165,7 +7166,7 @@ msgid "Create project"
 msgstr "Projekt erstellen"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Created"
 msgstr "Erstellt"
 
@@ -7199,7 +7200,7 @@ msgstr "Beschnitte platziert"
 msgid "CSV shot list"
 msgstr "CSV-Einstellungsliste"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Ctrl"
 msgstr "Strg"
@@ -7219,7 +7220,7 @@ msgid "cue identifiers left out; the script mints its own line ids on save. Firs
 msgstr "Cue-Kennungen außen vor; das Skript erzeugt beim Speichern eigene Zeilen-IDs. Zuerst: {sample}"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Cue matches no codex entry"
 msgstr "Cue passt zu keinem Kodexeintrag"
 
@@ -7234,7 +7235,7 @@ msgid "cue positions and alignments left out: a script has no screen position. F
 msgstr "Cue-Positionen und -Ausrichtungen außen vor: ein Skript hat keine Bildschirmposition. Zuerst: {sample}"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Cue spelled two ways"
 msgstr "Cue ist auf zwei Arten geschrieben"
 
@@ -7328,7 +7329,7 @@ msgstr "Dunkles Design"
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Data"
 msgstr "Daten"
@@ -7368,7 +7369,7 @@ msgid "Day “{value}” stays out because a scene keeps one day."
 msgstr "Der Erzähltag „{value}“ bleibt aus, weil eine Szene einen Tag behält."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Day {day}"
 msgstr "Tag {day}"
 
@@ -7416,7 +7417,7 @@ msgid "Declare a time skip on one of these scenes instead."
 msgstr "Deklarieren Sie stattdessen einen Zeitsprung für eine dieser Szenen."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Declare this as a scene mode instead."
 msgstr "Deklarieren Sie dies stattdessen als Szenenmodus."
 
@@ -7451,7 +7452,7 @@ msgstr "Standardsprecher"
 msgid "Delete"
 msgstr "Löschen"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Delete"
 msgstr "Entf"
@@ -7594,7 +7595,7 @@ msgstr "Beschreibe, welche Anforderungen die geänderten Passagen erfüllen soll
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/components/InspectorSections.tsx
 #: apps/desktop/src/import-preview/table-source.ts
@@ -7651,7 +7652,7 @@ msgid "Details: {check}"
 msgstr "Details: {check}"
 
 #. Interpolated values: fieldKey is a key the writer chose for a codex detail.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Details: {fieldKey}"
 msgstr "Details: {fieldKey}"
 
@@ -7755,7 +7756,7 @@ msgid "Discard this run log?"
 msgstr "Dieses Durchlaufprotokoll verwerfen?"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "discarded"
 msgstr "verworfen"
 
@@ -7820,7 +7821,7 @@ msgstr "Begründung der Zurückweisung"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Dismissed"
 msgstr "Zurückgewiesen"
 
@@ -7901,7 +7902,7 @@ msgid "Documents in scope:"
 msgstr "Dokumente im Bereich:"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "done"
 msgstr "erledigt"
 
@@ -7911,7 +7912,7 @@ msgstr "erledigt"
 #. Interpolated values: name
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 #: apps/desktop/src/components/ElicitationCard.tsx
 #: apps/desktop/src/components/SkillsPanel.tsx
@@ -7926,7 +7927,7 @@ msgctxt "session summary section"
 msgid "Done"
 msgstr "Erledigt"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Down"
 msgstr "Runter"
@@ -8077,7 +8078,7 @@ msgid "Drag scenes in from the binder, or create one. Each card holds a scene’
 msgstr "Ziehen Sie Szenen aus dem Binder herein oder erstellen Sie eine. Jede Karte enthält die Zusammenfassung einer Szene, und die Reihenfolge hier ist die Reihenfolge im Manuskript."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Dream"
 msgstr "Traum"
 
@@ -8087,12 +8088,12 @@ msgid "Drop a .zip or .scriv folder here."
 msgstr "Ziehen Sie eine .zip oder einen .scriv-Ordner hierher."
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "Drop it inside a section, not beside it."
 msgstr "Legen Sie es in einen Abschnitt, nicht daneben."
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "Drop onto a row in the binder."
 msgstr "Legen Sie es auf eine Zeile im Binder ab."
 
@@ -8209,7 +8210,7 @@ msgstr "Frühere Anfragen werden nach mehr als sechs noch nicht zusammengefasste
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 #: apps/desktop/src/components/BinderFooter.tsx
 #: apps/desktop/src/components/CodexReferences.tsx
@@ -8356,7 +8357,7 @@ msgid "Empty research"
 msgstr "Leere Recherche"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Empty text"
 msgstr "Leerer Text"
 
@@ -8380,7 +8381,7 @@ msgstr "Ende"
 msgid "Engine target"
 msgstr "Engine-Ziel"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Enter"
 msgstr "Eingabe"
@@ -8411,7 +8412,7 @@ msgstr "Geben Sie eine ganze Zahl größer als null ein."
 msgid "gateway.invalid.customHeadersObject"
 msgstr "Geben Sie benutzerdefinierte Header als Name-Wert-Objekt ein."
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgid "Enter or Space"
 msgstr "Eingabetaste oder Leertaste"
 
@@ -8463,7 +8464,7 @@ msgid "Entry type"
 msgstr "Eintragstyp"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Epilogue"
 msgstr "Epilog"
 
@@ -8527,14 +8528,15 @@ msgstr "EPUB-Sicherheit"
 msgid "Error"
 msgstr "Fehler"
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Errors"
 msgstr "Fehler"
 
 #. Modern interface: the search and commands palette (Ctrl+K).
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 #: apps/desktop/src/components/shell/modern/palette.tsx
 msgctxt "keyboard key"
 msgid "Esc"
@@ -8566,7 +8568,7 @@ msgid "Every {day} from {at}"
 msgstr "Jeden {day} ab {at}"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Every card of the agent’s own tools is approved as shown, inside the turn’s budgets."
 msgstr "Jede Karte der eigenen Werkzeuge des Agenten wird wie gezeigt genehmigt, innerhalb der Budgets der Runde."
 
@@ -8612,7 +8614,7 @@ msgid "Every quick check is off in Settings, so this tab’s scan runs nothing. 
 msgstr "Jede Schnellprüfung ist in den Einstellungen ausgeschaltet, daher würde der Scan dieses Tabs nichts prüfen. Schalten Sie die Prüfungen in den Einstellungen › Kohärenz ein."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "Every quick check is off in Settings, so this tab’s scan runs nothing. Turn checks on in Settings."
 msgstr "Jede Schnellprüfung ist in den Einstellungen ausgeschaltet, daher würde der Scan dieses Tabs nichts prüfen. Schalten Sie sie in den Einstellungen ein."
 
@@ -8667,7 +8669,7 @@ msgid "Expanded or collapsed"
 msgstr "Ausgeklappt oder eingeklappt"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Expected character missing"
 msgstr "Erwartetes Zeichen fehlt"
 
@@ -8883,7 +8885,7 @@ msgid "Extension turned on or off"
 msgstr "Erweiterung ein- oder ausgeschaltet"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Extensions"
 msgstr "Erweiterungen"
 
@@ -8895,7 +8897,7 @@ msgstr "Extern"
 #. Interpolated values: parent, title, amount
 #. Interpolated values: title is the writer's reference title.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/components/CodexReferences.tsx
 msgid "External references"
@@ -8951,7 +8953,7 @@ msgid "Failed: the review could not run"
 msgstr "Fehlgeschlagen: Die Prüfung konnte nicht ausgeführt werden."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "False positive"
 msgstr "Falsch positiv"
 
@@ -9110,7 +9112,7 @@ msgstr "Textstellen im Projekt finden"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/views.ts
 msgid "Finding"
 msgstr "Feststellung"
 
@@ -9135,7 +9137,7 @@ msgstr "Feststellungsstatus geändert"
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/integrity-model.ts
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/FindingsPanel.tsx
 #: apps/desktop/src/components/InspectorDialogue.tsx
 #: apps/desktop/src/components/shell/center-views.tsx
@@ -9191,23 +9193,23 @@ msgid "Fix with agent"
 msgstr "Mit Agent beheben"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/fix.ts
 msgid "Fix with agent drafts prose and screenplay scenes, not dialogue. Edit this passage in the dialogue’s Ink text."
 msgstr "Mit Agent beheben entwirft Prosatext und Drehbuchszenen, nicht Dialog. Bearbeiten Sie diese Passage im Ink-Text des Dialogs."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/fix.ts
 msgid "Fix with agent drafts prose and screenplay scenes. Edit this passage by hand."
 msgstr "Mit Agent beheben entwirft Prosatext und Drehbuchszenen. Bearbeiten Sie diese Passage von Hand."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Flash forward"
 msgstr "Zeitsprung nach vorn"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Flashback"
 msgstr "Rückblende"
 
@@ -9377,7 +9379,7 @@ msgid "Fountain, with Pages"
 msgstr "Fountain, mit Seitenansicht"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Frame"
 msgstr "Einzelbild"
 
@@ -9424,7 +9426,7 @@ msgid "Full width"
 msgstr "Volle Breite"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "General agent"
 msgstr "Allgemeiner Agent"
 
@@ -9459,7 +9461,7 @@ msgid "Give the skill a name."
 msgstr "Geben Sie dem Skill einen Namen."
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Go to"
 msgstr "Gehe zu"
 
@@ -9639,7 +9641,7 @@ msgid "Hook saved"
 msgstr "Hook gespeichert"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Hooks"
 msgstr "Hooks"
 
@@ -9673,7 +9675,7 @@ msgid "I approve reading this large scope for these checks"
 msgstr "Ich stimme dem Lesen dieses großen Bereichs für diese Prüfungen zu"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Idle"
 msgstr "Inaktiv"
 
@@ -9690,7 +9692,7 @@ msgid "Ignore it"
 msgstr "Ignorieren"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Ignore matches in"
 msgstr "Treffer ignorieren in"
 
@@ -10246,12 +10248,12 @@ msgid "In this order"
 msgstr "In dieser Reihenfolge"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "In-story deception between characters."
 msgstr "Täuschung zwischen Figuren innerhalb der Geschichte."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "In-world lie"
 msgstr "Lüge innerhalb der erzählten Welt"
 
@@ -10276,7 +10278,7 @@ msgid "Included context"
 msgstr "Einbezogener Kontext"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Included in drafting"
 msgstr "In den Entwurf einbezogen"
 
@@ -10439,12 +10441,12 @@ msgid "Intent"
 msgstr "Absicht"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Intentional"
 msgstr "Beabsichtigt"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
 msgid "Interface"
 msgstr "Oberfläche"
 
@@ -11005,7 +11007,7 @@ msgid "Knows"
 msgstr "Kennt"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Knows before learning"
 msgstr "Kennt vor dem Lernen"
 
@@ -11158,7 +11160,7 @@ msgstr "Mit vorgeschlagenen Änderungen an der Zeitachse verlassen?"
 msgid "Leave-outs affect optional context only. Required tool input, conversation history and read permissions do not change."
 msgstr "Das Weglassen betrifft nur optionalen Kontext. Erforderliche Eingaben für Werkzeuge, der Gesprächsverlauf und Leseberechtigungen bleiben unverändert."
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Left"
 msgstr "Links"
@@ -11216,7 +11218,7 @@ msgid "harness.progress.comicLetter.content"
 msgstr "Lettern der Comic-Seite"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Lettered from another script"
 msgstr "Von einem anderen Drehbuch lettert"
 
@@ -11283,7 +11285,7 @@ msgid "line duration"
 msgstr "Zeilendauer"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Linear (the default)"
 msgstr "Linear (der Standard)"
 
@@ -11491,7 +11493,7 @@ msgstr "„{query}“ wird im Kodex nachgeschlagen"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 #: apps/desktop/src/media/DialogueView.tsx
 msgid "Loose end"
 msgstr "Offener Faden"
@@ -11543,12 +11545,12 @@ msgid "Macro saved"
 msgstr "Makro gespeichert"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Macros"
 msgstr "Makros"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Main story"
 msgstr "Hauptgeschichte"
 
@@ -11650,13 +11652,13 @@ msgstr "Markdown-Paket"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Marked fixed"
 msgstr "Als behoben markiert"
 
 #. Interpolated values: parent, title, amount
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexPanel.tsx
 msgid "Match case"
 msgstr "Groß-/Kleinschreibung beachten"
@@ -11714,7 +11716,7 @@ msgstr "Darf jedes native Tool in „{title}“ im Fragen-Modus ohne Freigabe au
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #: apps/desktop/src/app/narrow-model.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "MCP & tools"
 msgstr "MCP & Werkzeuge"
 
@@ -11847,7 +11849,7 @@ msgstr "Modell-Aufrufe: {used} von {limit} · ein Aufruf übrig"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "Model review"
 msgstr "Modellprüfung"
 
@@ -11871,32 +11873,32 @@ msgid "Model-call limit"
 msgstr "Limit für Modellaufrufe"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Model: {category}"
 msgstr "Modell: {category}"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Model: characterization"
 msgstr "Modell: Charakterisierung"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Model: factual"
 msgstr "Modell: faktisch"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Model: narrative style"
 msgstr "Modell: Erzählstil"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Model: timeline plot"
 msgstr "Modell: Plot"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Model: world building"
 msgstr "Modell: Weltenbau"
 
@@ -12010,17 +12012,17 @@ msgstr "Nach oben verschieben"
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #. Interpolated values: parent, title, amount
 #: apps/desktop/src/app/activity-model.ts
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Moved"
 msgstr "Verschoben"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Moved and renamed"
 msgstr "Verschoben und umbenannt"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Mythic"
 msgstr "Mythisch"
 
@@ -12030,7 +12032,7 @@ msgstr "Mythisch"
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/components/SaveAsMacro.tsx
 #: apps/desktop/src/components/SkillsPanel.tsx
@@ -12075,7 +12077,7 @@ msgid "Narration"
 msgstr "Erzählung"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Narration-level deception."
 msgstr "Täuschung auf Erzählebene."
 
@@ -12114,12 +12116,12 @@ msgstr "Keine der Versionen liegt zum Vergleich vor."
 #. Interpolated values: parent, title, amount
 #: apps/desktop/src/app/agent-rules-model.ts
 #: apps/desktop/src/app/codex-model.ts
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Never"
 msgstr "Nie"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Never learns it"
 msgstr "Erfährt es nie"
 
@@ -12129,7 +12131,7 @@ msgid "Never lets the agent use {tool}"
 msgstr "Lässt den Agenten {tool} nie verwenden"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Never named"
 msgstr "Nie benannt"
 
@@ -12147,7 +12149,8 @@ msgstr "Nie: ein Segment"
 #. Modern interface, the + New menu in the top ornament.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/shell/modern/new-menu.tsx
 msgid "New"
@@ -12367,7 +12370,7 @@ msgstr "Nächste Seite"
 
 #. Interpolated values: parent, title, amount
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexDetails.tsx
 #: apps/desktop/src/components/ElicitationCard.tsx
 msgid "No"
@@ -12442,7 +12445,7 @@ msgid "No document open"
 msgstr "Kein Dokument geöffnet"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "no documents"
 msgstr "keine Dokumente"
 
@@ -12490,7 +12493,7 @@ msgid "No findings file is open for this project, so there is nothing to review 
 msgstr "Für dieses Projekt ist keine Feststellungsdatei geöffnet, daher gibt es nichts, worin geprüft werden könnte."
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "No findings file is open for this project."
 msgstr "Für dieses Projekt ist keine Feststellungsdatei geöffnet."
 
@@ -12595,7 +12598,7 @@ msgid "No matching file is in the folder."
 msgstr "Keine passende Datei ist im Ordner."
 
 #. Interpolated values: key
-#: apps/desktop/src/app/mcp.ts
+#: apps/desktop/src/app/mcp/app.ts
 msgid "no MCP server with key {key} is configured"
 msgstr "Es ist kein MCP-Server mit dem Schlüssel {key} konfiguriert"
 
@@ -12972,12 +12975,12 @@ msgid "Not approved yet. The agent does not see it until you have read it and ap
 msgstr "Noch nicht genehmigt. Der Agent sieht es erst, wenn Sie es gelesen und genehmigt haben."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Not covered by a shot"
 msgstr "Nicht von einer Einstellung abgedeckt"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/readers.ts
 msgid "Not in the project yet"
 msgstr "Noch nicht im Projekt"
 
@@ -13096,6 +13099,7 @@ msgstr "Notiz: {text}"
 msgid "Note: <0/>"
 msgstr "Notiz: <0/>"
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
@@ -13108,7 +13112,7 @@ msgstr "Notiz: <0/>"
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The export dialog's Preview. Interpolated values: holds is the compile's count sentence; message and reason are why it failed; shownScenes, totalScenes, shownNotes and allNotes are counts grouped for the formatter locale.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 #: apps/desktop/src/components/ExportPreviewPanel.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
@@ -13395,7 +13399,7 @@ msgid "one Research document"
 msgstr "ein Recherche-Dokument"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "One screenplay character is cued with two spellings"
 msgstr "Eine Drehbuchfigur ist mit zwei Schreibweisen angesetzt"
 
@@ -13424,7 +13428,7 @@ msgid "Only the current document"
 msgstr "Nur das aktuelle Dokument"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Only the dialogue has this speaker"
 msgstr "Nur der Dialog hat diesen Sprecher"
 
@@ -13438,7 +13442,7 @@ msgid "Only the named binder items"
 msgstr "Nur die benannten Einträge im Binder"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Only the screenplay has this speaker"
 msgstr "Nur das Drehbuch hat diesen Sprecher"
 
@@ -13448,7 +13452,7 @@ msgid "Only what you declare here is checked. Nothing is inferred from the text.
 msgstr "Nur was Sie hier deklarieren, wird geprüft. Nichts wird aus dem Text abgeleitet."
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Only when attached to the scene"
 msgstr "Nur wenn an die Szene angehängt"
 
@@ -13470,7 +13474,7 @@ msgstr "Nur Sie nutzen es"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Open"
 msgstr "Offen"
 
@@ -13488,7 +13492,7 @@ msgid "Open"
 msgstr "Öffnen"
 
 #. Unread-draft barrier; title is the isolated scene title and number is the plan step.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/drafts.ts
 msgid "Open “{title}” to read the draft for step {number} before you approve it."
 msgstr "Öffnen Sie “{title}”, um den Entwurf für Schritt {number} zu lesen, bevor Sie ihn genehmigen."
 
@@ -13704,7 +13708,7 @@ msgid "Opens in a new tab"
 msgstr "Öffnet sich in einem neuen Tab"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/results.ts
 msgid "Opens the agent with this in the Intent box. Nothing is sent until you send it."
 msgstr "Öffnet den Agenten mit diesem Text im Intent-Feld. Gesendet wird erst, wenn Sie es senden."
 
@@ -13761,12 +13765,12 @@ msgid "Other steps ready for review ({count})"
 msgstr "Weitere Schritte zur Prüfung ({count})"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Out of order"
 msgstr "In falscher Reihenfolge"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Out of order in its strand"
 msgstr "In falscher Reihenfolge in seinem Strang"
 
@@ -13781,7 +13785,7 @@ msgid "Outline and findings"
 msgstr "Gliederung und Feststellungen"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Outside the folder’s days"
 msgstr "Außerhalb der Handlungstage des Ordners"
 
@@ -13796,12 +13800,12 @@ msgid "over the limit"
 msgstr "über dem Limit"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Over the target runtime"
 msgstr "Über der Ziel-Laufzeit"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Overlapping scenes"
 msgstr "Sich überschneidende Szenen"
 
@@ -13906,7 +13910,7 @@ msgid "Paragraphs"
 msgstr "Absätze"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Parallel"
 msgstr "Parallel"
 
@@ -13953,7 +13957,7 @@ msgid "Part/Chapter/Scene marker"
 msgstr "Teil-/Kapitel-/Szenenmarkierung"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "partial"
 msgstr "teilweise"
 
@@ -14102,7 +14106,7 @@ msgstr "Bild: {text}"
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/InspectorPictures.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
@@ -14207,7 +14211,7 @@ msgid "Place this picture on"
 msgstr "Dieses Bild platzieren auf"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Placed before a scene it follows"
 msgstr "Vor einer Szene platziert, der sie folgt"
 
@@ -14262,7 +14266,7 @@ msgid "harness.progress.agentPlan.content"
 msgstr "Plan"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Plan and confirm cards wait for your decision unless an eligible Settings allow rule approves them."
 msgstr "Plan- und Bestätigungskarten warten auf Ihre Entscheidung, sofern sie nicht durch eine anwendbare Erlaubnisregel aus den Einstellungen freigegeben werden."
 
@@ -14283,7 +14287,7 @@ msgid "harness.progress.agentPlan.active"
 msgstr "Wird geplant"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Planning"
 msgstr "Planung"
 
@@ -14319,7 +14323,7 @@ msgid "Point of view"
 msgstr "Erzählperspektive"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Point of view not named"
 msgstr "Erzählperspektive nicht benannt"
 
@@ -14470,7 +14474,7 @@ msgid "Progress toward the manuscript"
 msgstr "Fortschritt zum Manuskript"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "Progress: {progress}"
 msgstr "Fortschritt: {progress}"
 
@@ -14564,7 +14568,7 @@ msgid "Projects in this browser"
 msgstr "Projekte in diesem Browser"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Prologue"
 msgstr "Prolog"
 
@@ -14580,12 +14584,12 @@ msgid "gateway.contextLength"
 msgstr "Prompt ≈ {promptTokens} Token überschreitet das Modellfenster ({window}). Reduzieren Sie den Kontext: siehe Token-Budget im Aktivitätsprotokoll."
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cache.ts
 msgid "Prompt cache: {cached} of {total} input tokens were read from the provider's cache."
 msgstr "Prompt-Cache: {cached} von {total} Eingabe-Token wurden aus dem Cache des Anbieters gelesen."
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cache.ts
 msgid "Prompt cache: no input was read from the provider's cache this turn."
 msgstr "Prompt-Cache: In diesem Zug wurde keine Eingabe aus dem Cache des Anbieters gelesen."
 
@@ -14655,7 +14659,7 @@ msgid "Proof"
 msgstr "Abzug"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "proposed, not run"
 msgstr "vorgeschlagen, nicht ausgeführt"
 
@@ -14664,7 +14668,7 @@ msgid "Provider default"
 msgstr "Provider-Standard"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Providers"
 msgstr "Provider"
 
@@ -14747,7 +14751,7 @@ msgstr "Prüfung wird eingereiht"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "Quick scan"
 msgstr "Schnellscan"
 
@@ -14933,7 +14937,7 @@ msgid "harness.progress.hallDescribe.content"
 msgstr "Lesen, was die Stube dieses Projekts verlangt"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "Reader agent"
 msgstr "Lese-Agent"
 
@@ -15051,7 +15055,7 @@ msgid "harness.progress.reads.one.active"
 msgstr "Das Projekt wird gelesen"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 #: apps/desktop/src/hosted-reader/reader.tsx
 msgid "Reading the project"
 msgstr "Das Projekt wird gelesen"
@@ -15131,7 +15135,7 @@ msgid "Reads right to left"
 msgstr "Liest von rechts nach links"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Reads run. Every write is refused and kept as a plan you can run later."
 msgstr "Lesevorgänge werden ausgeführt. Jedes Schreiben wird verweigert und als Plan aufbewahrt, den Sie später ausführen können."
 
@@ -15191,7 +15195,7 @@ msgid "Recent project folders"
 msgstr "Zuletzt geöffnete Projektordner"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Recent scenes"
 msgstr "Zuletzt bearbeitete Szenen"
 
@@ -15273,7 +15277,7 @@ msgid "References of “{title}”"
 msgstr "Verweise von „{title}“"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "refused"
 msgstr "verweigert"
 
@@ -15369,7 +15373,7 @@ msgstr "Entfernte Bilder"
 #. Interpolated values: title is the writer's reference title.
 #. Knowledge facts. Interpolated values: fact, who, title and about are the writer's own text; declarations is a count.
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexReferences.tsx
 #: apps/desktop/src/components/CodexRelations.tsx
 #: apps/desktop/src/components/Home.tsx
@@ -15588,7 +15592,7 @@ msgstr "{title} umbenennen"
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #. Interpolated values: parent, title, amount
 #: apps/desktop/src/app/activity-model.ts
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Renamed"
 msgstr "Umbenannt"
 
@@ -16024,7 +16028,7 @@ msgstr "Notizen werden neu geschrieben"
 msgid "harness.progress.notesReplace.active"
 msgstr "Notizen von „{doc}“ werden neu geschrieben"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Right"
 msgstr "Rechts"
@@ -16706,7 +16710,7 @@ msgstr "Szenenüberschriften"
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
 #: apps/desktop/src/components/shell/center-views.tsx
 #: apps/desktop/src/components/shell/modern/scene-info.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
@@ -16724,7 +16728,7 @@ msgid "Scene status"
 msgstr "Szenenstatus"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Scenes and folders"
 msgstr "Szenen und Ordner"
 
@@ -16744,7 +16748,7 @@ msgid "Scenes matching"
 msgstr "Passende Szenen"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Scenes run out of chronological order"
 msgstr "Szenen laufen nicht in chronologischer Reihenfolge"
 
@@ -16804,7 +16808,7 @@ msgid "Script imported"
 msgstr "Skript importiert"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Script line without a balloon"
 msgstr "Skriptzeile ohne Sprechblase"
 
@@ -16952,7 +16956,7 @@ msgid "Section types, compile formats and compile settings stay out."
 msgstr "Abschnittstypen, Compile-Formate und Compile-Einstellungen bleiben ausgelassen."
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "Sections cannot be moved."
 msgstr "Abschnitte können nicht verschoben werden."
 
@@ -16972,7 +16976,7 @@ msgid "segment start"
 msgstr "Segmentbeginn"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Segment without a timing"
 msgstr "Segment ohne Zeitangabe"
 
@@ -17178,7 +17182,7 @@ msgstr "Synopsis von „{doc}“ wird gesetzt"
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
 #: apps/desktop/src/app/integrity-model.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/app/shell-actions.ts
 #: apps/desktop/src/components/Home.tsx
 #: apps/desktop/src/components/LazySettings.tsx
@@ -17210,11 +17214,11 @@ msgid "Shared limits for the whole run"
 msgstr "Gemeinsame Limits für den ganzen Lauf"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Shared name"
 msgstr "Gemeinsamer Name"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Shift"
 msgstr "Umschalt"
@@ -17250,7 +17254,7 @@ msgid "Shot added"
 msgstr "Einstellung hinzugefügt"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Shot anchor moved"
 msgstr "Anker der Einstellung verschoben"
 
@@ -17272,7 +17276,7 @@ msgid "Shot size"
 msgstr "Größe der Einstellung"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Shot without a duration"
 msgstr "Einstellung ohne Dauer"
 
@@ -17388,12 +17392,12 @@ msgid "Showing {shownScenes} of {totalScenes} scenes (the counts above are for a
 msgstr "Gezeigt werden {shownScenes} von {totalScenes} Szenen (die Zahlen oben gelten für alle)."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Sibling scenes overlap in time"
 msgstr "Geschwisterszenen überschneiden sich zeitlich"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
 msgid "Sidebar"
 msgstr "Seitenleiste"
 
@@ -17411,7 +17415,7 @@ msgid "Silence between lines"
 msgstr "Stille zwischen Zeilen"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Simultaneous"
 msgstr "Gleichzeitig"
 
@@ -17610,7 +17614,7 @@ msgid "Some review work did not finish. See the findings report before deciding 
 msgstr "Ein Teil der Prüfarbeit ist nicht abgeschlossen. Sehen Sie sich den Feststellungsbericht an, bevor Sie entscheiden, ob Sie eine neue Prüfung starten."
 
 #. Interpolated values: error, name, reason, refused
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/store.ts
 msgid "Some saved filters or goals could not be moved into the project, so they are kept in this browser and will be tried again on the next open. {refused}"
 msgstr "Einige gespeicherte Filter oder Ziele konnten nicht ins Projekt übernommen werden, daher bleiben sie in diesem Browser und werden beim nächsten Öffnen erneut versucht. {refused}"
 
@@ -17698,7 +17702,7 @@ msgstr "Quelle: {source}"
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 msgid "Sources"
@@ -17710,7 +17714,7 @@ msgid "Sources imported"
 msgstr "Quellen importiert"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Speaker matches two entries"
 msgstr "Sprecher passt auf zwei Einträge"
 
@@ -17725,7 +17729,7 @@ msgid "speaker names that are also cue words (music, sfx, ambience, ad, pause, s
 msgstr "Sprechernamen, die auch Cue-Wörter sind (music, sfx, ambience, ad, pause, sting), mit einem Unterstrich, damit sie Dialog bleiben. Zuerst: {sample}"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Speaker spelled differently"
 msgstr "Sprecher anders geschrieben"
 
@@ -17912,12 +17916,12 @@ msgid "Step {index}: {was} → {now}{which}"
 msgstr "Schritt {index}: {was} → {now}{which}"
 
 #. Approval barrier; number is the one-based plan step.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/drafts.ts
 msgid "Step {number} has no draft to show yet. Retry the draft, or cancel the card."
 msgstr "Schritt {number} hat noch keinen Entwurf zu zeigen. Versuchen Sie den Entwurf erneut oder brechen Sie die Karte ab."
 
 #. number is a plan step; ref is an isolated scene reference supplied by the model.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/drafts.ts
 msgid "Step {number} names “{ref}”, which is not a scene in this project. Edit the step to name a scene, or cancel the card."
 msgstr "Schritt {number} nennt „{ref}“, was keine Szene in diesem Projekt ist. Bearbeiten Sie den Schritt, um eine Szene zu nennen, oder brechen Sie die Karte ab."
 
@@ -17955,7 +17959,7 @@ msgid "Steps"
 msgstr "Schritte"
 
 #. Duplicate-draft barrier; values are two plan step numbers and the isolated scene title.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/drafts.ts
 msgid "Steps {earlierNumber} and {number} both draft “{title}”. Drop one of them."
 msgstr "Die Schritte {earlierNumber} und {number} entwerfen beide „{title}“. Lassen Sie einen davon weg."
 
@@ -18016,7 +18020,7 @@ msgid "stopped"
 msgstr "gestoppt"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Stopped"
 msgstr "Gestoppt"
 
@@ -18083,7 +18087,7 @@ msgid "Storyboard created"
 msgstr "Storyboard erstellt"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Storyboard shots miss dialogue, a duration or an anchor"
 msgstr "Storyboard-Einstellungen fehlt Dialog, Dauer oder Anker"
 
@@ -18193,7 +18197,7 @@ msgstr "Ungenutzte Dateien aufräumen…"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
 msgid "Switch to the Classic interface"
 msgstr "Zur klassischen Oberfläche wechseln"
 
@@ -18520,7 +18524,7 @@ msgid "That file is not a zip that can be opened."
 msgstr "Diese Datei ist kein Zip, das geöffnet werden kann."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/fix.ts
 msgid "That finding is no longer in the findings file, so there is nothing to fix. Open the Findings tab again."
 msgstr "Diese Feststellung ist nicht mehr in der Feststellungsdatei, daher gibt es nichts zu beheben. Öffnen Sie den Tab „Feststellungen“ erneut."
 
@@ -18535,7 +18539,7 @@ msgid "That folder is not empty"
 msgstr "Dieser Ordner ist nicht leer"
 
 #. Interpolated values: refusal
-#: apps/desktop/src/app/binder-model.ts
+#: apps/desktop/src/app/binder-model/refusals.ts
 msgid "That is already where it is."
 msgstr "Es ist bereits dort."
 
@@ -19378,7 +19382,7 @@ msgid "The file the compile will write"
 msgstr "Die Datei, die das Kompilieren schreibt"
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "The findings changed while this scan ran. Run the scan again to see the current result."
 msgstr "Die Befunde haben sich während dieses Scans geändert. Starte den Scan erneut, um das aktuelle Ergebnis zu sehen."
 
@@ -19388,12 +19392,12 @@ msgid "The findings file could not be read from this browser: {error}. The findi
 msgstr "Die Feststellungsdatei konnte in diesem Browser nicht gelesen werden: {error}. Die Feststellungen werden leer angezeigt, und es wird nichts über die gespeicherte Datei geschrieben, bis das Projekt erneut geöffnet wird."
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "The findings file is read-only. Reopen the project with a readable findings file before restoring a run."
 msgstr "Die Befunddatei ist schreibgeschützt. Öffnen Sie das Projekt mit einer lesbaren Befunddatei erneut, bevor Sie einen Durchlauf wiederherstellen."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "The Findings tab’s quick scan checks for: {checks}. It does not read the story for plot or character problems; the model review does that."
 msgstr "Der Schnellscan auf dem Tab „Feststellungen“ prüft auf: {checks}. Er liest die Geschichte nicht auf Handlungs- oder Figurenprobleme; das übernimmt die Modellprüfung."
 
@@ -19579,7 +19583,7 @@ msgid "The Ink compiler could not be loaded"
 msgstr "Der Ink-Compiler konnte nicht geladen werden"
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "The Ink compiler is still loading, so the dialogue checks cannot run yet. Run the scan again in a moment."
 msgstr "Der Ink-Compiler lädt noch, daher können die Dialogprüfungen noch nicht laufen. Führen Sie den Scan in einem Moment erneut aus."
 
@@ -19779,7 +19783,7 @@ msgid "The new read matches the approved text."
 msgstr "Die neue Lesung stimmt mit dem genehmigten Text überein."
 
 #. Interpolated values: key
-#: apps/desktop/src/app/mcp.ts
+#: apps/desktop/src/app/mcp/app.ts
 msgid "The new token was not kept, and the old one could not be put back. Enter the token again for this server."
 msgstr "Der neue Token wurde nicht behalten, und der alte ließ sich nicht zurückschreiben. Trage den Token für diesen Server erneut ein."
 
@@ -19946,17 +19950,17 @@ msgid "The part marker {value} in row {line} is not prologue, epilogue or main, 
 msgstr "Die Teilmarkierung {value} in Zeile {line} ist nicht Prolog, Epilog oder Hauptteil und wurde daher weggelassen."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/fix.ts
 msgid "The passage is too long to rewrite in one step. Select the part to change in the editor, then ask the agent for it."
 msgstr "Die Passage ist zu lang, um in einem Schritt neu geschrieben zu werden. Wählen Sie im Editor den Teil aus, den Sie ändern möchten, und bitten Sie dann den Agenten darum."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/fix.ts
 msgid "the passage no longer conflicts with the rest of the story"
 msgstr "die Passage steht nicht mehr im Widerspruch zum Rest der Geschichte"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/fix.ts
 msgid "The passage this finding quotes has changed, so it is not where the finding says. Run the scan again to find it."
 msgstr "Die Passage, die diese Feststellung zitiert, hat sich geändert und befindet sich daher nicht mehr dort, wo die Feststellung angibt. Führen Sie den Scan erneut aus, um sie zu finden."
 
@@ -20072,7 +20076,7 @@ msgid "The project changed while restoring. Your newer changes were kept. Review
 msgstr "Das Projekt wurde während der Wiederherstellung geändert. Ihre neueren Änderungen bleiben erhalten. Prüfen Sie die Wiederherstellung erneut."
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "The project changed while this scan ran. Run the scan again to see the current result."
 msgstr "Das Projekt hat sich während dieses Scans geändert. Starte den Scan erneut, um das aktuelle Ergebnis zu sehen."
 
@@ -20081,7 +20085,7 @@ msgid "The project changed. Review the restore again."
 msgstr "Das Projekt wurde geändert. Prüfen Sie die Wiederherstellung erneut."
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "The project closed before the scan finished. Your findings are unchanged."
 msgstr "Das Projekt wurde geschlossen, bevor der Scan fertig war. Deine Befunde sind unverändert."
 
@@ -20101,7 +20105,7 @@ msgid "The project cover"
 msgstr "Das Projektcover"
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/folder-save.ts
+#: apps/desktop/src/app/folder-save/save.ts
 msgid "The project folder changed outside Caotang or is in use. Reopen it before saving."
 msgstr "Der Projektordner wurde außerhalb von Caotang geändert oder wird gerade verwendet. Öffne ihn vor dem Speichern erneut."
 
@@ -20219,7 +20223,7 @@ msgid "The queued model review plan"
 msgstr "Der eingereihte Modell-Prüfplan"
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "The read rules changed while this scan ran. Run the scan again to see the current result."
 msgstr "Die Leseregeln haben sich während dieses Scans geändert. Starte den Scan erneut, um das aktuelle Ergebnis zu sehen."
 
@@ -20400,17 +20404,17 @@ msgid "The sample could not be opened: {error}"
 msgstr "Das Beispiel konnte nicht geöffnet werden: {error}"
 
 #. Interpolated values: error, name, reason, refused
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/store.ts
 msgid "The saved filters and goals could not be read from this browser, so none were moved into the project: {error}"
 msgstr "Die gespeicherten Filter und Ziele konnten nicht aus diesem Browser gelesen werden, daher wurde keines ins Projekt übernommen: {error}"
 
 #. Interpolated values: error, name, reason, refused
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/store.ts
 msgid "The saved filters and goals moved into the project, but the stored copy could not be marked: {error}"
 msgstr "Die gespeicherten Filter und Ziele wurden ins Projekt übernommen, aber die gespeicherte Kopie konnte nicht markiert werden: {error}"
 
 #. Interpolated values: error, name, reason, refused
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/store.ts
 msgid "The saved filters and goals were added to the project, but the project has not saved them yet. They are kept in this browser and will be tried again on the next open."
 msgstr "Die gespeicherten Filter und Ziele wurden zum Projekt hinzugefügt, aber das Projekt hat sie noch nicht gespeichert. Sie bleiben in diesem Browser und werden beim nächsten Öffnen erneut versucht."
 
@@ -20420,7 +20424,7 @@ msgid "The saved prompt for {vendor} changed, so the text you had typed for it w
 msgstr "Der gespeicherte Prompt für {vendor} hat sich geändert, daher wurde der von Ihnen eingegebene Text durch den gespeicherten Prompt ersetzt."
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "The scan could not run in the background. Nothing was written. Try again, or reopen the project in a browser with worker support."
 msgstr "Der Scan konnte nicht im Hintergrund laufen. Es wurde nichts geschrieben. Versuche es erneut oder öffne das Projekt in einem Browser mit Worker-Unterstützung."
 
@@ -20436,7 +20440,7 @@ msgstr "Der laufende Scan"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "The scan was cancelled. Your findings are unchanged."
 msgstr "Der Scan wurde abgebrochen. Deine Befunde sind unverändert."
@@ -20461,7 +20465,7 @@ msgid "The scene’s synopsis is not showing, so the chord could not open it."
 msgstr "Die Synopsis der Szene wird nicht angezeigt, daher konnte die Tastenfolge sie nicht öffnen."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "The screenplay and its dialogue name different speakers"
 msgstr "Das Drehbuch und sein Dialog nennen unterschiedliche Sprecher"
 
@@ -20853,12 +20857,12 @@ msgid "The title page was read but not stored: set the project title and author 
 msgstr "Die Titelseite wurde gelesen, aber nicht gespeichert: Tragen Sie Projekttitel und Autor am Projektblock ein."
 
 #. Interpolated values: key
-#: apps/desktop/src/app/mcp.ts
+#: apps/desktop/src/app/mcp/app.ts
 msgid "the token is empty — enter the token the server gave you"
 msgstr "das Token ist leer — geben Sie das Token ein, das der Server Ihnen gegeben hat"
 
 #. Interpolated values: caps, total
-#: apps/desktop/src/app/settings.ts
+#: apps/desktop/src/app/settings/context.ts
 msgid "The total ({total} tokens) is below the layer caps together ({caps} tokens), so a layer can be cut before it reaches its own cap."
 msgstr "Die Gesamtsumme ({total} Tokens) liegt unter den gemeinsamen Layer-Obergrenzen ({caps} Tokens), daher kann ein Layer gekürzt werden, bevor er seine eigene Obergrenze erreicht."
 
@@ -21002,7 +21006,7 @@ msgid "The write scope has no live binder item. Choose another binder item or th
 msgstr "Der Schreibbereich enthält keinen aktiven Eintrag im Binder. Wählen Sie einen anderen Eintrag oder das ganze Projekt."
 
 #. Interpolated values: key
-#: apps/desktop/src/app/mcp.ts
+#: apps/desktop/src/app/mcp/fixtures.ts
 msgid "the writer answered {action}"
 msgstr "die Antwort lautete {action}"
 
@@ -21224,7 +21228,7 @@ msgid "this copy"
 msgstr "diese Kopie"
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/folder-save.ts
+#: apps/desktop/src/app/folder-save/outcome.ts
 msgid "This copy cannot be saved into that folder. It is a second copy of the book the folder holds, and saving it there would change the folder’s book into this copy. Nothing was written. Save this copy to a new folder, or export a backup."
 msgstr "Diese Kopie kann nicht in diesen Ordner gespeichert werden. Sie ist eine zweite Kopie des Buches, das der Ordner enthält, und das Speichern dort würde das Buch des Ordners in diese Kopie verwandeln. Es wurde nichts geschrieben. Speichern Sie diese Kopie in einen neuen Ordner oder exportieren Sie ein Backup."
 
@@ -21239,7 +21243,7 @@ msgid "This deletes the conversation and backing logs that no other session or f
 msgstr "Dies löscht das Gespräch und seine Laufprotokolle, sofern keine andere Sitzung oder Abzweigung sie aufbewahrt. Gemeinsam genutzte Durchgänge bleiben in diesen anderen Sitzungen erhalten. Das Manuskript wird nicht geändert."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 msgid "This document"
 msgstr "Dieses Dokument"
 
@@ -21298,7 +21302,7 @@ msgid "This file is not text. It is kept with the skill and is part of what you 
 msgstr "Diese Datei ist kein Text. Sie wird beim Skill aufbewahrt und ist Teil dessen, was Sie genehmigen."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/fix.ts
 msgid "This finding quotes no passage, so there is no text to fix. Fix it in the codex or the scene notes."
 msgstr "Diese Feststellung zitiert keine Passage, daher gibt es keinen Text zu korrigieren. Korrigieren Sie sie im Kodex oder in den Szenennotizen."
 
@@ -21947,7 +21951,7 @@ msgid "Time is up."
 msgstr "Die Zeit ist abgelaufen."
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Time skip"
 msgstr "Zeitsprung"
 
@@ -21961,7 +21965,7 @@ msgstr "Segmente mit Zeitangabe"
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 msgid "Timeline"
@@ -22087,7 +22091,7 @@ msgstr "Gesamtlaufzeit"
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/shell/center-views.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 msgid "Trace"
@@ -22181,7 +22185,7 @@ msgid "harness.progress.plan.retrying"
 msgstr "Erneuter Versuch"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Trying again"
 msgstr "Erneuter Versuch"
 
@@ -22231,7 +22235,7 @@ msgid "Twee file"
 msgstr "Twee-Datei"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Two codex entries share a name or alias"
 msgstr "Zwei Kodexeinträge haben denselben Namen oder Alias"
 
@@ -22253,7 +22257,7 @@ msgstr "zweiseitig"
 #. Interpolated values: parent, title, amount
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Type"
@@ -22285,7 +22289,7 @@ msgid "Uncertain word"
 msgstr "Unsicheres Wort"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/cost.ts
 msgid "under {amount}"
 msgstr "unter {amount}"
 
@@ -22380,7 +22384,7 @@ msgstr "Unbekannte Kodierung. Speichern Sie es als UTF-8 und importieren Sie es 
 #. Interpolated values: error, name, reason, refused
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/model.ts
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/BinderFilters.tsx
 #: apps/desktop/src/components/Inspector.tsx
@@ -22393,13 +22397,13 @@ msgid "Unknown Plottr fields were left out: {value}"
 msgstr "Unbekannte Plottr-Felder wurden weggelassen: {value}"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Unknown point of view"
 msgstr "Unbekannte Erzählperspektive"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 #: apps/desktop/src/media/DialogueView.tsx
 msgid "Unknown speaker"
 msgstr "Unbekannter Sprecher"
@@ -22411,7 +22415,7 @@ msgstr "Unbekannter Sprecher"
 #. Storyboard board text and refusals. Interpolated values: sceneTitle is a scene title the writer wrote; shotId and folderId are ids; field and the quoted value come from the shot record; count is a number.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
-#: apps/desktop/src/app/furniture-store.ts
+#: apps/desktop/src/app/furniture-store/model.ts
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/BinderFilters.tsx
 #: apps/desktop/src/components/Corkboard.tsx
@@ -22435,7 +22439,7 @@ msgid "Unneeded picture files removed"
 msgstr "Unnötige Bilddateien entfernt"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Unreachable knot"
 msgstr "Unerreichbarer Knoten"
 
@@ -22460,7 +22464,7 @@ msgid "Unreferenced notes"
 msgstr "Nicht verknüpfte Anmerkungen"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 msgid "Unreliable narrator"
 msgstr "Unzuverlässiger Erzähler"
 
@@ -22481,7 +22485,7 @@ msgstr "Ohne Zeitangabe"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/matches.ts
 #: apps/desktop/src/import-preview/obsidian-source.ts
 #: apps/desktop/src/import-preview/screenplay-tree.ts
 msgid "Untitled"
@@ -22518,7 +22522,7 @@ msgstr "Ungenutzt"
 msgid "Unused files cannot be listed safely, so none was removed: {reason}"
 msgstr "Ungenutzte Dateien können nicht sicher aufgelistet werden, daher wurde keine entfernt: {reason}"
 
-#: apps/desktop/src/app/keymap.ts
+#: apps/desktop/src/app/keymap/labels.ts
 msgctxt "keyboard key"
 msgid "Up"
 msgstr "Hoch"
@@ -22740,7 +22744,7 @@ msgstr "Seed des Anbieters"
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
 #: apps/desktop/src/components/shell/modern/bottom-ornament.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 msgid "View"
@@ -22796,7 +22800,7 @@ msgstr "Die Ansichten sind in der Leiste unten"
 #. Interpolated values: parent, title, amount
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexPanel.tsx
 msgid "Visual references"
 msgstr "Visuelle Referenzen"
@@ -22823,7 +22827,7 @@ msgid "harness.progress.header.waitingPlan"
 msgstr "Warten auf Sie · Plan, {count, plural, one {# Schritt} other {# Schritte}}"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Waiting for your decision"
 msgstr "Warten auf Ihre Entscheidung"
 
@@ -22839,11 +22843,12 @@ msgstr "Warten auf den Start"
 msgid "Warning"
 msgstr "Warnung"
 
+#. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
 #. The Twine/Twee import. Interpolated values: knot is a passage name; file, story and title are names; count is a count.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/labels.ts
 #: apps/desktop/src/import-preview/twee-source.ts
 msgid "Warnings"
 msgstr "Warnungen"
@@ -23100,7 +23105,7 @@ msgid "When it is due"
 msgstr "Wann es fällig ist"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "When its name or an alias appears in the text"
 msgstr "Wenn sein Name oder ein Alias im Text vorkommt"
 
@@ -23138,7 +23143,7 @@ msgid "Whisper"
 msgstr "Flüstern"
 
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
-#: apps/desktop/src/app/findings-model.ts
+#: apps/desktop/src/app/findings-model/runs.ts
 #: apps/desktop/src/components/GoalComposer.tsx
 msgid "Whole manuscript"
 msgstr "Ganzes Manuskript"
@@ -23172,7 +23177,7 @@ msgid "Window"
 msgstr "Fenster"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Windows"
 msgstr "Fenster"
 
@@ -23263,7 +23268,7 @@ msgstr "Weltgeschichte"
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #: apps/desktop/src/app/native-os.ts
 #: apps/desktop/src/app/new-menu.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 msgid "Write"
 msgstr "Schreiben"
@@ -23334,7 +23339,7 @@ msgid "Writer's standing requests"
 msgstr "Dauerhafte Wünsche"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Writing"
 msgstr "Schreiben"
 
@@ -23385,7 +23390,7 @@ msgstr "Jahr"
 
 #. Interpolated values: parent, title, amount
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexDetails.tsx
 #: apps/desktop/src/components/ElicitationCard.tsx
 msgid "Yes"
@@ -23428,13 +23433,13 @@ msgid "gateway.localDenied"
 msgstr "Ihr Browser hat diese Seite daran gehindert, {product} auf diesem Computer zu erreichen. Erlauben Sie dieser Seite in den Website-Einstellungen des Browsers, sich mit Apps auf Ihrem Gerät zu verbinden, und versuchen Sie es dann erneut."
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "Your findings could not be saved in this browser: {error}"
 msgstr "Ihre Feststellungen konnten in diesem Browser nicht gespeichert werden: {error}"
 
 #. Interpolated values: error is why the findings file could not be saved.
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "Your findings could not be saved to the folder: {error}"
 msgstr "Ihre Feststellungen konnten nicht in den Ordner gespeichert werden: {error}"
 

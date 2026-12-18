@@ -58,7 +58,7 @@ describe('the user guide matches what the app does', () => {
   it('says a folder this browser does not keep saves back to the folder, and only a different version is an unsaveable copy', () => {
     // The project lifecycle: adopt() keeps the folder's id unless this browser already holds it, and saveFolder refuses only a copy in the
     // folder of the book it was copied from (integrity-model `folderProjectRoute` 'original'); any other project is asked about.
-    const lifecycle = ['project-bundle', 'folder-save', 'folder-open'].map((name) => read(`apps/desktop/src/app/${name}.ts`)).join('\n');
+    const lifecycle = ['project-bundle', 'folder-save/save', 'folder-open'].map((name) => read(`apps/desktop/src/app/${name}.ts`)).join('\n');
     expect(lifecycle).toMatch(/if \(taken\.has\(originalId\) \|\| \(await hasScopedRules\(originalId\)\)\)/);
     // The second disjunct is #520: an id that already has folder-scoped allow rules on this machine is re-keyed on open, so an
     // imported or copied project never inherits another instance's approvals — the guide says the same in Settings › Agent.
@@ -133,7 +133,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(guide).toContain('With nothing selected, or only the manuscript, it makes no document and says that a document goes inside a chapter. The empty editor then offers **New chapter**.');
     // The sentence is the bus's, and the binder says it.
     expect(read('packages/bus/src/descriptors.ts')).toContain("CHAPTERLESS_DOCUMENT_REFUSAL = 'A document goes inside a chapter, not directly under the manuscript.'");
-    expect(read('apps/desktop/src/app/binder-model.ts')).toContain('return CHAPTERLESS_DOCUMENT_REFUSAL;');
+    expect(read('apps/desktop/src/app/binder-model/refusals.ts')).toContain('return CHAPTERLESS_DOCUMENT_REFUSAL;');
     expect(read('apps/desktop/src/components/EditorPane.tsx')).toContain('New chapter');
   });
 
@@ -141,7 +141,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(guide).toContain('A book in parts has a folder for each part, holding its chapters: Part → Chapter → Scene. A part\'s row says **Part**.');
     expect(guide).toContain('With a part selected, it adds a chapter inside that part.');
     expect(guide).toContain('Chapter numbers run on across parts: if Part One has three chapters, Part Two starts at chapter 4.');
-    const model = read('apps/desktop/src/app/binder-model.ts');
+    const model = read('apps/desktop/src/app/binder-model/refusals.ts');
     // The binder no longer refuses a folder inside a folder, and New folder goes inside a selected part.
     expect(model).not.toContain("'folder-in-folder'");
     expect(model).toContain('if (isPart(state, cursor.id)) return cursor.id;');
@@ -271,7 +271,7 @@ describe('the user guide’s reviewed claims match the code', () => {
   it('says a queued review is approved with its scope, route and bounds before it runs', () => {
     expect(guide).toContain('Before **Queue this review**, read the documents and exclusions');
     expect(read('apps/desktop/src/components/FindingsPanel.tsx')).toContain('Queue a review');
-    expect(read('apps/desktop/src/app/task-store.ts')).toContain("'completed'");
+    expect(read('apps/desktop/src/app/task-store/model.ts')).toContain("'completed'");
   });
 
   it('says a large scope asks on the status line at more than 20 documents, and Scan it anyway runs the scope that asked', () => {
@@ -289,7 +289,7 @@ describe('the user guide’s reviewed claims match the code', () => {
 
   it('says a visual reference card names a picture no longer in the project', () => {
     expect(guide).toContain('says so when a picture is no longer in the project');
-    expect(read('apps/desktop/src/app/plan-preview.ts')).toContain('msg`a picture that is no longer in the project`');
+    expect(read('apps/desktop/src/app/plan-preview/words.ts')).toContain('msg`a picture that is no longer in the project`');
   });
 
   it('says a manual codex entry is sent in the documents under the folder it is attached to', () => {
@@ -499,7 +499,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     // for all of them; no row may single itself out as the only shortcut with a Mac equivalent.
     const keyboard = guide.slice(guide.indexOf('## Keyboard'));
     expect(keyboard).toContain('On a Mac, Cmd takes the place of Ctrl.');
-    expect(read('apps/desktop/src/app/keymap.ts')).toMatch(/return facts\.ctrl \|\| facts\.meta;/);
+    expect(read('apps/desktop/src/app/keymap/resolve.ts')).toMatch(/return facts\.ctrl \|\| facts\.meta;/);
     expect(keyboard).toMatch(/\| Ctrl\+E \| On a screenplay's Source tab, open the element menu for the caret's line\. \|/);
     expect(keyboard).not.toContain('Cmd+E');
     // The screenplay chords are the rows that name their Mac spelling, because Cmd+Shift+digit is not free on a Mac.
@@ -517,7 +517,7 @@ describe('the user guide’s reviewed claims match the code', () => {
   });
 
   it('says shortcuts follow the printed letter, the physical key on a non-Latin layout, and never take AltGr, as the keymap reads them', () => {
-    const keymap = read('apps/desktop/src/app/keymap.ts');
+    const keymap = read('apps/desktop/src/app/keymap/resolve.ts');
     // key first; only one character outside ASCII falls back to the physical KeyX or DigitN.
     expect(keymap).toMatch(/if \(key\.charCodeAt\(0\) < 0x80\) return key\.toLowerCase\(\);/);
     expect(keymap).toMatch(/\/\^\(\?:Key\(\[A-Z\]\)\|Digit\(\[0-9\]\)\)\$\/\.exec\(code\)/);
@@ -530,7 +530,7 @@ describe('the user guide’s reviewed claims match the code', () => {
   });
 
   it('names the agent panel’s Stop, queue and note controls, and their keys, as the panel and the keymap have them', () => {
-    const keymap = read('apps/desktop/src/app/keymap.ts');
+    const keymap = read('apps/desktop/src/app/keymap/labels.ts');
     expect(keymap).toContain("'agent-send': [[], { named: 'enter' }]");
     expect(keymap).toContain("'agent-steer': [['ctrl'], { named: 'enter' }]");
     expect(keymap).toContain("'agent-stop': [[], { named: 'escape' }]");
@@ -567,7 +567,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     // The English name is still in the source, as the message the section's button renders.
     expect(section).toContain("{ id: 'agent', label: msg`Agent` }");
     expect(section).toContain('<span>Load every tool on every request</span>');
-    expect(read('apps/desktop/src/app/settings.ts')).toContain("DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({ loadEveryTool: false, defaultMode: 'ask'");
+    expect(read('apps/desktop/src/app/settings/model.ts')).toContain("DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({ loadEveryTool: false, defaultMode: 'ask'");
     expect(guide).toContain('**Settings › Agent** has **Load every tool on every request** for a model that searches poorly. It is off by default, and it makes every request longer.');
     expect(guide).toContain('- **Agent.** **Load every tool on every request**, off by default.');
     expect(guide).toContain('It has ten sections: Providers, Context, Agent, Macros, Hooks, Writing, Coherence, MCP & tools, Appearance and Data.');
@@ -600,7 +600,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     for (const words of ['**⋯**', '**Write**', '**Board**', '**Codex**', '**Ask**', '**Search**', '**Timeline**', '**Pictures**', '**+ New**', '**Binder**', '**Findings**', '**Agent**', '**Views**', '**Keep open**', '**Goals and sprint**', '**Show in Findings**', '**Leave focus mode**', '**Use the Classic interface**', '**Switch to the Classic interface**', 'Ctrl+K', 'Ctrl+J', 'Ctrl+Shift+N', 'Ctrl+Shift+F', 'Ctrl+Alt+F', '960 px']) {
       expect(modern, words).toContain(words);
     }
-    const shell = read('apps/desktop/src/components/shell/modern/top-ornament.tsx') + read('apps/desktop/src/app/palette-model.ts');
+    const shell = read('apps/desktop/src/components/shell/modern/top-ornament.tsx') + read('apps/desktop/src/app/palette-model.ts') + read('apps/desktop/src/app/palette-model/items.ts');
     for (const label of ['Use the Classic interface', 'Switch to the Classic interface']) expect(shell, label).toContain(label);
     expect(read('apps/desktop/src/components/shell/modern/scene-findings.tsx')).toContain('Show in Findings');
     expect(read('apps/desktop/src/components/shell/modern/focus-mode.tsx')).toContain('Leave focus mode');
