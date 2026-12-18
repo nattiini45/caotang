@@ -110,6 +110,7 @@ export {
   writeSessionsFile,
   type SessionRecord,
   type SessionTracker,
+  type SessionWrite,
 } from './sessions.js';
 
 export {
@@ -240,8 +241,10 @@ export {
   domFlushSignals,
   type Autosave,
   type AutosaveClock,
+  type AutosaveOptions,
   type AutosaveState,
   type AutosaveStatus,
+  type BodySource,
   type DocumentWriteRequest,
   type DocumentWriter,
   type FlushReport,
