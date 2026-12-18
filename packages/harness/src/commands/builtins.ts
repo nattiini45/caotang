@@ -11,6 +11,7 @@ import { EXPORT_FORMATS } from '@caotang/bus';
 
 import type { PlanStep } from '../plan.js';
 import { SYNOPSIS_MAX_DOCS } from '../tools/ports.js';
+import { quote } from '../util.js';
 import type { BuiltinCommand, BuiltinCommandName, DocLookup, ParsedSlash, SlashArgument, SlashContext, SlashResolution } from './slash.js';
 
 const arg = (name: string, hint: string, kind: SlashArgument['kind'], required: boolean, values?: readonly string[]): SlashArgument => ({
@@ -51,7 +52,6 @@ export const BUILTIN_COMMANDS: readonly BuiltinCommand[] = [
   { kind: 'builtin', name: 'context', description: 'Show what the next request would send, with no model call', args: [] },
 ];
 
-const quote = (title: string): string => `“${title}”`;
 const named = (list: readonly string[]): string => list.map(quote).join(', ');
 
 function ask(command: BuiltinCommandName, missing: SlashArgument, message: string, candidates?: readonly string[]): SlashResolution {
