@@ -4,7 +4,7 @@
  */
 
 import { escapeInline, escapeLineStarts } from '@caotang/import-core';
-import { attr, readXml, textOf, type XmlElement } from '@caotang/import-read/xml';
+import { attr, childElements, firstChild, readXml, textOf, type XmlElement } from '@caotang/import-read/xml';
 
 /** Word text can arrive in fragments; escape every source character Markdown reads only in context, so fragments cannot join into syntax. */
 export function escapeDocxInline(text: string): string {
@@ -27,14 +27,14 @@ export const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 /** The relationship namespace (`r:embed`, `r:id`). */
 export const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
-/** An element's children with a local name in the Word namespace. */
+/** An element's children with a local name in the Word namespace, on the shared XML walk. */
 export function kids(element: XmlElement, local: string): XmlElement[] {
-  return element.children.filter((child): child is XmlElement => child.type === 'element' && child.local === local && child.ns === W);
+  return childElements(element, local, W);
 }
 
-/** The first child with a local name, or undefined. */
+/** The first child with a local name in the Word namespace, or undefined. */
 export function kid(element: XmlElement, local: string): XmlElement | undefined {
-  return kids(element, local)[0];
+  return firstChild(element, local, W);
 }
 
 /** `w:val` of a child, or undefined. */
@@ -178,8 +178,7 @@ export function parseRels(xml: string): Map<string, DocxRel> {
   const rels = new Map<string, DocxRel>();
   const parsed = readXml(xml);
   if (!parsed.ok) return rels;
-  for (const element of parsed.document.root.children) {
-    if (element.type !== 'element' || element.local !== 'Relationship') continue;
+  for (const element of childElements(parsed.document.root, 'Relationship')) {
     const id = attr(element, 'Id');
     const target = attr(element, 'Target');
     if (id === undefined || target === undefined) continue;
@@ -254,10 +253,8 @@ export function parseCore(xml: string): { title: string; author: string; languag
   if (!parsed.ok) return { title: '', author: '', language: '' };
   const root = parsed.document.root;
   const pick = (local: string): string => {
-    for (const child of root.children) {
-      if (child.type === 'element' && child.local === local) return textOf(child).trim();
-    }
-    return '';
+    const child = firstChild(root, local);
+    return child === undefined ? '' : textOf(child).trim();
   };
   return { title: pick('title'), author: pick('creator'), language: pick('language') };
 }
