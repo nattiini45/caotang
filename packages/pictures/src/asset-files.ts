@@ -25,6 +25,11 @@ export function extensionOfMime(mime: PictureMime): PictureExtension {
   return IMAGE_FORMATS[formatOfMime(mime) ?? 'png'].extension;
 }
 
+/** The MIME type a stored extension names, or `undefined` for one the store does not keep. */
+export function mimeOfExtension(extension: string): PictureMime | undefined {
+  return Object.values(IMAGE_FORMATS).find((format) => format.extension === extension)?.mime;
+}
+
 export type RefusedFormat = 'empty' | 'heic' | 'avif' | 'svg' | 'gif' | 'tiff' | 'bmp' | 'psd' | 'exr' | 'unknown';
 
 export type SniffResult =

@@ -37,6 +37,7 @@ export {
   decideImportBatch,
   decideImportSize,
   extensionOfMime,
+  mimeOfExtension,
   isSha256Hex,
   readPictureHeader,
   sniffPicture,
