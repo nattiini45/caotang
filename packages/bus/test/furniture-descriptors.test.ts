@@ -6,28 +6,18 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { COMMAND_REGISTRY, type ValidationNode, type ValidationSnapshot } from '../src/index.js';
-
-const NODE = (overrides: Partial<ValidationNode> & { id: string; type: string }): ValidationNode => ({
-  parentId: null,
-  title: overrides.id,
-  status: null,
-  label: null,
-  keywords: [],
-  synopsis: '',
-  notes: '',
-  ...overrides,
-});
+import { COMMAND_REGISTRY, type ValidationSnapshot } from '../src/index.js';
+import { testNode } from './fixtures.js';
 
 /** A small project: the two roots, a folder, a scene under it, and a status and a label in the vocabulary. */
 const SNAPSHOT: ValidationSnapshot = {
   manifest: {
     tree: [
-      NODE({ id: 'root', type: 'root' }),
-      NODE({ id: 'manuscript', type: 'folder', parentId: 'root', title: 'Manuscript' }),
-      NODE({ id: 'research', type: 'folder', parentId: 'root', title: 'Research' }),
-      NODE({ id: 'n_CHAPTERONE0', type: 'folder', parentId: 'manuscript', title: 'Chapter 1' }),
-      NODE({ id: 'n_SCENEONE000', type: 'document', parentId: 'n_CHAPTERONE0', title: 'The Landing' }),
+      testNode({ id: 'root', type: 'root' }),
+      testNode({ id: 'manuscript', type: 'folder', parentId: 'root', title: 'Manuscript' }),
+      testNode({ id: 'research', type: 'folder', parentId: 'root', title: 'Research' }),
+      testNode({ id: 'n_CHAPTERONE0', type: 'folder', parentId: 'manuscript', title: 'Chapter 1' }),
+      testNode({ id: 'n_SCENEONE000', type: 'document', parentId: 'n_CHAPTERONE0', title: 'The Landing' }),
     ],
     vocabulary: { statuses: [{ id: 'draft' }], labels: [{ id: 'act-1' }] },
   },
