@@ -8,7 +8,7 @@
  * applies to the bus's own descriptors.
  */
 
-import { CROCKFORD_ALPHABET, newId } from '@caotang/ids';
+import { newId } from '@caotang/ids';
 import type {
   ApplyContext,
   Command,
@@ -32,9 +32,6 @@ export type ProjectApply<P> = CommandApply<P, ProjectState>;
 export interface CommandClock {
   now(): number;
 }
-
-/** The clock seam under the name the feature applies use. */
-export type ApplyClock = CommandClock;
 
 export const systemCommandClock: CommandClock = { now: () => Date.now() };
 
@@ -178,15 +175,3 @@ export function countOf(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? '' : 's'}`;
 }
 
-/** A random id (`<prefix>_` and ten Crockford characters), unused in `taken`. Only drawn when the caller gave none. */
-export function mintPrefixedId(prefix: string, taken: ReadonlySet<string>): string {
-  for (let attempt = 0; attempt < 16; attempt += 1) {
-    const bytes = new Uint8Array(10);
-    globalThis.crypto.getRandomValues(bytes);
-    let body = '';
-    for (const byte of bytes) body += CROCKFORD_ALPHABET[byte & 31] ?? '0';
-    const id = `${prefix}_${body}`;
-    if (!taken.has(id)) return id;
-  }
-  throw new Error(`could not draw an unused ${prefix}_ id in 16 attempts`);
-}

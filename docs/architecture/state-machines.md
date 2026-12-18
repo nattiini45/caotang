@@ -179,7 +179,7 @@ A blocked request rejects with guidance to close the other tabs and reload, rath
 
 ### `goal.run`
 
-Owner: `packages/store/src/runtime/goal-run-store.ts`; contract: [agent-harness.md §7.2](agent-harness.md). The durable goal record's `status` follows this table: `checkpoint` (re)starts a running or interrupted goal, only a running goal records an iteration or is interrupted, only an interrupted goal resumes, and any goal settles. A settled record accepts only `settle`, which records the latest result, so no state is final. Each store write checks its move with `canMove` and refuses an unlisted one with its existing message; the row format is unchanged.
+Owner: `packages/store/src/runtime/goal-run-store.ts`; contract: [agent-harness.md §7.2](agent-harness.md). The durable goal record's `status` follows this table: `checkpoint` (re)starts a running or interrupted goal, only a running goal records an iteration or is interrupted, only an interrupted goal resumes, and any goal settles. A settled record accepts only `settle`, which records the latest result, so no state is final. Each store write checks its move with `canMove` and refuses an unlisted one with its existing message, except a row whose status this build does not know, which is moved without the check; the row format is unchanged.
 
 ### `asset.staging`
 

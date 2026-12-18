@@ -1,4 +1,5 @@
-import { runStatusTable, type RunRow } from './run-log-store.js';
+import { type RunRow } from './run-log-store.js';
+import { runStatusTable } from './run-status.js';
 import { isRecord } from '@caotang/ids';
 import {
   AGENT_SESSION_PROJECT_INDEX, AGENT_SESSION_STORE, PROJECT_STORE, ProjectNotFoundError,
