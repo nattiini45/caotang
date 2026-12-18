@@ -289,7 +289,7 @@ describe('the user guide’s reviewed claims match the code', () => {
 
   it('says a visual reference card names a picture no longer in the project', () => {
     expect(guide).toContain('says so when a picture is no longer in the project');
-    expect(read('apps/desktop/src/app/plan-preview.ts')).toContain('msg`a picture that is no longer in the project`');
+    expect(read('apps/desktop/src/app/plan-preview/words.ts')).toContain('msg`a picture that is no longer in the project`');
   });
 
   it('says a manual codex entry is sent in the documents under the folder it is attached to', () => {
