@@ -151,7 +151,100 @@ function isbn10Valid(code: string): boolean {
  * Shared small checks
  * ------------------------------------------------------------------ */
 
-/** The optional recipe options, typed. An unknown key or a wrong type is refused, so an option cannot be silently lost. */
+/**
+ * The optional recipe options, typed. An unknown key or a wrong type is refused, so an option cannot be silently lost.
+ *
+ * Each option is one row of the table below, checked in the order a writer reads them, and 'recipeOptionsOf' is one loop
+ * over that table: a key left out stays absent, and every other key is checked by its row's shape check and stored as
+ * the value the check returned (trimmed text, a whole number, a listed choice).
+ */
+type OptionCheck = (value: unknown, key: string) => Result<unknown, CommandError>;
+
+const optionBoolean: OptionCheck = (value, key) =>
+  typeof value === 'boolean' ? ok(value) : invalid(`params.options.${key} must be true or false, got ${showValue(value)}`, undefined, `options.${key}`);
+
+/** A listed choice: 'label' completes "must be …" in the refusal, and 'matches' is the value's own test. */
+const optionChoice = (label: string, matches: (value: unknown) => boolean, hint?: string): OptionCheck => (value, key) =>
+  matches(value) ? ok(value) : invalid(`params.options.${key} must be ${label}, got ${showValue(value)}`, hint, `options.${key}`);
+
+const inList = (values: readonly string[]) => (value: unknown): boolean => typeof value === 'string' && values.includes(value);
+
+/** A whole number in the range 'unit' states; 'max' absent is no upper bound. */
+const optionWhole = (min: number, max: number | undefined, unit: string, hint: string): OptionCheck => (value, key) =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= min && (max === undefined || value <= max)
+    ? ok(value)
+    : invalid(`params.options.${key} must be ${unit}, got ${showValue(value)}`, hint, `options.${key}`);
+
+/** Text of at most 'max' characters, stored trimmed. */
+const optionText = (max: number, hint: string): OptionCheck => (value, key) => {
+  if (typeof value !== 'string') return invalid(`params.options.${key} must be a string, got ${showValue(value)}`, undefined, `options.${key}`);
+  if (value.length > max) return invalid(`params.options.${key} is longer than ${max} characters`, hint, `options.${key}`);
+  return ok(value.trim());
+};
+
+const RECIPE_BOOLEAN_OPTIONS = ['titlePage', 'toc', 'continued', 'paperFrames', 'colourEmoji', 'bleed', 'cropMarks', 'epubKeepWebp', 'keepPictureMetadata', 'timelinePictures', 'frontMatter'] as const;
+
+const RECIPE_OPTION_CHECKS: readonly (readonly [string, OptionCheck])[] = [
+  ...RECIPE_BOOLEAN_OPTIONS.map((key): readonly [string, OptionCheck] => [key, optionBoolean]),
+  ['pictures', optionChoice(`one of ${PICTURE_MODES.join(', ')}`, inList(PICTURE_MODES), `pass one of ${PICTURE_MODES.join(', ')}`)],
+  [
+    'notes',
+    optionChoice(
+      "'footnote' or 'endnote'",
+      (value) => value === 'footnote' || value === 'endnote',
+      "pass 'footnote' for page-foot / chapter-end notes, or 'endnote' for document-end / book-end notes",
+    ),
+  ],
+  [
+    'epubImageMaxPx',
+    optionWhole(
+      EPUB_IMAGE_MAX_PX_MIN,
+      EPUB_IMAGE_MAX_PX_MAX,
+      `a whole number of pixels from ${EPUB_IMAGE_MAX_PX_MIN} to ${EPUB_IMAGE_MAX_PX_MAX}`,
+      'pass a limit such as 1600, or leave it out for 1600',
+    ),
+  ],
+  ['author', optionText(AUTHOR_MAX, 'shorten the author line')],
+  ['contentsLabel', optionText(CONTENTS_LABEL_MAX, 'shorten the heading')],
+  [
+    'charLimit',
+    optionWhole(1, CHAR_LIMIT_MAX, `a whole number of characters from 1 to ${CHAR_LIMIT_MAX}`, 'pass a limit such as 42, or leave it out for no limit'),
+  ],
+  [
+    'teleprompterWidth',
+    optionWhole(1, undefined, 'a whole number of characters above zero', 'pass a width such as 60, or leave it out for the default'),
+  ],
+  ['sceneNumbers', optionChoice(`one of ${SCENE_NUMBER_OPTIONS.join(', ')}`, inList(SCENE_NUMBER_OPTIONS), `pass one of ${SCENE_NUMBER_OPTIONS.join(', ')}`)],
+  [
+    'pageSize',
+    optionChoice(
+      `one of ${RECIPE_PAGE_SIZES.join(', ')}`,
+      (value) => value === 'A4' || value === 'Letter',
+      `pass ${RECIPE_PAGE_SIZES.join(' or ')}, or leave it out for the format's own paper (Letter for the screenplay PDF, A4 for the contact sheet)`,
+    ),
+  ],
+  [
+    'scriptFont',
+    optionChoice(
+      `one of ${RECIPE_SCRIPT_FONTS.join(', ')}`,
+      inList(RECIPE_SCRIPT_FONTS),
+      `pass one of ${RECIPE_SCRIPT_FONTS.join(', ')}, or leave it out for courier-prime`,
+    ),
+  ],
+  [
+    'htmlMode',
+    optionChoice(`one of ${HTML_MODES.join(', ')}`, inList(HTML_MODES), `pass ${HTML_MODES.join(' or ')}, or leave it out for standalone`),
+  ],
+  ['css', optionText(CSS_MAX, 'shorten the stylesheet address')],
+  ['siteUrl', optionText(CSS_MAX, 'shorten the site address')],
+  ['pdfProfile', optionChoice('"pdfa-2u"', (value) => value === 'pdfa-2u')],
+  [
+    'citationStyle',
+    optionChoice(`one of ${CITATION_STYLE_IDS.join(', ')}`, isCitationStyleId, 'leave it out and the citations keep their [@key] brackets'),
+  ],
+];
+
+/** The optional recipe options, typed, checked by 'RECIPE_OPTION_CHECKS'. An unknown key or a wrong type is refused, so an option cannot be silently lost. */
 function recipeOptionsOf(value: unknown): Result<RecipeOptionsParams | undefined, CommandError> {
   if (value === undefined) return ok(undefined);
   if (!isRecord(value)) {
@@ -166,172 +259,17 @@ function recipeOptionsOf(value: unknown): Result<RecipeOptionsParams | undefined
       );
     }
   }
-  const typed: RecipeOptionsParams = {};
-  for (const flag of ['titlePage', 'toc', 'continued', 'paperFrames', 'colourEmoji', 'bleed', 'cropMarks', 'epubKeepWebp', 'keepPictureMetadata', 'timelinePictures', 'frontMatter'] as const) {
-    const v = value[flag];
-    if (v === undefined) continue;
-    if (typeof v !== 'boolean') return invalid(`params.options.${flag} must be true or false, got ${showValue(v)}`, undefined, `options.${flag}`);
-    typed[flag] = v;
+  const typed: Record<string, unknown> = {};
+  for (const [key, check] of RECIPE_OPTION_CHECKS) {
+    const option = value[key];
+    if (option === undefined) continue;
+    const checked = check(option, key);
+    if (!checked.ok) return checked;
+    typed[key] = checked.value;
   }
-  const pictures = value['pictures'];
-  if (pictures !== undefined) {
-    if (typeof pictures !== 'string' || !(PICTURE_MODES as readonly string[]).includes(pictures)) {
-      return invalid(
-        `params.options.pictures must be one of ${PICTURE_MODES.join(', ')}, got ${showValue(pictures)}`,
-        `pass one of ${PICTURE_MODES.join(', ')}`,
-        'options.pictures',
-      );
-    }
-    typed.pictures = pictures as (typeof PICTURE_MODES)[number];
-  }
-  const notes = value['notes'];
-  if (notes !== undefined) {
-    if (notes !== 'footnote' && notes !== 'endnote') {
-      return invalid(
-        `params.options.notes must be 'footnote' or 'endnote', got ${showValue(notes)}`,
-        "pass 'footnote' for page-foot / chapter-end notes, or 'endnote' for document-end / book-end notes",
-        'options.notes',
-      );
-    }
-    typed.notes = notes;
-  }
-  const epubImageMaxPx = value['epubImageMaxPx'];
-  if (epubImageMaxPx !== undefined) {
-    if (!Number.isSafeInteger(epubImageMaxPx) || (epubImageMaxPx as number) < EPUB_IMAGE_MAX_PX_MIN || (epubImageMaxPx as number) > EPUB_IMAGE_MAX_PX_MAX) {
-      return invalid(
-        `params.options.epubImageMaxPx must be a whole number of pixels from ${EPUB_IMAGE_MAX_PX_MIN} to ${EPUB_IMAGE_MAX_PX_MAX}, got ${showValue(epubImageMaxPx)}`,
-        `pass a limit such as 1600, or leave it out for 1600`,
-        'options.epubImageMaxPx',
-      );
-    }
-    typed.epubImageMaxPx = epubImageMaxPx as number;
-  }
-  const author = value['author'];
-  if (author !== undefined) {
-    if (typeof author !== 'string') {
-      return invalid(`params.options.author must be a string, got ${showValue(author)}`, undefined, 'options.author');
-    }
-    if (author.length > AUTHOR_MAX) {
-      return invalid(`params.options.author is longer than ${AUTHOR_MAX} characters`, 'shorten the author line', 'options.author');
-    }
-    typed.author = author.trim();
-  }
-  const contentsLabel = value['contentsLabel'];
-  if (contentsLabel !== undefined) {
-    if (typeof contentsLabel !== 'string') {
-      return invalid(`params.options.contentsLabel must be a string, got ${showValue(contentsLabel)}`, undefined, 'options.contentsLabel');
-    }
-    if (contentsLabel.length > CONTENTS_LABEL_MAX) {
-      return invalid(`params.options.contentsLabel is longer than ${CONTENTS_LABEL_MAX} characters`, 'shorten the heading', 'options.contentsLabel');
-    }
-    typed.contentsLabel = contentsLabel.trim();
-  }
-  const charLimit = value['charLimit'];
-  if (charLimit !== undefined) {
-    if (!Number.isSafeInteger(charLimit) || (charLimit as number) < 1 || (charLimit as number) > CHAR_LIMIT_MAX) {
-      return invalid(
-        `params.options.charLimit must be a whole number of characters from 1 to ${CHAR_LIMIT_MAX}, got ${showValue(charLimit)}`,
-        'pass a limit such as 42, or leave it out for no limit',
-        'options.charLimit',
-      );
-    }
-    typed.charLimit = charLimit as number;
-  }
-  const teleprompterWidth = value['teleprompterWidth'];
-  if (teleprompterWidth !== undefined) {
-    if (!Number.isSafeInteger(teleprompterWidth) || (teleprompterWidth as number) < 1) {
-      return invalid(
-        `params.options.teleprompterWidth must be a whole number of characters above zero, got ${showValue(teleprompterWidth)}`,
-        'pass a width such as 60, or leave it out for the default',
-        'options.teleprompterWidth',
-      );
-    }
-    typed.teleprompterWidth = teleprompterWidth as number;
-  }
-  const sceneNumbers = value['sceneNumbers'];
-  if (sceneNumbers !== undefined) {
-    if (typeof sceneNumbers !== 'string' || !(SCENE_NUMBER_OPTIONS as readonly string[]).includes(sceneNumbers)) {
-      return invalid(
-        `params.options.sceneNumbers must be one of ${SCENE_NUMBER_OPTIONS.join(', ')}, got ${showValue(sceneNumbers)}`,
-        `pass one of ${SCENE_NUMBER_OPTIONS.join(', ')}`,
-        'options.sceneNumbers',
-      );
-    }
-    typed.sceneNumbers = sceneNumbers as (typeof SCENE_NUMBER_OPTIONS)[number];
-  }
-  const pageSize = value['pageSize'];
-  if (pageSize !== undefined) {
-    if (pageSize !== 'A4' && pageSize !== 'Letter') {
-      return invalid(
-        `params.options.pageSize must be one of ${RECIPE_PAGE_SIZES.join(', ')}, got ${showValue(pageSize)}`,
-        `pass ${RECIPE_PAGE_SIZES.join(' or ')}, or leave it out for the format's own paper (Letter for the screenplay PDF, A4 for the contact sheet)`,
-        'options.pageSize',
-      );
-    }
-    typed.pageSize = pageSize;
-  }
-  const scriptFont = value['scriptFont'];
-  if (scriptFont !== undefined) {
-    if (typeof scriptFont !== 'string' || !(RECIPE_SCRIPT_FONTS as readonly string[]).includes(scriptFont)) {
-      return invalid(
-        `params.options.scriptFont must be one of ${RECIPE_SCRIPT_FONTS.join(', ')}, got ${showValue(scriptFont)}`,
-        `pass one of ${RECIPE_SCRIPT_FONTS.join(', ')}, or leave it out for courier-prime`,
-        'options.scriptFont',
-      );
-    }
-    typed.scriptFont = scriptFont as (typeof RECIPE_SCRIPT_FONTS)[number];
-  }
-  const htmlMode = value['htmlMode'];
-  if (htmlMode !== undefined) {
-    if (typeof htmlMode !== 'string' || !(HTML_MODES as readonly string[]).includes(htmlMode)) {
-      return invalid(
-        `params.options.htmlMode must be one of ${HTML_MODES.join(', ')}, got ${showValue(htmlMode)}`,
-        `pass ${HTML_MODES.join(' or ')}, or leave it out for standalone`,
-        'options.htmlMode',
-      );
-    }
-    typed.htmlMode = htmlMode as (typeof HTML_MODES)[number];
-  }
-  const css = value['css'];
-  if (css !== undefined) {
-    if (typeof css !== 'string') {
-      return invalid(`params.options.css must be a string, got ${showValue(css)}`, undefined, 'options.css');
-    }
-    if (css.length > CSS_MAX) {
-      return invalid(`params.options.css is longer than ${CSS_MAX} characters`, 'shorten the stylesheet address', 'options.css');
-    }
-    typed.css = css.trim();
-  }
-  const siteUrl = value['siteUrl'];
-  if (siteUrl !== undefined) {
-    if (typeof siteUrl !== 'string') {
-      return invalid(`params.options.siteUrl must be a string, got ${showValue(siteUrl)}`, undefined, 'options.siteUrl');
-    }
-    if (siteUrl.length > CSS_MAX) {
-      return invalid(`params.options.siteUrl is longer than ${CSS_MAX} characters`, 'shorten the site address', 'options.siteUrl');
-    }
-    typed.siteUrl = siteUrl.trim();
-  }
-  const pdfProfile = value['pdfProfile'];
-  if (pdfProfile !== undefined) {
-    if (pdfProfile !== 'pdfa-2u') {
-      return invalid(`params.options.pdfProfile must be "pdfa-2u", got ${showValue(pdfProfile)}`, undefined, 'options.pdfProfile');
-    }
-    typed.pdfProfile = pdfProfile;
-  }
-  const citationStyle = value['citationStyle'];
-  if (citationStyle !== undefined) {
-    if (!isCitationStyleId(citationStyle)) {
-      return invalid(
-        `params.options.citationStyle must be one of ${CITATION_STYLE_IDS.join(', ')}, got ${showValue(citationStyle)}`,
-        'leave it out and the citations keep their [@key] brackets',
-        'options.citationStyle',
-      );
-    }
-    typed.citationStyle = citationStyle;
-  }
-  return ok(typed);
+  return ok(typed as unknown as RecipeOptionsParams);
 }
+
 
 /* ------------------------------------------------------------------ *
  * project.rename
