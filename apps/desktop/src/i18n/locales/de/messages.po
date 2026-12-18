@@ -113,7 +113,7 @@ msgid "- Recorded cost: about {cost}"
 msgstr "- Erfasste Kosten: etwa {cost}"
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "- Scrivener bookmark"
 msgstr "- Scrivener-Lesezeichen"
 
@@ -448,7 +448,7 @@ msgid "“{title}” is {words} words long. Check that no chapter heading was mi
 msgstr "„{title}“ ist {words} Wörter lang. Prüfen Sie, ob keine Kapitelüberschrift übersehen wurde."
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "“{title}” is a PDF, image or other media file; its bytes stay out."
 msgstr "„{title}“ ist eine PDF-, Bild- oder andere Mediendatei; ihre Bytes bleiben ausgelassen."
 
@@ -501,12 +501,12 @@ msgid "“{title}” is too long; text after {value} characters is left out."
 msgstr "„{title}“ ist zu lang; Text nach {value} Zeichen wird weggelassen."
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "“{title}” is too long; text after one million characters is left out."
 msgstr "„{title}“ ist zu lang; Text nach einer Million Zeichen bleibt ausgelassen."
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "“{title}” names no readable document file, so it is empty."
 msgstr "„{title}“ nennt keine lesbare Dokumentdatei und ist daher leer."
 
@@ -3681,7 +3681,7 @@ msgid "coherence.comic.coverageStaleDocument"
 msgstr "Eine Zeile auf Seite {page} wurde anhand eines Skripts lettert, nicht anhand des Skripts, das dieses Buch verwendet. Lettern Sie die Seite noch einmal anhand des Skripts dieses Buches."
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "A linked comment or footnote in “{title}” could not be read; its anchor stays as text."
 msgstr "Ein verknüpfter Kommentar oder eine verknüpfte Fußnote in „{title}“ konnte nicht gelesen werden; der Anker bleibt als Text erhalten."
 
@@ -16943,7 +16943,7 @@ msgid "Section prints this scene’s title as a heading above it in Word, EPUB, 
 msgstr "Abschnitt gibt den Titel dieser Szene als Überschrift darüber in Word-, EPUB-, Markdown- und Nur-Text-Dateien aus."
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "Section types, compile formats and compile settings stay out."
 msgstr "Abschnittstypen, Compile-Formate und Compile-Einstellungen bleiben ausgelassen."
 
@@ -17531,7 +17531,7 @@ msgid "Snapshot titles"
 msgstr "Schnappschusstitel"
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "Snapshots"
 msgstr "Schnappschüsse"
 
@@ -17573,7 +17573,7 @@ msgid "Some embedded images were left out because they exceed the image limits."
 msgstr "Einige eingebettete Bilder wurden weggelassen, weil sie die Bildgrenzen überschreiten."
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "Some highlighting, colours and screenplay layout in “{title}” stay out."
 msgstr "Einige Hervorhebungen, Farben und Drehbuch-Layouts in „{title}“ bleiben ausgelassen."
 
@@ -19794,7 +19794,7 @@ msgid "The note was kept: it was changed or is no longer there."
 msgstr "Die Anmerkung wurde behalten: Sie wurde geändert oder ist nicht mehr vorhanden."
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "The notes of “{title}” are longer than Caotang keeps; their end is left out."
 msgstr "Die Notizen von „{title}“ sind länger, als Caotang behält; ihr Ende bleibt ausgelassen."
 
@@ -20358,7 +20358,7 @@ msgid "The review’s token counts were reported by the provider."
 msgstr "Die Token-Zahlen der Prüfung wurden vom Anbieter gemeldet."
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "The RTF text of the snapshot “{title}” is missing or unreadable; its plain index text is used instead."
 msgstr "Der RTF-Text des Schnappschusses „{title}“ fehlt oder ist unlesbar; stattdessen wird sein einfacher Indextext verwendet."
 
@@ -20661,7 +20661,7 @@ msgid "the Skills panel"
 msgstr "das Skills-Panel"
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "The snapshot “{title}” could not be read and stays out."
 msgstr "Der Schnappschuss „{title}“ konnte nicht gelesen werden und bleibt ausgelassen."
 
@@ -20711,7 +20711,7 @@ msgid "The sweep stopped early ({detail}). {removed, plural, one {# file was rem
 msgstr "Die Bereinigung wurde vorzeitig beendet ({detail}). {removed, plural, one {# Datei wurde entfernt} other {# Dateien wurden entfernt}}, und {remaining, plural, one {# Datei ist noch vorhanden} other {# Dateien sind noch vorhanden}}."
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "The synopsis of “{title}” is longer than Caotang keeps; its end is left out."
 msgstr "Die Synopsis von „{title}“ ist länger, als Caotang behält; ihr Ende bleibt ausgelassen."
 
@@ -20793,7 +20793,7 @@ msgid "The text could not be brought up to date: {reason}"
 msgstr "Der Text konnte nicht auf den neuesten Stand gebracht werden: {reason}"
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "The text of “{title}” could not be read, so it is empty."
 msgstr "Der Text von „{title}“ konnte nicht gelesen werden und ist daher leer."
 
@@ -21131,7 +21131,7 @@ msgid "This archive holds more than one nwProject.nwx file, so no project was ch
 msgstr "Dieses Archiv enthält mehr als eine nwProject.nwx-Datei, daher wurde kein Projekt gewählt."
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "This archive holds more than one Scrivener project. Zip one project and import it on its own."
 msgstr "Dieses Archiv enthält mehrere Scrivener-Projekte. Zippen Sie ein Projekt und importieren Sie es einzeln."
 
@@ -21320,7 +21320,7 @@ msgstr "Dieser Ordner oder dieses Zip enthält kein novelWriter-Projekt. Wählen
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #. The binder's manuscript import buttons. Interpolated values: file (the file's name), problem (why it could not be read)
 #: apps/desktop/src/components/manuscript-import-open.ts
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "This folder or zip does not hold a Scrivener project. Choose the .scriv folder, or a zip of it."
 msgstr "Dieser Ordner oder diese Zip enthält kein Scrivener-Projekt. Wählen Sie den .scriv-Ordner oder eine Zip davon."
 
@@ -21358,7 +21358,7 @@ msgid "This Inklewriter story becomes one dialogue container for each knot-clust
 msgstr "Diese Inklewriter-Geschichte wird zu einem Dialog-Container je Knoten-Cluster. Lesen Sie zuerst, was der Import nicht behält."
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "This is a Scrivener 1 project. Open it once in Scrivener 3, then import the saved project."
 msgstr "Dies ist ein Scrivener-1-Projekt. Öffnen Sie es einmal in Scrivener 3 und importieren Sie dann das gespeicherte Projekt."
 
@@ -21550,7 +21550,7 @@ msgid "This project has no tasks file to save to."
 msgstr "Dieses Projekt hat keine Aufgabendatei zum Speichern."
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "This project is not in Scrivener 3 format. Open it once in Scrivener 3, then import the saved project."
 msgstr "Dieses Projekt liegt nicht im Scrivener-3-Format vor. Öffnen Sie es einmal in Scrivener 3 und importieren Sie dann das gespeicherte Projekt."
 
@@ -21707,17 +21707,17 @@ msgid "This scope is over the 20-document guard. Queueing the review approves re
 msgstr "Dieser Umfang überschreitet die Schutzgrenze von 20 Dokumenten. Das Einreihen der Prüfung gibt das Lesen aller oben gezeigten Dokumente frei."
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "This Scrivener project carries no manuscript or research documents."
 msgstr "Dieses Scrivener-Projekt enthält keine Manuskript- oder Recherchedokumente."
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "This Scrivener project could not be read: {message}"
 msgstr "Dieses Scrivener-Projekt konnte nicht gelesen werden: {message}"
 
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
-#: apps/desktop/src/import-preview/scrivener-source.ts
+#: apps/desktop/src/import-preview/scrivener-project.ts
 msgid "This Scrivener project file could not be read: {message}"
 msgstr "Diese Scrivener-Projektdatei konnte nicht gelesen werden: {message}"
 
