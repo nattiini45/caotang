@@ -43,16 +43,13 @@ import {
   createUndoScope,
   createUndoStore,
   createViewState,
-  err,
   execute,
   executeAsync,
-  ok,
   type ActivityLog,
   type ApplyContext,
   type BusContext,
   type Command,
   type CommandApply,
-  type CommandDescriptor,
   type CommandName,
   type CommandRegistry,
   type ExecutionOutcome,
@@ -63,6 +60,7 @@ import {
 } from '../src/index.js';
 import { command, expectRefusal, okValue } from '../src/testing.js';
 import { makeSnapshot, THE_LANDING, UNKNOWN_ID } from './fixtures.js';
+import { fake, registryWith, type FakeApply } from './rig.js';
 
 // ---------------------------------------------------------------- fixtures
 
@@ -77,7 +75,7 @@ interface Harness {
   view: ViewState;
   /** every step that ran, in order — the ordering tests read this */
   trace: string[];
-  counts: { reads: number; applied: number; notified: number };
+  counts: { reads: number; notified: number };
 }
 
 /**
@@ -91,7 +89,7 @@ function harness(overrides: Partial<BusContext> = {}, trace: string[] = []): Har
   const undo = overrides.undo ?? createUndoStore();
   const log = overrides.log ?? createActivityLog();
   const view = (overrides.view as ViewState) ?? createViewState();
-  const counts = { reads: 0, applied: 0, notified: 0 };
+  const counts = { reads: 0, notified: 0 };
   const bus: BusContext = {
     state: { name: 'project state, never handed to a view command' },
     view,
@@ -112,82 +110,6 @@ function harness(overrides: Partial<BusContext> = {}, trace: string[] = []): Har
     ...overrides,
   };
   return { bus, undo, log, view, trace, counts };
-}
-
-/**
- * A registration built from parts, over a name from the closed set.
- *
- * **`undo: 'none'` is the default and `validate` passes params through**, and both
- * defaults are load-bearing: a helper that declared `compensable` by default
- * would make every apply that does not capture a registration refusal, which is
- * a real rule but the wrong subject for a test about step 3. A test that wants
- * the registration path asks for it by name.
- *
- * **Every fake is `CommandApply<P, unknown>`** — a project name's state type —
- * because the view entries are typed `ViewState` and a fake for one of them
- * would have to be a real view mutation, which is `view.ts`'s job, not this file's.
- */
-/** A fake apply, typed so a test's own parameters are contextually typed. */
-type FakeApply = (state: unknown, params: Record<string, unknown>, context: ApplyContext) => unknown;
-
-/**
- * The descriptor half, with the defaults that keep a test about step 3 from
- * accidentally testing step 5. Split out of `fake()` so `silentFake()` can share
- * it — the two differ **only** in whether the apply reports to §8.
- */
-function entryFor(
-  descriptor: Partial<CommandDescriptor>,
-  apply: CommandApply<never, unknown>,
-): { descriptor: CommandDescriptor; apply: CommandApply<never, unknown> } {
-  return {
-    descriptor: {
-      mutates: 'project',
-      agentRisk: 'write-confirm',
-      undo: 'none',
-      validate: (params) =>
-        params !== null && typeof params === 'object'
-          ? ok(params as Record<string, unknown>)
-          : err({ code: 'invalid-params', message: 'params must be an object' }),
-      ...descriptor,
-    },
-    apply,
-  };
-}
-
-/**
- * `fake()` — and it makes the apply **report**, which is the requirement and a
- * default rather than a convenience.
- *
- * All sixteen shipped applies report to §8, so a fake that did not would be a
- * fake of nothing that exists, and `execute()` refuses a dispatch whose apply
- * reported nothing. Reporting here is what keeps the pipeline tests testing the
- * pipeline: the alternative was thirty call sites each remembering a rule about
- * §8, which is the same shape as a promise in a comment.
- *
- * The report is `affected: []` because a fake has no project state to read a
- * title out of, and the digest says what the fake is. A test that needs a
- * **populated** `affected` builds its own entry, or reaches for
- * `packages/store/test/activity-log.test.ts`, which drives the real applies.
- * A test that needs an apply which *fails* to report uses `silentFake()`.
- */
-function fake(
-  descriptor: Partial<CommandDescriptor>,
-  apply: FakeApply,
-): { descriptor: CommandDescriptor; apply: CommandApply<never, unknown> } {
-  return entryFor(descriptor, ((state, params, context) => {
-    const result = apply(state, params, context);
-    // After the call, not before: a fake that throws must throw without having
-    // reported, or the throw would read as a missing report rather than a throw.
-    context.report({ affected: [], summary: `the fake apply for ${context.name}` });
-    return result;
-  }) as CommandApply<never, unknown>);
-}
-
-function registryWith(entry: {
-  descriptor: CommandDescriptor;
-  apply: CommandApply<never, unknown>;
-}): CommandRegistry {
-  return { ...COMMAND_REGISTRY, 'doc.write': entry } as CommandRegistry;
 }
 
 /** An apply that records the params it was handed and captures a compensation. */

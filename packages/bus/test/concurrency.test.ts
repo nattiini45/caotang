@@ -62,6 +62,7 @@ import {
 import { command, type CommandOptions, expectRefusal, okValue } from '../src/testing.js';
 import { BODY, REVISION, THE_LANDING, makeSnapshot } from './fixtures.js';
 import { readSpecRegistry } from './command-bus-spec.js';
+import { descriptorWith } from './rig.js';
 import { canMove } from '@caotang/machine';
 import { callIdTable } from '../src/idempotency.js';
 
@@ -81,20 +82,6 @@ const TURN = 'turn_01HZX';
 const CALL = 'call_abc';
 /** §4: an agent's `write-confirm` command is allowed "inside an approved plan". */
 const AGENT_PLAN: PermissionContext = { approvedPlan: true };
-
-/** A descriptor that passes params through, so a test controls the whole shape. */
-function descriptorWith(overrides: Partial<CommandDescriptor> = {}): CommandDescriptor {
-  return {
-    mutates: 'project',
-    agentRisk: 'write-auto',
-    undo: 'none',
-    validate: (params) =>
-      params !== null && typeof params === 'object'
-        ? ok(params as Record<string, unknown>)
-        : { ok: false, error: { code: 'invalid-params', message: 'params must be an object' } },
-    ...overrides,
-  };
-}
 
 interface Harness {
   bus: BusContext;

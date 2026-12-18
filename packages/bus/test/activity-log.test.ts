@@ -45,17 +45,16 @@ import {
   COMMAND_REGISTRY,
   createActivityLog,
   execute,
-  ok,
   type ApplyContext,
   type Command,
   type CommandApply,
   type CommandDescriptor,
-  type CommandRegistry,
   type ActivityEntry,
 } from '@caotang/bus';
 import { command, type CommandOptions, createTestBus, expectRefusal } from '../src/testing.js';
 
 import { makeSnapshot, THE_LANDING } from './fixtures.js';
+import { entryFor, fake, registryWith, type FakeApply } from './rig.js';
 
 const TICK = 1_760_000_000_000;
 
@@ -71,31 +70,12 @@ const harness = () =>
     dispatchInverses: false,
   });
 
-type FakeApply = (state: unknown, params: Record<string, unknown>, context: ApplyContext) => unknown;
-
-function entryFor(descriptor: Partial<CommandDescriptor>, apply: FakeApply) {
-  return {
-    descriptor: {
-      mutates: 'project' as const,
-      agentRisk: 'write-confirm' as const,
-      undo: 'none' as const,
-      validate: (params: unknown) => ok(params as Record<string, unknown>),
-      ...descriptor,
-    },
-    apply: apply as CommandApply<never, unknown>,
-  };
-}
-
 /** An apply that reports, the way all sixteen shipped ones do. */
 function reporting(
   descriptor: Partial<CommandDescriptor>,
   apply: FakeApply,
 ): { descriptor: CommandDescriptor; apply: CommandApply<never, unknown> } {
-  return entryFor(descriptor, (state, params, context) => {
-    const result = apply(state, params, context);
-    context.report({ affected: [], summary: `the apply for ${context.name}` });
-    return result;
-  });
+  return fake(descriptor, apply, (name) => `the apply for ${name}`);
 }
 
 /**
@@ -109,10 +89,6 @@ function reporting(
 const selfReporting = entryFor;
 /** The same, minus the report. §8's refusal subject and nothing else. */
 const silent = entryFor;
-
-function registryWith(entry: { descriptor: CommandDescriptor; apply: CommandApply<never, unknown> }): CommandRegistry {
-  return { ...COMMAND_REGISTRY, 'doc.write': entry } as CommandRegistry;
-}
 
 const cmd = ({ name, params, ...options }: CommandOptions & Pick<Command, 'name' | 'params'>): Command =>
   command(name, params, { createdAt: TICK, ...options });
