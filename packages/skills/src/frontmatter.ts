@@ -67,6 +67,7 @@ function indentOf(line: string): number {
 }
 
 const isBlank = (line: string): boolean => line.trim() === '';
+const isListItem = (text: string): boolean => text.startsWith('- ') || text === '-';
 const isComment = (line: string): boolean => line.trimStart().startsWith('#');
 
 /** Refuses a value that starts with an anchor, an alias, a tag, or a character YAML reserves. */
@@ -158,16 +159,20 @@ function readQuoted(lines: readonly Line[], at: number, column: number): { value
   let row = at;
   let i = column + 1;
   let breaks = 0;
+  /** On to the next line, past its indentation. */
+  const nextLine = (): void => {
+    if (row + 1 >= lines.length) fail('a quoted value is not closed');
+    row += 1;
+    i = 0;
+    while (isSpace(lines[row]!.text[i])) i += 1;
+  };
   for (;;) {
     const text = lines[row]!.text;
     if (i >= text.length) {
       // A break inside the string: white space before it goes, and so does the next line's indentation.
-      if (row + 1 >= lines.length) fail('a quoted value is not closed');
       trimEndSpacesOfParts(out);
-      row += 1;
-      i = 0;
+      nextLine();
       breaks += 1;
-      while (isSpace(lines[row]!.text[i])) i += 1;
       continue;
     }
     const ch = text[i]!;
@@ -187,10 +192,7 @@ function readQuoted(lines: readonly Line[], at: number, column: number): { value
       const next = text[i + 1];
       if (next === undefined) {
         // An escaped break: the string goes on at the next line with no space between.
-        if (row + 1 >= lines.length) fail('a quoted value is not closed');
-        row += 1;
-        i = 0;
-        while (isSpace(lines[row]!.text[i])) i += 1;
+        nextLine();
         continue;
       }
       if (next === 'x' || next === 'u' || next === 'U') {
@@ -435,15 +437,13 @@ function readChildren(lines: readonly Line[], at: number): Read {
   for (let row = at + 1; row < lines.length; row += 1) {
     const text = lines[row]!.text;
     if (isBlank(text) || isComment(text)) continue;
-    const listAtKeyLevel = text.startsWith('- ') || text === '-';
-    if (indentOf(text) === 0 && !listAtKeyLevel) break;
+    if (indentOf(text) === 0 && !isListItem(text)) break;
     children.push(text);
     last = row;
   }
   if (children.length === 0) return { field: { kind: 'scalar', value: '', style: 'plain' }, last: at };
   const base = indentOf(children[0]!);
-  const firstBody = children[0]!.slice(base);
-  if (firstBody.startsWith('- ') || firstBody === '-') return { field: listOf(children, base), last };
+  if (isListItem(children[0]!.slice(base))) return { field: listOf(children, base), last };
   return { field: mapOf(children, base), last };
 }
 
@@ -460,7 +460,7 @@ function listOf(children: readonly string[], base: number): FieldValue {
   for (const child of children) {
     const indent = indentOf(child);
     const body = child.slice(indent);
-    if (indent !== base || !(body.startsWith('- ') || body === '-')) {
+    if (indent !== base || !isListItem(body)) {
       nested = true;
       continue;
     }
@@ -549,7 +549,7 @@ export function readFrontMatter(source: string): ReadFrontMatter {
     if (isBlank(text) || isComment(text)) continue;
     if (indentOf(text) > 0) fail('a line in the front matter is indented under nothing');
     if (text.startsWith('%')) fail('the front matter has a YAML directive, which Caotang does not read');
-    if (text.startsWith('- ') || text === '-') fail('the front matter is a list; it should be keys and values');
+    if (isListItem(text)) fail('the front matter is a list; it should be keys and values');
     const colon = findKeyColon(text);
     if (colon <= 0) fail(`the line “${text.slice(0, 40)}” is not a key and a value`);
     const key = unquoteKey(text.slice(0, colon).trim());

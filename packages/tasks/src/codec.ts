@@ -12,7 +12,7 @@
 
 import { DETERMINISTIC_CHECK_IDS, type DeterministicCheckId } from '@caotang/coherence';
 import { parsePlan, type PlanStep } from '@caotang/harness';
-import { ID_BODY_PATTERN } from '@caotang/ids';
+import { ID_BODY_PATTERN, isRecord, messageOf, unknownKeys } from '@caotang/ids';
 
 import {
   BODY_KINDS,
@@ -54,8 +54,6 @@ export type ParseOutcome =
   | { readonly kind: 'newer'; readonly formatVersion: number }
   | { readonly kind: 'foreign' };
 
-type Obj = Record<string, unknown>;
-
 const TOP_KEYS = ['formatVersion', 'tasks'] as const;
 const TASK_KEYS = ['id', 'name', 'enabled', 'schedule', 'whenDue', 'body', 'permission', 'maxModelCalls'] as const;
 
@@ -64,10 +62,6 @@ const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const isTaskId = (value: unknown): value is string => typeof value === 'string' && TASK_ID.test(value);
 export const isClock = (value: unknown): value is string => typeof value === 'string' && CLOCK.test(value);
-
-const isRecord = (value: unknown): value is Obj => typeof value === 'object' && value !== null && !Array.isArray(value);
-
-const unknownKeys = (obj: Obj, allowed: readonly string[]): string[] => Object.keys(obj).filter((key) => !allowed.includes(key));
 
 /** Permission words a file may use, and what each is read as. A word above `ask` is a cap, not an error. */
 const PERMISSION_WORDS: Readonly<Record<string, TaskPermission>> = {
@@ -95,34 +89,42 @@ function readSchedule(raw: unknown): Read<TaskSchedule> {
   return good({ kind: 'weekly', day: day as (typeof WEEKDAYS)[number], at });
 }
 
-/** The body, and the reason it cannot run when it reads as a body but not as work (a plan step that does not check, an unknown check). */
-function readBody(raw: unknown): Read<{ body: TaskBody; problem?: string }> {
-  if (!isRecord(raw) || typeof raw['kind'] !== 'string' || !(BODY_KINDS as readonly string[]).includes(raw['kind'])) {
-    return bad(`its body is not one of ${BODY_KINDS.join(', ')}`);
-  }
-  if (raw['kind'] === 'intent') {
+/** A body, and the reason it cannot run when it reads as a body but not as work (a plan step that does not check, an unknown check). */
+type BodyRead = Read<{ body: TaskBody; problem?: string }>;
+
+const BODY_READERS: Readonly<Record<(typeof BODY_KINDS)[number], (raw: Record<string, unknown>) => BodyRead>> = {
+  intent: (raw) => {
     const text = raw['text'];
     if (typeof text !== 'string' || text.trim() === '') return bad('its instruction is empty');
     if ([...text].length > INTENT_LIMIT) return bad(`its instruction is over ${INTENT_LIMIT} characters`);
     return good({ body: { kind: 'intent', text } });
-  }
-  if (raw['kind'] === 'plan') {
+  },
+  plan: (raw) => {
     const steps = raw['steps'];
     if (!Array.isArray(steps)) return bad('its plan has no steps');
     const parsed = parsePlan({ steps });
     if (parsed.ok) return good({ body: { kind: 'plan', steps: parsed.value.steps as readonly PlanStep[] } });
     return good({ body: { kind: 'plan', steps: steps as readonly PlanStep[] }, problem: `Its plan does not parse: ${parsed.error.message}` });
+  },
+  scan: (raw) => {
+    const scope = raw['scope'] === undefined ? 'full' : raw['scope'];
+    if (scope !== 'full' && scope !== 'changed') return bad('its scan scope is not full or changed');
+    if (raw['checks'] === undefined) return good({ body: { kind: 'scan', scope } });
+    if (!Array.isArray(raw['checks']) || !raw['checks'].every((id) => typeof id === 'string')) return bad('its scan checks are not a list of check ids');
+    const checks = raw['checks'] as string[];
+    const unknown = checks.filter((id) => !(DETERMINISTIC_CHECK_IDS as readonly string[]).includes(id));
+    return good({
+      body: { kind: 'scan', scope, checks: checks as DeterministicCheckId[] },
+      ...(unknown.length === 0 ? {} : { problem: `Its scan names a check that does not exist: ${unknown.join(', ')}.` }),
+    });
+  },
+};
+
+function readBody(raw: unknown): BodyRead {
+  if (!isRecord(raw) || typeof raw['kind'] !== 'string' || !Object.hasOwn(BODY_READERS, raw['kind'])) {
+    return bad(`its body is not one of ${BODY_KINDS.join(', ')}`);
   }
-  const scope = raw['scope'] === undefined ? 'full' : raw['scope'];
-  if (scope !== 'full' && scope !== 'changed') return bad('its scan scope is not full or changed');
-  if (raw['checks'] === undefined) return good({ body: { kind: 'scan', scope } });
-  if (!Array.isArray(raw['checks']) || !raw['checks'].every((id) => typeof id === 'string')) return bad('its scan checks are not a list of check ids');
-  const checks = raw['checks'] as string[];
-  const unknown = checks.filter((id) => !(DETERMINISTIC_CHECK_IDS as readonly string[]).includes(id));
-  return good({
-    body: { kind: 'scan', scope, checks: checks as DeterministicCheckId[] },
-    ...(unknown.length === 0 ? {} : { problem: `Its scan names a check that does not exist: ${unknown.join(', ')}.` }),
-  });
+  return BODY_READERS[raw['kind'] as (typeof BODY_KINDS)[number]](raw);
 }
 
 function readTask(raw: unknown, index: number, taken: Set<string>, notices: LoadNotice[]): AgentTask | undefined {
@@ -178,19 +180,33 @@ function readTask(raw: unknown, index: number, taken: Set<string>, notices: Load
   };
 }
 
-/** Reads `tasks.json` text. Never throws on content. */
-export function parseTasksFile(text: string): ParseOutcome {
+/** A versioned JSON file read as far as its `formatVersion`: the object, or the recovery posture it calls for. `tasks.json` and the task state share it. */
+export type VersionedJson =
+  | { readonly kind: 'object'; readonly raw: Record<string, unknown> }
+  | { readonly kind: 'corrupt'; readonly reason: string }
+  | { readonly kind: 'newer'; readonly formatVersion: number }
+  | { readonly kind: 'foreign' };
+
+export function readVersionedJson(text: string, current: number): VersionedJson {
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch (error) {
-    return { kind: 'corrupt', reason: error instanceof Error ? error.message : 'not JSON' };
+    return { kind: 'corrupt', reason: messageOf(error) };
   }
-  // Well-formed JSON that does not claim to be a Caotang tasks file is someone else's, and is left as it is.
+  // Well-formed JSON that does not claim to be a Caotang file of this kind is someone else's, and is left as it is.
   if (!isRecord(raw) || !('formatVersion' in raw)) return { kind: 'foreign' };
   const version = raw['formatVersion'];
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return { kind: 'corrupt', reason: 'its formatVersion is not a whole number from 1' };
-  if (version > TASKS_FORMAT_VERSION) return { kind: 'newer', formatVersion: version };
+  if (version > current) return { kind: 'newer', formatVersion: version };
+  return { kind: 'object', raw };
+}
+
+/** Reads `tasks.json` text. Never throws on content. */
+export function parseTasksFile(text: string): ParseOutcome {
+  const read = readVersionedJson(text, TASKS_FORMAT_VERSION);
+  if (read.kind !== 'object') return read;
+  const { raw } = read;
   if (raw['tasks'] !== undefined && !Array.isArray(raw['tasks'])) return { kind: 'corrupt', reason: 'tasks is not a list' };
 
   const notices: LoadNotice[] = [];
@@ -226,7 +242,7 @@ export function readPlanText(text: string): { readonly ok: true; readonly steps:
   try {
     value = JSON.parse(text);
   } catch (error) {
-    return { ok: false, message: `The steps are not valid JSON: ${error instanceof Error ? error.message : String(error)}` };
+    return { ok: false, message: `The steps are not valid JSON: ${messageOf(error)}` };
   }
   if (!Array.isArray(value)) return { ok: false, message: 'Write the plan’s steps as a list, between [ and ].' };
   const parsed = parsePlan({ steps: value });

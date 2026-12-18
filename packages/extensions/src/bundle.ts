@@ -3,7 +3,7 @@
  * every reason it is not one. A refusal installs nothing, and the reader never evaluates, imports or renders anything it reads.
  */
 
-import { canonicalJson } from '@caotang/ids';
+import { canonicalJson, isRecord } from '@caotang/ids';
 import { parseSkillFolder, sha256HexOfBytes, skillIssueText, type Skill, type SkillFile } from '@caotang/skills';
 
 import { compareSemver, readManifest } from './manifest.js';
@@ -20,7 +20,25 @@ import {
 /** The files a bundle may hold beside the skills: the manifest, the README, the licence and the server suggestions. */
 const TOP_LEVEL_FILES = new Set(['manifest.json', 'README.md', 'LICENSE', 'LICENSE.md', 'LICENSE.txt', 'mcp.json']);
 
-function utf8(bytes: Uint8Array): string | undefined {
+/** The keys a server suggestion may never carry (§6): a credential or a trust flag. */
+const CREDENTIAL_KEYS: ReadonlySet<string> = new Set(['token', 'headers', 'trustReads', 'key', 'secret', 'password']);
+
+/** Whether a suggested server's url is one the app can reach: http or https. */
+export function isHttpUrl(url: unknown): url is string {
+  return typeof url === 'string' && (url.startsWith('https://') || url.startsWith('http://'));
+}
+
+/** The value a JSON text holds, or undefined when the text is not JSON. */
+export function jsonOf(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The text of a file, or undefined when its bytes are not UTF-8. A leading byte-order mark is dropped. */
+export function utf8(bytes: Uint8Array): string | undefined {
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
@@ -52,32 +70,22 @@ function collides(paths: readonly string[]): string | undefined {
 
 /** Reads `mcp.json` (§6): name, url and an optional bearer hint — a token, a header or a trust flag is refused, never ignored. */
 function readServers(text: string): { readonly servers?: readonly SuggestedServer[]; readonly error?: string } {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return { error: 'mcp.json is not JSON' };
-  }
+  const parsed = jsonOf(text);
+  if (parsed === undefined) return { error: 'mcp.json is not JSON' };
   const list = Array.isArray(parsed) ? parsed : (parsed as { servers?: unknown })?.servers;
   if (!Array.isArray(list)) return { error: 'mcp.json is a list of servers' };
   const servers: SuggestedServer[] = [];
   for (const entry of list) {
-    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return { error: 'a server suggestion is an object' };
-    const record = entry as Record<string, unknown>;
-    for (const key of Object.keys(record)) {
-      if (['token', 'headers', 'trustReads', 'key', 'secret', 'password'].includes(key)) {
-        const named = typeof record.name === 'string' ? record.name : '?';
-        return { error: `a bundle carries no credential or trust: the server "${named}" has "${key}"` };
-      }
+    if (!isRecord(entry)) return { error: 'a server suggestion is an object' };
+    const secret = Object.keys(entry).find((key) => CREDENTIAL_KEYS.has(key));
+    if (secret !== undefined) {
+      return { error: `a bundle carries no credential or trust: the server "${typeof entry.name === 'string' ? entry.name : '?'}" has "${secret}"` };
     }
-    if (typeof record.name !== 'string' || record.name.length === 0) return { error: 'a server suggestion needs a name' };
-    const name = record.name;
-    if (typeof record.url !== 'string' || (!record.url.startsWith('https://') && !record.url.startsWith('http://'))) {
-      return { error: `the server "${name}" has no http or https URL` };
-    }
-    const url = record.url;
-    if (record.auth !== undefined && record.auth !== 'none' && record.auth !== 'bearer') return { error: `the server "${name}" auth is "none" or "bearer"` };
-    servers.push({ name, url, auth: record.auth === 'bearer' ? 'bearer' : 'none' });
+    const { name, url, auth } = entry;
+    if (typeof name !== 'string' || name.length === 0) return { error: 'a server suggestion needs a name' };
+    if (!isHttpUrl(url)) return { error: `the server "${name}" has no http or https URL` };
+    if (auth !== undefined && auth !== 'none' && auth !== 'bearer') return { error: `the server "${name}" auth is "none" or "bearer"` };
+    servers.push({ name, url, auth: auth === 'bearer' ? 'bearer' : 'none' });
   }
   return { servers };
 }
@@ -132,11 +140,8 @@ export function readBundle(files: ReadonlyMap<string, Uint8Array>, options: Read
   const manifestText = texts.get('manifest.json');
   let manifest: ExtensionManifest | undefined;
   if (manifestText === undefined) {
-    if (files.has('manifest.json')) {
-      // counted already as not_text
-    } else {
-      errors.push({ code: 'bad_manifest', message: 'the bundle has no manifest.json' });
-    }
+    // A manifest.json that is not text is already counted as not_text.
+    if (!files.has('manifest.json')) errors.push({ code: 'bad_manifest', message: 'the bundle has no manifest.json' });
   } else {
     const read = readManifest(manifestText);
     for (const message of read.errors) errors.push({ code: 'bad_manifest', message });
@@ -161,9 +166,7 @@ export function readBundle(files: ReadonlyMap<string, Uint8Array>, options: Read
       const list = skillFiles.get(folder) ?? [];
       list.push({ path: rest, bytes });
       skillFiles.set(folder, list);
-    } else if (segments.length === 1 && TOP_LEVEL_FILES.has(segments[0] ?? '')) {
-      // a known file
-    } else {
+    } else if (segments.length !== 1 || !TOP_LEVEL_FILES.has(path)) {
       errors.push({ code: 'bad_path', path, why: 'a bundle holds the manifest, the README, the licence, mcp.json and the skills folders, nothing else' });
     }
   }

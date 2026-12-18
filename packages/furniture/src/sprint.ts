@@ -13,6 +13,7 @@
  * caller as a view, and the session log already records the writing.
  */
 
+import { clamp } from '@caotang/ids';
 import { defineMachine } from '@caotang/machine';
 import type { MachineTable } from '@caotang/machine';
 
@@ -100,13 +101,8 @@ export function createSprint(minutes: number = SPRINT_DEFAULT_MINUTES): SprintSt
 }
 
 /**
- * The transition function. An event that does not apply to the current status returns
- * the same state, so a stale click or a late tick is harmless. The table:
- *
- * - idle: start → running · setDuration
- * - running: pause → paused · stop → finished · tick
- * - paused: resume → running · stop → finished
- * - any status: reset → idle, keeping the duration (a cancel is always available)
+ * The transition function; {@link sprintTable} lists which event moves which status. An event that does not apply to the
+ * current status returns the same state, so a stale click or a late tick is harmless. A reset keeps the duration.
  *
  * A countdown that has run out ends as a time-up on whichever event arrives first (pause,
  * tick or stop). Words typed after the instant it ran out are not the sprint's, so those
@@ -158,15 +154,7 @@ export function transitionSprint(state: SprintState, event: SprintEvent): Sprint
       if (state.status !== 'idle') return state;
       return { ...state, durationMs: minutesToMs(event.minutes) };
     case 'reset':
-      return {
-        status: 'idle',
-        durationMs: state.durationMs,
-        elapsedMs: 0,
-        runningSince: null,
-        startWords: 0,
-        lastWords: 0,
-        endReason: null,
-      };
+      return { ...createSprint(), durationMs: state.durationMs };
   }
 }
 
@@ -212,5 +200,5 @@ function sample(words: number, fallback: number): number {
 /** Minutes to milliseconds, clamped to the duration bounds and rounded to whole minutes. */
 function minutesToMs(minutes: number): number {
   const whole = Number.isFinite(minutes) ? Math.round(minutes) : SPRINT_DEFAULT_MINUTES;
-  return Math.min(SPRINT_MAX_MINUTES, Math.max(SPRINT_MIN_MINUTES, whole)) * MS_PER_MINUTE;
+  return clamp(whole, SPRINT_MIN_MINUTES, SPRINT_MAX_MINUTES) * MS_PER_MINUTE;
 }

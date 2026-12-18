@@ -3,11 +3,12 @@
  * Everything it refuses is a `bad_manifest` naming the field and the rule; a newer `manifestVersion` is never read as 1.
  */
 
+import { isRecord } from '@caotang/ids';
+
 import { NAME_PATTERN } from './name-pattern.js';
-import type { ExtensionManifest, ExtensionPermission } from './types.js';
+import { EXTENSION_PERMISSIONS, type ExtensionManifest, type ExtensionPermission } from './types.js';
 
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
-const PERMISSIONS: readonly ExtensionPermission[] = ['skills', 'commands', 'mcp', 'hooks:check', 'hooks:mcp', 'macros'];
 const KNOWN_KEYS = ['manifestVersion', 'name', 'version', 'title', 'description', 'author', 'caotang', 'permissions'];
 
 /** Compares two semver strings numerically, ignoring build metadata: negative when `a` is the older. */
@@ -22,10 +23,6 @@ export function compareSemver(a: string, b: string): number {
   return 0;
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 /** Reads the manifest's JSON text. `errors` collects every problem found, so one bad field does not hide another. */
 export function readManifest(text: string): { readonly manifest?: ExtensionManifest; readonly errors: readonly string[] } {
   const errors: string[] = [];
@@ -35,7 +32,7 @@ export function readManifest(text: string): { readonly manifest?: ExtensionManif
   } catch {
     return { errors: ['the manifest is not JSON'] };
   }
-  if (!isPlainObject(parsed)) return { errors: ['the manifest is not an object'] };
+  if (!isRecord(parsed)) return { errors: ['the manifest is not an object'] };
   for (const key of Object.keys(parsed)) {
     if (!KNOWN_KEYS.includes(key)) errors.push(`the manifest key "${key}" is not one this build reads`);
     if (key === '__proto__' || key === 'constructor' || key === 'prototype') errors.push(`the manifest key "${key}" is never allowed`);
@@ -52,7 +49,7 @@ export function readManifest(text: string): { readonly manifest?: ExtensionManif
   if (typeof parsed.description !== 'string' || parsed.description.length > 600) errors.push('the description is at most 600 characters');
   if (parsed.author !== undefined && (typeof parsed.author !== 'string' || parsed.author.length > 80)) errors.push('the author is at most 80 characters');
   if (parsed.caotang !== undefined) {
-    if (!isPlainObject(parsed.caotang)) errors.push('caotang is an object with a minVersion');
+    if (!isRecord(parsed.caotang)) errors.push('caotang is an object with a minVersion');
     else if (parsed.caotang.minVersion !== undefined && (typeof parsed.caotang.minVersion !== 'string' || !SEMVER_PATTERN.test(parsed.caotang.minVersion))) {
       errors.push('caotang.minVersion is not a semver');
     }
@@ -62,7 +59,7 @@ export function readManifest(text: string): { readonly manifest?: ExtensionManif
     errors.push('permissions is a list');
   } else {
     for (const entry of parsed.permissions) {
-      if (typeof entry !== 'string' || !PERMISSIONS.includes(entry as ExtensionPermission)) {
+      if (typeof entry !== 'string' || !(EXTENSION_PERMISSIONS as readonly string[]).includes(entry)) {
         errors.push(`the permission ${JSON.stringify(entry)} is not one this build knows`);
       } else if (!permissions.includes(entry as ExtensionPermission)) {
         permissions.push(entry as ExtensionPermission);

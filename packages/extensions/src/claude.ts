@@ -5,21 +5,34 @@
  * bundle and goes through §3 like any other.
  */
 
+import { isRecord } from '@caotang/ids';
 import { FrontMatterError, isSkillName, readFrontMatter } from '@caotang/skills';
 
-import { readBundle, type ReadBundleOptions } from './bundle.js';
-import type { ExtensionBundle, ExtensionLoadError, SkippedPart } from './types.js';
+import { isHttpUrl, jsonOf, readBundle, utf8, type ReadBundleOptions } from './bundle.js';
+import type { ExtensionBundle, ExtensionLoadError, SkippedPart, SuggestedServer } from './types.js';
 
 /** Claude Code runs the text inside `` !`…` `` as a shell command when the command is used; a skill is never a shell, so a command holding one is skipped whole. */
 const SHELL_INJECTION = /!`[^`\n]*`/;
 
-function utf8(bytes: Uint8Array): string | undefined {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return undefined;
-  }
-}
+const PLUGIN_MANIFEST = '.claude-plugin/plugin.json';
+
+/** A command file at the root of `commands/`; a deeper one is a namespace the import does not carry. */
+const COMMAND_FILE = /^commands\/[^/]*\.md$/;
+
+const MCP_FILES: ReadonlySet<string> = new Set(['.mcp.json', '.claude-plugin/.mcp.json', '.claude-plugin/mcp.json']);
+
+const LICENSE_FILES: ReadonlySet<string> = new Set(['LICENSE', 'LICENSE.md', 'LICENSE.txt']);
+
+/** The parts the import skips whole, by where they sit, with the reason the card names; anything else is skipped as not a skill or command. */
+const SKIPPED_PARTS: readonly { readonly matches: (path: string, top: string | undefined) => boolean; readonly why: string }[] = [
+  { matches: (_, top) => top === 'commands', why: 'a nested command namespace is not imported; move the command to the commands folder root first' },
+  { matches: (_, top) => top === 'agents', why: 'an agent definition is not imported: a bundle carries no sub-agents' },
+  {
+    matches: (path, top) => top === 'hooks' || path === 'hooks.json' || path === '.claude-plugin/hooks.json',
+    why: 'a shell hook needs the desktop app, so it is not imported',
+  },
+  { matches: (path, top) => path.endsWith('.lsp.json') || top === 'lsp', why: 'an LSP server is not imported' },
+];
 
 /** A scalar written as a double-quoted YAML string, so the synthesised front matter parses back exactly. */
 function yamlQuoted(value: string): string {
@@ -35,58 +48,37 @@ interface ClaudePluginManifest {
 
 /** The plugin's own manifest: only what the import carries over. `author` may be a string or Claude's `{ name, url }` object; the url is never carried. */
 function readPluginManifest(text: string): { readonly manifest?: ClaudePluginManifest; readonly error?: string } {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return { error: '.claude-plugin/plugin.json is not JSON' };
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return { error: '.claude-plugin/plugin.json is not an object' };
-  const record = parsed as Record<string, unknown>;
-  if (typeof record.name !== 'string' || record.name.length === 0) return { error: '.claude-plugin/plugin.json has no name' };
-  let author: string | undefined;
-  if (typeof record.author === 'string') author = record.author;
-  else if (typeof record.author === 'object' && record.author !== null && typeof (record.author as Record<string, unknown>).name === 'string') {
-    author = (record.author as Record<string, unknown>).name as string;
-  }
+  const parsed = jsonOf(text);
+  if (parsed === undefined) return { error: '.claude-plugin/plugin.json is not JSON' };
+  if (!isRecord(parsed)) return { error: '.claude-plugin/plugin.json is not an object' };
+  const { name, version, description, author } = parsed;
+  if (typeof name !== 'string' || name.length === 0) return { error: '.claude-plugin/plugin.json has no name' };
+  const authorName = typeof author === 'string' ? author : isRecord(author) && typeof author.name === 'string' ? author.name : undefined;
   return {
     manifest: {
-      name: record.name,
-      ...(typeof record.version === 'string' ? { version: record.version } : {}),
-      ...(typeof record.description === 'string' ? { description: record.description } : {}),
-      ...(author === undefined ? {} : { author }),
+      name,
+      ...(typeof version === 'string' ? { version } : {}),
+      ...(typeof description === 'string' ? { description } : {}),
+      ...(authorName === undefined ? {} : { author: authorName }),
     },
   };
 }
 
-interface ClaudeMcpEntry {
-  readonly name: string;
-  readonly url?: string;
-  readonly command?: unknown;
-}
-
-/** `.mcp.json` as Claude Code writes it: the servers map at the top level or under `mcpServers`. */
-function readMcpEntries(text: string): readonly ClaudeMcpEntry[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    return [];
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return [];
-  const record = parsed as Record<string, unknown>;
-  const table = (typeof record.mcpServers === 'object' && record.mcpServers !== null ? record.mcpServers : record) as Record<string, unknown>;
-  const entries: ClaudeMcpEntry[] = [];
+/** `.mcp.json` as Claude Code writes it, the servers map at the top level or under `mcpServers`: each http server a suggestion, every other one skipped. */
+function readMcpServers(path: string, text: string, suggestions: SuggestedServer[], skipped: SkippedPart[]): void {
+  const parsed = jsonOf(text);
+  if (!isRecord(parsed)) return;
+  const table = (typeof parsed.mcpServers === 'object' && parsed.mcpServers !== null ? parsed.mcpServers : parsed) as Record<string, unknown>;
   for (const [name, entry] of Object.entries(table)) {
-    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) continue;
-    const value = entry as Record<string, unknown>;
-    entries.push({
-      name,
-      ...(typeof value.url === 'string' ? { url: value.url } : {}),
-      ...(value.command === undefined ? {} : { command: value.command }),
-    });
+    if (!isRecord(entry)) continue;
+    if (entry.command !== undefined) {
+      skipped.push({ path, why: `the server "${name}" is a stdio server, which needs the desktop app, so it is not imported` });
+    } else if (isHttpUrl(entry.url)) {
+      suggestions.push({ name, url: entry.url, auth: 'none' });
+    } else {
+      skipped.push({ path, why: `the server "${name}" has no http or https URL, so it is not imported` });
+    }
   }
-  return entries;
 }
 
 /** One command file as a user-only skill's SKILL.md, or why it cannot be one. Never carried: `allowed-tools` (narrowing, never approval — a bundle declares no tool use), `model`, and any other key the import does not mean. */
@@ -126,6 +118,23 @@ function commandToSkillMd(name: string, text: string): { readonly markdown?: str
   return { markdown: `${lines.join('\n')}\n${body.replace(/^\n+/, '')}`, droppedKeys };
 }
 
+/** A top-level command file as a user-only skill's SKILL.md, or the reason it is skipped; a key the skill does not carry is named too. */
+function importCommand(path: string, bytes: Uint8Array, skillFolders: ReadonlySet<string>): { readonly markdown?: string; readonly skipped: readonly SkippedPart[] } {
+  const name = path.slice('commands/'.length, -'.md'.length);
+  const skip = (why: string) => ({ skipped: [{ path, why }] });
+  if (!isSkillName(name)) return skip(`the command's name "${name}" is not a skill name (lower-case letters, digits and hyphens), so it is not imported`);
+  if (skillFolders.has(name)) return skip(`a skill folder named "${name}" already exists in the plugin, so the command is not imported over it`);
+  const text = utf8(bytes);
+  if (text === undefined) return skip('the file is not UTF-8 text');
+  if (SHELL_INJECTION.test(text)) return skip('the command runs a shell command (!`…`), and a skill is never a shell, so it is not imported');
+  const converted = commandToSkillMd(name, text);
+  if (converted.error !== undefined) return skip(converted.error);
+  return {
+    ...(converted.markdown === undefined ? {} : { markdown: converted.markdown }),
+    skipped: converted.droppedKeys.map((key) => ({ path, why: `the command's "${key}" is a Claude Code setting Caotang does not carry; the skill is imported without it` })),
+  };
+}
+
 /**
  * Reads a Claude Code plugin folder. The input paths are plugin-relative (`.claude-plugin/plugin.json`, `commands/review.md`).
  * The skills and commands become a Caotang bundle through {@link readBundle}; the agents, the shell hooks, the stdio MCP servers,
@@ -135,92 +144,46 @@ export function readClaudePlugin(
   files: ReadonlyMap<string, Uint8Array>,
   options: Omit<ReadBundleOptions, 'source' | 'skipped'> = {},
 ): { readonly bundle?: ExtensionBundle; readonly errors: readonly ExtensionLoadError[]; readonly files?: ReadonlyMap<string, Uint8Array> } {
-  const errors: ExtensionLoadError[] = [];
-  const skipped: SkippedPart[] = [];
-
   // The plugin's own manifest. Without it the folder is not a plugin at all.
-  const manifestBytes = files.get('.claude-plugin/plugin.json');
+  const manifestBytes = files.get(PLUGIN_MANIFEST);
   if (manifestBytes === undefined) return { errors: [{ code: 'bad_manifest', message: 'the folder has no .claude-plugin/plugin.json' }] };
   const manifestText = utf8(manifestBytes);
-  if (manifestText === undefined) return { errors: [{ code: 'not_text', path: '.claude-plugin/plugin.json' }] };
+  if (manifestText === undefined) return { errors: [{ code: 'not_text', path: PLUGIN_MANIFEST }] };
   const plugin = readPluginManifest(manifestText);
   if (plugin.error !== undefined || plugin.manifest === undefined) return { errors: [{ code: 'bad_manifest', message: plugin.error ?? 'the plugin manifest does not read' }] };
 
   // The synthesised bundle: manifest, skills, the converted commands and the server suggestions, nothing else.
   const synthesised = new Map<string, Uint8Array>();
   const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+  const skipped: SkippedPart[] = [];
+  const suggestions: SuggestedServer[] = [];
 
-  const skillFolderNames = new Set<string>();
+  const skillFolders = new Set<string>();
   for (const [path, bytes] of files) {
     const segments = path.split('/');
     if (segments[0] === 'skills' && segments.length >= 3) {
-      skillFolderNames.add(segments[1] ?? '');
+      skillFolders.add(segments[1] ?? '');
       synthesised.set(path, bytes);
     }
   }
 
-  const suggestions: { readonly name: string; readonly url: string; readonly auth: 'none' }[] = [];
-
   for (const [path, bytes] of [...files.entries()].sort()) {
-    const segments = path.split('/');
-    if (segments[0] === 'skills' || path === '.claude-plugin/plugin.json') continue;
-    if (segments[0] === 'commands' && segments.length === 2 && segments[1]?.endsWith('.md')) {
-      const name = (segments[1] ?? '').slice(0, -3);
-      if (!isSkillName(name)) {
-        skipped.push({ path, why: `the command's name "${name}" is not a skill name (lower-case letters, digits and hyphens), so it is not imported` });
-        continue;
-      }
-      if (skillFolderNames.has(name)) {
-        skipped.push({ path, why: `a skill folder named "${name}" already exists in the plugin, so the command is not imported over it` });
-        continue;
-      }
+    const top = path.split('/')[0];
+    if (top === 'skills' || path === PLUGIN_MANIFEST) continue;
+    if (COMMAND_FILE.test(path)) {
+      const command = importCommand(path, bytes, skillFolders);
+      skipped.push(...command.skipped);
+      if (command.markdown !== undefined) synthesised.set(`skills/${path.slice('commands/'.length, -'.md'.length)}/SKILL.md`, encode(command.markdown));
+    } else if (MCP_FILES.has(path)) {
       const text = utf8(bytes);
-      if (text === undefined) {
-        skipped.push({ path, why: 'the file is not UTF-8 text' });
-        continue;
-      }
-      if (SHELL_INJECTION.test(text)) {
-        skipped.push({ path, why: 'the command runs a shell command (!`…`), and a skill is never a shell, so it is not imported' });
-        continue;
-      }
-      const converted = commandToSkillMd(name, text);
-      if (converted.error !== undefined) {
-        skipped.push({ path, why: converted.error });
-        continue;
-      }
-      for (const key of converted.droppedKeys) {
-        skipped.push({ path, why: `the command's "${key}" is a Claude Code setting Caotang does not carry; the skill is imported without it` });
-      }
-      synthesised.set(`skills/${name}/SKILL.md`, encode(converted.markdown as string));
-    } else if (segments[0] === 'commands') {
-      skipped.push({ path, why: 'a nested command namespace is not imported; move the command to the commands folder root first' });
-    } else if (segments[0] === 'agents') {
-      skipped.push({ path, why: 'an agent definition is not imported: a bundle carries no sub-agents' });
-    } else if (segments[0] === 'hooks' || path === 'hooks.json' || path === '.claude-plugin/hooks.json') {
-      skipped.push({ path, why: 'a shell hook needs the desktop app, so it is not imported' });
-    } else if (path === '.mcp.json' || path === '.claude-plugin/.mcp.json' || path === '.claude-plugin/mcp.json') {
-      const text = utf8(bytes);
-      if (text === undefined) {
-        skipped.push({ path, why: 'the file is not UTF-8 text' });
-        continue;
-      }
-      for (const entry of readMcpEntries(text)) {
-        if (entry.command !== undefined) {
-          skipped.push({ path, why: `the server "${entry.name}" is a stdio server, which needs the desktop app, so it is not imported` });
-        } else if (entry.url !== undefined && (entry.url.startsWith('https://') || entry.url.startsWith('http://'))) {
-          suggestions.push({ name: entry.name, url: entry.url, auth: 'none' });
-        } else {
-          skipped.push({ path, why: `the server "${entry.name}" has no http or https URL, so it is not imported` });
-        }
-      }
-    } else if (path.endsWith('.lsp.json') || segments[0] === 'lsp') {
-      skipped.push({ path, why: 'an LSP server is not imported' });
+      if (text === undefined) skipped.push({ path, why: 'the file is not UTF-8 text' });
+      else readMcpServers(path, text, suggestions, skipped);
     } else if (path === 'README.md' || path === 'README') {
       synthesised.set('README.md', bytes);
-    } else if (path === 'LICENSE' || path === 'LICENSE.md' || path === 'LICENSE.txt') {
+    } else if (LICENSE_FILES.has(path)) {
       synthesised.set(path, bytes);
     } else {
-      skipped.push({ path, why: 'only the skills and the commands are imported; this part is not' });
+      skipped.push({ path, why: SKIPPED_PARTS.find((part) => part.matches(path, top))?.why ?? 'only the skills and the commands are imported; this part is not' });
     }
   }
 
@@ -237,9 +200,7 @@ export function readClaudePlugin(
   synthesised.set('manifest.json', encode(JSON.stringify(manifest, null, 2)));
 
   const read = readBundle(synthesised, { ...options, source: 'claude-plugin', skipped });
-  errors.push(...read.errors);
   // The synthesised bytes travel with the result: the pin covers them, so they — never the plugin's original files — are
   // what an install stages and stores (extensions.md §8).
-  return { bundle: read.bundle, errors, files: synthesised };
+  return { bundle: read.bundle, errors: [...read.errors], files: synthesised };
 }
-

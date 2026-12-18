@@ -1,18 +1,18 @@
 import { CRITERIA_KEYS, EXPORT_FORMATS, HOOKS_MAX, INSTRUCTIONS_MAX_CHARS, readHook } from '@caotang/bus';
 import { CODEX_TYPES } from '@caotang/store';
 
-import type {
-  HallDefinition,
-  HallIndexEntry,
-  HallNewKind,
-  HallView,
-  HallResult,
-  HallTitle,
-  Localized,
-  Prominence,
-  SkeletonNode,
-  Starter,
-  StarterTerm,
+import {
+  HALL_NEW_KINDS,
+  HALL_VIEWS,
+  type HallDefinition,
+  type HallIndexEntry,
+  type HallResult,
+  type HallTitle,
+  type Localized,
+  type Prominence,
+  type SkeletonNode,
+  type Starter,
+  type StarterTerm,
 } from './model.js';
 
 /** The definition format this build reads. A newer `hallVersion` is refused by name, never read as this one. */
@@ -42,8 +42,6 @@ const COLOR = /^#[0-9a-f]{6}$/i;
 /** A deterministic check id: lower-case words joined by dots and hyphens, as `coherence.md`'s registry spells them. */
 const CHECK_ID = /^[a-z][a-z0-9]*\.[a-z0-9-]+$/;
 const LANGUAGE = /^[a-z]{2,3}$/;
-const VIEWS = ['write', 'board', 'timeline', 'codex', 'pictures'];
-const NEW_KINDS = ['scene', 'chapter', 'screenplay', 'dialogue', 'storyboard', 'comic'];
 
 class Refused extends Error {
   constructor(readonly path: string, message: string) {
@@ -72,6 +70,17 @@ function array(v: unknown, path: string, max: number): unknown[] {
   if (!Array.isArray(v)) refuse(path, 'expected a list');
   if (v.length > max) refuse(path, `holds ${v.length} items; at most ${max}`);
   return v;
+}
+
+/** A list of at most `max` items, each read at its own path. */
+function items<T>(v: unknown, path: string, max: number, read: (raw: unknown, at: string) => T): T[] {
+  return array(v, path, max).map((raw, i) => read(raw, `${path}[${i}]`));
+}
+
+/** Refuses a list in which two entries share a key. */
+function unique<L extends readonly unknown[]>(list: L, path: string, message: string, key: (item: L[number]) => unknown = (item) => item): L {
+  if (new Set(list.map(key)).size !== list.length) refuse(path, message);
+  return list;
 }
 
 function text(v: unknown, path: string, max: number): string {
@@ -118,24 +127,21 @@ function titles(v: unknown, path: string): Readonly<Record<string, HallTitle>> {
 }
 
 function orderList<T extends string>(v: unknown, path: string, values: readonly T[]): T[] {
-  const list = array(v, path, values.length).map((item, i) => oneOf(item, `${path}[${i}]`, values));
-  if (new Set(list).size !== list.length) refuse(path, 'names an entry twice');
-  return list;
+  return unique(items(v, path, values.length, (item, at) => oneOf(item, at, values)), path, 'names an entry twice');
 }
 
 function prominence(v: unknown, path: string): Prominence {
   const o = object(v, path, ['views', 'newKinds', 'compileFormats']);
   return {
-    ...(o['views'] !== undefined ? { views: orderList(o['views'], `${path}.views`, VIEWS as HallView[]) } : {}),
-    ...(o['newKinds'] !== undefined ? { newKinds: orderList(o['newKinds'], `${path}.newKinds`, NEW_KINDS as HallNewKind[]) } : {}),
+    ...(o['views'] !== undefined ? { views: orderList(o['views'], `${path}.views`, HALL_VIEWS) } : {}),
+    ...(o['newKinds'] !== undefined ? { newKinds: orderList(o['newKinds'], `${path}.newKinds`, HALL_NEW_KINDS) } : {}),
     ...(o['compileFormats'] !== undefined ? { compileFormats: orderList(o['compileFormats'], `${path}.compileFormats`, EXPORT_FORMATS) } : {}),
   };
 }
 
 function skeleton(v: unknown, path: string, depth: number, topLevel: boolean, count: { n: number }): SkeletonNode[] {
   if (depth > HALL_CAPS.skeletonDepth) refuse(path, `nests deeper than ${HALL_CAPS.skeletonDepth} levels`);
-  return array(v, path, HALL_CAPS.skeletonNodes).map((raw, i) => {
-    const at = `${path}[${i}]`;
+  return items(v, path, HALL_CAPS.skeletonNodes, (raw, at) => {
     count.n += 1;
     if (count.n > HALL_CAPS.skeletonNodes) refuse(at, `the skeleton holds more than ${HALL_CAPS.skeletonNodes} nodes`);
     const o = object(raw, at, ['type', 'title', 'children', 'place'], ['type', 'title']);
@@ -157,40 +163,27 @@ function skeleton(v: unknown, path: string, depth: number, topLevel: boolean, co
 }
 
 function terms(v: unknown, path: string): StarterTerm[] {
-  const list = array(v, path, 50).map((raw, i) => {
-    const at = `${path}[${i}]`;
+  const list = items(v, path, 50, (raw, at) => {
     const o = object(raw, at, ['id', 'name', 'color'], ['id', 'name', 'color']);
     if (typeof o['color'] !== 'string' || !COLOR.test(o['color'])) refuse(`${at}.color`, 'expected a colour such as #4a90d9');
     return { id: id(o['id'], `${at}.id`), name: localized(o['name'], `${at}.name`, HALL_CAPS.vocabularyName), color: o['color'] };
   });
-  if (new Set(list.map((t) => t.id)).size !== list.length) refuse(path, 'names an id twice');
-  return list;
+  return unique(list, path, 'names an id twice', (term) => term.id);
 }
 
-function codexType(v: unknown, path: string): string {
-  return oneOf(v, path, CODEX_TYPES);
-}
-
-function starter(v: unknown, path: string): Starter {
-  const o = object(
-    v,
-    path,
-    ['id', 'titles', 'codexTypeLabels', 'skeleton', 'statuses', 'labels', 'recipes', 'instructions', 'hooks', 'rules', 'filters', 'goal', 'codex', 'skills', 'checks', 'startHere'],
-    ['id', 'titles'],
-  );
-  const out: Record<string, unknown> = { id: id(o['id'], `${path}.id`), titles: titles(o['titles'], `${path}.titles`) };
-  if (o['codexTypeLabels'] !== undefined) {
-    const labels = object(o['codexTypeLabels'], `${path}.codexTypeLabels`, CODEX_TYPES);
-    out['codexTypeLabels'] = Object.fromEntries(Object.entries(labels).map(([type, label]) => [type, text(label, `${path}.codexTypeLabels.${type}`, HALL_CAPS.codexLabel)]));
-  }
-  if (o['skeleton'] !== undefined) out['skeleton'] = skeleton(o['skeleton'], `${path}.skeleton`, 1, true, { n: 0 });
-  if (o['statuses'] !== undefined) out['statuses'] = terms(o['statuses'], `${path}.statuses`);
-  if (o['labels'] !== undefined) out['labels'] = terms(o['labels'], `${path}.labels`);
-  if (o['recipes'] !== undefined) {
-    out['recipes'] = array(o['recipes'], `${path}.recipes`, HALL_CAPS.recipes).map((raw, i) => {
-      const at = `${path}.recipes[${i}]`;
+/** Each optional field of a starter and its reader, in the order a starter is read and its keys are listed. Undefined leaves the field out. */
+const STARTER_FIELDS: Readonly<Record<string, (v: unknown, path: string) => unknown>> = {
+  codexTypeLabels: (v, path) => {
+    const labels = object(v, path, CODEX_TYPES);
+    return Object.fromEntries(Object.entries(labels).map(([type, label]) => [type, text(label, `${path}.${type}`, HALL_CAPS.codexLabel)]));
+  },
+  skeleton: (v, path) => skeleton(v, path, 1, true, { n: 0 }),
+  statuses: terms,
+  labels: terms,
+  recipes: (v, path) =>
+    items(v, path, HALL_CAPS.recipes, (raw, at) => {
       const r = object(raw, at, ['name', 'format', 'includeRootIds', 'templateId', 'options'], ['name', 'format', 'includeRootIds']);
-      const roots = array(r['includeRootIds'], `${at}.includeRootIds`, 2).map((root, j) => oneOf(root, `${at}.includeRootIds[${j}]`, ['manuscript', 'research'] as const));
+      const roots = items(r['includeRootIds'], `${at}.includeRootIds`, 2, (root, rootAt) => oneOf(root, rootAt, ['manuscript', 'research'] as const));
       if (r['options'] !== undefined && !isObject(r['options'])) refuse(`${at}.options`, 'expected an object');
       return {
         name: localized(r['name'], `${at}.name`, 80),
@@ -199,84 +192,78 @@ function starter(v: unknown, path: string): Starter {
         ...(r['templateId'] !== undefined ? { templateId: id(r['templateId'], `${at}.templateId`) } : {}),
         ...(r['options'] !== undefined ? { options: r['options'] } : {}),
       };
-    });
-  }
-  if (o['instructions'] !== undefined) out['instructions'] = localized(o['instructions'], `${path}.instructions`, HALL_CAPS.instructions);
-  if (o['hooks'] !== undefined) {
-    out['hooks'] = array(o['hooks'], `${path}.hooks`, HALL_CAPS.hooks).map((raw, i) => {
-      const at = `${path}.hooks[${i}]`;
+    }),
+  instructions: (v, path) => localized(v, path, HALL_CAPS.instructions),
+  hooks: (v, path) =>
+    items(v, path, HALL_CAPS.hooks, (raw, at) => {
       if (isObject(raw) && raw['id'] !== undefined) refuse(`${at}.id`, 'a hall hook has no id; the apply mints one');
       const read = readHook(raw, false);
       if (!read.ok) refuse(at, read.error.message);
       return raw as Readonly<Record<string, unknown>>;
-    });
-  }
-  if (o['rules'] !== undefined) {
-    out['rules'] = array(o['rules'], `${path}.rules`, 20).map((raw, i) => {
-      const at = `${path}.rules[${i}]`;
+    }),
+  rules: (v, path) =>
+    items(v, path, 20, (raw, at) => {
       const r = object(raw, at, ['effect', 'tool', 'note'], ['effect', 'tool']);
       return {
         effect: oneOf(r['effect'], `${at}.effect`, ['deny', 'ask'] as const),
         tool: text(r['tool'], `${at}.tool`, 200),
         ...(r['note'] !== undefined ? { note: text(r['note'], `${at}.note`, 300) } : {}),
       };
-    });
-  }
-  if (o['filters'] !== undefined) {
-    out['filters'] = array(o['filters'], `${path}.filters`, HALL_CAPS.filters).map((raw, i) => {
-      const at = `${path}.filters[${i}]`;
+    }),
+  filters: (v, path) =>
+    items(v, path, HALL_CAPS.filters, (raw, at) => {
       const f = object(raw, at, ['name', 'criteria'], ['name', 'criteria']);
       if (!isObject(f['criteria'])) refuse(`${at}.criteria`, 'expected an object');
       for (const key of Object.keys(f['criteria'])) if (!CRITERIA_KEYS.includes(key)) refuse(`${at}.criteria.${key}`, `unknown criterion; use one of: ${CRITERIA_KEYS.join(', ')}`);
       return { name: localized(f['name'], `${at}.name`, 80), criteria: f['criteria'] };
-    });
-  }
-  if (o['goal'] !== undefined) {
-    const g = object(o['goal'], `${path}.goal`, ['metric', 'comparator', 'target'], ['metric', 'comparator', 'target']);
-    out['goal'] = {
-      metric: oneOf(g['metric'], `${path}.goal.metric`, ['words', 'chars'] as const),
-      comparator: oneOf(g['comparator'], `${path}.goal.comparator`, ['at-least', 'at-most', 'about'] as const),
-      target: wholeNumber(g['target'], `${path}.goal.target`, 1),
+    }),
+  goal: (v, path) => {
+    const g = object(v, path, ['metric', 'comparator', 'target'], ['metric', 'comparator', 'target']);
+    return {
+      metric: oneOf(g['metric'], `${path}.metric`, ['words', 'chars'] as const),
+      comparator: oneOf(g['comparator'], `${path}.comparator`, ['at-least', 'at-most', 'about'] as const),
+      target: wholeNumber(g['target'], `${path}.target`, 1),
     };
-  }
-  if (o['codex'] !== undefined) {
-    out['codex'] = array(o['codex'], `${path}.codex`, HALL_CAPS.codexEntries).map((raw, i) => {
-      const at = `${path}.codex[${i}]`;
+  },
+  codex: (v, path) =>
+    items(v, path, HALL_CAPS.codexEntries, (raw, at) => {
       const c = object(raw, at, ['type', 'title', 'description'], ['type', 'title']);
       return {
-        type: codexType(c['type'], `${at}.type`),
+        type: oneOf(c['type'], `${at}.type`, CODEX_TYPES),
         title: localized(c['title'], `${at}.title`, HALL_CAPS.title),
         ...(c['description'] !== undefined ? { description: localized(c['description'], `${at}.description`, 2_000) } : {}),
       };
-    });
-  }
-  if (o['skills'] !== undefined) {
-    out['skills'] = array(o['skills'], `${path}.skills`, HALL_CAPS.skills).map((raw, i) => {
-      const at = `${path}.skills[${i}]`;
+    }),
+  skills: (v, path) =>
+    items(v, path, HALL_CAPS.skills, (raw, at) => {
       const s = object(raw, at, ['name', 'files'], ['name', 'files']);
-      const files = array(s['files'], `${at}.files`, 20).map((file, j) => {
-        const f = object(file, `${at}.files[${j}]`, ['path', 'text'], ['path', 'text']);
-        return { path: text(f['path'], `${at}.files[${j}].path`, 200), text: text(f['text'], `${at}.files[${j}].text`, 100_000) };
+      const files = items(s['files'], `${at}.files`, 20, (file, fileAt) => {
+        const f = object(file, fileAt, ['path', 'text'], ['path', 'text']);
+        return { path: text(f['path'], `${fileAt}.path`, 200), text: text(f['text'], `${fileAt}.text`, 100_000) };
       });
       return { name: id(s['name'], `${at}.name`), files };
+    }),
+  // The id's shape only: which checks this build has is the coherence module's list, and a suggestion naming one it lost is dropped by the
+  // app rather than refusing the whole hall, so a definition written for a later build still reads.
+  checks: (v, path) => {
+    const list = items(v, path, HALL_CAPS.checks, (check, at) => {
+      if (typeof check !== 'string' || !CHECK_ID.test(check)) refuse(at, 'expected a check id such as codex.never-mentioned');
+      return check as string;
     });
-  }
-  if (o['checks'] !== undefined) {
-    // The id's shape only: which checks this build has is the coherence module's list, and a suggestion naming one it lost is dropped by the
-    // app rather than refusing the whole hall, so a definition written for a later build still reads.
-    const list = array(o['checks'], `${path}.checks`, HALL_CAPS.checks).map((v, i) => {
-      if (typeof v !== 'string' || !CHECK_ID.test(v)) refuse(`${path}.checks[${i}]`, 'expected a check id such as codex.never-mentioned');
-      return v as string;
-    });
-    if (new Set(list).size !== list.length) refuse(`${path}.checks`, 'names a check twice');
-    if (list.length > 0) out['checks'] = list;
-  }
-  if (o['startHere'] !== undefined) {
-    const s = object(o['startHere'], `${path}.startHere`, ['title', 'body'], ['title', 'body']);
-    out['startHere'] = {
-      title: localized(s['title'], `${path}.startHere.title`, HALL_CAPS.title),
-      body: localized(s['body'], `${path}.startHere.body`, HALL_CAPS.startHereBody),
-    };
+    return list.length > 0 ? unique(list, path, 'names a check twice') : undefined;
+  },
+  startHere: (v, path) => {
+    const s = object(v, path, ['title', 'body'], ['title', 'body']);
+    return { title: localized(s['title'], `${path}.title`, HALL_CAPS.title), body: localized(s['body'], `${path}.body`, HALL_CAPS.startHereBody) };
+  },
+};
+
+function starter(v: unknown, path: string): Starter {
+  const o = object(v, path, ['id', 'titles', ...Object.keys(STARTER_FIELDS)], ['id', 'titles']);
+  const out: Record<string, unknown> = { id: id(o['id'], `${path}.id`), titles: titles(o['titles'], `${path}.titles`) };
+  for (const [key, read] of Object.entries(STARTER_FIELDS)) {
+    const value = o[key] === undefined ? undefined : read(o[key], `${path}.${key}`);
+    if (value !== undefined) out[key] = value;
   }
   return out as unknown as Starter;
 }
@@ -301,9 +288,9 @@ export function parseHallDefinition(raw: unknown): HallResult<HallDefinition> {
     }
     const o = object(raw, 'hall', ['hallVersion', 'id', 'version', 'titles', 'prominence', 'starters'], ['hallVersion', 'id', 'version', 'titles', 'starters']);
     if (o['hallVersion'] !== HALL_VERSION) refuse('hallVersion', `expected ${HALL_VERSION}`);
-    const starters = array(o['starters'], 'starters', HALL_CAPS.starters).map((s, i) => starter(s, `starters[${i}]`));
+    const starters = items(o['starters'], 'starters', HALL_CAPS.starters, starter);
     if (starters.length === 0) refuse('starters', 'a hall has at least one starter');
-    if (new Set(starters.map((s) => s.id)).size !== starters.length) refuse('starters', 'names a starter id twice');
+    unique(starters, 'starters', 'names a starter id twice', (s) => s.id);
     return {
       hallVersion: HALL_VERSION,
       id: id(o['id'], 'id'),
@@ -323,8 +310,7 @@ export function parseHallIndex(raw: unknown): HallResult<HallIndexEntry[]> {
       refuse('hallVersion', `these halls need a newer Caotang: they are hall format ${o['hallVersion']}, and this build reads ${HALL_VERSION}`);
     }
     if (o['hallVersion'] !== HALL_VERSION) refuse('hallVersion', `expected ${HALL_VERSION}`);
-    const halls = array(o['halls'], 'halls', 20).map((raw, i) => {
-      const at = `halls[${i}]`;
+    const halls = items(o['halls'], 'halls', 20, (raw, at) => {
       const h = object(raw, at, ['id', 'version', 'titles', 'starters', 'assetUrl'], ['id', 'version', 'titles', 'starters', 'assetUrl']);
       const url = h['assetUrl'];
       if (typeof url !== 'string' || !/^[a-z][a-z0-9-]*\.json$/.test(url)) refuse(`${at}.assetUrl`, 'expected a file name next to the index, such as study.json');
@@ -332,14 +318,13 @@ export function parseHallIndex(raw: unknown): HallResult<HallIndexEntry[]> {
         id: id(h['id'], `${at}.id`),
         version: wholeNumber(h['version'], `${at}.version`, 1),
         titles: titles(h['titles'], `${at}.titles`),
-        starters: array(h['starters'], `${at}.starters`, HALL_CAPS.starters).map((s, j) => {
-          const so = object(s, `${at}.starters[${j}]`, ['id', 'titles'], ['id', 'titles']);
-          return { id: id(so['id'], `${at}.starters[${j}].id`), titles: titles(so['titles'], `${at}.starters[${j}].titles`) };
+        starters: items(h['starters'], `${at}.starters`, HALL_CAPS.starters, (s, starterAt) => {
+          const so = object(s, starterAt, ['id', 'titles'], ['id', 'titles']);
+          return { id: id(so['id'], `${starterAt}.id`), titles: titles(so['titles'], `${starterAt}.titles`) };
         }),
         assetUrl: url,
       };
     });
-    if (new Set(halls.map((h) => h.id)).size !== halls.length) refuse('halls', 'names a hall id twice');
-    return halls;
+    return unique(halls, 'halls', 'names a hall id twice', (h) => h.id);
   });
 }

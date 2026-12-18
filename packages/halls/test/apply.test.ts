@@ -6,17 +6,9 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type Command,
-  type UndoStore,
-} from '@caotang/bus';
-import { createEmptyManifest, createProjectCommandRegistry, createProjectState, serializeManifest, type ProjectState } from '@caotang/store';
+import { expectOk, refusalOf, type TestBus } from '@caotang/bus/testing';
+import { serializeManifest, type ProjectState } from '@caotang/store';
+import { projectWith, storeHarness } from '@caotang/store/testing';
 
 import { parseHallDefinition, planHallApply, type HallDefinition } from '../src/index.js';
 
@@ -30,21 +22,13 @@ function hall(id: string): HallDefinition {
   return r.value;
 }
 
-function bus(language: string) {
-  const state = createProjectState(createEmptyManifest('Field Notes', NOW, { uuid: () => '3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d', locale: language }));
-  const registry = createProjectCommandRegistry({ clock });
-  const log = createActivityLog();
-  const undo: UndoStore = createUndoStore({ dispatch: (command) => execute(command, handle.bus, registry) });
-  const handle: { bus: BusContext<ProjectState> } = {
-    bus: { state, view: createViewState(), read: () => state, undo, log, idempotency: createIdempotencyCache(), notify: () => undefined },
-  };
-  return { state, undo, registry, bus: handle.bus };
+function bus(language: string): TestBus<ProjectState> {
+  const state = projectWith({ title: 'Field Notes', now: NOW, identity: { uuid: () => '3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d', locale: language } });
+  return storeHarness({ clock, state, createdAt: NOW.getTime() });
 }
 
-let ordinal = 0;
-function command(params: Record<string, unknown>, issuedBy: 'user' | 'agent' = 'user'): Command {
-  ordinal += 1;
-  return { id: `cmd_HALLAPPLY${String(ordinal).padStart(3, '0')}`, name: 'hall.apply', params, issuedBy, createdAt: NOW.getTime() };
+function apply(b: TestBus<ProjectState>, params: object, issuedBy: 'user' | 'agent' = 'user') {
+  return b.send('hall.apply', params as Record<string, unknown>, { issuedBy });
 }
 
 function thesisPlan(language: string, hasInstructions = false, replaceInstructions = false) {
@@ -61,8 +45,7 @@ describe('hall.apply', () => {
     const plan = thesisPlan('de');
     expect(plan.fellBack).toBe(false);
     expect(plan.offeredRules).toEqual([{ effect: 'ask', tool: 'doc.write', note: "Ask before the agent changes the manuscript's text." }]);
-    const r = execute(command(plan.params as unknown as Record<string, unknown>), b.bus, b.registry);
-    if (!r.ok) throw new Error(r.error.message);
+    expectOk(apply(b, plan.params));
     const m = b.state.manifest;
     expect(m.hall).toEqual({ id: 'study', version: 1, starter: 'thesis' });
     expect(m.codexTypeLabels).toEqual({ subplot: 'Argument', character: 'Person' });
@@ -83,59 +66,46 @@ describe('hall.apply', () => {
   it('is undone by one restore, back to the bytes it started from', () => {
     const b = bus('en-US');
     const before = bytes(b.state);
-    const r = execute(command(thesisPlan('en').params as unknown as Record<string, unknown>), b.bus, b.registry);
-    if (!r.ok) throw new Error(r.error.message);
+    expectOk(apply(b, thesisPlan('en').params));
     expect(bytes(b.state)).not.toEqual(before);
-    const group = b.undo.groups().at(-1);
-    if (group === undefined) throw new Error('no undo group');
-    const undone = b.undo.undo(group.id);
-    if (!undone.ok) throw new Error(undone.error.message);
+    b.undoLast();
     expect(bytes(b.state)).toEqual(before);
   });
 
   it('removes the hall with hall.clear, and one undo puts it back', () => {
     const b = bus('en-US');
-    const applied = execute(command(thesisPlan('en').params as unknown as Record<string, unknown>), b.bus, b.registry);
-    if (!applied.ok) throw new Error(applied.error.message);
+    expectOk(apply(b, thesisPlan('en').params));
     const withHall = bytes(b.state);
     const tree = structuredClone(b.state.manifest.tree);
-    const cleared = execute({ id: 'cmd_HALLCLEAR01', name: 'hall.clear', params: {}, issuedBy: 'user', createdAt: NOW.getTime() }, b.bus, b.registry);
-    if (!cleared.ok) throw new Error(cleared.error.message);
+    expectOk(b.send('hall.clear', {}, { issuedBy: 'user' }));
     // The two keys go, and nothing else does: the skeleton the hall made is the writer's now.
     expect(b.state.manifest.hall).toBeUndefined();
     expect(b.state.manifest.codexTypeLabels).toBeUndefined();
     expect(b.state.manifest.tree).toEqual(tree);
     expect(b.state.manifest.codex?.map((entry) => entry.name)).toHaveLength(2);
-    const group = b.undo.groups().at(-1);
-    if (group === undefined) throw new Error('no undo group');
-    const undone = b.undo.undo(group.id);
-    if (!undone.ok) throw new Error(undone.error.message);
+    b.undoLast();
     expect(bytes(b.state)).toEqual(withHall);
   });
 
   it('refuses hall.clear to the agent, and does nothing for a project with no hall', () => {
     const b = bus('en-US');
     const before = bytes(b.state);
-    const refused = execute({ id: 'cmd_HALLCLEAR02', name: 'hall.clear', params: {}, issuedBy: 'agent', createdAt: NOW.getTime() }, b.bus, b.registry);
+    const refused = b.send('hall.clear', {}, { issuedBy: 'agent' });
     expect(refused.ok).toBe(false);
     expect(bytes(b.state)).toEqual(before);
     // A project with no hall has nothing to forget, and the refusal says so as a change that changes nothing rather than as a removal: no
     // activity row about a hall that was never there, and no undo entry behind it (command-bus §8).
-    const cleared = execute({ id: 'cmd_HALLCLEAR03', name: 'hall.clear', params: {}, issuedBy: 'user', createdAt: NOW.getTime() }, b.bus, b.registry);
-    expect(cleared.ok).toBe(false);
-    if (!cleared.ok) expect(cleared.error.details?.changesNothing).toBe(true);
+    expect(refusalOf(b.send('hall.clear', {}, { issuedBy: 'user' })).details?.changesNothing).toBe(true);
     expect(bytes(b.state)).toEqual(before);
     expect(b.undo.groups()).toHaveLength(0);
   });
 
   it('changes nothing the second time', () => {
     const b = bus('en-US');
-    const params = thesisPlan('en').params as unknown as Record<string, unknown>;
-    const first = execute(command(params), b.bus, b.registry);
-    if (!first.ok) throw new Error(first.error.message);
+    const params = thesisPlan('en').params;
+    expectOk(apply(b, params));
     const after = bytes(b.state);
-    const second = execute(command(params), b.bus, b.registry);
-    if (!second.ok) throw new Error(second.error.message);
+    expectOk(apply(b, params));
     expect(bytes(b.state)).toEqual(after);
   });
 
@@ -165,8 +135,7 @@ describe('hall.apply', () => {
 
   it('writes Study’s tutor as one enabled hook that refuses drafting, and no rule', () => {
     const b = bus('en-US');
-    const r = execute(command(thesisPlan('en').params as unknown as Record<string, unknown>), b.bus, b.registry);
-    if (!r.ok) throw new Error(r.error.message);
+    expectOk(apply(b, thesisPlan('en').params));
     const hooks = b.state.manifest.agent?.hooks ?? [];
     expect(hooks).toHaveLength(1);
     expect([hooks[0]?.name, hooks[0]?.event, hooks[0]?.enabled, hooks[0]?.handler.check.kind]).toEqual(['Review the prose, never write it', 'tool.before', true, 'deny']);
@@ -178,8 +147,7 @@ describe('hall.apply', () => {
     const b = bus('en-US');
     const files = [{ path: 'SKILL.md', text: '---\nname: cite-well\ndescription: How to cite in this project.\n---\n\nCite a source for every claim.\n' }];
     const params = { hall: { id: 'study', version: 1 }, skills: [{ name: 'cite-well', files }] };
-    const r = execute(command(params), b.bus, b.registry);
-    if (!r.ok) throw new Error(r.error.message);
+    expectOk(apply(b, params));
     // The folder holds the text as bytes, which is what the review card and the pin read.
     const held = b.state.skills.get('cite-well');
     expect(held?.map((file) => file.path)).toEqual(['SKILL.md']);
@@ -187,10 +155,7 @@ describe('hall.apply', () => {
     // Nothing is turned off and nothing is reviewed here: the review is the writer's, in the Skills panel (extensibility.md §10).
     expect(b.state.manifest.disabledSkills).toBeUndefined();
 
-    const group = b.undo.groups().at(-1);
-    if (group === undefined) throw new Error('no undo group');
-    const undone = b.undo.undo(group.id);
-    if (!undone.ok) throw new Error(undone.error.message);
+    b.undoLast();
     expect(b.state.skills.has('cite-well')).toBe(false);
     // What the undo took out is on the next save's removal list, so the folder does not outlive the undo.
     expect([...b.state.removedSkillFiles]).toContain('.agents/skills/cite-well/SKILL.md');
@@ -200,19 +165,17 @@ describe('hall.apply', () => {
     const b = bus('en-US');
     const held = [{ path: 'SKILL.md', text: 'the writer\u2019s own\n' }];
     b.state.skills.set('cite-well', [{ path: 'SKILL.md', bytes: new TextEncoder().encode(held[0]?.text ?? '') }]);
-    const r = execute(command({ hall: { id: 'study', version: 1 }, skills: [{ name: 'cite-well', files: held }] }), b.bus, b.registry);
-    if (!r.ok) throw new Error(r.error.message);
+    expectOk(apply(b, { hall: { id: 'study', version: 1 }, skills: [{ name: 'cite-well', files: held }] }));
     expect(new TextDecoder().decode(b.state.skills.get('cite-well')?.[0]?.bytes)).toContain('the writer’s own');
 
-    const refused = execute(command({ hall: { id: 'study', version: 1 }, skills: [{ name: 'no-skill-md', files: [{ path: 'references/x.md', text: 'x' }] }] }), b.bus, b.registry);
-    expect(refused.ok).toBe(false);
-    if (!refused.ok) expect(refused.error.target).toBe('skills[0]');
+    const refused = apply(b, { hall: { id: 'study', version: 1 }, skills: [{ name: 'no-skill-md', files: [{ path: 'references/x.md', text: 'x' }] }] });
+    expect(refusalOf(refused).target).toBe('skills[0]');
   });
 
   it('is refused to the agent', () => {
     const b = bus('en-US');
     const before = bytes(b.state);
-    const r = execute(command(thesisPlan('en').params as unknown as Record<string, unknown>, 'agent'), b.bus, b.registry);
+    const r = apply(b, thesisPlan('en').params, 'agent');
     expect(r.ok).toBe(false);
     expect(bytes(b.state)).toEqual(before);
   });
@@ -220,9 +183,8 @@ describe('hall.apply', () => {
   it('refuses a part the command it stands for would refuse, writing nothing', () => {
     const b = bus('en-US');
     const before = bytes(b.state);
-    const r = execute(command({ hall: { id: 'study', version: 1 }, recipes: [{ name: 'x', format: 'pages', includeRootIds: ['manuscript'] }] }), b.bus, b.registry);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error.target).toBe('recipes[0]');
+    const r = apply(b, { hall: { id: 'study', version: 1 }, recipes: [{ name: 'x', format: 'pages', includeRootIds: ['manuscript'] }] });
+    expect(refusalOf(r).target).toBe('recipes[0]');
     expect(bytes(b.state)).toEqual(before);
   });
 
@@ -233,7 +195,7 @@ describe('hall.apply', () => {
           const b = bus(language);
           const r = planHallApply(hall(id), starter.id, { language, hasInstructions: false });
           if (!r.ok) throw new Error(r.message);
-          const done = execute(command(r.plan.params as unknown as Record<string, unknown>), b.bus, b.registry);
+          const done = apply(b, r.plan.params);
           if (!done.ok) throw new Error(`${id} › ${starter.id} (${language}): ${done.error.message}`);
         }
       }

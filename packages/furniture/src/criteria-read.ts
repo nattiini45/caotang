@@ -8,9 +8,11 @@
  * values are clamped on both paths: the clamp is what keeps matching cost bounded on a
  * manifest someone else wrote (§2's limits), and each clamp is reported in `clamped`.
  */
-import { CRITERIA_KEYS, SEARCH_SURFACES, type CriteriaKey, type FilterCriteria, type SearchSurface } from './criteria.js';
+import { isRecord } from '@caotang/ids';
+
+import { SEARCH_SURFACES, type CriteriaKey, type FilterCriteria, type SearchSurface } from './criteria.js';
 import { MAX_CRITERIA_ENTRIES, MAX_TEXT_CHARS } from './limits.js';
-import { clampCodePoints, isRecord, isWholeNumber } from './guards.js';
+import { clampCodePoints, isGiven, isWholeNumber } from './guards.js';
 
 export interface CriteriaReading {
   readonly criteria: FilterCriteria;
@@ -22,7 +24,59 @@ export interface CriteriaReading {
   readonly clamped: readonly string[];
 }
 
-type Writable = { -readonly [K in keyof FilterCriteria]: FilterCriteria[K] };
+/** What one criterion's reader writes to: the criteria read so far, and the findings. */
+interface Reading {
+  readonly out: { -readonly [K in keyof FilterCriteria]: FilterCriteria[K] };
+  readonly malformed: string[];
+  readonly clamped: string[];
+}
+
+type CriterionReader<K extends CriteriaKey> = (key: K, value: unknown, reading: Reading) => void;
+
+const vocabularyId: CriterionReader<'statusId' | 'labelId'> = (key, value, { out, malformed }) => {
+  if (typeof value !== 'string') malformed.push(`${key} must be a vocabulary id`);
+  else if (value !== '') out[key] = value;
+};
+
+const tags: CriterionReader<'keywordsAll' | 'keywordsAny'> = (key, value, reading) => {
+  const list = readList(key, trimTags(value), isString, 'a tag', reading);
+  if (list !== undefined && list.length > 0) reading.out[key] = list;
+};
+
+const wordCount: CriterionReader<'minWords' | 'maxWords'> = (key, value, { out, malformed }) => {
+  if (!isWholeNumber(value) || value < 0) malformed.push(`${key} must be a whole number of words, 0 or more`);
+  else out[key] = value;
+};
+
+const dayCount: CriterionReader<'createdWithinDays' | 'modifiedWithinDays'> = (key, value, { out, malformed }) => {
+  if (!isWholeNumber(value) || value < 1) malformed.push(`${key} must be a whole number of days, 1 or more`);
+  else out[key] = value;
+};
+
+/** Each criterion this build knows and how its value is read. */
+const READERS: { readonly [K in CriteriaKey]: CriterionReader<K> } = {
+  text: (_, value, { out, malformed, clamped }) => {
+    if (typeof value !== 'string') {
+      malformed.push('text must be a string');
+      return;
+    }
+    const fitted = clampCodePoints(value, MAX_TEXT_CHARS);
+    if (fitted.clamped) clamped.push(`text clamped to ${MAX_TEXT_CHARS} characters`);
+    if (fitted.text !== '') out.text = fitted.text;
+  },
+  textIn: (key, value, reading) => {
+    const surfaces = readList(key, value, isSurface, 'a surface name (title, synopsis or body)', reading);
+    if (surfaces !== undefined && surfaces.length > 0) reading.out.textIn = surfaces;
+  },
+  statusId: vocabularyId,
+  labelId: vocabularyId,
+  keywordsAll: tags,
+  keywordsAny: tags,
+  minWords: wordCount,
+  maxWords: wordCount,
+  createdWithinDays: dayCount,
+  modifiedWithinDays: dayCount,
+};
 
 /**
  * An absent criterion is `undefined` or `null` (binder-filters §2: "null value =
@@ -32,77 +86,22 @@ type Writable = { -readonly [K in keyof FilterCriteria]: FilterCriteria[K] };
  */
 export function readCriteria(raw: unknown): CriteriaReading {
   const unknown: string[] = [];
-  const malformed: string[] = [];
-  const clamped: string[] = [];
-  const out: Writable = {};
+  const reading: Reading = { out: {}, malformed: [], clamped: [] };
 
   if (!isRecord(raw)) {
-    return { criteria: {}, unknown, malformed: ['criteria must be an object'], clamped };
+    return { criteria: {}, unknown, malformed: ['criteria must be an object'], clamped: [] };
   }
 
   for (const key of Object.keys(raw)) {
-    if (!isCriteriaKey(key)) {
+    if (!Object.hasOwn(READERS, key)) {
       unknown.push(key);
       continue;
     }
     const value = raw[key];
-    if (value === undefined || value === null) continue;
-    readOne(key, value, out, malformed, clamped);
+    if (!isGiven(value)) continue;
+    (READERS[key as CriteriaKey] as CriterionReader<CriteriaKey>)(key as CriteriaKey, value, reading);
   }
-  return { criteria: out, unknown, malformed, clamped };
-}
-
-function readOne(key: CriteriaKey, value: unknown, out: Writable, malformed: string[], clamped: string[]): void {
-  switch (key) {
-    case 'text': {
-      if (typeof value !== 'string') {
-        malformed.push('text must be a string');
-        return;
-      }
-      const fitted = clampCodePoints(value, MAX_TEXT_CHARS);
-      if (fitted.clamped) clamped.push(`text clamped to ${MAX_TEXT_CHARS} characters`);
-      if (fitted.text !== '') out.text = fitted.text;
-      return;
-    }
-    case 'textIn': {
-      const surfaces = readList(key, value, isSurface, 'a surface name (title, synopsis or body)', malformed, clamped);
-      if (surfaces !== undefined && surfaces.length > 0) out.textIn = surfaces;
-      return;
-    }
-    case 'statusId':
-    case 'labelId': {
-      if (typeof value !== 'string') {
-        malformed.push(`${key} must be a vocabulary id`);
-        return;
-      }
-      if (value !== '') out[key] = value;
-      return;
-    }
-    case 'keywordsAll':
-    case 'keywordsAny': {
-      const tags = readList(key, trimTags(value), isString, 'a tag', malformed, clamped);
-      if (tags !== undefined && tags.length > 0) out[key] = tags;
-      return;
-    }
-    case 'minWords':
-    case 'maxWords': {
-      if (!isWholeNumber(value) || value < 0) {
-        malformed.push(`${key} must be a whole number of words, 0 or more`);
-        return;
-      }
-      out[key] = value;
-      return;
-    }
-    case 'createdWithinDays':
-    case 'modifiedWithinDays': {
-      if (!isWholeNumber(value) || value < 1) {
-        malformed.push(`${key} must be a whole number of days, 1 or more`);
-        return;
-      }
-      out[key] = value;
-      return;
-    }
-  }
+  return { criteria: reading.out, unknown, malformed: reading.malformed, clamped: reading.clamped };
 }
 
 /**
@@ -120,8 +119,7 @@ function readList<T>(
   value: unknown,
   isItem: (item: unknown) => item is T,
   describe: string,
-  malformed: string[],
-  clamped: string[],
+  { malformed, clamped }: Reading,
 ): T[] | undefined {
   if (!Array.isArray(value) || !value.every(isItem)) {
     malformed.push(`${key} must be a list of ${describe}`);
@@ -130,10 +128,6 @@ function readList<T>(
   if (value.length <= MAX_CRITERIA_ENTRIES) return [...value];
   clamped.push(`${key} clamped to ${MAX_CRITERIA_ENTRIES} entries`);
   return value.slice(0, MAX_CRITERIA_ENTRIES);
-}
-
-function isCriteriaKey(key: string): key is CriteriaKey {
-  return (CRITERIA_KEYS as readonly string[]).includes(key);
 }
 
 function isSurface(value: unknown): value is SearchSurface {

@@ -10,8 +10,11 @@ export interface HallTitle {
   readonly blurb: string;
 }
 
-export type HallView = 'write' | 'board' | 'timeline' | 'codex' | 'pictures';
-export type HallNewKind = 'scene' | 'chapter' | 'screenplay' | 'dialogue' | 'storyboard' | 'comic';
+export const HALL_VIEWS = ['write', 'board', 'timeline', 'codex', 'pictures'] as const;
+export const HALL_NEW_KINDS = ['scene', 'chapter', 'screenplay', 'dialogue', 'storyboard', 'comic'] as const;
+
+export type HallView = (typeof HALL_VIEWS)[number];
+export type HallNewKind = (typeof HALL_NEW_KINDS)[number];
 
 /** A hint for order, never a gate (halls.md §6). Every view, kind and format stays available. */
 export interface Prominence {
