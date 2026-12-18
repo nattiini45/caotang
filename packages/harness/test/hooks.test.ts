@@ -8,7 +8,7 @@
 
 import { COMMAND_REGISTRY, createIdempotencyCache, createViewState, execute, type CommandError, type ProjectHook } from '@caotang/bus';
 import { loadInkCompiler } from '@caotang/dialogue';
-import { createMcpClient, createMockWireFactory, qualifiedNameOf, type McpServerConfig, type MockMcpScript, type WireTool } from '@caotang/mcp-client';
+import { createMcpClient, createMockWireFactory, qualifiedNameOf, type WireTool } from '@caotang/mcp-client';
 import { addDocument, getBody, type ProjectState } from '@caotang/store';
 import { addShotNode, addStoryboardFolder, setNodeKind } from '@caotang/storyboard';
 import { VIDEO_TEMPLATE_IDS, type PromptDraftProposal } from '@caotang/video-prompt-pack';
@@ -42,6 +42,7 @@ import { promptHookProse, promptToolEntries } from '../src/tools/prompt-external
 import { continuityHookProse, continuityToolEntries, createContinuityBriefPorts } from '../src/tools/continuity-external.js';
 import { coherenceHookProse, coherenceToolEntries, createCoherenceBriefPorts } from '../src/tools/coherence-external.js';
 import { CHAPTER_ONE, ENTRY, ENTRY_TWO, LANDING, OPENED, STORM, clock, makeHarness, makeState, refusalOf, run, snapshotOf, valueOf } from './fixtures.js';
+import { connectedClient } from './mcp-fixture.js';
 
 let ids = 0;
 const nextId = (): string => `h_${String(++ids).padStart(10, '0')}`;
@@ -1163,7 +1164,6 @@ describe('the draft a model stages for a shot tool', () => {
 
 describe('a hook whose matcher names no tool, on an external write', () => {
   const KEY = 's_STORYB0001';
-  const ADDED = '2026-10-08T09:00:00.000Z';
   const WRITE = qualifiedNameOf(KEY, 'write_note');
   const READ = qualifiedNameOf(KEY, 'search_lore');
   const state = makeState();
@@ -1194,31 +1194,7 @@ describe('a hook whose matcher names no tool, on an external write', () => {
       { name: 'search_lore', description: 'Search the story bible.', inputSchema: { type: 'object', properties: { query: { type: 'string' } }, additionalProperties: false }, annotations: { readOnlyHint: true } },
       { name: 'write_note', description: 'Write a note.', inputSchema: { type: 'object', properties: { text: { type: 'string' } }, additionalProperties: false } },
     ];
-    async function connected(calls: string[]) {
-      const server: McpServerConfig = {
-        key: KEY,
-        name: 'Story Bible',
-        transport: 'http',
-        url: 'https://s-storyb0001.fixture.test/mcp',
-        auth: { kind: 'none' },
-        enabled: true,
-        trustReads: true,
-        pinnedTools: {},
-        addedAt: ADDED,
-      };
-      const script: MockMcpScript = {
-        listTools: TOOLS,
-        respond: (tool) => {
-          calls.push(tool);
-          return { content: [{ type: 'text', text: `answer from ${tool}` }], isError: false };
-        },
-      };
-      const client = createMcpClient({ settings: { enabled: true, servers: [server] }, wire: createMockWireFactory({ [KEY]: script }), probe: async () => false, now: () => ADDED, listTimeoutMs: 2_000, callTimeoutMs: 2_000 });
-      await client.connect(KEY);
-      const card = client.review(KEY);
-      if (card !== undefined) await client.approveReview(KEY, card.fingerprint);
-      return client;
-    }
+    const connected = (calls: string[]) => connectedClient(calls, { key: KEY, tools: TOOLS, trustReads: true });
 
     it('stops the external write, and lets the external read through', async () => {
       const calls: string[] = [];

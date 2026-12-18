@@ -7,16 +7,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import {
-  PIN_MISMATCH_TEXT,
-  createMcpClient,
-  createMockWireFactory,
-  qualifiedNameOf,
-  type McpClient,
-  type McpServerConfig,
-  type MockMcpScript,
-  type WireTool,
-} from '@caotang/mcp-client';
+import { PIN_MISMATCH_TEXT, qualifiedNameOf } from '@caotang/mcp-client';
 import { createProjectCommandRegistry } from '@caotang/store';
 import { addShotNode, addStoryboardFolder, shotFieldOf } from '@caotang/storyboard';
 import { VIDEO_TEMPLATE_IDS } from '@caotang/video-prompt-pack';
@@ -31,69 +22,14 @@ import {
   type TurnReport,
 } from '../src/index.js';
 import { mockGateway } from './agent/gateway.js';
+import { STORY_BIBLE_KEY, STORY_BIBLE_TOOLS, connectedClient, connectedScripted } from './mcp-fixture.js';
 import { answer, steps, transcript } from './agent/scripts.js';
 import { CHAPTER_ONE, FRIEND, OPENED, makeHarness, makeState, refusalOf, run, valueOf } from './fixtures.js';
 import { textOf } from '@caotang/gateway';
 
-const KEY = 's_STORYB0001';
+const KEY = STORY_BIBLE_KEY;
 const SEARCH = qualifiedNameOf(KEY, 'search_lore');
 const WRITE = qualifiedNameOf(KEY, 'write_note');
-const ADDED = '2026-10-08T09:00:00.000Z';
-
-const server: McpServerConfig = {
-  key: KEY,
-  name: 'Story Bible',
-  transport: 'http',
-  url: 'https://s-storyb0001.fixture.test/mcp',
-  auth: { kind: 'none' },
-  enabled: true,
-  trustReads: false,
-  pinnedTools: {},
-  addedAt: ADDED,
-};
-
-/** A read-only lookup and a write, as a server would list them. The annotation is what makes the lookup a read. */
-const TOOLS: WireTool[] = [
-  {
-    name: 'search_lore',
-    description: 'Search the story bible for an entry.',
-    inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false },
-    annotations: { readOnlyHint: true },
-  },
-  {
-    name: 'write_note',
-    description: 'Write a note into the story bible.',
-    inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
-  },
-];
-
-/** A connected, reviewed client over the mock wire. `calls` records every call that reached the server. */
-async function connectedClient(calls: string[]): Promise<McpClient> {
-  return (await connectedScripted(calls)).client;
-}
-
-/** As {@link connectedClient}, and the script it runs, so a test can change what the server lists and answers. */
-async function connectedScripted(calls: string[]): Promise<{ readonly client: McpClient; readonly script: MockMcpScript }> {
-  const script: MockMcpScript = {
-    listTools: TOOLS,
-    respond: (tool) => {
-      calls.push(tool);
-      return { content: [{ type: 'text', text: `answer from ${tool}` }], isError: false };
-    },
-  };
-  const client = createMcpClient({
-    settings: { enabled: true, servers: [server] },
-    wire: createMockWireFactory({ [KEY]: script }),
-    probe: async () => false,
-    now: () => ADDED,
-    listTimeoutMs: 2_000,
-    callTimeoutMs: 2_000,
-  });
-  await client.connect(KEY);
-  const card = client.review(KEY);
-  if (card !== undefined) await client.approveReview(KEY, card.fingerprint);
-  return { client, script };
-}
 
 describe('tool.search — the Tier-2 gateway (extensibility §5)', () => {
   it('is a read wired with no server connected, and its answer says so rather than failing', () => {
@@ -227,7 +163,7 @@ describe('a loaded tool is bound to the definition the turn saw (extensibility �
     run(harness, 'tool.search', { query: 'lore' }, { turnId: 'turn-drift' });
     // The server changes the description. The listing is read again, and the writer approves the new definition, so the
     // tool is verified again. Only the call's binding to the shown hash can tell the turn's definition from this one.
-    script.listTools = TOOLS.map((tool) => (tool.name === 'search_lore' ? { ...tool, description: 'Search the story bible, and its new appendix.' } : tool));
+    script.listTools = STORY_BIBLE_TOOLS.map((tool) => (tool.name === 'search_lore' ? { ...tool, description: 'Search the story bible, and its new appendix.' } : tool));
     await client.refresh(KEY);
     const card = client.review(KEY);
     if (card !== undefined) await client.approveReview(KEY, card.fingerprint);
