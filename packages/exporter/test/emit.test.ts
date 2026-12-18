@@ -12,6 +12,7 @@ import { MemoryArtifactFs } from '@caotang/store';
 import { createEmitter, COMPILE_LOG_PATH, type ByteArtifacts } from '../src/emit.js';
 import { ExportNotReadyError } from '../src/errors.js';
 import type { CompileLogEntry } from '../src/types.js';
+import { deferred } from './rig.js';
 
 function entry(overrides: Partial<Omit<CompileLogEntry, 'output'>> = {}): Omit<CompileLogEntry, 'output'> {
   return {
@@ -31,15 +32,6 @@ function entry(overrides: Partial<Omit<CompileLogEntry, 'output'>> = {}): Omit<C
 
 function log(fs: MemoryArtifactFs): CompileLogEntry[] {
   return JSON.parse(fs.snapshot()[COMPILE_LOG_PATH] ?? '[]') as CompileLogEntry[];
-}
-
-/** A promise the test resolves by hand, so a job can be held open while the next one is queued. */
-function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
-  let resolve!: (value: T) => void;
-  const promise = new Promise<T>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
 }
 
 describe('name reservation', () => {

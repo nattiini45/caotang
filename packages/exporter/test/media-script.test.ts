@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 import { MediaRefusedError, renderMedia, type MediaRequest } from '../src/index.js';
 import { MEDIA_IDS, makeMediaProject } from './media-fixture.js';
+import { mediaRequest } from './rig.js';
 import { nodeById, type ProjectState } from '@caotang/store';
 
 const ANNA = 'c_ANNA000001';
@@ -37,23 +38,8 @@ function withAnna(state: ProjectState): ProjectState {
   return state;
 }
 
-function requestFor(state: ProjectState, format: MediaRequest['format'], extra: Partial<MediaRequest> = {}): MediaRequest {
-  return {
-    state,
-    format,
-    includeRootIds: ['manuscript'],
-    title: 'The Lighthouse Keeper',
-    author: '',
-    date: '2026-10-02',
-    titlePage: false,
-    base: 'Lighthouse',
-    assets: new Map(),
-    ...extra,
-  };
-}
-
 function csvLines(state: ProjectState, extra: Partial<MediaRequest> = {}): string[] {
-  const output = renderMedia(requestFor(state, 'dialogue-csv', extra));
+  const output = renderMedia(mediaRequest(state, 'dialogue-csv', extra));
   return (output.files[0]?.text ?? '').split('\r\n').filter((line) => line !== '');
 }
 
@@ -74,9 +60,9 @@ describe('dialogue-csv: the character limit reaches the table', () => {
 
   it('refuses a limit that is not a whole number above zero, and names it', () => {
     for (const bad of [0, -3, 1.5]) {
-      expect(() => renderMedia(requestFor(makeMediaProject(), 'dialogue-csv', { charLimit: bad }))).toThrow(MediaRefusedError);
+      expect(() => renderMedia(mediaRequest(makeMediaProject(), 'dialogue-csv', { charLimit: bad }))).toThrow(MediaRefusedError);
     }
-    expect(() => renderMedia(requestFor(makeMediaProject(), 'dialogue-csv', { charLimit: 0 }))).toThrow(
+    expect(() => renderMedia(mediaRequest(makeMediaProject(), 'dialogue-csv', { charLimit: 0 }))).toThrow(
       'whole number above zero, got 0',
     );
   });
@@ -101,7 +87,7 @@ describe('dialogue-csv: a container\'s own settings', () => {
     const container = nodeById(state, MEDIA_IDS.innkeeper);
     if (container === undefined) throw new Error('the fixture has no innkeeper container');
     container.dialogue = { engineTarget: 'twine', autoLineIds: 'yes' };
-    const output = renderMedia(requestFor(state, 'dialogue-csv'));
+    const output = renderMedia(mediaRequest(state, 'dialogue-csv'));
     expect(output.files[0]?.text).toContain('l_0000000001');
     expect(output.notes).toEqual(
       expect.arrayContaining([
@@ -118,12 +104,12 @@ describe('fountain: a section\'s synopsis is written under its heading', () => {
     const script = nodeById(state, MEDIA_IDS.script);
     if (script === undefined) throw new Error('the fixture has no script folder');
     script.synopsis = 'The first night.';
-    const output = renderMedia(requestFor(state, 'fountain'));
+    const output = renderMedia(mediaRequest(state, 'fountain'));
     expect(output.files[0]?.text).toContain('# Script\n= The first night.\n\nINT. KITCHEN - DAY');
   });
 
   it('writes a folder with no synopsis exactly as the heading it always had', () => {
-    const output = renderMedia(requestFor(makeMediaProject(), 'fountain'));
+    const output = renderMedia(mediaRequest(makeMediaProject(), 'fountain'));
     expect(output.files[0]?.text).toContain('# Script\n\nINT. KITCHEN - DAY');
   });
 });

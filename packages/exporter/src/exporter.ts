@@ -19,51 +19,55 @@
  */
 
 import { ApplyRefusal, DEFAULT_RECIPE_NAME, type CommandError } from '@caotang/bus';
-import { ArtifactNotFoundError, EXPORTS_DIR, FIXED_ROOT_IDS, identifierUrn, type ArtifactFs, type ProjectState } from '@caotang/store';
-import { PDF_MIME, type PdfFontLoaders } from '@caotang/screenplay';
+import { ArtifactNotFoundError, identifierUrn, type ArtifactFs, type ProjectState } from '@caotang/store';
 import type { AssetRecord } from '@caotang/video-prompt-pack';
 import type { ComicLetteringFontLoader, FontLoader } from '@caotang/pdf-fonts';
-import { extensionOfMime, isAssetId, planPicture, finishPassthrough, sniffPicture, PictureRefusal, type ProcessPicture, type PictureBytes } from '@caotang/pictures';
+import type { ProcessPicture } from '@caotang/pictures';
+import type { StyleFileReader } from '@caotang/csl';
 import type { PictureTranscoder } from './render-contact-sheet.js';
 import type { IndicFontLoaders } from './indic-font.js';
-import { CBZ_MIME, type ComicRasterizer } from './comic-raster.js';
-import { parseProse, type ImageRef } from './prose.js';
-import { figureSourcesOf, formatBytes, resolveFigures, usedAssetFilesOf, type FigureHost, type FigurePack, type FigureRecord } from './figures.js';
-import { copySpec, docxSpec, epubCoverSpec, epubSpec, profileForSource, type FigureTargetSpec } from './picture-profile.js';
-import { createEmitter, isSkippedRendered, splitRendered, type ByteArtifacts, type Emitter, type EmitFailure, type RenderedContents } from './emit.js';
+import type { ComicRasterizer } from './comic-raster.js';
+import { createEmitter, isSkippedRendered, splitRendered, type ByteArtifacts, type Emitter, type EmitFailure } from './emit.js';
 import type { ExportJob } from './export-job.js';
+import { publishBusPlan, requestOfDispatch, type ExportDispatch } from './bus.js';
 import {
   ExportUnavailableError,
   MediaRefusedError,
   NoPersistentIdentifierError,
   UnknownExportFormatError,
   UnknownRecipeError,
-  UnknownSelectionNodeError,
 } from './errors.js';
 import { flatten, type FlattenResult } from './flatten.js';
+import { artifactName, hasTextProof, isBinaryFormat, readsImages } from './format-registry.js';
 import { SCENE_STYLE_ROWS, droppedStyleNotes, type SceneStyleRow } from './scene-style.js';
-import { imageSizeOf } from './image-size.js';
 import type { CoherenceReportWords } from './coherence-report.js';
-import { renderMedia, type MediaFile } from './media.js';
-import { bibliographyHeading, boilerplateFor } from './boilerplate.js';
-import { citationPlanOf, readsCitations, renderCompileCitations, rewriteInputBlocks, type CitationPlan } from './citations.js';
-import type { StyleFileReader } from '@caotang/csl';
-import { renderDocx, DOCX_MIME } from './render-docx.js';
-import { renderEpub, EPUB_MIME, type EpubCover, type EpubInput } from './render-epub.js';
-import { XLSX_MIME } from './render-xlsx.js';
-import { renderHtmlArticle, type PublishMeta } from './render-html.js';
-import { renderAtom, renderRss, type FeedItem } from './render-feed.js';
-import { renderMarkdown, renderText } from './render-text.js';
+import { renderMedia } from './media.js';
+import { definedOf, pdfFontLoaders } from './media/shared.js';
+import { boilerplateFor } from './boilerplate.js';
+import { citationPlanOf, readsCitations } from './citations.js';
+import {
+  coverSourceOf,
+  feedPlanOf,
+  htmlPlanOf,
+  outputTitle,
+  picturesPlanOf,
+  requireKnownNodes,
+  type BusPlan,
+  type CompilePlan,
+  type EpubFacts,
+  type MediaPlan,
+  type PlanRequest,
+  type ProsePdfPlan,
+  type RenderedFile,
+} from './plan.js';
+import { proseFilesOf } from './prose-render.js';
 import type { RenderInput } from './render-input.js';
-import { drawProsePdf, layoutProsePdf, prepareProsePdf, type ProsePdfOptions } from './render-prose-pdf.js';
+import { layoutProsePdf, type ProsePdfOptions } from './render-prose-pdf.js';
 import { DEFAULT_TEMPLATE_ID, fileStem, resolveTemplate, type ExportTemplate } from './template.js';
 import {
-  hasTextProof,
-  isBinaryFormat,
   isExportFormat,
   isMediaFormat,
   type CompileLogEntry,
-  type ExportCommandDigest,
   type ExportCommandOutcome,
   type ExportCommandPortShape,
   type ExportCommandRequest,
@@ -73,15 +77,14 @@ import {
   type ExportPreviewRequest,
   type ExportMetadataInput,
   type ExportRecipe,
-  type CompileOptions,
-  type FlatBlock,
   type ExportResult,
-  type ExportSelection,
   type Exporter,
   type ExporterClock,
   type MediaFormat,
-  type PictureExportMode,
 } from './types.js';
+
+export { EXPORT_MIME } from './format-registry.js';
+export type { ExportDispatch } from './bus.js';
 
 export interface ExporterOptions {
   /** The project being compiled, read at each call — the state changes between commands. */
@@ -197,12 +200,6 @@ export interface ExporterOptions {
   readonly readCitationStyle?: StyleFileReader;
 }
 
-/** A bus export command as a caller dispatches it: its name, and the params the bus validated for it. */
-export interface ExportDispatch {
-  readonly name: 'export.compile' | 'export.compileSelection';
-  readonly params: Readonly<Record<string, unknown>>;
-}
-
 /** The exporter as a service: the §4 interface, plus what an app needs to run it. */
 export interface ExporterService extends Exporter {
   /** Resolves once `exports/` has been listed. The bus port refuses until then. */
@@ -224,25 +221,6 @@ export interface ExporterService extends Exporter {
   refusalOf(state: ProjectState, dispatch: ExportDispatch, at: number): CommandError | undefined;
 }
 
-/**
- * The port request a bus export dispatch makes. This is the mapping the store's export applies make (store commands.ts): a whole-manuscript
- * command names the manuscript and passes its recipe through, and a part command names its nodes. The params are the bus's, already checked.
- */
-function requestOfDispatch(dispatch: ExportDispatch, at: number): ExportCommandRequest {
-  const params = dispatch.params;
-  const selection: ExportCommandRequest['selection'] =
-    dispatch.name === 'export.compileSelection'
-      ? { kind: 'nodes', includeRootIds: Array.isArray(params['includeRootIds']) ? params['includeRootIds'].map(String) : [] }
-      : { kind: 'manuscript' };
-  return {
-    selection,
-    format: String(params['format']),
-    ...(typeof params['recipeName'] === 'string' ? { recipeName: params['recipeName'] } : {}),
-    ...(typeof params['templateId'] === 'string' ? { templateId: params['templateId'] } : {}),
-    at,
-  };
-}
-
 /** The recipe a project that predates recipes holds (exporter.md §4). Its name is the bus's, which the bus checks an export against. */
 const DEFAULT_RECIPE: ExportRecipe = {
   name: DEFAULT_RECIPE_NAME,
@@ -252,96 +230,7 @@ const DEFAULT_RECIPE: ExportRecipe = {
   options: {},
 };
 
-/** The extension each format's artifact takes. A prompt pack's canonical artifact is its JSON. */
-const EXTENSION: Record<ExportFormat, string> = {
-  md: 'md',
-  txt: 'txt',
-  docx: 'docx',
-  epub: 'epub',
-  fountain: 'fountain',
-  fdx: 'fdx',
-  'ink-json': 'json',
-  'dialogue-csv': 'csv',
-  'shot-list-csv': 'csv',
-  promptpack: 'json',
-  'coherence-md': 'md',
-  'coherence-json': 'json',
-  'dialogue-xlsx': 'xlsx',
-  'shot-list-xlsx': 'xlsx',
-  pdf: 'pdf',
-  'contact-sheet-pdf': 'pdf',
-  'comic-pdf': 'pdf',
-  'timeline-csv': 'csv',
-  'timeline-xlsx': 'xlsx',
-  'timeline-svg': 'svg',
-  'timeline-pdf': 'pdf',
-  cbz: 'cbz',
-  'comic-epub': 'epub',
-  'vo-script-csv': 'csv',
-  'vo-script-xlsx': 'xlsx',
-  'show-notes': 'md',
-  'transcript-md': 'md',
-  teleprompter: 'txt',
-  vtt: 'vtt',
-  'chapters-json': 'json',
-  html: 'html',
-  rss: 'rss.xml',
-  atom: 'atom.xml',
-  'podcast-rss': 'rss.xml',
-  'prose-pdf': 'pdf',
-};
-
-/**
- * The MIME type each format's artifact carries. Exported so that a UI offering a format reads its type from here,
- * rather than keeping a table of its own that can fall behind `EXPORT_FORMATS`.
- */
-export const EXPORT_MIME: Readonly<Record<ExportFormat, string>> = {
-  md: 'text/markdown;charset=utf-8',
-  txt: 'text/plain;charset=utf-8',
-  docx: DOCX_MIME,
-  epub: EPUB_MIME,
-  fountain: 'text/plain;charset=utf-8',
-  fdx: 'application/xml',
-  'ink-json': 'application/json',
-  'dialogue-csv': 'text/csv;charset=utf-8',
-  'shot-list-csv': 'text/csv;charset=utf-8',
-  promptpack: 'application/json',
-  'coherence-md': 'text/markdown;charset=utf-8',
-  'coherence-json': 'application/json',
-  'dialogue-xlsx': XLSX_MIME,
-  'shot-list-xlsx': XLSX_MIME,
-  pdf: PDF_MIME,
-  'contact-sheet-pdf': PDF_MIME,
-  'comic-pdf': PDF_MIME,
-  'timeline-csv': 'text/csv;charset=utf-8',
-  'timeline-xlsx': XLSX_MIME,
-  'timeline-svg': 'image/svg+xml',
-  'timeline-pdf': PDF_MIME,
-  cbz: CBZ_MIME,
-  'comic-epub': EPUB_MIME,
-  'vo-script-csv': 'text/csv;charset=utf-8',
-  'vo-script-xlsx': XLSX_MIME,
-  'show-notes': 'text/markdown;charset=utf-8',
-  'transcript-md': 'text/markdown;charset=utf-8',
-  teleprompter: 'text/plain;charset=utf-8',
-  vtt: 'text/vtt;charset=utf-8',
-  'chapters-json': 'application/json+chapters',
-  html: 'text/html;charset=utf-8',
-  rss: 'application/rss+xml',
-  atom: 'application/atom+xml',
-  'podcast-rss': 'application/rss+xml',
-  'prose-pdf': PDF_MIME,
-};
-
 const NO_ASSETS: ReadonlyMap<string, AssetRecord> = new Map();
-
-/**
- * Whether a media format names the project's stored images: the shot list's image column, the prompt pack's references and the
- * contact sheet's pictures.
- */
-function readsImages(format: MediaFormat): boolean {
-  return format === 'shot-list-csv' || format === 'shot-list-xlsx' || format === 'promptpack' || format === 'contact-sheet-pdf' || format === 'comic-pdf' || format === 'cbz' || format === 'comic-epub';
-}
 
 const systemClock: ExporterClock = { now: () => Date.now() };
 
@@ -379,62 +268,6 @@ export function createExporter(options: ExporterOptions): ExporterService {
     artifacts: options.artifacts,
     ...(options.bytes === undefined ? {} : { bytes: options.bytes }),
   });
-
-  /**
-   * The picture half of a prose plan (pictures.md §4): the mode the recipe asks for, the assets folder a Markdown copy
-   * writes, and the resolution plan the render runs. A mode the format does not read is honoured as its nearest mode and
-   * named in the log, so a recipe saved for one format compiles under another without losing its meaning.
-   */
-  const picturesPlanOf = (
-    state: ProjectState,
-    request: PlanRequest,
-    blocks: readonly FlatBlock[],
-    base: string,
-  ): { readonly mode?: PictureExportMode; readonly assetsDir?: string; readonly notes: string[]; readonly plan?: ProsePictures } => {
-    const format = request.format;
-    if (format !== 'md' && format !== 'txt' && format !== 'docx' && format !== 'epub') return { notes: [] };
-    const asked = request.options.pictures;
-    let mode: PictureExportMode;
-    const notes: string[] = [];
-    if (format === 'md') {
-      if (asked === undefined || asked === 'copy' || asked === 'link' || asked === 'drop') mode = asked ?? 'copy';
-      else {
-        mode = 'drop';
-        notes.push(`md: the pictures option '${asked}' is a plain-text one, so the pictures are left out with their text in their place`);
-      }
-    } else if (format === 'txt') {
-      if (asked === undefined || asked === 'placeholder' || asked === 'drop') mode = asked ?? 'placeholder';
-      else {
-        mode = 'placeholder';
-        notes.push(`txt: the pictures option '${asked}' is a Markdown one, so a [Picture: …] line is written for each picture`);
-      }
-    } else {
-      mode = 'placeholder';
-    }
-    const keepMetadata = request.options.keepPictureMetadata ?? false;
-    let spec: FigureTargetSpec & { readonly embed: boolean };
-    if (format === 'epub') {
-      spec = { ...epubSpec({ maxPx: request.options.epubImageMaxPx, keepWebp: request.options.epubKeepWebp, keepMetadata }), embed: true };
-    } else if (format === 'docx') {
-      spec = { ...docxSpec({ keepMetadata }), embed: true };
-    } else if (format === 'md' && mode === 'copy') {
-      spec = { ...copySpec({ keepMetadata }), embed: true };
-    } else {
-      spec = { ...copySpec({ keepMetadata }), embed: false };
-    }
-    const records = new Map<string, FigureRecord>();
-    for (const record of state.manifest.assets ?? []) {
-      if (typeof record?.id === 'string' && isAssetId(record.id)) records.set(record.id, record as FigureRecord);
-    }
-    const plan: ProsePictures = {
-      mode,
-      ...(format === 'md' && mode === 'copy' ? { assetsDir: `${base}.assets` } : {}),
-      spec,
-      host: { readAsset, process: options.processPicture, records },
-      refs: figureSourcesOf(blocks),
-    };
-    return { mode, ...(plan.assetsDir === undefined ? {} : { assetsDir: plan.assetsDir }), notes, plan };
-  };
 
   /**
    * Everything a compile needs that can be known without awaiting. A media compile renders here too, so its gates
@@ -499,7 +332,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
 
     // The pictures the bodies place (pictures.md §4): the mode, the assets folder a copy writes beside the file, and the
     // resolution plan (the host, the target's profile and the placements) the render runs.
-    const pictures = picturesPlanOf(state, request, flat.blocks, request.base);
+    const pictures = picturesPlanOf(state, request, flat.blocks, { readAsset, process: options.processPicture });
     notes.push(...pictures.notes);
 
     // The bodies' `[@key]` citations (csl.md §14): the recipe names one style, the plan records it with the codex's sources, and
@@ -528,10 +361,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
     if (request.format === 'prose-pdf') {
       const pdfOpts: ProsePdfOptions = {
         ...(metadata.language === undefined ? {} : { language: metadata.language }),
-        ...(request.options.pageSize === undefined ? {} : { pageSize: request.options.pageSize }),
-        ...(request.options.scriptFont === undefined ? {} : { scriptFont: request.options.scriptFont }),
-        ...(request.options.colourEmoji === undefined ? {} : { colourEmoji: request.options.colourEmoji }),
-        ...(request.options.notes === undefined ? {} : { notes: request.options.notes }),
+        ...definedOf(request.options, ['pageSize', 'scriptFont', 'colourEmoji', 'notes']),
         ...(request.options.pdfProfile === undefined ? {} : { profile: request.options.pdfProfile }),
       };
       // PDF/A embeds every font it names, so the base-14 Courier cannot write it (exporter.md §3).
@@ -543,15 +373,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
         throw new MediaRefusedError('prose-pdf', ['the selection holds no text that prints, so there is nothing to print']);
       }
       notes.push(...layout.notes);
-      const loaders: PdfFontLoaders = {
-        ...(options.loadFallbackFont === undefined ? {} : { cjk: options.loadFallbackFont }),
-        ...(options.loadEmojiFont === undefined ? {} : { emoji: options.loadEmojiFont }),
-        ...(options.loadColourEmoji === undefined ? {} : { colourEmoji: options.loadColourEmoji }),
-        ...(options.loadArabicFont === undefined ? {} : { arabic: options.loadArabicFont }),
-        ...(options.loadHebrewFont === undefined ? {} : { hebrew: options.loadHebrewFont }),
-        ...(options.loadIndicFonts === undefined ? {} : { indic: options.loadIndicFonts }),
-      };
-      prosePdf = { opts: pdfOpts, layout, loaders };
+      prosePdf = { opts: pdfOpts, layout, loaders: pdfFontLoaders(options) };
     }
 
     const entry: Omit<CompileLogEntry, 'output'> = {
@@ -640,36 +462,41 @@ export function createExporter(options: ExporterOptions): ExporterService {
       charLimit: request.options.charLimit ?? null,
       // The teleprompter's wrap width in characters (av-script.md §5). Absent is the compile's own default. Only `teleprompter` reads it.
       teleprompterWidth: request.options.teleprompterWidth ?? null,
-      // The screenplay PDF's scene numbers and continuation marks (screenplay.md §5.3). Only `pdf` reads them.
-      ...(request.options.sceneNumbers === undefined ? {} : { sceneNumbers: request.options.sceneNumbers }),
-      ...(request.options.continued === undefined ? {} : { continued: request.options.continued }),
       // Only the shot list (CSV or XLSX) and the prompt pack name stored images, so only they ask for them: a folder whose images
       // cannot be listed refuses those three formats, and a script or a dialogue table still compiles.
       assets: readsImages(common.format) ? (options.assets?.(state) ?? NO_ASSETS) : NO_ASSETS,
       // The contact sheet reads its pictures' bytes when its file renders, from the same store the cover is read from.
       readAsset,
-      ...(request.options.pageSize === undefined ? {} : { pageSize: request.options.pageSize }),
-      ...(request.options.scriptFont === undefined ? {} : { scriptFont: request.options.scriptFont }),
-      ...(request.options.paperFrames === undefined ? {} : { paperFrames: request.options.paperFrames }),
-      ...(request.options.bleed === undefined ? {} : { bleed: request.options.bleed }),
-      ...(request.options.cropMarks === undefined ? {} : { cropMarks: request.options.cropMarks }),
-      ...(request.options.timelinePictures === undefined ? {} : { timelinePictures: request.options.timelinePictures }),
-      ...(options.processPicture === undefined ? {} : { processPicture: options.processPicture }),
-      ...(request.options.readingDirection === undefined ? {} : { readingDirection: request.options.readingDirection }),
-      ...(options.loadComicFont === undefined ? {} : { loadComicFont: options.loadComicFont }),
-      ...(options.rasterizeComic === undefined ? {} : { rasterizeComic: options.rasterizeComic }),
-      ...(options.comicRasterSignal === undefined ? {} : { comicRasterSignal: options.comicRasterSignal }),
+      // The recipe's own options: the screenplay PDF's scene numbers and continuation marks (screenplay.md §5.3), the paper and the
+      // faces, the comic's bleed, crop marks and reading direction, and Colour emoji, whose absence is each format's own default.
+      ...definedOf(request.options, [
+        'sceneNumbers',
+        'continued',
+        'pageSize',
+        'scriptFont',
+        'paperFrames',
+        'bleed',
+        'cropMarks',
+        'timelinePictures',
+        'readingDirection',
+        'colourEmoji',
+      ]),
+      // The host's fonts, picture converters and comic rasterizer.
+      ...definedOf(options, [
+        'processPicture',
+        'loadComicFont',
+        'rasterizeComic',
+        'comicRasterSignal',
+        'loadFallbackFont',
+        'loadBoldFallbackFont',
+        'loadEmojiFont',
+        'loadColourEmoji',
+        'loadArabicFont',
+        'loadHebrewFont',
+        'loadIndicFonts',
+        'transcodePicture',
+      ]),
       ...(common.format !== 'comic-epub' || common.identifier === undefined ? {} : { identifier: common.identifier }),
-      // Colour emoji (screenplay.md §5.3, storyboard.md §6). Absent is each format's own default, which media.ts applies.
-      ...(request.options.colourEmoji === undefined ? {} : { colourEmoji: request.options.colourEmoji }),
-      ...(options.loadFallbackFont === undefined ? {} : { loadFallbackFont: options.loadFallbackFont }),
-      ...(options.loadBoldFallbackFont === undefined ? {} : { loadBoldFallbackFont: options.loadBoldFallbackFont }),
-      ...(options.loadEmojiFont === undefined ? {} : { loadEmojiFont: options.loadEmojiFont }),
-      ...(options.loadColourEmoji === undefined ? {} : { loadColourEmoji: options.loadColourEmoji }),
-      ...(options.loadArabicFont === undefined ? {} : { loadArabicFont: options.loadArabicFont }),
-      ...(options.loadHebrewFont === undefined ? {} : { loadHebrewFont: options.loadHebrewFont }),
-      ...(options.loadIndicFonts === undefined ? {} : { loadIndicFonts: options.loadIndicFonts }),
-      ...(options.transcodePicture === undefined ? {} : { transcodePicture: options.transcodePicture }),
       ...(common.language === undefined ? {} : { language: common.language }),
       ...(options.reportWords === undefined ? {} : { reportWords: options.reportWords() }),
       at: request.at,
@@ -721,7 +548,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
       const files: ExportFile[] = [];
       // A render can add a note the plan could not know (the cover's size, a missing picture), and the log says so as the bus's compile does.
       const notes: string[] = [];
-      for (const file of filesOf(compiled, `${base}.${EXTENSION[format]}`)) {
+      for (const file of filesOf(compiled, base)) {
         const raw = await file.render();
         // A file whose render skipped it (a picture the project does not hold, in a Markdown copy) is not part of the download.
         if (isSkippedRendered(raw)) {
@@ -767,8 +594,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
           ...factsOf(resolved.format, { ...flat, blockCount: flat.blocks.length, tocIncluded, notes }),
         };
       } catch (error) {
-        if (error instanceof ApplyRefusal) return { kind: 'refused', error: error.error };
-        throw error;
+        return { kind: 'refused', error: refusalIn(error) };
       }
     },
 
@@ -781,7 +607,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
         if (!hasTextProof(resolved.format)) return { kind: 'none', format: resolved.format };
         // The compile's own plan and renderer: the Proof is the file the compile would write.
         const compiled = plan(state, { ...resolved.plan, at: clock.now() });
-        const [first, ...rest] = filesOf(compiled, `${resolved.base}.${EXTENSION[resolved.format]}`);
+        const [first, ...rest] = filesOf(compiled, resolved.base);
         if (first === undefined) throw new Error(`the ${resolved.format} compile produced no file`);
         const rendered = splitRendered(await first.render());
         // The compile refuses to write a text format that rendered as bytes (emit.ts), so the Proof does not show it as text either.
@@ -795,8 +621,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
           otherFiles: rest.map((file) => file.name),
         };
       } catch (error) {
-        if (error instanceof ApplyRefusal) return { kind: 'refused', error: error.error };
-        throw error;
+        return { kind: 'refused', error: refusalIn(error) };
       }
     },
 
@@ -819,8 +644,7 @@ export function createExporter(options: ExporterOptions): ExporterService {
         planForBus(state, requestOfDispatch(dispatch, at));
         return undefined;
       } catch (error) {
-        if (error instanceof ApplyRefusal) return error.error;
-        throw error;
+        return refusalIn(error);
       }
     },
   };
@@ -882,118 +706,16 @@ export function createExporter(options: ExporterOptions): ExporterService {
   }
 
   function compileForBus(state: ProjectState, request: ExportCommandRequest): ExportCommandOutcome {
-    const { format, base, compiled } = planForBus(state, request);
-    const entry = { ...compiled.entry, notes: [...compiled.entry.notes, ...(request.notes?.() ?? [])] };
-
-    // The names are reserved together, and only after the plan has accepted the compile: a refused plan reserves nothing.
-    const placed = emitter.reserveGroup(filesOf(compiled, `${base}.${EXTENSION[format]}`));
-    // A slugged article's file name IS its front-matter route: under `frontMatter` an occupied name
-    // cannot take a suffix — `post-2.html` would still declare `permalink: post`. Refuse the route's
-    // collision rather than write a second file claiming it.
-    if (compiled.kind === 'prose' && compiled.format === 'html' && compiled.html?.frontMatter === true) {
-      const articles = compiled.html.articles;
-      const occupied = placed.filter((file, i) => articles[i]?.slugged === true && file.path !== `${EXPORTS_DIR}/${file.name}`);
-      if (occupied.length > 0) {
-        emitter.restoreAll(placed.map((file) => file.path));
-        const names = occupied.slice(0, 3).map((file) => `"${file.name.replace(/\.html$/, '')}"`);
-        throw new MediaRefusedError('html', [
-          `the route ${names.join(', ')} is already taken by an export — a second file would publish the same permalink; remove the older export and compile again`,
-        ]);
-      }
-    }
-    const paths = placed.map((file) => file.path);
-    const job = emitter.publishFiles({
-      files: placed.map((file) => ({ path: file.path, format, render: file.render })),
-      entry,
-    });
-
-    const digest: ExportCommandDigest = {
-      jobId: job.id,
-      status: 'queued',
-      format,
-      output: paths[0] ?? '',
-      chapterCount: compiled.entry.chapterCount,
-      sceneCount: compiled.entry.sceneCount,
-      blockCount: compiled.entry.blockCount,
-      wordCount: compiled.entry.wordCount,
-      skippedDocs: [...compiled.entry.skippedDocs],
-      tocIncluded: compiled.entry.tocIncluded,
-      notes: [...entry.notes],
-      ...(paths.length > 1 ? { outputs: paths } : {}),
-    };
-    return {
-      digest,
-      restoreLabel: `delete ${paths.join(', ')}`,
-      restore: () => emitter.restoreAll(paths),
-    };
+    const busPlan = planForBus(state, request);
+    return publishBusPlan(emitter, busPlan, filesOf(busPlan.compiled, busPlan.base), request.notes?.() ?? []);
   }
 
   /**
-   * The files a plan writes, each with the name it asks for and a way to render it. A prose compile is its artifact,
-   * named by `proseName` and rendered by the format's renderer — plus, for a Markdown copy, one file per used
-   * picture at `<base>.assets/<file>` (pictures.md §4), rendered from the same resolved pack; a media compile's
-   * files are already rendered.
+   * The files a plan writes, each with the name it asks for and a way to render it. A prose compile's files are named under the stem
+   * `base` (`prose-render.ts`); a media compile's files are already named, and its text files already rendered.
    */
-  function filesOf(compiled: CompilePlan, proseName: string): RenderedFile[] {
-    if (compiled.kind === 'prose') {
-      if (compiled.format === 'html' && compiled.html !== undefined) {
-        const html = compiled.html;
-        return html.articles.map((article) => ({
-          name: `${article.name}.html`,
-          mimeType: EXPORT_MIME.html,
-          render: async () => {
-            const notes: string[] = [];
-            const parsed = parseProse(article.body);
-            const text = renderHtmlArticle({
-              title: article.title,
-              blocks: parsed.blocks,
-              ...(parsed.notes.size === 0 ? {} : { notes: parsed.notes }),
-              ...(article.publish === undefined ? {} : { publish: article.publish }),
-              standalone: html.standalone,
-              frontMatter: html.frontMatter,
-              ...(html.css === undefined ? {} : { css: html.css }),
-              lang: html.lang,
-            });
-            return { contents: text, notes };
-          },
-        }));
-      }
-      if ((compiled.format === 'rss' || compiled.format === 'atom') && compiled.feed !== undefined) {
-        const feed = compiled.feed;
-        const at = compiled.at;
-        return [
-          {
-            name: proseName,
-            mimeType: EXPORT_MIME[compiled.format],
-            render: async () => {
-              const rendered =
-                compiled.format === 'rss'
-                  ? renderRss({ siteUrl: feed.siteUrl, channelTitle: feed.channelTitle, ...(feed.channelDescription === undefined ? {} : { channelDescription: feed.channelDescription }), lang: feed.lang, author: feed.author, at, items: feed.items })
-                  : renderAtom({ siteUrl: feed.siteUrl, channelTitle: feed.channelTitle, ...(feed.channelDescription === undefined ? {} : { channelDescription: feed.channelDescription }), lang: feed.lang, author: feed.author, at, items: feed.items });
-              return { contents: rendered.xml, notes: [...rendered.notes] };
-            },
-          },
-        ];
-      }
-      const files: RenderedFile[] = [{ name: proseName, mimeType: EXPORT_MIME[compiled.format], render: () => renderProse(compiled, citationFileReader) }];
-      if (compiled.format === 'md' && compiled.pictures?.mode === 'copy') {
-        for (const file of usedAssetFilesOf(compiled.flat.blocks)) {
-          files.push({
-            name: `${compiled.base}.assets/${file}`,
-            mimeType: mimeOfFileName(file),
-            render: async () => {
-              const pack = await ensureFigurePack(compiled);
-              const image = pack.images.find((candidate) => candidate.name === file);
-              if (image === undefined) {
-                return { skip: true, notes: [`markdown: ${file} is placed in the manuscript but its file is not in assets/, so no copy is written for it`] };
-              }
-              return image.bytes;
-            },
-          });
-        }
-      }
-      return files;
-    }
+  function filesOf(compiled: CompilePlan, base: string): RenderedFile[] {
+    if (compiled.kind === 'prose') return proseFilesOf(compiled, artifactName(base, compiled.format), citationFileReader);
     // A text file is already rendered; a binary file (a spreadsheet, a PDF) renders in the queue, where its engine is loaded.
     return compiled.files.map((file) => ({
       name: file.name,
@@ -1003,281 +725,6 @@ export function createExporter(options: ExporterOptions): ExporterService {
   }
 
   return exporter;
-}
-
-/**
- * The documents an `html` compile writes one file each for (web-publishing.md §3): the flat blocks' scenes, named by
- * the document's slug or its title made safe, each carrying the `publish` record its node holds. Two documents that
- * resolve to the same stem are told apart by a `-2`/`-3` suffix, so the group reservation never sees a duplicate.
- */
-function htmlPlanOf(
-  state: ProjectState,
-  blocks: readonly FlatBlock[],
-  options: CompileOptions,
-  language: string | undefined,
-): HtmlPlan {
-  const taken = new Set<string>();
-  const articles: HtmlArticlePlan[] = [];
-  const frontMatter = options.frontMatter ?? false;
-  const slugs = new Map<string, string>();
-  for (const block of blocks) {
-    if (block.kind !== 'scene') continue;
-    const publish = state.manifest.tree.find((node) => node.id === block.docId)?.publish;
-    const slug = typeof publish?.['slug'] === 'string' && publish['slug'] !== '' ? publish['slug'] : undefined;
-    // A front-matter slug is the route a static site serves the article under: two documents sharing
-    // it would get distinct files but one permalink, so the compile refuses rather than diverging.
-    // Compared exactly — hosts that distinguish `Post` from `post` serve both routes.
-    if (frontMatter && slug !== undefined) {
-      const owner = slugs.get(slug);
-      if (owner !== undefined) {
-        throw new MediaRefusedError('html', [
-          `"${owner}" and "${block.title}" share the slug "${slug}", so their front matter would publish the same permalink`,
-        ]);
-      }
-      slugs.set(slug, block.title);
-    }
-    const stem = fileStem(slug ?? block.title);
-    let name = stem;
-    // Compared without case: two stems that differ only in case share a file on a synced folder.
-    for (let n = 2; taken.has(name.toLowerCase()); n += 1) name = `${stem}-${n}`;
-    // A synced folder holds a file name of at most 255 bytes: the stem, `.html` and a collision
-    // suffix must fit inside it — a name that cannot is refused rather than failing at write time.
-    if (new TextEncoder().encode(`${name}.html`).length > 255) {
-      throw new MediaRefusedError('html', [
-        `"${block.title}" asks for the file "${name}.html", which is more than a folder's 255-byte name limit — shorten the title or the slug`,
-      ]);
-    }
-    taken.add(name.toLowerCase());
-    articles.push({
-      name,
-      docId: block.docId,
-      title: block.title,
-      body: block.body,
-      slugged: slug !== undefined,
-      ...(publish === undefined ? {} : { publish }),
-    });
-  }
-  return {
-    standalone: options.htmlMode !== 'fragment',
-    frontMatter,
-    ...(options.css === undefined || options.css === '' ? {} : { css: options.css }),
-    lang: language ?? 'en',
-    articles,
-  };
-}
-
-/**
- * A feed compile's shape (web-publishing.md §3): the recipe's `siteUrl`, checked to be an absolute `https` address or
- * the compile is refused; the channel from the folder the selection names (the project's name for a fixed root); and
- * every document the flatten kept, drafts among them, in binder order.
- */
-function feedPlanOf(
-  state: ProjectState,
-  format: 'rss' | 'atom',
-  blocks: readonly FlatBlock[],
-  options: CompileOptions,
-  includeRootIds: readonly string[],
-  language: string | undefined,
-): FeedPlan {
-  const siteUrl = options.siteUrl;
-  // The same bar `binder.setPublish` holds a canonical to: a string the WHATWG parser would rewrite
-  // (a control character or space) is refused, then the address must parse as https with a host and
-  // no credentials — the feed's <link> and every entry id are built on it verbatim.
-  const siteOk =
-    typeof siteUrl === 'string' &&
-    ![...siteUrl].some((ch) => ch <= ' ') &&
-    (() => {
-      try {
-        const url = new URL(siteUrl);
-        return url.protocol === 'https:' && url.hostname !== '' && url.username === '' && url.password === '';
-      } catch {
-        return false;
-      }
-    })();
-  if (!siteOk) {
-    throw new MediaRefusedError(format, [
-      'the recipe needs the siteUrl option: the site\'s absolute https address, like https://example.com — set it on the recipe and compile again',
-    ]);
-  }
-  const root = includeRootIds[0] === undefined ? undefined : state.manifest.tree.find((node) => node.id === includeRootIds[0]);
-  const rootIsFixed = root !== undefined && (FIXED_ROOT_IDS as readonly string[]).includes(root.id);
-  const items: FeedItem[] = [];
-  for (const block of blocks) {
-    if (block.kind !== 'scene') continue;
-    const publish = state.manifest.tree.find((node) => node.id === block.docId)?.publish;
-    items.push({
-      docId: block.docId,
-      title: block.title,
-      body: block.body,
-      ...(publish === undefined ? {} : { publish }),
-    });
-  }
-  const channelTitle = root === undefined || rootIsFixed ? state.manifest.project.name : root.title;
-  return {
-    siteUrl,
-    channelTitle,
-    ...(root !== undefined && root.synopsis !== '' ? { channelDescription: root.synopsis } : {}),
-    lang: language ?? 'en',
-    // Atom requires a byline: the recipe's author override, the project's author, then the channel itself.
-    author: options.author ?? state.manifest.project.author ?? channelTitle,
-    items,
-  };
-}
-
-/** The MIME type of an `assets/` file name, from its extension. */
-function mimeOfFileName(file: string): string {
-  const extension = file.slice(file.lastIndexOf('.') + 1);
-  return extension === 'png' ? 'image/png' : extension === 'jpg' ? 'image/jpeg' : extension === 'webp' ? 'image/webp' : 'application/octet-stream';
-}
-
-/** One prose compile's picture resolution, run once however many files the compile writes. */
-function ensureFigurePack(compiled: ProsePlan): Promise<FigurePack> {
-  const pictures = compiled.pictures;
-  if (pictures === undefined) return Promise.resolve({ figures: new Map(), images: [], notes: [] });
-  pictures.pack ??= resolveFigures(pictures.refs, pictures.host, pictures.spec);
-  return pictures.pack;
-}
-
-/**
- * Stage 3's rendering for a prose format. Async as a whole, because the DOCX and EPUB libraries are loaded lazily;
- * the two string renderers are called directly. The figures are resolved here, once per compile, and handed to the
- * renderer with the input; what resolution learns (a missing file, a missing alt, the export's image weight and its
- * five heaviest pictures) goes into the notes, which land in the compile log.
- */
-async function renderProse(compiled: ProsePlan, readCitationStyle: StyleFileReader): Promise<RenderedContents> {
-  const notes: string[] = [];
-  const pack = await ensureFigurePack(compiled);
-  notes.push(...pack.notes);
-  const cited = await citedInput(compiled, notes, readCitationStyle);
-  const input: RenderInput = { ...cited, figures: pack };
-  switch (compiled.format) {
-    case 'md':
-      return { contents: renderMarkdown(input, notes), notes };
-    case 'txt':
-      return { contents: renderText(input), notes };
-    case 'docx':
-      return { contents: await renderDocx(input), notes };
-    case 'epub':
-      return renderEpubArtifactFor(compiled, input, notes);
-    case 'prose-pdf':
-      return renderProsePdfFor(compiled, input, notes);
-    default:
-      throw new Error(`"${compiled.format}" is not a prose format, so it has no prose renderer`);
-  }
-}
-
-/**
- * The compile's scenes with their `[@key]` citations rendered (csl.md §14), and the bibliography the format appends. The style and
- * its locale files are loaded through the host's reader once, and every format then sees the same bodies — so a note style's
- * markers are the footnote definitions the prose pipeline reads back, whichever file is written.
- *
- * A compile with no citation style, or whose bodies write no citation, is handed back unchanged and the `csl` package is never
- * loaded.
- */
-async function citedInput(compiled: ProsePlan, notes: string[], readCitationStyle: StyleFileReader): Promise<RenderInput> {
-  const plan = compiled.citations;
-  if (plan === undefined) return compiled.input;
-  const rendered = await renderCompileCitations(compiled.input.blocks, {
-    plan,
-    read: readCitationStyle,
-    // A note style's markers number through the book, and the notes the bodies already carry come first.
-    firstNote: 1,
-  });
-  notes.push(...rendered.notes);
-  if (rendered.bibliography === '') return rewriteInputBlocks(compiled.input, rendered.bodies);
-  const boilerplate = compiled.input.boilerplate ?? boilerplateFor(undefined);
-  return rewriteInputBlocks(compiled.input, rendered.bodies, {
-    heading: bibliographyHeading(boilerplate),
-    markdown: rendered.bibliography,
-  });
-}
-
-/** The prose PDF's render: the fonts load now, the layout the plan kept is recomputed against the measured text. */
-async function renderProsePdfFor(compiled: ProsePlan, input: RenderInput, notes: string[]): Promise<{ readonly contents: Uint8Array; readonly notes: readonly string[] }> {
-  if (compiled.prosePdf === undefined) throw new Error('a prose PDF reached the renderer without its plan');
-  const prepared = await prepareProsePdf(input, compiled.prosePdf.opts, compiled.prosePdf.loaders);
-  notes.push(...prepared.colourNotes);
-  return { contents: drawProsePdf(prepared), notes };
-}
-
-async function renderEpubArtifactFor(compiled: ProsePlan, input: RenderInput, notes: string[]): Promise<{ readonly contents: Uint8Array; readonly notes: readonly string[] }> {
-  // plan() refuses an EPUB with no identifier, so reaching here without one is a defect.
-  if (compiled.epub === undefined) throw new Error('an EPUB reached the renderer without its planned identifier');
-  const at = new Date(compiled.at);
-  const named = compiled.epub.cover !== undefined;
-  const raw = compiled.epub.cover === undefined ? undefined : await compiled.epub.cover.read();
-  // The cover takes the same transcode as the figures (pictures.md §4): ≤ 1600 px, flattened, sRGB, stripped, WebP
-  // converted unless the writer opted in. A cover the host cannot prepare is left out with a note, as a missing one is.
-  const cover = raw === undefined ? undefined : await coverForEpub(raw, compiled, notes);
-  const epubInput: EpubInput = {
-    ...input,
-    language: compiled.epub.language,
-    identifier: compiled.epub.identifier,
-    ...(compiled.epub.isbn === undefined ? {} : { isbn: compiled.epub.isbn }),
-    ...(cover === undefined ? {} : { cover }),
-    modified: at.toISOString().replace(/\.\d{3}Z$/, 'Z'),
-    mtime: at,
-  };
-  // A cover the project names but the store does not hold is left out of the book (an EPUB is valid without one), and
-  // the log says so: the writer set a cover, so a silent drop would look like the cover was never read. This is the
-  // named-but-missing case; a project that names no cover (`named` false) is epub-metadata.md's "no cover, no warning".
-  if (cover === undefined) {
-    if (named) notes.push('epub: the project has a cover asset on record but its file is not in assets/, so the book has no cover');
-  } else {
-    notes.push(...coverNotesFor(cover.bytes));
-    notes.push(`epub: the cover weighs ${formatBytes(cover.bytes.length)}`);
-  }
-  return { contents: await renderEpub(epubInput), notes };
-}
-
-/** The cover as the EPUB carries it: transcoded under the EPUB profile, or the stored bytes when nothing is to change. */
-async function coverForEpub(
-  raw: { readonly bytes: Uint8Array; readonly extension: string; readonly mime: string },
-  compiled: ProsePlan,
-  notes: string[],
-): Promise<EpubCover | undefined> {
-  const spec = compiled.pictures?.spec;
-  const sniffed = sniffPicture(raw.bytes);
-  if (spec === undefined || !sniffed.ok) return { extension: raw.extension, mime: raw.mime, bytes: raw.bytes };
-  // The cover is capped at its own 2560 px edge, not the figures' 1600 (picture-profile.ts `epubCoverSpec`).
-  const profile = profileForSource(sniffed.mime, raw.bytes, epubCoverSpec({ keepWebp: spec.keepWebp, keepMetadata: !spec.stripMetadata }));
-  try {
-    const plan = planPicture(raw.bytes, profile);
-    let out: PictureBytes;
-    if (plan.kind === 'passthrough') {
-      out = finishPassthrough(raw.bytes, plan, profile);
-    } else {
-      const process = compiled.pictures?.host.process;
-      if (process === undefined) {
-        throw new PictureRefusal('unsupported-profile', 'This host cannot convert pictures, and the cover needs converting.', 'Open the project in Caotang and export there.');
-      }
-      out = await process({ bytes: raw.bytes, mime: sniffed.mime, width: plan.source.width, height: plan.source.height }, profile);
-    }
-    return { extension: extensionOfMime(out.mime), mime: out.mime, bytes: out.bytes };
-  } catch (error) {
-    if (error instanceof PictureRefusal) {
-      notes.push(`epub: the cover could not be prepared (${error.message}), so the book has no cover`);
-      return undefined;
-    }
-    throw error;
-  }
-}
-
-/** The short side a cover is asked to reach for the big retailers (epub-metadata.md, the retail-distribution gap). */
-const RETAIL_COVER_SHORT_SIDE = 1400;
-
-/**
- * The log note for a cover below the common retail minimum, or none. A cover whose size its header does not give gets no note: the
- * note reports a size that was read, and it does not guess one.
- */
-function coverNotesFor(bytes: Uint8Array): string[] {
-  const size = imageSizeOf(bytes);
-  if (size === undefined) return [];
-  const shortSide = Math.min(size.width, size.height);
-  if (shortSide >= RETAIL_COVER_SHORT_SIDE) return [];
-  return [
-    `epub: cover below common retail minimums (its short side is ${shortSide} px, and retailers usually ask for at least ${RETAIL_COVER_SHORT_SIDE} px)`,
-  ];
 }
 
 /** The facts of a log row that a preview reports: the compile's own numbers, so the two can be set side by side. */
@@ -1297,172 +744,10 @@ function factsOf(
   };
 }
 
-interface PlanRequest {
-  readonly selection: ExportSelection;
-  readonly format: ExportFormat;
-  readonly templateId?: string;
-  readonly options: CompileOptions;
-  readonly recipe: string;
-  /** The file stem a single-file artifact is named by. */
-  readonly base: string;
-  readonly at: number;
-}
-
-/** What every plan carries: the log row it will write, and the title and time it was made at. */
-interface PlanCommon {
-  readonly format: ExportFormat;
-  readonly entry: Omit<CompileLogEntry, 'output'>;
-  readonly title: string;
-  readonly at: number;
-}
-
-/** A prose compile: the flattened blocks, which stage 3 renders for the format. */
-interface ProsePlan extends PlanCommon {
-  readonly kind: 'prose';
-  readonly input: RenderInput;
-  readonly flat: FlattenResult;
-  /** The file stem the compile's files are named by. */
-  readonly base: string;
-  /** The pictures the bodies place: the host, the target's profile and the placements, resolved once at render. */
-  readonly pictures?: ProsePictures;
-  /** Present for an EPUB only: the identifier and language its package document carries. */
-  readonly epub?: EpubFacts;
-  /** Present for the HTML article only: the documents it writes a file each for, and its recipe options (web-publishing.md §3). */
-  readonly html?: HtmlPlan;
-  /** Present for the feeds only: the channel facts and every document the selection holds, drafts included (web-publishing.md §3). */
-  readonly feed?: FeedPlan;
-  /** Present for the prose PDF only: its recipe options and the layout the plan computed (exporter.md §3). */
-  readonly prosePdf?: ProsePdfPlan;
-  /** Present when the recipe names a citation style and a body writes `[@key]` (csl.md §14). */
-  readonly citations?: CitationPlan;
-}
-
-/** The prose PDF's planned half: the recipe options it reads and the layout the plan's gate refused or accepted. */
-interface ProsePdfPlan {
-  readonly opts: ProsePdfOptions;
-  readonly layout: ReturnType<typeof layoutProsePdf>;
-  /** The host's font loaders, from the service options — the same fields `preparePdf` reads for the screenplay PDF. */
-  readonly loaders: PdfFontLoaders;
-}
-
-/** One feed's shape: the channel facts and the candidate items, drafts among them (the render skips and names them). */
-interface FeedPlan {
-  readonly siteUrl: string;
-  readonly channelTitle: string;
-  readonly channelDescription?: string;
-  readonly lang: string;
-  /** RFC 4287's required byline: the recipe's `author`, the project's author, or the channel title. */
-  readonly author: string;
-  readonly items: readonly FeedItem[];
-}
-
-/** One document's article file, as the html compile knows it from the flat blocks and the manifest. */
-interface HtmlArticlePlan {
-  /** The file stem, unique within the compile: the document's slug, else its title made safe. */
-  readonly name: string;
-  readonly docId: string;
-  readonly title: string;
-  readonly body: string;
-  /** A `publish.slug` set on the document — the article's file name is the route it publishes. */
-  readonly slugged: boolean;
-  /** The document's `publish` record, when it has one (web-publishing.md §2). */
-  readonly publish?: PublishMeta;
-}
-
-/** The HTML article compile's shape: one file per document, under the recipe's frontMatter/htmlMode/css options. */
-interface HtmlPlan {
-  readonly standalone: boolean;
-  readonly frontMatter: boolean;
-  /** The stylesheet address the recipe names, emitted as `<link rel="stylesheet">` (web-publishing.md §3). */
-  readonly css?: string;
-  readonly lang: string;
-  readonly articles: readonly HtmlArticlePlan[];
-}
-
-/** One prose compile's picture resolution: built at plan time (synchronously), run once at render. */
-interface ProsePictures {
-  /** The `pictures` mode this compile runs (`copy`/`link`/`drop` for Markdown, `placeholder`/`drop` for text). */
-  readonly mode: PictureExportMode;
-  /** The Markdown copy's assets folder beside the export: `<base>.assets`. Copy mode only. */
-  readonly assetsDir?: string;
-  /** The target's profile (pictures.md §4) plus whether bytes are embedded at all (plain text embeds none). */
-  readonly spec: FigureTargetSpec & { readonly embed: boolean };
-  /** The project's asset bytes, the host's transcoder and the registry records. */
-  readonly host: FigureHost;
-  /** Every figure placement in the flat blocks, in document order. */
-  readonly refs: readonly ImageRef[];
-  /** Set on first render: one resolution serves every file of the compile. */
-  pack?: Promise<FigurePack>;
-}
-
-
-
-/** A media compile: the files its renderer produced in the plan, each with the name it is written under. */
-interface MediaPlan extends PlanCommon {
-  readonly kind: 'media';
-  readonly files: readonly MediaFile[];
-}
-
-type CompilePlan = ProsePlan | MediaPlan;
-
-/** What a bus compile plans before anything is reserved: the format, the file stem it is named by, and the plan. */
-interface BusPlan {
-  readonly format: ExportFormat;
-  readonly base: string;
-  readonly compiled: CompilePlan;
-}
-
-/** One file a compile writes, before its name is reserved: what it is called, what it is, and how it renders. */
-interface RenderedFile {
-  readonly name: string;
-  readonly mimeType: string;
-  /** Rendering is async for DOCX, EPUB, XLSX and the PDFs, so it runs inside the queue, in order. A text media file is already text. */
-  readonly render: () => Promise<RenderedContents>;
-}
-
-interface EpubFacts {
-  readonly language: string;
-  readonly identifier: string;
-  /** `urn:isbn:` form, when the writer gave one. */
-  readonly isbn?: string;
-  /** The cover, when the project names one that is in `assets/`. Its bytes are read when the EPUB renders. */
-  readonly cover?: CoverSource;
-}
-
-/** A cover the project names: its asset id, and how to read its bytes (asynchronously, inside the queue). */
-interface CoverSource {
-  read(): Promise<{ readonly bytes: Uint8Array; readonly extension: string; readonly mime: string } | undefined>;
-}
-
-/** The three image types an EPUB cover can be, in the order their extensions are probed. */
-const COVER_KINDS = [
-  { extension: 'png', mime: 'image/png' },
-  { extension: 'jpg', mime: 'image/jpeg' },
-  { extension: 'webp', mime: 'image/webp' },
-] as const;
-
-/** The shape of an asset id (storyboard.md §2.2). A cover id that does not have it names no file, so it is ignored. */
-const ASSET_ID = /^a_[0-9A-HJKMNP-TV-Z]{10}$/;
-
-/**
- * The cover a project names, read from its `assets/` store when the EPUB renders. The file's extension is not stored in
- * the manifest, so each image type is probed in turn. A cover the store does not hold is left out, not refused: the book
- * is still a valid EPUB without one (epub-metadata.md: an absent cover emits no cover property).
- */
-function coverSourceOf(
-  readAsset: (path: string) => Promise<Uint8Array | null>,
-  coverAssetId: string | null | undefined,
-): CoverSource | undefined {
-  if (coverAssetId === undefined || coverAssetId === null || !ASSET_ID.test(coverAssetId)) return undefined;
-  return {
-    async read() {
-      for (const kind of COVER_KINDS) {
-        const bytes = await readAsset(`assets/${coverAssetId}.${kind.extension}`);
-        if (bytes !== null) return { bytes, extension: kind.extension, mime: kind.mime };
-      }
-      return undefined;
-    },
-  };
+/** The refusal an apply would get for `error`; anything that is not a refusal is a defect, and it is thrown on. */
+function refusalIn(error: unknown): CommandError {
+  if (error instanceof ApplyRefusal) return error.error;
+  throw error;
 }
 
 /** One file of an artifact port, or `null` when the port does not hold it. */
@@ -1486,30 +771,4 @@ export function localDayOf(at: Date): string {
   const month = String(at.getMonth() + 1).padStart(2, '0');
   const day = String(at.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
-}
-
-/**
- * Refuses a selection that names a node the tree does not hold. The recipe path refuses an unknown node as `not-found`
- * before the plan, and the selection path agrees here: an id that resolves to nothing would otherwise compile a
- * title-page-only artifact and report success. A fixed root (`root`, `manuscript`, `research`) is always a node.
- */
-function requireKnownNodes(state: ProjectState, includeRootIds: readonly string[]): void {
-  const known = new Set(state.manifest.tree.map((node) => node.id));
-  const unknown = includeRootIds.filter((id) => !known.has(id));
-  if (unknown.length > 0) throw new UnknownSelectionNodeError(unknown);
-}
-
-/**
- * The name an artifact is given when no recipe names it. A whole-book compile is the
- * project's title, not the title of the folder it is rooted at ("Manuscript"); a part
- * is named for its one node, or for the project and "(selection)" when there are
- * several.
- */
-function outputTitle(state: ProjectState, includeRootIds: readonly string[], projectTitle: string): string {
-  if (includeRootIds.length === 0) return projectTitle;
-  if (includeRootIds.length > 1) return `${projectTitle} (selection)`;
-  const id = includeRootIds[0];
-  if (id === 'root' || id === 'manuscript') return projectTitle;
-  const node = state.manifest.tree.find((candidate) => candidate.id === id);
-  return node?.title ?? projectTitle;
 }

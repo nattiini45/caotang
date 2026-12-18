@@ -395,7 +395,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(dialogSource).toContain("get 'courier-prime'() {");
     expect(dialogSource).toContain('get courier() {');
     expect(dialogSource).toContain('get cousine() {');
-    expect(read('packages/exporter/src/media.ts')).toContain('...(request.scriptFont === undefined ? {} : { scriptFont: request.scriptFont }),');
+    expect(read('packages/exporter/src/media/screenplay.ts')).toContain('...(request.scriptFont === undefined ? {} : { scriptFont: request.scriptFont }),');
     expect(pdfSection).toContain('Script pages count from 1. The number is printed at the top right from page 2.');
     expect(paginate).toContain('const all = number >= 2 ? [...lines, pageNumberLine(number)] : [...lines];');
     expect(paginate).toContain('x: LAYOUT.textRight - text.length * LAYOUT.charWidth,');
@@ -407,7 +407,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(dialog).toContain('<span className="export-option-label"><Trans>Scene numbers</Trans></span>');
     expect(read('packages/screenplay/src/paginate.ts')).toContain("opts.sceneNumbers ?? 'off'");
     expect(dialog).toContain("sceneNumbers: recipe?.options?.sceneNumbers ?? 'off',");
-    expect(read('packages/exporter/src/media.ts')).toContain("sceneNumbers: request.sceneNumbers ?? 'off',");
+    expect(read('packages/exporter/src/media/screenplay.ts')).toContain("sceneNumbers: request.sceneNumbers ?? 'off',");
     expect(dialog).toContain('return t`Left margin`;');
     expect(dialog).toContain('return t`Right margin`;');
     expect(dialog).toContain('return t`Both margins`;');
@@ -441,8 +441,8 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(guide).toContain("A container set to **Yarn string table (CSV)** goes into a Yarn Spinner strings file, `<name> (dialogue, Yarn).csv`, with Yarn's columns and `line:` ids.");
     expect(guide).toContain('A container with no locale uses the project\'s language. A container with its own locale puts it in the Ink story\'s file name, such as `Tavern.de.ink.json`.');
     expect(read('apps/desktop/src/components/InspectorDialogue.tsx')).toMatch(/get 'yarn-csv'\(\) \{\s*return t`Yarn string table \(CSV\)`;/);
-    const media = read('packages/exporter/src/media.ts');
-    expect(media).toContain('name: `${request.base} (dialogue, Yarn).csv`');
+    const media = read('packages/exporter/src/media/dialogue.ts');
+    expect(media).toContain('textFile(request, `${request.base} (dialogue, Yarn).csv`');
     expect(media).toContain('`${fileStem(title)}.${locale}.ink.json`');
     expect(media).toContain('{ includeLocale: true }');
     expect(read('packages/dialogue/src/table.ts')).toContain("export const YARN_COLUMNS = ['language', 'id', 'text', 'file', 'node', 'lineNumber', 'lock', 'comment'] as const;");
@@ -471,7 +471,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(changelog).toContain('how Yarn Spinner shows it has not been checked.');
     // The trigger list in the guide is the guard's own list, and the Yarn writer applies that guard to its cells.
     expect(read('packages/storyboard/src/render-csv.ts')).toContain("const FORMULA_TRIGGERS: readonly string[] = ['=', '+', '-', '@', '\\t', '\\r'];");
-    expect(read('packages/exporter/src/media.ts')).toContain('return toYarnCsv(rows, { fileOf: titleOf, cell: guardFormula });');
+    expect(read('packages/exporter/src/media/dialogue.ts')).toContain('return toYarnCsv(rows, { fileOf: titleOf, cell: guardFormula });');
     const table = read('packages/dialogue/src/table.ts');
     expect(table).toContain('cell(row.locale),');
     expect(table).toContain('cell(text),');

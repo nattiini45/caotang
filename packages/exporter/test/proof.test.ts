@@ -6,72 +6,17 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type Command,
-  type ExecutionOutcome,
-  type UndoStore,
-} from '@caotang/bus';
-import { createProjectCommandRegistry, MemoryArtifactFs, type ExportRecipe, type ProjectState } from '@caotang/store';
+import type { ProjectState } from '@caotang/store';
 
-import {
-  BINARY_FORMATS,
-  EXPORT_FORMATS,
-  TEXT_PROOF_FORMATS,
-  createExporter,
-  hasTextProof,
-  type ExporterService,
-  type ExportProof,
-  type ExportPreviewRequest,
-} from '../src/index.js';
-import { COMPILED_AT, IDS, makeProject } from './fixture.js';
+import { BINARY_FORMATS, EXPORT_FORMATS, TEXT_PROOF_FORMATS, hasTextProof, type ExportProof, type ExportPreviewRequest } from '../src/index.js';
+import { IDS, makeProject } from './fixture.js';
+import { exporterRig, holdRecipe, outputOf } from './rig.js';
 import { ASSETS, makeMediaProject } from './media-fixture.js';
 
-interface Rig {
-  readonly state: ProjectState;
-  readonly fs: MemoryArtifactFs;
-  readonly exporter: ExporterService;
-  readonly undo: UndoStore;
-  readonly bus: BusContext<ProjectState>;
-  readonly run: (name: Command['name'], params: Record<string, unknown>) => ExecutionOutcome;
-}
-
-let serial = 0;
-
-function rig(state: ProjectState = makeProject()): Rig {
-  const fs = new MemoryArtifactFs();
-  const clock = { now: () => COMPILED_AT };
-  const bytes = { writeBytes: async () => undefined, removeBytes: async () => undefined };
-  const exporter = createExporter({ readState: () => state, artifacts: fs, bytes, clock, assets: () => ASSETS });
-  const registry = createProjectCommandRegistry({ clock, exporter: exporter.commandPort() });
-  const undo: UndoStore = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  const run = (name: Command['name'], params: Record<string, unknown>): ExecutionOutcome => {
-    serial += 1;
-    const command = { id: `cmd_PROF${String(serial).padStart(6, '0')}`, name, params, issuedBy: 'user', createdAt: COMPILED_AT } as Command;
-    const outcome = execute(command, bus, registry);
-    if (!outcome.ok) throw new Error(`refused: ${outcome.error.code}: ${outcome.error.message}`);
-    return outcome.value;
-  };
-  return { state, fs, exporter, undo, bus, run };
-}
-
-function holdRecipe(r: { readonly state: ProjectState }, recipe: ExportRecipe): void {
-  const kept = (r.state.manifest.recipes ?? []).filter((held) => held.name !== recipe.name);
-  r.state.manifest.recipes = [...kept, recipe];
+/** A rig (`rig.ts`) with a byte store and the media pictures; `run` gives back the outcome and throws on a refusal. */
+function rig(state: ProjectState = makeProject()) {
+  const r = exporterRig({ state, bytes: true, assets: () => ASSETS });
+  return { ...r, run: r.runOk };
 }
 
 function textOf(proof: ExportProof) {
@@ -80,10 +25,10 @@ function textOf(proof: ExportProof) {
 }
 
 /** Compiles the request through the bus and gives back the text of the file it wrote first. */
-async function compiled(r: Rig, params: Record<string, unknown>): Promise<string> {
+async function compiled(r: ReturnType<typeof rig>, params: Record<string, unknown>): Promise<string> {
   const outcome = r.run('export.compile', params);
   await r.exporter.idle();
-  const output = (outcome.result as { output: string }).output;
+  const output = outputOf(outcome);
   const text = r.fs.snapshot()[output];
   if (text === undefined) throw new Error(`the compile wrote no ${output}`);
   return text;
@@ -120,7 +65,7 @@ describe('exporter.proof — the file a text compile writes', () => {
     const proof = textOf(await r.exporter.proof({ selection: { kind: 'nodes', includeRootIds: [IDS.chapterOne] }, format: 'txt' }));
     const outcome = r.run('export.compileSelection', { includeRootIds: [IDS.chapterOne], format: 'txt' });
     await r.exporter.idle();
-    expect(proof.text).toBe(r.fs.snapshot()[(outcome.result as { output: string }).output]);
+    expect(proof.text).toBe(r.fs.snapshot()[outputOf(outcome)]);
   });
 
   it('is the Fountain a screenplay compile writes, and names every further file of a compile that writes more than one', async () => {

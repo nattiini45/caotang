@@ -10,88 +10,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type Command,
-  type CommandError,
-  type ExecutionOutcome,
-  type Result,
-  type UndoStore,
-} from '@caotang/bus';
-import { createProjectCommandRegistry, MemoryArtifactFs, type ProjectState } from '@caotang/store';
-import type { ExportRecipe } from '@caotang/store';
-import { createExporter, type ExporterService } from '../src/index.js';
-import { COMPILED_AT, PROJECT_NAME } from './fixture.js';
-import { ASSETS, UNKEYED_INK, BROKEN_INK, makeMediaProject } from './media-fixture.js';
+import type { ProjectState } from '@caotang/store';
+import { PROJECT_NAME } from './fixture.js';
+import { holdRecipe, logRows, mediaRig, okValue, outputOf, refusalOf, type ExporterRig } from './rig.js';
+import { UNKEYED_INK, BROKEN_INK, makeMediaProject } from './media-fixture.js';
 
-type Dispatch = Result<ExecutionOutcome, CommandError>;
+/** The media rig (`rig.ts`) over one project. */
+const rig = (state?: ProjectState): ExporterRig => mediaRig({ state });
 
-interface Rig {
-  readonly state: ProjectState;
-  readonly fs: MemoryArtifactFs;
-  readonly exporter: ExporterService;
-  readonly bus: BusContext<ProjectState>;
-  readonly undo: UndoStore;
-  readonly run: (name: Command['name'], params: Record<string, unknown>) => Dispatch;
-}
-
-let serial = 0;
-
-function rig(state: ProjectState = makeMediaProject()): Rig {
-  const fs = new MemoryArtifactFs();
-  const clock = { now: () => COMPILED_AT };
-  const exporter = createExporter({
-    readState: () => state,
-    artifacts: fs,
-    clock,
-    metadata: () => ({ author: 'Ada Lovelace' }),
-    assets: () => ASSETS,
-  });
-  const registry = createProjectCommandRegistry({ clock, exporter: exporter.commandPort() });
-  const undo: UndoStore = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  const run = (name: Command['name'], params: Record<string, unknown>): Dispatch => {
-    serial += 1;
-    const command = {
-      id: `cmd_MEDIA${String(serial).padStart(6, '0')}`,
-      name,
-      params,
-      issuedBy: 'user',
-      createdAt: COMPILED_AT,
-    } as Command;
-    return execute(command, bus, registry);
-  };
-  return { state, fs, exporter, bus, undo, run };
-}
-
-function okValue(outcome: Dispatch): ExecutionOutcome {
-  if (!outcome.ok) throw new Error(`refused: ${outcome.error.code}: ${outcome.error.message}`);
-  return outcome.value;
-}
-
-function logRows(fs: MemoryArtifactFs): Array<Record<string, unknown>> {
-  return JSON.parse(fs.snapshot()['exports/compile-log.json'] ?? '[]') as Array<Record<string, unknown>>;
-}
-
-
-/** A recipe as the manifest holds it: the exporter reads recipes from the state, and `recipe.save` is what writes them. */
-function holdRecipe(r: { readonly state: ProjectState }, recipe: ExportRecipe): void {
-  const kept = (r.state.manifest.recipes ?? []).filter((held) => held.name !== recipe.name);
-  r.state.manifest.recipes = [...kept, recipe];
-}
 
 describe('a prompt pack through the bus — three artifacts, one compile', () => {
   it('writes the three artifacts, logs one row that names all three, and reports them as outputs', async () => {
@@ -150,7 +76,7 @@ describe('the other media formats through the bus', () => {
     await r.exporter.idle();
 
     const output = `exports/${PROJECT_NAME}.fountain`;
-    expect((outcome.result as { output: string }).output).toBe(output);
+    expect(outputOf(outcome)).toBe(output);
     expect(r.fs.snapshot()[output]).toContain('INT. KITCHEN - DAY');
     expect(logRows(r.fs)[0]).toMatchObject({ format: 'fountain', output });
     expect(logRows(r.fs)[0]).not.toHaveProperty('outputs');
@@ -169,7 +95,7 @@ describe('the other media formats through the bus', () => {
     const outcome = okValue(r.run('export.compile', { format: 'shot-list-csv', recipeName: 'Beta' }));
     await r.exporter.idle();
 
-    expect((outcome.result as { output: string }).output).toBe('exports/Beta (shot list).csv');
+    expect(outputOf(outcome)).toBe('exports/Beta (shot list).csv');
   });
 });
 
@@ -177,13 +103,11 @@ describe('a media refusal through the bus — nothing written, logged or grouped
   it('refuses a dialogue table with an unkeyed row, and writes, logs and groups nothing', async () => {
     const r = rig(makeMediaProject({ innkeeper: UNKEYED_INK }));
     await r.exporter.ready();
-    const outcome = r.run('export.compile', { format: 'dialogue-csv' });
+    const error = refusalOf(r.run('export.compile', { format: 'dialogue-csv' }));
     await r.exporter.idle();
 
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.error.message).toContain('has no line id');
-    expect(outcome.error.message).toContain('Nothing was compiled or written');
+    expect(error.message).toContain('has no line id');
+    expect(error.message).toContain('Nothing was compiled or written');
     expect(r.bus.log.length).toBe(0);
     expect(r.undo.groups()).toHaveLength(0);
     expect(r.fs.snapshot()).toEqual({});
@@ -192,12 +116,10 @@ describe('a media refusal through the bus — nothing written, logged or grouped
   it('refuses an Ink story that does not compile, and writes, logs and groups nothing', async () => {
     const r = rig(makeMediaProject({ innkeeper: BROKEN_INK }));
     await r.exporter.ready();
-    const outcome = r.run('export.compile', { format: 'ink-json' });
+    const error = refusalOf(r.run('export.compile', { format: 'ink-json' }));
     await r.exporter.idle();
 
-    expect(outcome.ok).toBe(false);
-    if (outcome.ok) return;
-    expect(outcome.error.message).toContain('"The innkeeper" does not compile');
+    expect(error.message).toContain('"The innkeeper" does not compile');
     expect(r.bus.log.length).toBe(0);
     expect(r.undo.groups()).toHaveLength(0);
     expect(r.fs.snapshot()).toEqual({});
