@@ -16,7 +16,7 @@ import {
 } from '@caotang/store';
 import { codexEntry } from '@caotang/store/testing';
 import { withResultChecks } from '../src/testing.js';
-import { createHarness, type Harness, type HarnessOptions, type ToolOutcome, type TurnReport } from '../src/index.js';
+import { createHarness, type Harness, type HarnessOptions, type ToolOutcome } from '../src/index.js';
 
 export const OPENED = new Date('2026-10-08T09:00:00.000Z');
 
@@ -180,24 +180,5 @@ export function withScenes(count: number, body: string | ((index: number) => str
       addDocument(state, { parentId: CHAPTER_TWO, title: `Scene ${index}`, body: typeof body === 'string' ? body : body(index), now: OPENED });
     }
     return state;
-  };
-}
-
-/** An applied turn's report with nothing in it, for a test of what reads reports; `extra` sets what the test is about. */
-export function fakeReport(turnId: string, extra: Partial<TurnReport> = {}): TurnReport {
-  return {
-    turnId,
-    status: 'applied',
-    summary: 'done',
-    steps: [],
-    cards: [],
-    trace: [],
-    undoGroupId: `g-${turnId}`,
-    tokens: { promptTokens: 0, completionTokens: 0, requests: 0 },
-    dropped: [],
-    modelCalls: 1,
-    mode: 'ask',
-    budgetUse: { modelCalls: 1, tokens: 0, wordsChanged: 0, documents: 0, steps: 0 },
-    ...extra,
   };
 }

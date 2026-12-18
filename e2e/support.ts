@@ -445,16 +445,6 @@ export async function undoGroupsOf(page: Page): Promise<number> {
   return (await hook(page, 'undoGroups')) ?? 0;
 }
 
-/** The persistence status the save indicator shows, or `null`. */
-export async function saveStateOf(page: Page): Promise<string | null> {
-  return hook(page, 'saveState');
-}
-
-/** The project's own words for codex types. */
-export async function codexTypeLabelsOf(page: Page): Promise<Readonly<Record<string, string>>> {
-  return (await hook(page, 'codexTypeLabels')) ?? {};
-}
-
 /** The picture registry: its records and its placements. */
 export async function picturesOf(page: Page): Promise<HookResult<'pictures'>> {
   return (await hook(page, 'pictures')) ?? { records: [], links: [] };

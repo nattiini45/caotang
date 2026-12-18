@@ -73,8 +73,6 @@ export interface CaotangTestHook {
   tree(): TreeRow[];
   /** A document's body, or `null` when there is no such document. */
   body(docId: string): string | null;
-  /** The persistence status the save indicator shows. */
-  saveState(): string | null;
   /** How many undo groups the session holds. */
   undoGroups(): number;
   /** The project id of the open session, or `null` on the projects screen. */
@@ -157,7 +155,6 @@ export function installTestHook(current: () => ProjectSession | null): void {
       }));
     },
     body: (docId) => current()?.state.documents.get(docId)?.body ?? null,
-    saveState: () => current()?.saveState() ?? null,
     undoGroups: () => current()?.undo.groups().length ?? 0,
     projectId: () => current()?.projectId ?? null,
     codex: () => (current()?.state.manifest.codex ?? []).map((entry) => ({ id: entry.id, name: entry.name, type: entry.type, attachments: [...entry.attachments], ...(entry.visualRefs === undefined ? {} : { visualRefs: [...entry.visualRefs] }), ...(entry.relations === undefined ? {} : { relations: (entry.relations as readonly { targetId: string }[]).map((relation) => ({ targetId: relation.targetId })) }) })),

@@ -62,10 +62,6 @@ export function coherence(sceneMeta: Record<string, SceneMeta>, findings: Findin
   return { ...emptyCoherenceFile(), sceneMeta, findings };
 }
 
-export function sceneList(ids: readonly string[], parent?: string): SceneSpec[] {
-  return ids.map((id) => ({ id, ...(parent !== undefined ? { parent } : {}) }));
-}
-
 export function entry(id: string, name: string, extra: Partial<CodexEntry> = {}): CodexEntry {
   return codexEntry({ id, name, description: `${name}, described.`, createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(), ...extra });
 }
