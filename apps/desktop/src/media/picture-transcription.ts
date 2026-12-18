@@ -24,7 +24,8 @@
  * `ProjectSession.transcribePictures` closes this over the session's `state`, `assets` and browser resize.
  */
 
-import { err, ok, refusal, type CommandError, type Result } from '@caotang/bus';
+import { err, ok, refusal, type CommandError, type CommandErrorCode, type Result } from '@caotang/bus';
+import { messageOf } from '@caotang/ids';
 import { IMAGE_MIMES, imageLimitsFor, type ChatMessage, type ContentPart, type ImagePart, type RouteImageLimits } from '@caotang/gateway';
 import {
   ASSETS_DIR,
@@ -83,6 +84,10 @@ const kib = (bytes: number): string => `${Math.max(1, Math.round(bytes / 1024))}
 
 const DAMAGED_HINT = 'the file is damaged or was replaced outside the app: ask the writer to import the page again in the Pictures board, then stage the plan again';
 
+/** A refusal naming what it is about and what to do next. */
+const refuse = (code: CommandErrorCode, message: string, target: string, correctiveHint: string): Result<never, CommandError> =>
+  err(refusal(code, message, { target, correctiveHint }));
+
 /** The current record of one planned page, from the manifest the state holds now. */
 const recordOf = (state: ProjectState, assetId: string): ReadAssetRecord | undefined =>
   (state.manifest.assets ?? []).find((candidate) => candidate.id === assetId);
@@ -101,116 +106,102 @@ async function preparePage(
 ): Promise<Result<ImagePart, CommandError>> {
   const record = recordOf(state, page.assetId);
   if (record === undefined) {
-    return err(
-      refusal('not-found', `there is no picture "${page.assetId}" in the project any more, so its page was not sent`, {
-        target: page.assetId,
-        correctiveHint: 'the plan is stale: read the ids with pictures.list and stage pictures.transcribe again',
-      }),
+    return refuse(
+      'not-found',
+      `there is no picture "${page.assetId}" in the project any more, so its page was not sent`,
+      page.assetId,
+      'the plan is stale: read the ids with pictures.list and stage pictures.transcribe again',
     );
   }
   const stored = await assets.readBytes(`${ASSETS_DIR}/${page.file}`);
   if (stored === null) {
-    return err(
-      refusal('not-found', `the file of ${page.assetId} (assets/${page.file}) is missing from the project’s assets, so its page was not sent`, {
-        target: page.assetId,
-        correctiveHint: 'ask the writer to relink or re-import the picture in the Pictures board, then stage the plan again',
-      }),
+    return refuse(
+      'not-found',
+      `the file of ${page.assetId} (assets/${page.file}) is missing from the project’s assets, so its page was not sent`,
+      page.assetId,
+      'ask the writer to relink or re-import the picture in the Pictures board, then stage the plan again',
     );
   }
   const sniffed = sniffPicture(stored);
   if (!sniffed.ok) {
-    return err(
-      refusal('io-error', `the bytes of ${page.assetId} in assets/${page.file} are not a readable PNG, JPEG or WebP picture (${sniffed.reason}), so its page was not sent`, {
-        target: page.assetId,
-        correctiveHint: DAMAGED_HINT,
-      }),
+    return refuse(
+      'io-error',
+      `the bytes of ${page.assetId} in assets/${page.file} are not a readable PNG, JPEG or WebP picture (${sniffed.reason}), so its page was not sent`,
+      page.assetId,
+      DAMAGED_HINT,
     );
   }
   if (sniffed.mime !== record.mime) {
-    return err(
-      refusal('io-error', `the bytes of ${page.assetId} are ${sniffed.mime}, not the ${record.mime} its record says, so its page was not sent`, {
-        target: page.assetId,
-        correctiveHint: DAMAGED_HINT,
-      }),
+    return refuse(
+      'io-error',
+      `the bytes of ${page.assetId} are ${sniffed.mime}, not the ${record.mime} its record says, so its page was not sent`,
+      page.assetId,
+      DAMAGED_HINT,
     );
   }
   if (stored.length !== record.bytes) {
-    return err(
-      refusal('io-error', `assets/${page.file} holds ${stored.length} bytes, but the record of ${page.assetId} says ${record.bytes}, so the file changed after it was recorded and its page was not sent`, {
-        target: page.assetId,
-        correctiveHint: DAMAGED_HINT,
-      }),
+    return refuse(
+      'io-error',
+      `assets/${page.file} holds ${stored.length} bytes, but the record of ${page.assetId} says ${record.bytes}, so the file changed after it was recorded and its page was not sent`,
+      page.assetId,
+      DAMAGED_HINT,
     );
   }
   const header = readPictureHeader(stored, sniffed.mime);
   if (!header.ok) {
-    return err(
-      refusal('io-error', `the size of ${page.assetId} could not be read from its file, so its page was not sent`, {
-        target: page.assetId,
-        correctiveHint: DAMAGED_HINT,
-      }),
-    );
+    return refuse('io-error', `the size of ${page.assetId} could not be read from its file, so its page was not sent`, page.assetId, DAMAGED_HINT);
   }
   if (
     (record.width !== undefined && record.width !== header.displayWidth) ||
     (record.height !== undefined && record.height !== header.displayHeight)
   ) {
-    return err(
-      refusal(
-        'io-error',
-        `assets/${page.file} is ${header.displayWidth} × ${header.displayHeight} px, but the record of ${page.assetId} says ${record.width ?? '?'} × ${record.height ?? '?'} px, so the file was replaced and its page was not sent`,
-        { target: page.assetId, correctiveHint: DAMAGED_HINT },
-      ),
+    return refuse(
+      'io-error',
+      `assets/${page.file} is ${header.displayWidth} × ${header.displayHeight} px, but the record of ${page.assetId} says ${record.width ?? '?'} × ${record.height ?? '?'} px, so the file was replaced and its page was not sent`,
+      page.assetId,
+      DAMAGED_HINT,
     );
   }
 
-  let shown = { bytes: stored, mime: sniffed.mime, width: header.displayWidth, height: header.displayHeight };
-  const edge = Math.max(header.displayWidth, header.displayHeight);
-  if (resize !== undefined && edge > TRANSCRIPTION_MAX_EDGE) {
+  let shown: PictureBytes = { bytes: stored, mime: sniffed.mime, width: header.displayWidth, height: header.displayHeight };
+  if (resize !== undefined && Math.max(shown.width, shown.height) > TRANSCRIPTION_MAX_EDGE) {
     let shrunk: PictureBytes;
     try {
-      shrunk = await resize({ bytes: stored, mime: sniffed.mime, width: header.displayWidth, height: header.displayHeight }, TRANSCRIPTION_MAX_EDGE);
+      shrunk = await resize(shown, TRANSCRIPTION_MAX_EDGE);
     } catch (failure) {
-      return err(
-        refusal('io-error', `the page ${page.assetId} could not be resized for sending: ${failure instanceof Error ? failure.message : String(failure)}`, {
-          target: page.assetId,
-          correctiveHint: 'generate again, or import a working copy of the page at or below 1568 px on its long side',
-        }),
+      return refuse(
+        'io-error',
+        `the page ${page.assetId} could not be resized for sending: ${messageOf(failure)}`,
+        page.assetId,
+        'generate again, or import a working copy of the page at or below 1568 px on its long side',
       );
     }
     if (Math.max(shrunk.width, shrunk.height) > TRANSCRIPTION_MAX_EDGE || !IMAGE_MIMES.includes(shrunk.mime)) {
-      return err(
-        refusal('io-error', `the resize of ${page.assetId} came back at ${shrunk.width} × ${shrunk.height} px, over the ${TRANSCRIPTION_MAX_EDGE} px a page may be sent at, so its page was not sent`, {
-          target: page.assetId,
-          correctiveHint: 'import a working copy of the page at or below 1568 px on its long side',
-        }),
+      return refuse(
+        'io-error',
+        `the resize of ${page.assetId} came back at ${shrunk.width} × ${shrunk.height} px, over the ${TRANSCRIPTION_MAX_EDGE} px a page may be sent at, so its page was not sent`,
+        page.assetId,
+        'import a working copy of the page at or below 1568 px on its long side',
       );
     }
     const resniffed = sniffPicture(shrunk.bytes);
     if (!resniffed.ok || resniffed.mime !== shrunk.mime) {
-      return err(
-        refusal('io-error', `the resize of ${page.assetId} returned bytes that are not a readable ${shrunk.mime} picture, so its page was not sent`, {
-          target: page.assetId,
-          correctiveHint: DAMAGED_HINT,
-        }),
+      return refuse(
+        'io-error',
+        `the resize of ${page.assetId} returned bytes that are not a readable ${shrunk.mime} picture, so its page was not sent`,
+        page.assetId,
+        DAMAGED_HINT,
       );
     }
-    shown = { bytes: shrunk.bytes, mime: shrunk.mime, width: shrunk.width, height: shrunk.height };
+    shown = shrunk;
   }
 
   if (shown.bytes.length > limits.maxImageBytes) {
-    return err(
-      refusal(
-        'limit-exceeded',
-        `${page.assetId} is ${kib(shown.bytes.length)} (${shown.bytes.length} bytes) as it would be sent, over the ${kib(limits.maxImageBytes)} one picture may carry on this route, so nothing was sent`,
-        {
-          target: page.assetId,
-          correctiveHint:
-            resize === undefined
-              ? 'open the project in the Caotang app, which resizes pages before sending, or import a copy within the limit'
-              : 'import a smaller copy of the page',
-        },
-      ),
+    return refuse(
+      'limit-exceeded',
+      `${page.assetId} is ${kib(shown.bytes.length)} (${shown.bytes.length} bytes) as it would be sent, over the ${kib(limits.maxImageBytes)} one picture may carry on this route, so nothing was sent`,
+      page.assetId,
+      resize === undefined ? 'open the project in the Caotang app, which resizes pages before sending, or import a copy within the limit' : 'import a smaller copy of the page',
     );
   }
 
@@ -247,7 +238,7 @@ async function attemptBatch(
     reply = await complete(call, messages, undefined, { temperature: TRANSCRIPTION_TEMPERATURE });
   } catch (error) {
     if (error instanceof TurnStopped) throw error;
-    return { ok: false, why: `the provider call failed (${error instanceof Error ? error.message : String(error)})` };
+    return { ok: false, why: `the provider call failed (${messageOf(error)})` };
   }
   if (reply.cut) return { ok: false, why: 'the reply was cut off at the model’s output limit' };
   const parsed = parseTranscriptionReply(reply.text, batch.pages);
@@ -280,15 +271,11 @@ async function runSchedule(
       const pageId = single.pages[0] ?? '';
       const one = await attemptBatch(call, plan, single, prepared);
       if (!one.ok) {
-        return err(
-          refusal(
-            'internal',
-            `the page ${pageId} could not be transcribed even on its own request (${one.why}), so the whole generation was refused and nothing was written`,
-            {
-              target: pageId,
-              correctiveHint: 'run pictures.transcribe again with the same pages — if the provider keeps failing, check the route in Settings › Providers',
-            },
-          ),
+        return refuse(
+          'internal',
+          `the page ${pageId} could not be transcribed even on its own request (${one.why}), so the whole generation was refused and nothing was written`,
+          pageId,
+          'run pictures.transcribe again with the same pages — if the provider keeps failing, check the route in Settings › Providers',
         );
       }
       for (const page of one.pages) texts.set(page.assetId, page.text);
@@ -307,29 +294,24 @@ async function runSchedule(
 export async function runPictureTranscription(input: PictureTranscriptionRunInput): Promise<Result<PictureTranscriptionGeneration, CommandError>> {
   const { plan, model, secondModel, state, assets, resize } = input;
   if (plan.kind !== 'pictures.transcribe') {
-    return err(
-      refusal('invalid-params', `the plan is a "${plan.kind}" plan, not a pictures.transcribe plan, so no page was sent`, {
-        target: 'plan',
-        correctiveHint: 'stage the plan with pictures.transcribe and generate from the approved plan',
-      }),
+    return refuse(
+      'invalid-params',
+      `the plan is a "${plan.kind}" plan, not a pictures.transcribe plan, so no page was sent`,
+      'plan',
+      'stage the plan with pictures.transcribe and generate from the approved plan',
     );
   }
   if (plan.pages.length === 0 || plan.batches.length === 0) {
-    return err(
-      refusal('invalid-params', 'the plan holds no pages, so there is nothing to transcribe', {
-        target: 'assetIds',
-        correctiveHint: 'select at least one handwritten page',
-      }),
-    );
+    return refuse('invalid-params', 'the plan holds no pages, so there is nothing to transcribe', 'assetIds', 'select at least one handwritten page');
   }
   const secondRead = plan.secondRead;
   const secondCall = secondRead === undefined ? undefined : secondModel;
   if (secondRead !== undefined && secondCall === undefined) {
-    return err(
-      refusal('invalid-params', 'the plan names a second read, but no second model call was supplied, so no page was sent on either route', {
-        target: 'secondRead',
-        correctiveHint: 'pin the second read’s route and generate again, or remove secondRead from the plan',
-      }),
+    return refuse(
+      'invalid-params',
+      'the plan names a second read, but no second model call was supplied, so no page was sent on either route',
+      'secondRead',
+      'pin the second read’s route and generate again, or remove secondRead from the plan',
     );
   }
 
@@ -346,25 +328,21 @@ export async function runPictureTranscription(input: PictureTranscriptionRunInpu
   // Precheck every planned request's size before anything is sent: an oversized request is refused, not sent.
   for (const batch of plan.batches) {
     if (batch.pages.length > limits.maxImages) {
-      return err(
-        refusal('limit-exceeded', `a request of ${batch.pages.length} pages is over the ${limits.maxImages} images one request may carry, so nothing was sent`, {
-          target: 'assetIds',
-          correctiveHint: 'transcribe fewer pages at once',
-        }),
+      return refuse(
+        'limit-exceeded',
+        `a request of ${batch.pages.length} pages is over the ${limits.maxImages} images one request may carry, so nothing was sent`,
+        'assetIds',
+        'transcribe fewer pages at once',
       );
     }
     let total = 0;
     for (const assetId of batch.pages) total += prepared.get(assetId)?.size ?? 0;
     if (total > limits.maxTotalBytes) {
-      return err(
-        refusal(
-          'limit-exceeded',
-          `one request of ${batch.pages.length} pages would carry ${kib(total)} (${total} bytes) of images, over the ${kib(limits.maxTotalBytes)} one message may carry on this route, so nothing was sent`,
-          {
-            target: 'assetIds',
-            correctiveHint: 'transcribe fewer pages at once, or open the project in the app so the pages are resized before sending',
-          },
-        ),
+      return refuse(
+        'limit-exceeded',
+        `one request of ${batch.pages.length} pages would carry ${kib(total)} (${total} bytes) of images, over the ${kib(limits.maxTotalBytes)} one message may carry on this route, so nothing was sent`,
+        'assetIds',
+        'transcribe fewer pages at once, or open the project in the app so the pages are resized before sending',
       );
     }
   }
@@ -383,11 +361,11 @@ export async function runPictureTranscription(input: PictureTranscriptionRunInpu
   for (const page of plan.pages) {
     const text = first.value.get(page.assetId);
     if (text === undefined) {
-      return err(
-        refusal('internal', `the page ${page.assetId} came back from the schedule with no text, so the whole generation was refused`, {
-          target: page.assetId,
-          correctiveHint: 'run pictures.transcribe again',
-        }),
+      return refuse(
+        'internal',
+        `the page ${page.assetId} came back from the schedule with no text, so the whole generation was refused`,
+        page.assetId,
+        'run pictures.transcribe again',
       );
     }
     const secondText = second?.get(page.assetId);

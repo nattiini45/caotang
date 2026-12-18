@@ -111,7 +111,9 @@ export function largePhotoQuestionFor(pictures: readonly { readonly bytes: Uint8
  */
 export async function importPictureFiles(session: ProjectSession, files: readonly Readable[], options: PictureImportOptions): Promise<ImportReport> {
   const { pictures, skipped } = await readPictures(files);
-  if (pictures.length === 0) return { status: 'nothing', created: 0, reused: 0, assetIds: [], skipped };
+  const unimported = (status: 'nothing' | 'cancelled' | 'failed', more: Partial<ImportReport> = {}): ImportReport =>
+    ({ status, created: 0, reused: 0, assetIds: [], skipped, ...more });
+  if (pictures.length === 0) return unimported('nothing');
 
   const staged = pictures.map((picture) => session.stagePicture(picture.bytes));
   // The file's own name is the source label, so a picture is called by what the writer chose until they caption it.
@@ -121,6 +123,9 @@ export async function importPictureFiles(session: ProjectSession, files: readonl
     source: { ...options.source, label: (pictures[index]?.name ?? '').slice(0, PICTURE_LIMITS.label) },
   }));
   const letGo = (): void => session.discardStagedPictures(staged);
+  /** The writer's answer to the question, `null` for Cancel, or `undefined` when there is no question to ask. */
+  const answerTo = async (question: LargePhotoQuestion | null): Promise<LargePhotoChoice | null | undefined> =>
+    question === null ? undefined : options.ask(question);
 
   const attempt = async (known?: LargePhotoChoice): Promise<ImportReport> => {
     let kept = false;
@@ -128,19 +133,15 @@ export async function importPictureFiles(session: ProjectSession, files: readonl
       let choice = known ?? session.largePhotoChoice();
       if (choice === undefined) {
         // Asked once while the project is open: the session keeps the answer, so the batches that follow are not asked again.
-        const question = largePhotoQuestionFor(pictures);
-        if (question !== null) {
-          const answer = await options.ask(question);
-          if (answer === null) return { status: 'cancelled', created: 0, reused: 0, assetIds: [], skipped };
-          choice = answer;
-        }
+        const answer = await answerTo(largePhotoQuestionFor(pictures));
+        if (answer === null) return unimported('cancelled');
+        choice = answer;
       }
       let result = await session.importPictures(items, choice);
       if (!result.ok && choice === undefined) {
-        const question = largePhotoQuestionOf(result.error.details);
-        if (question !== null) {
-          const answer = await options.ask(question);
-          if (answer === null) return { status: 'cancelled', created: 0, reused: 0, assetIds: [], skipped };
+        const answer = await answerTo(largePhotoQuestionOf(result.error.details));
+        if (answer === null) return unimported('cancelled');
+        if (answer !== undefined) {
           choice = answer;
           result = await session.importPictures(items, choice);
         }
@@ -149,15 +150,7 @@ export async function importPictureFiles(session: ProjectSession, files: readonl
         // A full disk keeps what the writer chose staged, so Try again needs no second choosing of the files (pictures.md §6.4).
         kept = (result.error.details as { kept?: unknown } | undefined)?.kept === true;
         const again = choice;
-        return {
-          status: 'failed',
-          created: 0,
-          reused: 0,
-          assetIds: [],
-          skipped,
-          message: explain(result.error),
-          ...(kept ? { retry: () => attempt(again), discard: letGo } : {}),
-        };
+        return unimported('failed', { message: explain(result.error), ...(kept ? { retry: () => attempt(again), discard: letGo } : {}) });
       }
       const made = (result.value.result as { items?: readonly { assetId: string; created: boolean }[] } | undefined)?.items ?? [];
       return {
