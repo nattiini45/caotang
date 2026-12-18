@@ -108,7 +108,7 @@ describe('the user guide matches what the app does', () => {
   it('names Review changes in the plan-card guidance, in the words the card and the dialog show', () => {
     // The review view (#75): the guide's plan-card and draft bullets name the button, the leave-out and the
     // preview rule, and the words are the ones PlanCard and the review dialog render.
-    expect(read('apps/desktop/src/components/PlanCard.tsx')).toContain('Review changes');
+    expect(read('apps/desktop/src/components/agent/plan/plan-actions.tsx')).toContain('Review changes');
     const dialog = read('apps/desktop/src/components/ReviewDialog.tsx');
     for (const label of ['Leave out', 'Done reviewing', 'Reviewed']) expect(dialog).toContain(label);
     const agent = guide.slice(guide.indexOf('## The agent'), guide.indexOf('## Skills'));
@@ -284,7 +284,7 @@ describe('the user guide’s reviewed claims match the code', () => {
 
   it('says the dismissal picker takes focus when it opens', () => {
     expect(guide).toContain('its picker takes focus');
-    expect(read('apps/desktop/src/components/FindingsPanel.tsx')).toContain('firstReason.current?.focus();');
+    expect(read('apps/desktop/src/components/findings/dismiss-picker.tsx')).toContain('firstReason.current?.focus();');
   });
 
   it('says a visual reference card names a picture no longer in the project', () => {
@@ -538,7 +538,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(guide).toContain("| Enter, in the agent's Intent box | Send the message, or queue it as the next turn while the agent works. |");
     expect(guide).toContain("| Ctrl+Enter, in the agent's Intent box | Send the message to the running turn as a note. |");
     // The controls the guide names are the buttons and headings the panel shows.
-    const panel = read('apps/desktop/src/components/AgentPanel.tsx');
+    const panel = read('apps/desktop/src/components/agent/panel-header.tsx');
     const queue = read('apps/desktop/src/components/AgentQueue.tsx');
     expect(panel).toContain('{snapshot.stopping ? t`Stopping…` : t`Stop`}');
     for (const label of ['Send with Cancel', 'Queue as next turn', 'Run the queue', 'Steer now', 'Queued messages']) {
@@ -605,13 +605,14 @@ describe('the user guide’s reviewed claims match the code', () => {
   });
 
   it('names the permission modes and their controls in the words the panel and Settings show', () => {
-    const panel = read('apps/desktop/src/components/AgentPanel.tsx');
+    const panel = read('apps/desktop/src/components/agent/panel-header.tsx');
+    const summary = read('apps/desktop/src/components/agent/turn-summary.tsx');
     const settings = read('apps/desktop/src/components/AgentModeSettings.tsx');
     const modes = read('packages/harness/src/agent/mode.ts');
     expect(panel).toContain('<legend><Trans>Mode</Trans></legend>');
-    expect(panel).toContain('Switch to Ask and run this plan');
-    expect(panel).toContain('t`Plan, not run`');
-    expect(read('apps/desktop/src/components/AgentPanel.tsx')).toContain('Auto-approved');
+    expect(summary).toContain('Switch to Ask and run this plan');
+    expect(summary).toContain('t`Plan, not run`');
+    expect(read('apps/desktop/src/components/agent/turn-block.tsx')).toContain('Auto-approved');
     expect(settings).toContain('<span>Turn Auto mode off</span>');
     for (const label of ["'plan-only': 'Plan only'", "ask: 'Ask'", "'accept-edits': 'Accept edits'", "auto: 'Auto'"]) expect(modes).toContain(label);
     for (const text of ['**Mode**', '**Plan only**', '**Ask**', '**Accept edits**', '**Auto**', '**Switch to Ask and run this plan**', '**Auto-approved**', '**Turn Auto mode off**', '**Permission mode**']) {

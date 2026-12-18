@@ -28,7 +28,7 @@ msgid " ({params} changed)"
 msgstr " ({params} geändert)"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid " (estimated)"
 msgstr " (geschätzt)"
 
@@ -128,7 +128,7 @@ msgid "- Turn: `{id}`"
 msgstr "- Zug: `{id}`"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid ", {toolsDeclared}"
 msgstr ", {toolsDeclared}"
 
@@ -590,7 +590,7 @@ msgid "(empty note)"
 msgstr "(leere Notiz)"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "(no text)"
 msgstr "(kein Text)"
 
@@ -630,12 +630,12 @@ msgid "{action} the path {path} ({tool})"
 msgstr "{action} den Pfad {path} ({tool})"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "{added, plural, one {# finding} other {# findings}} kept."
 msgstr "{added, plural, one {# Feststellung bleibt erhalten.} other {# Feststellungen bleiben erhalten.}}"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "{added, plural, one {# finding} other {# findings}} kept. Start another review when you are ready."
 msgstr "{added, plural, one {# Feststellung bleibt erhalten.} other {# Feststellungen bleiben erhalten.}} Starte eine weitere Prüfung, wenn du bereit bist."
 
@@ -700,12 +700,12 @@ msgid "{calls, plural, one {# model call reserved} other {# model calls reserved
 msgstr "{calls, plural, one {# Modellaufruf reserviert} other {# Modellaufrufe reserviert}}"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/turn-block.tsx
 msgid "{calls, plural, one {# model call} other {# model calls}}"
 msgstr "{calls, plural, one {# Modellaufruf} other {# Modellaufrufe}}"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/turn-block.tsx
 msgid "{calls} · {tokenCount}{statusNote}"
 msgstr "{calls} · {tokenCount}{statusNote}"
 
@@ -770,7 +770,7 @@ msgid "{characters, plural, one {# of them is a character} other {# of them are 
 msgstr "{characters, plural, one {# davon ist eine Figur} other {# davon sind Figuren}}"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "{chars, plural, one {# character} other {# characters}}"
 msgstr "{chars, plural, one {# Figur} other {# Figuren}}"
 
@@ -780,7 +780,7 @@ msgid "{chosenCount, plural, one {# picture selected} other {# pictures selected
 msgstr "{chosenCount, plural, one {# Bild ausgewählt} other {# Bilder ausgewählt}}"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "{citations, plural, one {# citation} other {# citations}}"
 msgstr "{citations, plural, one {# Zitat} other {# Zitate}}"
 
@@ -880,7 +880,7 @@ msgid "{comments, plural, one {Comments become scene notes (#)} other {Comments 
 msgstr "{comments, plural, one {Kommentare werden zu Szenennotizen (#)} other {Kommentare werden zu Szenennotizen (#)}}"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "{completedCalls, plural, one {# model call completed.} other {# model calls completed.}}"
 msgstr "{completedCalls, plural, one {# Modellaufruf abgeschlossen.} other {# Modellaufrufe abgeschlossen.}}"
 
@@ -947,7 +947,7 @@ msgstr "{count, plural, one {# Datumszelle enthält} other {# Datumszellen entha
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/run-history.tsx
 msgid "{count, plural, one {# finding} other {# findings}}"
 msgstr "{count, plural, one {# Feststellung} other {# Feststellungen}}"
 
@@ -992,7 +992,7 @@ msgid "{count, plural, one {# manual edit} other {# manual edits}}"
 msgstr "{count, plural, one {# manuelle Änderung} other {# manuelle Änderungen}}"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "{count, plural, one {# message} other {# messages}}"
 msgstr "{count, plural, one {# Nachricht} other {# Nachrichten}}"
 
@@ -1077,7 +1077,7 @@ msgid "{count, plural, one {# task-list item was kept as prose.} other {# task-l
 msgstr "{count, plural, one {# Aufgabenlisteneintrag wurde als Fließtext übernommen.} other {# Aufgabenlisteneinträge wurden als Fließtext übernommen.}}"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "{count, plural, one {# tool declared} other {# tools declared}}"
 msgstr "{count, plural, one {# Werkzeug deklariert} other {# Werkzeuge deklariert}}"
 
@@ -1195,7 +1195,7 @@ msgid "{count, plural, one {The second read differs on # word: } other {The seco
 msgstr "{count, plural, one {Die zweite Lesung weicht bei # Wort ab: } other {Die zweite Lesung weicht bei # Wörtern ab: }}"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "{count, plural, one {This project’s hall suggests a check that is not on yet. Turning it on adds its findings to every scan of this project.} other {This project’s hall suggests # checks that are not on yet. Turning them on adds their findings to every scan of this project.}}"
 msgstr "{count, plural, one {Die Stube dieses Projekts schlägt eine Prüfung vor, die noch aus ist. Wenn du sie einschaltest, kommen ihre Befunde zu jedem Durchlauf dieses Projekts hinzu.} other {Die Stube dieses Projekts schlägt # Prüfungen vor, die noch aus sind. Wenn du sie einschaltest, kommen ihre Befunde zu jedem Durchlauf dieses Projekts hinzu.}}"
 
@@ -1382,7 +1382,7 @@ msgid "{current} of {target} {unit} · {state}"
 msgstr "{current} von {target} {unit} · {state}"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "{cutChars} characters of this message were cut to keep the record small."
 msgstr "{cutChars} Zeichen dieser Nachricht wurden gekürzt, um den Eintrag klein zu halten."
 
@@ -1904,7 +1904,7 @@ msgid "{insertions, plural, one {# insertion was read} other {# insertions were 
 msgstr "{insertions, plural, one {# Einfügung wurde gelesen} other {# Einfügungen wurden gelesen}}"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "{inTokens} in, {outTokens} out{estimated}"
 msgstr "{inTokens} rein, {outTokens} raus{estimated}"
 
@@ -2035,7 +2035,7 @@ msgid "{mentions} {mentionCount, plural, one {mention} other {mentions}} in {doc
 msgstr "{mentions} {mentionCount, plural, one {Erwähnung} other {Erwähnungen}} in {documents} {documentCount, plural, one {Dokument} other {Dokumenten}}"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "{millis} ms"
 msgstr "{millis} ms"
 
@@ -2307,7 +2307,7 @@ msgid "{panelsOnPage, plural, one {# panel} other {# panels}} on page {number}, 
 msgstr "{panelsOnPage, plural, one {# Panel} other {# Panels}} auf Seite {number}, jedes zeigt seinen Ausschnitt des Quellfotos."
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "{paramsCut} characters of these parameters were cut to keep the record small."
 msgstr "{paramsCut} Zeichen dieser Parameter wurden gekürzt, um den Eintrag klein zu halten."
 
@@ -2453,7 +2453,7 @@ msgid "{reason} Tasks are kept in this browser."
 msgstr "{reason} Aufgaben werden in diesem Browser aufbewahrt."
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/turn-block.tsx
 msgid "{records, plural, one {# record} other {# records}}"
 msgstr "{records, plural, one {# Eintrag} other {# Einträge}}"
 
@@ -2493,7 +2493,7 @@ msgid "{removed, plural, one {Removed # unused file.} other {Removed # unused fi
 msgstr "{removed, plural, one {# unbenutzte Datei entfernt.} other {# unbenutzte Dateien entfernt.}}"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "{replyCut} characters of this reply were cut to keep the record small."
 msgstr "{replyCut} Zeichen dieser Antwort wurden gekürzt, um den Eintrag klein zu halten."
 
@@ -2518,7 +2518,7 @@ msgid "{rest, plural, one {one other picture} other {# more pictures}}"
 msgstr "{rest, plural, one {ein weiteres Bild} other {# weitere Bilder}}"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "{resultCut} characters of this result were cut to keep the record small."
 msgstr "{resultCut} Zeichen dieses Ergebnisses wurden gekürzt, um den Eintrag klein zu halten."
 
@@ -2973,7 +2973,7 @@ msgid "{toc, plural, one {# line of the generated contents was kept out of the c
 msgstr "{toc, plural, one {# Zeile des erzeugten Inhaltsverzeichnisses wurde aus den Kapiteln herausgehalten} other {# Zeilen des erzeugten Inhaltsverzeichnisses wurden aus den Kapiteln herausgehalten}}"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/turn-block.tsx
 msgid "{tokens, plural, one {# token} other {# tokens}}"
 msgstr "{tokens, plural, one {# Token} other {# Tokens}}"
 
@@ -4085,12 +4085,12 @@ msgid "About {about}."
 msgstr "Über {about}."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "About {cost} for the whole plan, at this profile’s prices."
 msgstr "Etwa {cost} für den ganzen Plan, zu den Preisen dieses Profils."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "About {cost} for the whole plan, including thinking, at this profile’s prices."
 msgstr "Etwa {cost} für den ganzen Plan, einschließlich Denken, zu den Preisen dieses Profils."
 
@@ -4115,7 +4115,7 @@ msgid "About {cost}."
 msgstr "Etwa {cost}."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "About {extractCalls, plural, one {# model call} other {# model calls}} to read them, then up to {verifyCalls} to check the pairs they raise; about {tokens} tokens at most (an estimate)."
 msgstr "Etwa {extractCalls, plural, one {# Modellaufruf} other {# Modellaufrufe}}, um sie zu lesen, dann bis zu {verifyCalls}, um die Paare zu prüfen, die sie aufwerfen; etwa {tokens} Token maximal (eine Schätzung)."
 
@@ -4638,7 +4638,7 @@ msgid "All saved distances:"
 msgstr "Alle gespeicherten Abstände:"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "All turns in this tab"
 msgstr "Alle Züge in diesem Tab"
 
@@ -4957,7 +4957,7 @@ msgid "Applying"
 msgstr "Wird übernommen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Approve a background review"
 msgstr "Hintergrundprüfung freigeben"
 
@@ -5063,7 +5063,7 @@ msgid "Ask the AI"
 msgstr "Die KI fragen"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "asked for {call}"
 msgstr "hat {call} angefordert"
 
@@ -5198,7 +5198,7 @@ msgid "Attachments"
 msgstr "Anhänge"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "Attempts: {attempts}"
 msgstr "Versuche: {attempts}"
 
@@ -5322,6 +5322,7 @@ msgstr "Zur Einzelrunde"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
+#: apps/desktop/src/components/findings/run-history.tsx
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "Back to Review Inbox"
 msgstr "Zurück zum Posteingang"
@@ -5636,7 +5637,7 @@ msgid "Call allowance: {used} of {cap} reserved or used."
 msgstr "Aufrufkontingent: {used} von {cap} reserviert oder verwendet."
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/turn-block.tsx
 msgid "calls made outside a turn · "
 msgstr "Aufrufe außerhalb eines Zugs · "
 
@@ -5700,7 +5701,8 @@ msgstr "Kampagnen-Übersicht"
 #: apps/desktop/src/components/editor-labels.ts
 #: apps/desktop/src/components/ElicitationCard.tsx
 #: apps/desktop/src/components/EncodingDialog.tsx
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 #: apps/desktop/src/components/Home.tsx
 #: apps/desktop/src/components/InspectorGoals.tsx
 #: apps/desktop/src/components/InspectorSections.tsx
@@ -5710,10 +5712,10 @@ msgstr "Kampagnen-Übersicht"
 #: apps/desktop/src/components/RecurringTasks.tsx
 #: apps/desktop/src/components/ReplayDialog.tsx
 #: apps/desktop/src/components/SaveAsMacro.tsx
-#: apps/desktop/src/components/shared.tsx
+#: apps/desktop/src/components/shared/dialogs.tsx
 #: apps/desktop/src/components/SkillsPanel.tsx
 #: apps/desktop/src/components/TargetQuickSet.tsx
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/export-dialog.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 #: apps/desktop/src/media/DialogueView.tsx
 #: apps/desktop/src/media/TranscriptionReviewDialog.tsx
@@ -5725,17 +5727,17 @@ msgid "Cancel imports nothing."
 msgstr "Abbrechen importiert nichts."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Cancel queue request"
 msgstr "Einreihungsanfrage abbrechen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "Cancel scan"
 msgstr "Scan abbrechen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Cancel this preview"
 msgstr "Diese Vorschau abbrechen"
 
@@ -5757,7 +5759,7 @@ msgid "Cancelling the plan"
 msgstr "Plan wird abgebrochen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Cancelling the queue request. Waiting for its save to settle."
 msgstr "Die Einreihungsanfrage wird abgebrochen. Es wird auf den Abschluss des Speicherns gewartet."
 
@@ -6242,6 +6244,7 @@ msgstr "Prüfbereich"
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
+#: apps/desktop/src/components/findings/review-sections.tsx
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "Check stopped"
 msgstr "Prüfung angehalten"
@@ -6273,7 +6276,7 @@ msgid "Checks that must pass"
 msgstr "Prüfungen, die bestehen müssen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "Checks this project’s hall suggests"
 msgstr "Prüfungen, die die Stube dieses Projekts vorschlägt"
 
@@ -6350,7 +6353,7 @@ msgid "Choose a picture…"
 msgstr "Ein Bild wählen…"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Choose a reason from the picker."
 msgstr "Wählen Sie einen Grund aus der Auswahl."
 
@@ -7408,7 +7411,7 @@ msgid "Declarations and notes"
 msgstr "Deklarationen und Notizen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Declare a time skip on one of these scenes instead."
 msgstr "Deklarieren Sie stattdessen einen Zeitsprung für eine dieser Szenen."
 
@@ -7721,12 +7724,12 @@ msgid "Discard log keeps what the run already wrote. Its restore point is delete
 msgstr "Beim Verwerfen des Protokolls bleiben die bisherigen Änderungen des Durchlaufs erhalten. Sein Wiederherstellungspunkt wird gelöscht."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/run-history.tsx
 msgid "Discard run"
 msgstr "Lauf verwerfen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/run-history.tsx
 msgid "Discard run from {at}"
 msgstr "Lauf von {at} verwerfen"
 
@@ -7795,22 +7798,22 @@ msgid "Dismiss"
 msgstr "Zurückweisen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Dismiss finding"
 msgstr "Feststellung zurückweisen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Dismiss the finding: {message}"
 msgstr "Die Feststellung zurückweisen: {message}"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Dismiss…"
 msgstr "Zurückweisen…"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Dismissal note"
 msgstr "Begründung der Zurückweisung"
 
@@ -7822,7 +7825,7 @@ msgid "Dismissed"
 msgstr "Zurückgewiesen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Dismissed as:"
 msgstr "Zurückgewiesen als:"
 
@@ -8684,7 +8687,7 @@ msgid "Expected: {text}"
 msgstr "Erwartet: {text}"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Expected: <0/>"
 msgstr "Erwartet: <0/>"
 
@@ -8693,7 +8696,7 @@ msgstr "Erwartet: <0/>"
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
 #: apps/desktop/src/components/Home.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "Export"
 msgstr "Export"
 
@@ -8802,7 +8805,7 @@ msgid "harness.progress.dialogueTable.content"
 msgstr "Die Dialogtabelle von „{doc}“ exportieren"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "Export trace"
 msgstr "Protokoll exportieren"
 
@@ -9183,7 +9186,7 @@ msgid "Fix the findings in this scope until the selected coherence checks pass."
 msgstr "Beheben Sie die Befunde in diesem Bereich, bis die ausgewählten Kohärenzprüfungen bestehen."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Fix with agent"
 msgstr "Mit Agent beheben"
 
@@ -9360,7 +9363,7 @@ msgid "Formatting was not kept."
 msgstr "Formatierung wurde nicht behalten."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Found again in {redetected, plural, one {# later run} other {# later runs}}."
 msgstr "In {redetected, plural, one {# späteren Lauf} other {# späteren Läufen}} erneut gefunden."
 
@@ -10839,7 +10842,7 @@ msgid "Keep Scene info open beside the page"
 msgstr "Szeneninfo neben der Seite offen lassen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Keep the dismissal note to {limit} characters or fewer."
 msgstr "Halten Sie die Ablehnungsnotiz bei {limit} Zeichen oder weniger."
 
@@ -11136,7 +11139,7 @@ msgid "Leave out {name} from optional context for this request ({id})"
 msgstr "{name} für diese Anfrage aus dem optionalen Kontext weglassen ({id})"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "Leave out manuscript text"
 msgstr "Manuskripttext weglassen"
 
@@ -11618,7 +11621,7 @@ msgid "Mara is the heir"
 msgstr "Mara ist die Erbin"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Mark fixed"
 msgstr "Als behoben markieren"
 
@@ -11813,7 +11816,7 @@ msgid "mode is not one of {modes}"
 msgstr "der Modus ist keiner von {modes}"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "Model call failed"
 msgstr "Modellaufruf fehlgeschlagen"
 
@@ -11849,7 +11852,7 @@ msgid "Model review"
 msgstr "Modellprüfung"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Model review plan"
 msgstr "Modellprüfungsplan"
 
@@ -12406,7 +12409,7 @@ msgid "No check has run on this project yet, so there are no findings to report.
 msgstr "Für dieses Projekt wurde noch keine Prüfung ausgeführt, daher gibt es keine Feststellungen zu melden."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/run-history.tsx
 msgid "No check has run on this project yet."
 msgstr "Für dieses Projekt wurde noch keine Prüfung ausgeführt."
 
@@ -12732,7 +12735,7 @@ msgid "No reliable verdict was saved. The request was not repeated."
 msgstr "Es wurde kein verlässliches Prüfurteil gespeichert. Der Aufruf wurde nicht wiederholt."
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "No reply recorded yet."
 msgstr "Noch keine Antwort aufgezeichnet."
 
@@ -12939,7 +12942,7 @@ msgid "None of those files could be imported."
 msgstr "Keine dieser Dateien konnte importiert werden."
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "None recorded."
 msgstr "Nichts aufgezeichnet."
 
@@ -12992,7 +12995,7 @@ msgid "Not measured"
 msgstr "Nicht gemessen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "Not now"
 msgstr "Jetzt nicht"
 
@@ -13060,7 +13063,7 @@ msgid "Note"
 msgstr "Notiz"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Note (optional)"
 msgstr "Notiz (optional)"
 
@@ -13089,7 +13092,7 @@ msgid "Note: {text}"
 msgstr "Notiz: {text}"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Note: <0/>"
 msgstr "Notiz: <0/>"
 
@@ -13187,7 +13190,7 @@ msgstr "Hier ist nichts angehängt."
 msgid "gateway.localRefused"
 msgstr "Auf {address} lauscht nichts. Läuft {product}? Starten Sie es, oder korrigieren Sie die Adresse in den Einstellungen."
 
-#: apps/desktop/src/components/shared.tsx
+#: apps/desktop/src/components/shared/menu.tsx
 msgid "Nothing to choose."
 msgstr "Nichts zur Auswahl."
 
@@ -13566,7 +13569,7 @@ msgid "Open session {title}"
 msgstr "Sitzung {title} öffnen"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "Open the agent to check the request before trying again."
 msgstr "Öffnen Sie den Agenten und prüfen Sie die Anfrage, bevor Sie es erneut versuchen."
 
@@ -13908,7 +13911,7 @@ msgid "Parallel"
 msgstr "Parallel"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "Parameters"
 msgstr "Parameter"
 
@@ -14717,7 +14720,7 @@ msgid "Queue one coherence review at a time. Split this plan into one review per
 msgstr "Jeweils nur eine Kohärenzprüfung kann eingereiht werden. Teilen Sie diesen Plan in eine Prüfung pro Aufgabe auf."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Queue this review"
 msgstr "Diese Prüfung einreihen"
 
@@ -14737,7 +14740,7 @@ msgid "Queuing the plan"
 msgstr "Plan wird eingereiht"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Queuing the review"
 msgstr "Prüfung wird eingereiht"
 
@@ -14760,7 +14763,7 @@ msgid "Quote"
 msgstr "Zitat"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Quoted passages"
 msgstr "Zitierte Passagen"
 
@@ -14770,7 +14773,7 @@ msgid "Radio"
 msgstr "Radio"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Re-open"
 msgstr "Wieder öffnen"
 
@@ -15101,7 +15104,7 @@ msgid "reads"
 msgstr "liest"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Reads {documentCount, plural, one {# document} other {# documents}}: {titles}."
 msgstr "Liest {documentCount, plural, one {# Dokument} other {# Dokumente}}: {titles}."
 
@@ -15154,7 +15157,7 @@ msgstr "Bereit zur Prüfung: Noch kein Schritt wurde ausgeführt"
 
 #. Interpolated values: cost, prompt, completion, requestsTotal, estimated, unpriced, provider
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 #: apps/desktop/src/components/UsageBreakdown.tsx
 msgid "Reasoning"
 msgstr "Denktoken"
@@ -15642,7 +15645,7 @@ msgid "Replay this turn"
 msgstr "Diesen Zug wiederholen"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/turn-block.tsx
 msgid "Replay…"
 msgstr "Wiederholen…"
 
@@ -15652,7 +15655,7 @@ msgid "Replaying…"
 msgstr "Wird wiederholt…"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "Reply"
 msgstr "Antworten"
 
@@ -15773,7 +15776,7 @@ msgid "Result and distance"
 msgstr "Ergebnis und Abstand"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "Result handed back to the model"
 msgstr "Ergebnis an das Modell zurückgegeben"
 
@@ -15879,7 +15882,7 @@ msgid "Review criterion:"
 msgstr "Prüfkriterium:"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Review in progress"
 msgstr "Modellprüfung läuft"
 
@@ -15966,7 +15969,7 @@ msgid "harness.progress.coherenceReview.active"
 msgstr "Die Geschichte wird auf Kohärenz geprüft"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Reviewing with the model. This can take a while, and the findings appear here when it is done."
 msgstr "Prüfung mit dem Modell läuft. Das kann eine Weile dauern; die Feststellungen erscheinen hier, sobald sie vorliegen."
 
@@ -15981,7 +15984,7 @@ msgid "Reviewing: verifying {doneCalls} of {totalCalls}"
 msgstr "Prüfung läuft: Überprüfung {doneCalls} von {totalCalls}"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/turn-block.tsx
 msgid "Reviews"
 msgstr "Prüfungen"
 
@@ -16080,6 +16083,7 @@ msgstr "Einen Plan ausführen"
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
+#: apps/desktop/src/components/findings/review-sections.tsx
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "Run a scan or start another review to try again. Any findings already recorded are kept below."
 msgstr "Starten Sie einen Scan oder eine neue Modellprüfung, um es erneut zu versuchen. Bereits aufgezeichnete Feststellungen bleiben unten erhalten."
@@ -16090,12 +16094,12 @@ msgid "Run a scan to check the manuscript against the codex, the scene declarati
 msgstr "Führen Sie einen Scan durch, um das Manuskript mit dem Kodex, den Szenendeklarationen, dem Drehbuch und dem Storyboard abzugleichen. Am Text ändert sich nichts."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/run-history.tsx
 msgid "Run again"
 msgstr "Erneut ausführen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/run-history.tsx
 msgid "Run again the scan of {at}"
 msgstr "Scan von {at} erneut ausführen"
 
@@ -16103,7 +16107,7 @@ msgstr "Scan von {at} erneut ausführen"
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Lines of a Markdown report the writer reads outside Caotang. Titles, reasons, dates and statuses are values; a check name stands alone after a middle dot.
 #: apps/desktop/src/app/coherence-report-words.ts
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/run-history.tsx
 msgid "Run history"
 msgstr "Ausführungsverlauf"
 
@@ -16166,7 +16170,7 @@ msgid "Run toward a goal"
 msgstr "Auf ein Ziel hinarbeiten"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "running"
 msgstr "läuft"
 
@@ -16577,7 +16581,7 @@ msgid "Scan for continuity problems"
 msgstr "Auf Kontinuitätsprobleme scannen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "Scan in progress"
 msgstr "Scan läuft"
 
@@ -16617,7 +16621,7 @@ msgid "harness.progress.continuityScan.active"
 msgstr "Scan auf Kontinuitätsprobleme läuft"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "Scanning the manuscript in the background. You can keep writing; the findings appear here when it is done."
 msgstr "Das Manuskript wird im Hintergrund gescannt. Du kannst weiterschreiben; die Befunde erscheinen hier, sobald der Scan fertig ist."
 
@@ -17062,7 +17066,7 @@ msgid "Sends the one recorded request again, word for word. No tool runs, so not
 msgstr "Sendet die eine aufgezeichnete Anfrage erneut, Wort für Wort. Kein Tool läuft, es kann sich also nichts ändern."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Sends the shown documents to the Background model and records its findings."
 msgstr "Sendet die gezeigten Dokumente an das Hintergrundmodell und erfasst dessen Feststellungen."
 
@@ -17079,7 +17083,7 @@ msgid "Sent with every generation, whether or not it is mentioned."
 msgstr "Wird bei jeder Generierung gesendet, ob es erwähnt wird oder nicht."
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "Sent: {messagesSent}{tools}"
 msgstr "Gesendet: {messagesSent}{tools}"
 
@@ -17334,7 +17338,7 @@ msgid "Show older runs"
 msgstr "Ältere Durchläufe anzeigen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "Show on timeline"
 msgstr "Auf der Zeitachse anzeigen"
 
@@ -17620,7 +17624,7 @@ msgid "Some selected checks require the whole manuscript. Deselect those checks 
 msgstr "Einige ausgewählte Prüfungen benötigen das ganze Manuskript. Wählen Sie diese Prüfungen ab oder wählen Sie ausdrücklich das ganze Manuskript."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Some text did not fit the budget and is left out of the prompt: the longest passages are cut, and the least important codex entries and earlier scenes are dropped first."
 msgstr "Ein Teil des Textes passte nicht ins Budget und fehlt im Prompt: Die längsten Passagen werden gekürzt, und die am wenigsten wichtigen Kodex-Einträge und früheren Szenen werden zuerst ausgelassen."
 
@@ -17801,7 +17805,7 @@ msgid "Start the goal"
 msgstr "Das Ziel starten"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "Start the review"
 msgstr "Prüfung starten"
 
@@ -18001,7 +18005,7 @@ msgstr "{title} nicht mehr folgen"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 #: apps/desktop/src/components/workspace-status.tsx
 msgid "Stop the review"
 msgstr "Prüfung stoppen"
@@ -18703,12 +18707,13 @@ msgid "the agent instructions"
 msgstr "die Anweisungen an den Agenten"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "The agent is busy with another turn. Let it finish, then fix the finding."
 msgstr "Der Agent ist mit einem anderen Durchlauf beschäftigt. Lassen Sie ihn fertig werden und beheben Sie dann die Feststellung."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
+#: apps/desktop/src/components/findings/cards.tsx
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "The agent is not ready for this project yet. Open the agent panel, then try again."
 msgstr "Der Agent ist für dieses Projekt noch nicht bereit. Öffnen Sie das Agenten-Panel und versuchen Sie es erneut."
@@ -19254,7 +19259,7 @@ msgid "The file cannot be read as {encoding}. Choose another encoding."
 msgstr "Die Datei kann nicht als {encoding} gelesen werden. Wählen Sie eine andere Kodierung."
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "The file contains the prompts and the manuscript text that were sent to the model, and keys are scrubbed on a best-effort basis, so read it before you share it."
 msgstr "Die Datei enthält die Prompts und den Manuskripttext, die an das Modell gesendet wurden, und Schlüssel werden nach bestem Vermögen entfernt, also lesen Sie sie, bevor Sie sie teilen."
 
@@ -19403,12 +19408,12 @@ msgid "The first lines of the container."
 msgstr "Die ersten Zeilen des Containers."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The first prompt the model reads"
 msgstr "Der erste Prompt, den das Modell liest"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "The fix has started in the agent panel. Its outcome shows there."
 msgstr "Die Korrektur wurde im Agenten-Panel gestartet. Das Ergebnis wird dort angezeigt."
 
@@ -19709,22 +19714,22 @@ msgid "The model call that was in flight when the page closed was lost, and its 
 msgstr "Der beim Schließen der Seite laufende Modellaufruf ging verloren; seine Kosten gelten als verbraucht. Eine Plankarte benötigt erneut Ihre Freigabe. Die Rückgängig-Historie bereits angewendeter Schritte hat das Neuladen nicht überstanden."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The model review did not run: {error}"
 msgstr "Die Modellprüfung wurde nicht ausgeführt: {error}"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The model review in progress"
 msgstr "Die Modellprüfung läuft"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The model review is complete: {added, plural, one {# finding} other {# findings}} added or updated."
 msgstr "Die Modellprüfung ist abgeschlossen: {added, plural, one {# Feststellung wurde} other {# Feststellungen wurden}} hinzugefügt oder aktualisiert."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The model review is partial."
 msgstr "Die Modellprüfung ist unvollständig."
 
@@ -19739,12 +19744,12 @@ msgid "The model review needs a provider. Connect one in Settings to read the st
 msgstr "Die Modellprüfung benötigt einen Anbieter. Verbinden Sie in den Einstellungen einen, um die Geschichte auf Handlungs- oder Figurenprobleme zu prüfen."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The model review plan"
 msgstr "Der Plan der Modellprüfung"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The model review was stopped."
 msgstr "Die Modellprüfung wurde gestoppt."
 
@@ -20209,7 +20214,7 @@ msgid "The pseudo catalogue \"{tag}\" is available only in development and tests
 msgstr "Der Pseudo-Katalog „{tag}“ ist nur in Entwicklung und Tests verfügbar."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "The queued model review plan"
 msgstr "Der eingereihte Modell-Prüfplan"
 
@@ -20425,7 +20430,7 @@ msgid "The scan could not run. Nothing was written. Try again."
 msgstr "Der Scan konnte nicht ausgeführt werden. Es wurde nichts geschrieben. Versuche es erneut."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "The scan in progress"
 msgstr "Der laufende Scan"
 
@@ -21467,7 +21472,7 @@ msgid "This panel is empty. Drop, paste or choose a picture to add art."
 msgstr "Dieses Panel ist leer. Ziehen Sie ein Bild hinein, fügen Sie eines ein oder wählen Sie eines aus."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/cards.tsx
 msgid "This passage has changed since the scan. Scan again to find it."
 msgstr "Diese Passage hat sich seit dem Scan geändert. Scannen Sie erneut, um sie zu finden."
 
@@ -21697,7 +21702,7 @@ msgid "This scope covers more than {limit} documents. Split it, or press “Scan
 msgstr "Dieser Umfang umfasst mehr als {limit} Dokumente. Teilen Sie ihn auf oder drücken Sie „Trotzdem scannen“, um alles zu scannen."
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/review-sections.tsx
 msgid "This scope is over the 20-document guard. Approving the plan approves reading all of it."
 msgstr "Dieser Umfang liegt über der 20-Dokumente-Grenze. Das Genehmigen des Plans genehmigt das Lesen des Ganzen."
 
@@ -21823,7 +21828,7 @@ msgid "This TextPack is too large to import."
 msgstr "Dieses TextPack ist zu groß, um importiert zu werden."
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "This turn"
 msgstr "Dieser Zug"
 
@@ -21839,7 +21844,7 @@ msgid "This turn was not recorded with the project it started on, so it cannot b
 msgstr "Dieser Zug wurde nicht mit dem Projekt aufgezeichnet, auf dem er begonnen hat, deshalb lässt er sich nicht erneut ausführen. Schalten Sie die Aufzeichnung vor dem Zug an, den Sie vergleichen möchten."
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "This turn: {turnLabel}"
 msgstr "Dieser Zug: {turnLabel}"
 
@@ -22058,7 +22063,7 @@ msgid "Tokens"
 msgstr "Tokens"
 
 #. callId is the tool call identifier from the audit log.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/rows.tsx
 msgid "Tool call: {callId}"
 msgstr "Tool-Aufruf: {callId}"
 
@@ -22669,7 +22674,7 @@ msgid "Use the page's source photo"
 msgstr "Das Quellfoto der Seite verwenden"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/scan-notices.tsx
 msgid "Use them"
 msgstr "Einschalten"
 
@@ -23043,7 +23048,7 @@ msgid "What to do with {name}"
 msgstr "Was mit {name} tun"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "What to export"
 msgstr "Was exportiert werden soll"
 
@@ -23152,7 +23157,7 @@ msgid "Why drafting failed"
 msgstr "Warum das Entwerfen fehlgeschlagen ist"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
-#: apps/desktop/src/components/FindingsPanel.tsx
+#: apps/desktop/src/components/findings/dismiss-picker.tsx
 msgid "Why is this not a problem?"
 msgstr "Warum ist das kein Problem?"
 
@@ -23177,7 +23182,7 @@ msgid "with panel art"
 msgstr "mit Panel-Art"
 
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/TracePanel.tsx
+#: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "With this on, every prompt, reply, parameter and result is replaced by its length. Timing, tool names, outcomes and token counts stay."
 msgstr "Ist dies an, wird jeder Prompt, jede Antwort, jeder Parameter und jedes Ergebnis durch seine Länge ersetzt. Zeitangaben, Tool-Namen, Ergebnisse und Tokenzahlen bleiben."
 

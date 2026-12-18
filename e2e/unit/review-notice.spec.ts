@@ -90,7 +90,7 @@ test.describe('the notice a reload owes for suggestions still marked (editor-eng
 
   test('every restore label the notices name is the button the agent panel shows', async () => {
     const { readFile } = await import('node:fs/promises');
-    const panel = await readFile('apps/desktop/src/components/AgentPanel.tsx', 'utf8');
+    const panel = await readFile('apps/desktop/src/components/agent/restore-dialog.tsx', 'utf8');
     expect(panel).toContain('Restore to before this turn');
   });
 });
