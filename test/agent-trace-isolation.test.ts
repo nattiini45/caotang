@@ -58,6 +58,9 @@ describe('nothing the model can reach touches the trace store', () => {
       'packages/harness/src/agent/loop.ts',
       'packages/harness/src/agent/replay.ts',
       'packages/harness/src/agent/trace.ts',
+      'packages/harness/src/agent/trace/gateway.ts',
+      'packages/harness/src/agent/trace/records.ts',
+      'packages/harness/src/agent/trace/store.ts',
       'packages/harness/src/index.ts',
     ]);
   });
