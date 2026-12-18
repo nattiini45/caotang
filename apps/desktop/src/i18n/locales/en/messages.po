@@ -543,7 +543,7 @@ msgid "“{title}” was left out, as chosen in the preview."
 msgstr "“{title}” was left out, as chosen in the preview."
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 msgid "“{value}” is already here."
 msgstr "“{value}” is already here."
 
@@ -2030,7 +2030,7 @@ msgid "{mentions, plural, one {# mention names an entity the export does not car
 msgstr "{mentions, plural, one {# mention names an entity the export does not carry} other {# mentions name entities the export does not carry}}"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/helpers.ts
 msgid "{mentions} {mentionCount, plural, one {mention} other {mentions}} in {documents} {documentCount, plural, one {document} other {documents}}"
 msgstr "{mentions} {mentionCount, plural, one {mention} other {mentions}} in {documents} {documentCount, plural, one {document} other {documents}}"
 
@@ -2689,7 +2689,7 @@ msgid "{shots} {shotCount, plural, one {shot} other {shots}}"
 msgstr "{shots} {shotCount, plural, one {shot} other {shots}}"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/helpers.ts
 msgid "{shown} {count, plural, one {mention} other {mentions}}"
 msgstr "{shown} {count, plural, one {mention} other {mentions}}"
 
@@ -2918,7 +2918,7 @@ msgid "{timed} of {total}"
 msgstr "{timed} of {total}"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "{title} (folder)"
 msgstr "{title} (folder)"
 
@@ -3237,7 +3237,7 @@ msgid "### {intent}"
 msgstr "### {intent}"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "← All entries"
 msgstr "← All entries"
 
@@ -3712,7 +3712,7 @@ msgid "A macro takes at most {MACRO_PARAMS_MAX} params."
 msgstr "A macro takes at most {MACRO_PARAMS_MAX} params."
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "A mention inside one of these phrases is not counted."
 msgstr "A mention inside one of these phrases is not counted."
 
@@ -3815,7 +3815,7 @@ msgid "a picture that is no longer in the project"
 msgstr "a picture that is no longer in the project"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "A picture that is no longer in the project"
 msgstr "A picture that is no longer in the project"
 
@@ -3873,7 +3873,7 @@ msgid "A relation that cannot be shown"
 msgstr "A relation that cannot be shown"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "A removed item"
 msgstr "A removed item"
 
@@ -4264,7 +4264,7 @@ msgid "Add a goal on the manuscript"
 msgstr "Add a goal on the manuscript"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Add a keyword and press Enter"
 msgstr "Add a keyword and press Enter"
 
@@ -4274,13 +4274,13 @@ msgid "Add a note…"
 msgstr "Add a note…"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Add a phrase and press Enter"
 msgstr "Add a phrase and press Enter"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Add a picture"
 msgstr "Add a picture"
 
@@ -4304,7 +4304,7 @@ msgid "Add a synopsis"
 msgstr "Add a synopsis"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Add an alias and press Enter"
 msgstr "Add an alias and press Enter"
 
@@ -4429,7 +4429,7 @@ msgid "Add thread"
 msgstr "Add thread"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 msgid "Add to {field}"
 msgstr "Add to {field}"
 
@@ -4613,7 +4613,7 @@ msgstr "Aim the tail"
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Aliases"
 msgstr "Aliases"
@@ -4922,7 +4922,7 @@ msgstr "Appearance"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Appears in"
 msgstr "Appears in"
 
@@ -5157,12 +5157,12 @@ msgid "Attach a codex entry"
 msgstr "Attach a codex entry"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Attach to"
 msgstr "Attach to"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Attach to a document or folder"
 msgstr "Attach to a document or folder"
 
@@ -5178,12 +5178,12 @@ msgstr "Attached codex entries"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Attached to"
 msgstr "Attached to"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Attached to no items yet. A Manual entry is sent only in the items it is attached to."
 msgstr "Attached to no items yet. A Manual entry is sent only in the items it is attached to."
 
@@ -5194,7 +5194,7 @@ msgstr "Attaching waits for the text to be saved."
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 #: apps/desktop/src/components/PromptPreview.tsx
 msgid "Attachments"
 msgstr "Attachments"
@@ -6194,7 +6194,7 @@ msgid "Characters cued in this scene"
 msgstr "Characters cued in this scene"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Characters, places and lore that recur in the prose are kept here. Their mentions are found as you write."
 msgstr "Characters, places and lore that recur in the prose are kept here. Their mentions are found as you write."
 
@@ -6522,12 +6522,12 @@ msgstr "Choose whether the board stays one Research document, becomes grouped ca
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Choose…"
 msgstr "Choose…"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Chosen pictures"
 msgstr "Chosen pictures"
 
@@ -6689,7 +6689,7 @@ msgstr "Codex characters"
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 #: apps/desktop/src/components/context-labels.ts
 #: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/media/ShotPromptEditor.tsx
@@ -6732,7 +6732,7 @@ msgid "Codex rows"
 msgstr "Codex rows"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Codex view"
 msgstr "Codex view"
 
@@ -7596,7 +7596,7 @@ msgstr "Describe what the changed passages should satisfy. Use at most 4,000 cha
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview.ts
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 #: apps/desktop/src/components/inspector/publish-section.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Description"
@@ -7618,12 +7618,12 @@ msgid "Detach {name}"
 msgstr "Detach {name}"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Detach from {title}"
 msgstr "Detach from {title}"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Detach from a removed item"
 msgstr "Detach from a removed item"
 
@@ -7634,8 +7634,8 @@ msgstr "Detail field"
 
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
+#: apps/desktop/src/components/codex/entry-editor.tsx
 #: apps/desktop/src/components/CodexDetails.tsx
-#: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/import-preview/kanka-source.ts
 msgid "Details"
 msgstr "Details"
@@ -7999,7 +7999,7 @@ msgid "harness.progress.promptDraft.content"
 msgstr "Draft video prompts"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/helpers.ts
 msgid "Drafted by the agent"
 msgstr "Drafted by the agent"
 
@@ -8643,7 +8643,7 @@ msgid "Everything is left out, so there is nothing to import. Tick at least one 
 msgstr "Everything is left out, so there is nothing to import. Tick at least one document or codex row."
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Exclude phrases"
 msgstr "Exclude phrases"
 
@@ -8897,7 +8897,7 @@ msgstr "External"
 #. Interpolated values: title is the writer's reference title.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview.ts
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 #: apps/desktop/src/components/CodexReferences.tsx
 msgid "External references"
 msgstr "External references"
@@ -9059,12 +9059,12 @@ msgid "harness.progress.synopsisFill.one.active"
 msgstr "Filling the synopsis of “{doc}”"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Filter"
 msgstr "Filter"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Filter by include policy"
 msgstr "Filter by include policy"
 
@@ -9074,7 +9074,7 @@ msgid "Filter by title, synopsis or text"
 msgstr "Filter by title, synopsis or text"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Filter by type"
 msgstr "Filter by type"
 
@@ -9298,7 +9298,7 @@ msgid "For example, Second pass"
 msgstr "For example, Second pass"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "For you. Never sent to the model."
 msgstr "For you. Never sent to the model."
 
@@ -9528,7 +9528,7 @@ msgstr "Got it"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 #: apps/desktop/src/media/DialogueView.tsx
 msgid "Graph"
 msgstr "Graph"
@@ -10082,7 +10082,7 @@ msgstr "Import…"
 
 #. Interpolated values: count, total, size, width, height, megapixels are numbers or formatted sizes; name, title, label and tag are the writer's own text or a file name; reason is a sentence.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/helpers.ts
 #: apps/desktop/src/media/picture-board-model.ts
 msgid "Imported"
 msgstr "Imported"
@@ -10257,7 +10257,7 @@ msgid "In-world lie"
 msgstr "In-world lie"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Include"
 msgstr "Include"
 
@@ -10807,7 +10807,7 @@ msgid "Keep derived run-log copies in this project’s folder on this device."
 msgstr "Keep derived run-log copies in this project’s folder on this device."
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 msgid "Keep each one to {itemLimit} characters."
 msgstr "Keep each one to {itemLimit} characters."
 
@@ -10926,7 +10926,7 @@ msgstr "Keyword criteria"
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/kanka-source.ts
@@ -11197,7 +11197,7 @@ msgid "Lens"
 msgstr "Lens"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Let the agent draft entries from your manuscript"
 msgstr "Let the agent draft entries from your manuscript"
 
@@ -11354,7 +11354,7 @@ msgid "Links to other codex entries. They stay out of automatic model requests."
 msgstr "Links to other codex entries. They stay out of automatic model requests."
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "List"
 msgstr "List"
 
@@ -11658,7 +11658,7 @@ msgstr "Marked fixed"
 #. Interpolated values: parent, title, amount
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview.ts
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Match case"
 msgstr "Match case"
 
@@ -12032,7 +12032,7 @@ msgstr "Mythic"
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview.ts
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 #: apps/desktop/src/components/SaveAsMacro.tsx
 #: apps/desktop/src/components/skills/new-skill.tsx
 #: apps/desktop/src/import-preview/table-source.ts
@@ -12202,7 +12202,7 @@ msgstr "New document here"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "New entry"
 msgstr "New entry"
 
@@ -12462,7 +12462,7 @@ msgid "No engine hint"
 msgstr "No engine hint"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "No entries match"
 msgstr "No entries match"
 
@@ -12601,7 +12601,7 @@ msgid "no MCP server with key {key} is configured"
 msgstr "no MCP server with key {key} is configured"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "No mentions yet. A mention is found when the name or an alias is written into a scene."
 msgstr "No mentions yet. A mention is found when the name or an alias is written into a scene."
 
@@ -12950,7 +12950,7 @@ msgid "None recorded."
 msgstr "None recorded."
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "None yet."
 msgstr "None yet."
 
@@ -13168,7 +13168,7 @@ msgid "Nothing in the binder matches this filter. Clear it to see the whole bind
 msgstr "Nothing in the binder matches this filter. Clear it to see the whole binder."
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Nothing in the codex matches the search or the chips."
 msgstr "Nothing in the codex matches the search or the chips."
 
@@ -13754,7 +13754,7 @@ msgid "Other"
 msgstr "Other"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Other names it is called. Matched the way the name is."
 msgstr "Other names it is called. Matched the way the name is."
 
@@ -15311,7 +15311,7 @@ msgid "Relation to…"
 msgstr "Relation to…"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 #: apps/desktop/src/components/CodexRelations.tsx
 msgid "Relations"
 msgstr "Relations"
@@ -15390,12 +15390,12 @@ msgid "Remove “{name}” from this browser?"
 msgstr "Remove “{name}” from this browser?"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 msgid "Remove {item} from {field}"
 msgstr "Remove {item} from {field}"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Remove {name}"
 msgstr "Remove {name}"
 
@@ -16903,7 +16903,7 @@ msgid "harness.progress.toolSearch.content"
 msgstr "Search for tools"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Search names, aliases and descriptions"
 msgstr "Search names, aliases and descriptions"
 
@@ -16919,7 +16919,7 @@ msgid "Search scenes, codex and commands"
 msgstr "Search scenes, codex and commands"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Search the codex"
 msgstr "Search the codex"
 
@@ -19030,7 +19030,7 @@ msgid "store.load.recoveredCodexEntry"
 msgstr "The codex entry “{name}” was in the project’s folder but not in the project, so it is added to the codex."
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "The codex is empty"
 msgstr "The codex is empty"
 
@@ -19501,7 +19501,7 @@ msgid "The goals of “{title}” are too long; text after {value} characters is
 msgstr "The goals of “{title}” are too long; text after {value} characters is left out."
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "the graph"
 msgstr "the graph"
 
@@ -20185,7 +20185,7 @@ msgid "the prompt pack"
 msgstr "the prompt pack"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "The prompt pack names these pictures for the scenes this entry appears in, so you can attach them in your video tool. Caotang uploads none of them."
 msgstr "The prompt pack names these pictures for the scenes this entry appears in, so you can attach them in your video tool. Caotang uploads none of them."
 
@@ -22257,7 +22257,7 @@ msgstr "two-way"
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview.ts
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Type"
 msgstr "Type"
@@ -22273,7 +22273,7 @@ msgid "Type @ to pin context. Up to three documents and three sources."
 msgstr "Type @ to pin context. Up to three documents and three sources."
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Type and include policy"
 msgstr "Type and include policy"
 
@@ -22537,12 +22537,12 @@ msgid "Up and Down move, Enter opens, Esc closes."
 msgstr "Up and Down move, Enter opens, Esc closes."
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 msgid "Up to {limit} here"
 msgstr "Up to {limit} here"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 msgid "Up to {limit} here. Remove one to add another."
 msgstr "Up to {limit} here. Remove one to add another."
 
@@ -22800,7 +22800,7 @@ msgstr "Views are in the bar below"
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview.ts
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Visual references"
 msgstr "Visual references"
 
@@ -23035,7 +23035,7 @@ msgid "What the work carried"
 msgstr "What the work carried"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 msgid "What the writer and the model should know about it."
 msgstr "What the writer and the model should know about it."
 
@@ -23363,7 +23363,7 @@ msgid "Writing history"
 msgstr "Writing history"
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/helpers.ts
 msgid "Written by hand"
 msgstr "Written by hand"
 
