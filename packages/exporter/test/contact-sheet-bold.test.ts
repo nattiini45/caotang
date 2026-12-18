@@ -9,8 +9,7 @@
 
 import { describe, expect, it } from 'vitest';
 import fontkit from '@pdf-lib/fontkit';
-import { unzlibSync } from 'fflate/browser';
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, StandardFonts, decodePDFRawStream } from 'pdf-lib';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { EMBOLDEN_RATIO, hanGlyph, hanLocaleTag, sfntFromWoff } from '@caotang/pdf-fonts';
 import type { FontLoader } from '@caotang/pdf-fonts';
 import { loadCjkBoldFontInNode, loadCjkFontInNode, loadColourEmojiInNode, loadEmojiFontInNode } from '@caotang/pdf-fonts/node-loader';
@@ -18,6 +17,7 @@ import { planContactSheet, type SheetPlan } from '@caotang/storyboard';
 import { CONTACT_SHEET_HEADER, drawContactSheet } from '../src/index.js';
 import { COMPILED_AT } from './fixture.js';
 import { makeMediaProject } from './media-fixture.js';
+import { embeddedFontFiles, pageContent, toUnicodeText, type0Fonts } from './pdf-read.js';
 
 interface Texts {
   readonly title?: string;
@@ -69,25 +69,7 @@ async function draw(plan: SheetPlan, options: { colourEmoji?: boolean; loadBoldF
     ...options,
   });
   const pdf = await PDFDocument.load(drawn.contents, { updateMetadata: false });
-  const contents = pdf.getPage(0).node.Contents();
-  const streams = contents instanceof PDFArray ? contents.asArray().map((ref) => pdf.context.lookup(ref)) : [contents];
-  const content = streams.map((stream) => (stream instanceof PDFRawStream ? new TextDecoder('latin1').decode(decodePDFRawStream(stream).decode()) : '')).join('\n');
-  return { pdf, lines: content.split('\n'), contents: drawn.contents, notes: drawn.notes };
-}
-
-/** The text each Type 0 font's ToUnicode map gives back, in the order of the file's objects, less the entries that stand for no text. */
-function copied(pdf: PDFDocument): string {
-  let text = '';
-  for (const [, object] of pdf.context.enumerateIndirectObjects()) {
-    if (!(object instanceof PDFDict) || object.get(PDFName.of('Subtype')) !== PDFName.of('Type0')) continue;
-    const stream = pdf.context.lookup(object.get(PDFName.of('ToUnicode')));
-    if (!(stream instanceof PDFRawStream)) continue;
-    for (const match of new TextDecoder().decode(decodePDFRawStream(stream).decode()).matchAll(/<[0-9a-fA-F]+>\s*<([0-9a-fA-F]+)>/g)) {
-      const units = (match[1] ?? '').match(/.{4}/g) ?? [];
-      text += String.fromCharCode(...units.map((unit) => Number.parseInt(unit, 16)).filter((unit) => unit !== 0xffff));
-    }
-  }
-  return text;
+  return { pdf, lines: pageContent(pdf, 0).split('\n'), contents: drawn.contents, notes: drawn.notes };
 }
 
 /** The `Tj` lines drawn while a `2 Tr` is in force: a `q` clears the mode, as the writer's push of the graphics state does. */
@@ -111,26 +93,6 @@ function cjkRuns(lines: readonly string[], resource = 'NotoCjk'): string[] {
     else if (line.endsWith(' Tj') && new RegExp(`^/${resource}-?\\d* `).test(font)) runs.push(line);
   }
   return runs;
-}
-
-/** The font programs a file embeds, each FontDescriptor's FontFile2 inflated. */
-function embeddedFontFiles(pdf: PDFDocument): Uint8Array[] {
-  const files: Uint8Array[] = [];
-  for (const [, object] of pdf.context.enumerateIndirectObjects()) {
-    if (!(object instanceof PDFDict) || object.get(PDFName.of('Type')) !== PDFName.of('FontDescriptor')) continue;
-    const stream = pdf.context.lookup(object.get(PDFName.of('FontFile2')));
-    if (stream instanceof PDFRawStream) files.push(stream.dict.get(PDFName.of('Filter')) === PDFName.of('FlateDecode') ? unzlibSync(stream.contents) : stream.contents);
-  }
-  return files;
-}
-
-/** The base fonts of a file's Type 0 fonts, in the order of its objects. */
-function type0Fonts(pdf: PDFDocument): string[] {
-  const names: string[] = [];
-  for (const [, object] of pdf.context.enumerateIndirectObjects()) {
-    if (object instanceof PDFDict && object.get(PDFName.of('Subtype')) === PDFName.of('Type0')) names.push(String(object.get(PDFName.of('BaseFont'))));
-  }
-  return names;
 }
 
 describe('bold CJK and emoji in the contact sheet', () => {
@@ -225,8 +187,8 @@ describe('bold CJK and emoji in the contact sheet', () => {
     const text = '第一场 草堂 🎬';
     const bold = await draw(planWith({ title: text }));
     const regular = await draw(planWith({ action: text }));
-    expect(copied(bold.pdf)).toBe(copied(regular.pdf));
-    expect(copied(bold.pdf)).toBe('第一场草堂🎬');
+    expect(toUnicodeText(bold.pdf)).toBe(toUnicodeText(regular.pdf));
+    expect(toUnicodeText(bold.pdf)).toBe('第一场草堂🎬');
     expect(cjkRuns(bold.lines)).toEqual(cjkRuns(regular.lines));
     // 第一场, 草堂 and 🎬 are three runs, with a space of Helvetica between each.
     expect(strokedRuns(bold.lines)).toHaveLength(3);
@@ -277,8 +239,8 @@ describe('bold CJK in the Bold face (#253)', () => {
     const text = '第一场 草堂';
     const inBold = await draw(planWith({ title: text }), withBold);
     const stroked = await draw(planWith({ title: text }));
-    expect(copied(inBold.pdf)).toBe('第一场草堂');
-    expect(copied(stroked.pdf)).toBe('第一场草堂');
+    expect(toUnicodeText(inBold.pdf)).toBe('第一场草堂');
+    expect(toUnicodeText(stroked.pdf)).toBe('第一场草堂');
   });
 
   it('keeps the stroke for monochrome emoji in a bold place, which Noto Emoji has no Bold for', async () => {
@@ -321,7 +283,7 @@ describe('bold CJK in the Bold face (#253)', () => {
     expect(read).toEqual(['common', 'common', 'full']);
     // The full file drew it: one run in the Bold, which copies back as 龘.
     expect(cjkRuns(rare.lines, 'NotoCjkBold')).toHaveLength(1);
-    expect(copied(rare.pdf)).toContain('龘');
+    expect(toUnicodeText(rare.pdf)).toContain('龘');
   }, 60_000);
 
   it('falls back to the stroked Regular when the Bold cannot be read, and says so', async () => {

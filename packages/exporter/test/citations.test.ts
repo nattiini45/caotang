@@ -13,6 +13,7 @@ import { strFromU8, unzipSync } from 'fflate/browser';
 
 import { createExporter, type ByteArtifacts, type ExporterService } from '../src/index.js';
 import { COMPILED_AT, IDS, makeProject } from './fixture.js';
+import { holdRecipe } from './rig.js';
 
 /** The scene the citation tests write into, so the prose around the bracket is a writer's own. */
 const CITED = IDS.landing;
@@ -77,10 +78,6 @@ function rig(body: string, sources: readonly CodexEntry[]): Rig {
     readCitationStyle: citationStyleReaderInNode(),
   });
   return { state, fs, exporter, metadata, bytes };
-}
-
-function holdRecipe(state: ProjectState, recipe: StoredRecipe): void {
-  state.manifest.recipes = [...(state.manifest.recipes ?? []).filter((held) => held.name !== recipe.name), recipe];
 }
 
 /** Compiles one recipe to one format through the bus, and returns the artifact's text and the log row. */

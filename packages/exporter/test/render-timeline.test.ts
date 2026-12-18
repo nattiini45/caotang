@@ -33,6 +33,7 @@ import { planTimelinePages } from '../src/render-timeline-pdf.js';
 import { TIMELINE_COLUMNS, timelineCsv, timelineTable } from '../src/render-timeline-csv.js';
 import { readRows } from './xlsx-read.js';
 import { COMPILED_AT, OPENED, PROJECT_NAME } from './fixture.js';
+import { okValue } from './rig.js';
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -467,11 +468,6 @@ function rig(state: ProjectState): Rig {
     return execute({ id: `cmd_TL${String(serial).padStart(6, '0')}`, name, params, issuedBy: 'user', createdAt: COMPILED_AT } as Command, bus, registry);
   };
   return { state, fs, bytes, exporter, undo, run };
-}
-
-function okValue(outcome: Dispatch): ExecutionOutcome {
-  if (!outcome.ok) throw new Error(`refused: ${outcome.error.code}: ${outcome.error.message}`);
-  return outcome.value;
 }
 
 describe('the timeline formats through the bus’s export.compile', () => {

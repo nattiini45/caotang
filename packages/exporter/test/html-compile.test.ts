@@ -4,22 +4,10 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { MemoryArtifactFs } from '@caotang/store';
 
-import { createExporter, type ExporterService } from '../src/exporter.js';
 import { EXPORT_FORMATS } from '../src/types.js';
-import { COMPILED_AT, IDS, makeProject } from './fixture.js';
-
-function rig(): { readonly state: ReturnType<typeof makeProject>; readonly exporter: ExporterService; readonly fs: MemoryArtifactFs } {
-  const state = makeProject();
-  const fs = new MemoryArtifactFs();
-  const exporter = createExporter({
-    readState: () => state,
-    artifacts: fs,
-    clock: { now: () => COMPILED_AT },
-  });
-  return { state, exporter, fs };
-}
+import { COMPILED_AT, IDS } from './fixture.js';
+import { exporterRig as rig } from './rig.js';
 
 describe('the html format', () => {
   it('is registered with the feeds it feeds, at the end of the format order', () => {

@@ -100,26 +100,16 @@ describe('the other media formats through the bus', () => {
 });
 
 describe('a media refusal through the bus — nothing written, logged or grouped', () => {
-  it('refuses a dialogue table with an unkeyed row, and writes, logs and groups nothing', async () => {
-    const r = rig(makeMediaProject({ innkeeper: UNKEYED_INK }));
+  it.each([
+    ['refuses a dialogue table with an unkeyed row, and writes, logs and groups nothing', UNKEYED_INK, 'dialogue-csv', ['has no line id', 'Nothing was compiled or written']],
+    ['refuses an Ink story that does not compile, and writes, logs and groups nothing', BROKEN_INK, 'ink-json', ['"The innkeeper" does not compile']],
+  ] as const)('%s', async (_title, innkeeper, format, messages) => {
+    const r = rig(makeMediaProject({ innkeeper }));
     await r.exporter.ready();
-    const error = refusalOf(r.run('export.compile', { format: 'dialogue-csv' }));
+    const error = refusalOf(r.run('export.compile', { format }));
     await r.exporter.idle();
 
-    expect(error.message).toContain('has no line id');
-    expect(error.message).toContain('Nothing was compiled or written');
-    expect(r.bus.log.length).toBe(0);
-    expect(r.undo.groups()).toHaveLength(0);
-    expect(r.fs.snapshot()).toEqual({});
-  });
-
-  it('refuses an Ink story that does not compile, and writes, logs and groups nothing', async () => {
-    const r = rig(makeMediaProject({ innkeeper: BROKEN_INK }));
-    await r.exporter.ready();
-    const error = refusalOf(r.run('export.compile', { format: 'ink-json' }));
-    await r.exporter.idle();
-
-    expect(error.message).toContain('"The innkeeper" does not compile');
+    for (const message of messages) expect(error.message).toContain(message);
     expect(r.bus.log.length).toBe(0);
     expect(r.undo.groups()).toHaveLength(0);
     expect(r.fs.snapshot()).toEqual({});

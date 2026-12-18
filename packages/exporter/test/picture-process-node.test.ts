@@ -7,7 +7,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { crc32, deflateSync } from 'node:zlib';
+import { deflateSync } from 'node:zlib';
 import { sniffPicture, readPictureHeader, type PictureBytes, type PictureProfile } from '@caotang/pictures';
 import { PictureRefusal } from '@caotang/pictures';
 import { decode as decodeJpeg, encode as encodeJpeg } from 'jpeg-js';
@@ -18,6 +18,7 @@ import { decodePng } from '../src/png-decode.js';
 import { encodePng } from '../src/png-encode.js';
 import type { Pixels } from '../src/png-encode.js';
 import { webpFixture } from './webp-fixtures.js';
+import { ascii, concat, pngChunk } from './byte-fixtures.js';
 
 const profile = (patch: Partial<PictureProfile> = {}): PictureProfile => ({
   maxEdge: 4096,
@@ -39,29 +40,9 @@ async function refusal(promise: Promise<unknown>): Promise<PictureRefusal> {
   return error as PictureRefusal;
 }
 
-function chunk(type: string, data: Uint8Array): Uint8Array {
-  const out = new Uint8Array(12 + data.length);
-  const view = new DataView(out.buffer);
-  view.setUint32(0, data.length);
-  for (let i = 0; i < 4; i += 1) out[4 + i] = type.charCodeAt(i);
-  out.set(data, 8);
-  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
-  return out;
-}
-
-function concat(...parts: Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
-}
-
 /** The chunk goes straight after IHDR, which is 33 bytes in. */
 function withPngChunk(png: Uint8Array, type: string, data: Uint8Array): Uint8Array {
-  return concat(png.subarray(0, 33), chunk(type, data), png.subarray(33));
+  return concat(png.subarray(0, 33), pngChunk(type, data), png.subarray(33));
 }
 
 function exifTiff(orientation: number): Uint8Array {
@@ -74,8 +55,6 @@ function withJpegSegment(jpeg: Uint8Array, marker: number, payload: Uint8Array):
   segment.set(payload, 4);
   return concat(jpeg.subarray(0, 2), segment, jpeg.subarray(2));
 }
-
-const ascii = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 type Rgb = readonly [number, number, number];
 const RED: Rgb = [255, 0, 0];
@@ -364,11 +343,11 @@ describe('processPictureInNode: refusals', () => {
     view.setUint32(0, 10_000);
     view.setUint32(4, 5_001);
     header.set([8, 2, 0, 0, 0], 8);
-    const huge = concat(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IEND', new Uint8Array()));
+    const huge = concat(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), pngChunk('IHDR', header), pngChunk('IEND', new Uint8Array()));
     const error = await refusal(processPictureInNode(input(huge), profile()));
     expect(error.code).toBe('too-many-pixels');
     view.setUint32(4, 5_000);
-    const atTheLimit = concat(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IEND', new Uint8Array()));
+    const atTheLimit = concat(Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), pngChunk('IHDR', header), pngChunk('IEND', new Uint8Array()));
     // Exactly 50,000,000 passes the size rule; this file then fails to decode because it holds no pixels.
     expect((await refusal(processPictureInNode(input(atTheLimit), profile()))).code).toBe('decode-failed');
   });
@@ -601,11 +580,11 @@ function buildPng(spec: PngSpec): Uint8Array {
   header.set([spec.depth, spec.colorType, 0, 0, spec.interlace === true ? 1 : 0], 8);
   return concat(
     Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk('IHDR', header),
-    ...(spec.palette === undefined ? [] : [chunk('PLTE', Uint8Array.from(spec.palette))]),
-    ...(spec.trns === undefined ? [] : [chunk('tRNS', Uint8Array.from(spec.trns))]),
-    chunk('IDAT', new Uint8Array(deflateSync(concat(...rows)))),
-    chunk('IEND', new Uint8Array()),
+    pngChunk('IHDR', header),
+    ...(spec.palette === undefined ? [] : [pngChunk('PLTE', Uint8Array.from(spec.palette))]),
+    ...(spec.trns === undefined ? [] : [pngChunk('tRNS', Uint8Array.from(spec.trns))]),
+    pngChunk('IDAT', new Uint8Array(deflateSync(concat(...rows)))),
+    pngChunk('IEND', new Uint8Array()),
   );
 }
 
@@ -674,9 +653,9 @@ describe('decodePng', () => {
     const flipped = good.slice();
     flipped[50] = (flipped[50] ?? 0) ^ 1;
     expect(() => decodePng(flipped)).toThrow(/checksum|unpacked/);
-    const badFilter = concat(good.subarray(0, 33), chunk('IDAT', new Uint8Array(deflateSync(Uint8Array.from({ length: 4 * 13 }, (_, i) => (i % 13 === 0 ? 9 : 0))))), chunk('IEND', new Uint8Array()));
+    const badFilter = concat(good.subarray(0, 33), pngChunk('IDAT', new Uint8Array(deflateSync(Uint8Array.from({ length: 4 * 13 }, (_, i) => (i % 13 === 0 ? 9 : 0))))), pngChunk('IEND', new Uint8Array()));
     expect(() => decodePng(badFilter)).toThrow(/filter/);
-    const bomb = concat(good.subarray(0, 33), chunk('IDAT', new Uint8Array(deflateSync(new Uint8Array(4_000_000)))), chunk('IEND', new Uint8Array()));
+    const bomb = concat(good.subarray(0, 33), pngChunk('IDAT', new Uint8Array(deflateSync(new Uint8Array(4_000_000)))), pngChunk('IEND', new Uint8Array()));
     expect(() => decodePng(bomb)).toThrow(/unpacked/);
   });
 });
