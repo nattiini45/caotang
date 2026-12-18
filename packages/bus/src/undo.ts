@@ -1,21 +1,57 @@
 /**
- * Undo groups — [command-bus.md §5](docs/architecture/command-bus.md): one agent turn or one user gesture is one group,
- * and undo executes the group's compensations in reverse order. An `inverse` entry is a command dispatched back through
- * the bus; a `compensable` entry is a restore artifact the apply captured. The store is in memory and per session (A3),
- * so group ids are a counter.
+ * Undo groups — [command-bus.md §5](docs/architecture/command-bus.md).
  *
- * Two decisions §5 does not state:
- * 1. **A group is opened by the first command that registers something.** A gesture that registers nothing (`view.*`,
- *    `undo: 'none'`) leaves no group, and an agent turn's group id is decided by its first command and held until
- *    `endTurn`, so one turn cannot land in two groups.
- * 2. **A compensation that fails neither abandons the rest nor discards the group.** Every entry is attempted; the failed
- *    ones are kept in their original order, so a retry undoes exactly what is still undone (docs/decisions.md).
+ * ## What §5 states, and what this file therefore is
  *
- * `undoFrom(group, callId)` restores to before one step of a turn: the step's first entry (its id is `callId` or starts with
- * `callId:` — a compound's `:idx`, a port's `:port:N`; never `.`, because `p.1` is a prefix of `p.10`) and everything after.
+ * - *"One agent turn = one undo group; one user gesture = one undo group."*
+ * - *"Undo executes compensations in reverse order within the group."*
+ * - `inverse` — *"the descriptor generates the exact inverse command"*.
+ * - `compensable` — *"the command captured a restore artifact at apply time"*.
+ * - *"each agent turn renders in the activity log as a checkpoint row — 'restore
+ *   to before this turn' … One click = undo the group. Redo = v0.2 nice-to-have
+ *   (store group inverses; not required for v0.1's promise)."*
  *
- * While a group is being undone, `targetFor` answers a replay target, so an inverse does not register its own entry (which
- * would make Ctrl+Z toggle) and its log row is stamped with the group being undone.
+ * The store is **in memory and per session**, which is A3's own statement
+ * (*"Undo depth = whole session history in memory"*) and the reason group ids
+ * are a counter rather than a random string: nothing here outlives the page, and
+ * a test can name a group it just created.
+ *
+ * ## The two decisions this file makes, because §5 does not state them
+ *
+ * 1. **A group is opened by the first command that registers something, not by
+ *    the first command of a turn.** A gesture whose command registers nothing
+ *    (`view.*`, `undo: 'none'`) leaves no group at all, so §5's "one gesture = one
+ *    group" cannot be read as a group per gesture regardless. An agent turn's
+ *    group id is decided by that turn's first command and held until
+ *    `endTurn`, so two commands of one turn cannot land in two groups.
+ * 2. **A compensation that fails does not abandon the rest, and does not
+ *    discard the group.** Every entry is attempted in reverse order; the ones
+ *    that worked are dropped and the ones that failed are **kept, in their
+ *    original order**, so a retry undoes exactly what is still undone. Dropping
+ *    the group on any failure would leave a user with a half-undone turn and no
+ *    way back, and stopping at the first failure would make the outcome depend
+ *    on which entry happened to be first — both are the "silently partial"
+ *    result §3 and §7 spend their whole length refusing. Logged in
+ *    docs/decisions.md.
+ *
+ * ## Step restore: `callId` on entries and `undoFrom`
+ *
+ * An entry carries the `callId` of the command that registered it (an agent's tool call; a user gesture has none). `undoFrom(group,
+ * callId)` is a restore to before one step of a turn: it compensates the first entry of that step and every later entry of the
+ * group, newest first, and leaves the earlier steps applied and the group in place. A step's commands are not all named `callId`:
+ * a compound tool's sub-commands are `callId:idx`, and a retry through a port is `callId:port:N`, so the first entry matches when
+ * its id is `callId` or starts with `callId:`. The `.` separator is not used on purpose, because `p.1` is a prefix of `p.10`.
+ * It goes through the same replay flag and the same failure rule as `undo`: an entry that fails stays, in order, and so does the
+ * group.
+ *
+ * ## Why `isReplaying` is not a detail
+ *
+ * Redo is v0.2, so undoing a group dispatches each `inverse` back through
+ * `execute()`. Without a replay flag the inverse would register *its own* undo
+ * entry — whose inverse is the command just undone — and Ctrl+Z would toggle
+ * instead of undo. The flag is read by the pipeline's registration step, and the
+ * entry that is appended to the log for a replayed command is stamped with the
+ * group being undone, so §5's checkpoint row and the log agree.
  */
 
 import { err, ok, type CommandError, type PerOpFailure, type Result } from './result.js';
@@ -24,7 +60,11 @@ import type { ApplyContext, Command, CommandName, UndoPayload, UndoScope } from 
 
 export type UndoGroupKind = 'user-gesture' | 'agent-turn';
 
-/** §5's checkpoint framing: what one click on a group does. */
+/**
+ * §5's checkpoint framing, as the group carries it. The turn sentence is §5's
+ * verbatim; the gesture one is the same framing with a user subject, because §5
+ * gives the two cases one sentence (*"one user gesture = one undo group"*).
+ */
 const GROUP_LABELS: Readonly<Record<UndoGroupKind, string>> = {
   'user-gesture': 'restore to before this action',
   'agent-turn': 'restore to before this turn',
@@ -43,7 +83,10 @@ export type UndoEntry =
   | (UndoEntryIdentity & { readonly kind: 'inverse'; readonly inverse: Command })
   | (UndoEntryIdentity & { readonly kind: 'compensable'; readonly restore: () => void });
 
-/** Whether an entry belongs to the tool call `callId`: its own id, or one that extends it with `:` (see the header). */
+/**
+ * Whether an entry belongs to the tool call `callId`: its own id, or one that extends it with `:` (a compound tool's `:idx`
+ * sub-command, a port's `:port:N` retry). Not `.`, because `p.1` is a prefix of `p.10`.
+ */
 export function entryOfCall(entry: UndoEntry, callId: string): boolean {
   return entry.callId !== undefined && (entry.callId === callId || entry.callId.startsWith(`${callId}:`));
 }
@@ -100,8 +143,10 @@ export interface UndoStore {
    */
   undoFrom(id: string, callId: string): Result<UndoOutcome, CommandError>;
   /**
-   * Drops a group WITHOUT compensating it, for a change the writer did not make and must not lose to Ctrl+Z, such as the
-   * one-time move of stored furniture into the manifest (furniture-store.ts). `false` when there is no such group.
+   * Drops a group WITHOUT compensating it: its changes stay in the project, and no undo can take them back. For a change the
+   * writer did not make and must not lose to Ctrl+Z, such as the one-time move of stored furniture into the manifest
+   * (furniture-store.ts). Returns `false` when there is no such group. A dispatch made for such a change has its group
+   * forgotten at once, before anything else can undo it.
    */
   forget(id: string): boolean;
   /** The group currently being undone, or `undefined`. */
@@ -109,7 +154,12 @@ export interface UndoStore {
 }
 
 export interface UndoStoreOptions {
-  /** How an `inverse` entry gets executed. Without it each inverse entry fails (and stays), never skipped silently. */
+  /**
+   * How an `inverse` entry gets executed. **Optional**, because §5's inverse is
+   * a *command* and the bus has no way to dispatch one it was not handed — but a
+   * group containing an inverse is refused entry-by-entry when it is missing,
+   * never skipped silently.
+   */
   readonly dispatch?: UndoDispatch;
   readonly newGroupId?: (ordinal: number) => string;
 }
@@ -137,14 +187,17 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
       const record = records.get(active);
       return { id: active, kind: record?.kind ?? 'user-gesture', turnId: record?.turnId, at, replay: true };
     }
-    // §5: "One agent turn = one undo group", decided by its first command and held.
+    // §5: "One agent turn = one undo group". A turn's id is decided by its first
+    // command and held, so a second command cannot open a second group for it.
     if (command.issuedBy === 'agent' && command.turnId !== undefined) {
       const existing = turnGroups.get(command.turnId);
       const id = existing ?? mint();
       if (existing === undefined) turnGroups.set(command.turnId, id);
       return { id, kind: 'agent-turn', turnId: command.turnId, at, replay: false };
     }
-    // §5: "one user gesture = one undo group"; the id becomes a group only if an entry is registered into it.
+    // §5: "one user gesture = one undo group" — and §2 says a gesture that
+    // registers nothing (a `view.*`) makes no group at all, so the id is minted
+    // here and only becomes a group if an entry is registered into it.
     return { id: mint(), kind: 'user-gesture', at, replay: false };
   }
 
@@ -182,8 +235,16 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
     try {
       const result = options.dispatch(entry.inverse);
       if (result.ok) return undefined;
-      // A field-less inverse (its forward wrote nothing, so stamped nothing) is refused as changing nothing: a no-op,
-      // not a failure of the undo.
+      // An inverse that changes nothing has nothing to undo, and that is a
+      // guarantee on the registering side rather than a hope: an apply that
+      // wrote a field mints an inverse carrying that field's previous value,
+      // and an apply that wrote none stamps nothing, remembers no restore
+      // entry and registers a field-less inverse (the store's `binderSetMeta`
+      // writes `updatedAt` only for a value it actually changed), so that
+      // inverse has nothing to put back — not even the node's stamp.
+      // Dispatching it can only refuse, with a refusal that says the work is
+      // already done. That is a no-op, not a failure of the undo, so the group
+      // keeps its other entries and reports nothing for this one.
       if (result.error.details?.changesNothing === true) return undefined;
       return {
         target: entry.name,
@@ -214,6 +275,7 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
   function undoFrom(id: string, callId: string): Result<UndoOutcome, CommandError> {
     const record = records.get(id);
     if (record === undefined) return err(missingGroup(id));
+    // The first entry of the step `callId`: its id, or an id that extends it with `:` (a compound's `:idx`, a port's `:port:N`).
     const from = record.entries.findIndex((entry) => entryOfCall(entry, callId));
     if (from === -1) {
       return err({
@@ -293,21 +355,69 @@ export function createUndoStore(options: UndoStoreOptions = {}): UndoStore {
 }
 
 /**
- * A per-dispatch registration surface (§3's undo-registration step), created fresh per dispatch, handed to the apply and
- * read back by the pipeline. Its window is the apply's: once the pipeline has read the payload it calls `settle`, and a
- * capture after that (an apply that stashed the scope and captured from a timer) cannot join any group and would reach
- * no caller if it threw, so it is handed to `onLateCapture` and dropped.
+ * A per-dispatch registration surface (§3's undo-registration step).
+ *
+ * **Handed to the apply, read by the pipeline.** A scope that outlives a dispatch
+ * would let one command's compensation land in another's group, so this is
+ * created fresh per `execute()` and the pipeline holds the only reference to the
+ * captured payload.
+ *
+ * **The scope's window is the apply's window.** The pipeline calls
+ * {@link SettledUndoScope.settle} once it has read the payload, and a capture
+ * that arrives after that — from an apply that stashed the scope and captured
+ * from a timer, an event or a floating continuation — cannot join any group: the
+ * dispatch's registration is closed. Throwing there would reach no caller
+ * either; it would escape as an uncaught exception, or an unhandled rejection
+ * on the async path. So a late capture is handed to the scope's
+ * `onLateCapture` — the pipeline wires it to an activity-log row — and
+ * dropped: a defect in the apply stays visible without detonating outside the
+ * bus.
  */
 export interface SettledUndoScope extends UndoScope {
-  /** Ends the apply window: later captures go to `onLateCapture` and are dropped, never registered or thrown. */
+  /**
+   * Ends the apply window. Captures after this are late: they are reported to
+   * the scope's `onLateCapture` and dropped, never registered and never thrown.
+   * Called by the pipeline when it reads the payload back; an apply has no
+   * reason to call it and no way to undo it.
+   */
   settle(): void;
 }
 
 /**
- * A scope for one dispatch. **One capture per dispatch, and the second throws** rather than silently overwriting the
- * first (§5 registers one entry per command); a synchronous second capture lands in the pipeline's apply-threw path,
- * which registers the first. The message does not name the command, because the pipeline's refusal already does.
- * A reporter that throws is swallowed — there is no second surface — so a late capture never escapes the bus.
+ * A scope for one dispatch, and the factory's own rules.
+ *
+ * **One capture per dispatch, and the second one throws** rather than overwriting
+ * the first. §5 registers one entry per command, so a second capture is an apply
+ * that disagrees with the spec about its own dispatch — and the overwrite was
+ * silent: the pipeline saw a capture of the right kind and registered a group
+ * that reversed only the last effect. `createActivityScope` refuses its second
+ * report the same way.
+ *
+ * **Where the throw lands depends on when the capture happens.** A capture the
+ * apply makes synchronously, while the pipeline awaits it, lands in the
+ * pipeline's apply-threw path — which registers whatever was captured first and
+ * names the group. A capture from an independent timer during an *asynchronous*
+ * apply is outside the awaited promise: it escapes as an uncaught exception or
+ * an unhandled rejection, because the pipeline only starts protecting the scope
+ * once it reads the payload back. The message does not name the command: the
+ * pipeline's refusal already prefixes it with `the apply for "<name>" threw: `,
+ * so a second naming would only make the surfaced error stutter.
+ *
+ * `onLateCapture` is **required**, so a late capture is always handed to a
+ * surface that can report it. What the requirement buys is that one is
+ * *wired* — not that every late capture leaves a trace:
+ *
+ * - **A reporter that throws is swallowed.** There is no second surface to
+ *   write to (see `capture` below), so a late capture whose reporter fails
+ *   leaves nothing behind.
+ * - **Only the first late capture of a dispatch is reported.** The pipeline's
+ *   own reporter writes one §8 defect row per dispatch and drops the rest the
+ *   same way, and that row says so.
+ *
+ * So the promise is that a late capture *reaches* a surface that can say it
+ * happened — and that it never escapes the bus: a reporter that throws is
+ * swallowed, so such a capture leaves nothing behind — and not that each one
+ * leaves a row of its own.
  */
 export function createUndoScope(
   kind: ApplyContext['undo']['kind'],
@@ -321,7 +431,9 @@ export function createUndoScope(
       try {
         onLateCapture(next);
       } catch {
-        // A reporter that cannot report has no second surface to write to; a late capture must not escape the bus.
+        // A reporter that cannot report is a defect in the defect reporter, and
+        // there is no second surface to write to. Swallowing it is what keeps
+        // the promise the interface makes: a late capture never escapes the bus.
       }
       return;
     }
@@ -348,7 +460,15 @@ export function createUndoScope(
   };
 }
 
-/** §3's per-dispatch context: the command's identity, and the two surfaces (`undo`, `report`) the pipeline reads back. */
+/**
+ * §3's per-dispatch context object. Three of its fields are the command's own
+ * identity.
+ *
+ * **`report` is the and it lives here for the same reason `undo` does**: both
+ * are per-dispatch surfaces the pipeline creates, hands to the apply, and reads
+ * back afterwards. Splitting them across two files would put the object that
+ * assembles an apply's whole context in neither.
+ */
 export function applyContext(command: Command, scope: UndoScope, activity: ActivityScope): ApplyContext {
   return {
     commandId: command.id,

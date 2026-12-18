@@ -1,4 +1,10 @@
-/** The param types of every command — §9's "Params (essentials)" column. Re-exported by command.ts. */
+/**
+ * The param types of every command — §9's "Params (essentials)" column.
+ *
+ * Re-exported by command.ts so a caller still imports them from the bus's command module. Each type is the
+ * closed key set its descriptor in `descriptors*.ts` accepts, and the lift from `CommandParams` (below) to
+ * `CommandRegistry` lives in command.ts: the registry maps every name to the type declared here.
+ */
 
 import type { CodexDetailChanges, CodexDetailField } from './codex-details.js';
 import type { CodexReferenceEdit } from './codex-references.js';
@@ -185,15 +191,24 @@ export type ShotSetMetaCommandParams = {
   readonly expect: unknown;
 };
 
-/** `shot.importImage` (storyboard.md §3.1): a staged image set as the shot's `image`. Bytes are staged by the host, never params. */
+/**
+ * `shot.importImage` (storyboard.md §3.1): a staged image written into `assets/` and set as the shot's `image`. The
+ * bytes are not params (they would travel as JSON and be copied into the undo group), so the host stages them and names
+ * the staging id. The shot is named by its node id, and an apply on a node that is not a shot is refused before any write.
+ */
 export type ShotImportImageParams = { nodeId: string; stagingId: string };
 
-/** `shot.importImages` (storyboard.md §6): several staged images, each set on its own shot, as one undo group. */
+/**
+ * `shot.importImages` (storyboard.md §6, the paper-photo round trip): several staged images, each written into `assets/` and set as its
+ * own shot's `image`, as one command and so one undo group. The shots are named by node id, each at most once.
+ */
 export type ShotImportImagesParams = { items: { nodeId: string; stagingId: string }[] };
 
 /**
- * `codex.importBatch` (codex.md §7.1): entries created with `origin: 'import'`, each attached to the document it cites (`attachTo`) or a
- * page this command creates (`page`, an index into `pages`); `cite` is UTF-16 offsets into that body.
+ * `codex.importBatch` (codex.md §7.1): the writer's import of codex entries as one command and so one undo group. Each entry is
+ * created with `origin: 'import'`, attached to the one document it cites: an existing document (`attachTo`) or a page this same
+ * command creates (`page`, an index into `pages`). `cite` is the passage that names it, in UTF-16 offsets into that body.
+ * `pages` are Research documents (the full text of a wiki article, say), created under `parentId`, which defaults to research.
  */
 export type CodexImportBatchEntry = {
   name: string;
@@ -213,7 +228,10 @@ export type CodexImportBatchEntry = {
 export type CodexImportPage = { title: string; body: string };
 export type CodexImportBatchParams = { entries: CodexImportBatchEntry[]; pages?: CodexImportPage[]; parentId?: string };
 
-/** `mcp.invoke` (extensibility.md §6): the shape only; `@caotang/mcp-client` validates and normalizes the call. */
+/**
+ * `mcp.invoke`'s params (extensibility.md §6). The bus holds the shape only: the validated call, and the
+ * normalized one the external client returns, are the client's to build (`@caotang/mcp-client`).
+ */
 export type McpInvokeParams = {
   readonly serverKey: string;
   readonly toolName: string;
@@ -221,7 +239,11 @@ export type McpInvokeParams = {
   readonly expectedPins?: readonly string[];
 };
 
-/** `mcp.readResource` (extensibility.md §6): `pickedBy` is required, and `viaTemplate` names the listed template an unlisted URI comes through. */
+/**
+ * `mcp.readResource`'s params (extensibility.md §6). `pickedBy` is the literal `'writer'`: the command is refused without it, and
+ * only the writer's own picker sends it. `viaTemplate` names the listed resource template the URI comes through, when the URI is
+ * not one the server lists itself.
+ */
 export type McpReadResourceParams = {
   readonly serverKey: string;
   readonly uri: string;
@@ -230,8 +252,23 @@ export type McpReadResourceParams = {
 };
 
 /**
- * §9's `binder.setMeta` patch. `status` and `label` take `null` (clear), because project-format §2 types them "vocabulary id or null" and
- * §5's exact inverse of the first status a node gets must be able to write `null`; absence leaves the field alone.
+ * §9's `binder.setMeta` patch, with `status` and `label` as `string | null`
+ *
+ *
+ * **Why `null` and not `string`, which is what §9's column reads.** project-format
+ * §2 types both node fields as *"vocabulary id **or `null`**"*, so "this node has
+ * no status" is a real, serialised value — and §5 gives this command
+ * `undo: 'inverse'`, whose whole promise is *"the descriptor generates the **exact**
+ * inverse command"*. With `status?: string`, the first `setMeta` on an unstatused
+ * node has **no exact inverse at all**: the prior value is `null` and the patch
+ * vocabulary cannot write it, so the undo group would restore a value the command
+ * family cannot express. `status?` is presence-optional, so `null` reads
+ * unambiguously as *present, and its value is null* = clear it, while absence stays
+ * "leave this field alone".
+ *
+ * The alternative — refusing to set a field whose prior value is `null` — was
+ * rejected because it refuses the first status a node is ever given. Logged with
+ * the ambiguity.
  */
 export type MetaPatch = {
   status?: string | null;
@@ -245,7 +282,15 @@ export type MetaPatch = {
 /** The scene styles (exporter.md §2, Per-scene styling). A closed vocabulary that grows by spec change; `normal` is the default and the same as absent. */
 export const SCENE_STYLES = ['normal', 'section'] as const;
 
-/** One provenance citation (codex.md §2, `EntrySource`): a verbatim slice of a document. The harness supplies them; `origin` is never an op field. */
+/**
+ * One provenance citation (codex.md §2, `EntrySource`): a verbatim slice of a
+ * manuscript document that an entry's content was extracted from.
+ *
+ * `sources` is the one provenance field an op may carry. `origin` is not: it is
+ * harness-owned from who issued the command (codex.md §2), and an op naming it is refused.
+ * The citations are the extraction's own record, so the harness supplies them, and
+ * the command checks their shape and that each names a real document.
+ */
 export type CodexSourceCitation = {
   docId: string;
   quote: string;
@@ -292,7 +337,12 @@ export type CodexUpsertOp = {
 
 // Type aliases, not interfaces: an alias gets the implicit index signature `Record<string, unknown>` positions need.
 
-/** `binder.create`: the media track adds node types and `kind`, which the validator pairs with the type (storyboard.md §2.1, screenplay.md §2.1). */
+/**
+ * `binder.create`'s params. The media track (storyboard.md §2.1, dialogue-narrative.md §2.1, screenplay.md §2.1)
+ * widens `type` with the two media node types and adds `kind`, the marker a node carries. The validator pairs
+ * them: a folder is plain, `storyboard` or `show`, a document is plain, `screenplay` or `av-script` (av-script.md §2), a
+ * dialogue container is `branching`, and a shot takes no kind, because its kind is its type.
+ */
 export type BinderCreateParams = {
   parentId: string;
   type: 'folder' | 'document' | 'shot' | 'dialogue' | 'comic-page';
@@ -350,12 +400,30 @@ export type CodexUpsertParams = { entries: CodexUpsertOp[]; detailField?: CodexD
 
 export type CodexAttachParams = { entryId: string; attachTo: string[]; detachFrom: string[] };
 
-/** The whole manuscript, with no scope field (exporter.md §2): `export.compileSelection` is the part. `format` is checked by the descriptor. */
+/**
+ * `format` is a bare string here on purpose. exporter.md §2's format enum joins
+ * the media track post-v0.1, so the enum is the exporter's to define. Validating
+ * against a fixed list in this type would either freeze it or refuse formats
+ * the exporter will accept.
+ *
+ * **No `selection` field.** A single command carrying a scope would need one
+ * shape for it, and the specs settle it differently: **one tool for the whole
+ * manuscript, one for a part.** So
+ * this is the whole manuscript and carries no scope at all, and
+ * `export.compileSelection` below is the part.
+ */
 export type ExportCompileParams = { format: string; recipeName?: string; templateId?: string };
 
 /**
- * A part: the nodes named, as JSON ids rather than exporter.md §2's `ExportSelection` (whose filter is a function). `recipeName` lends its
- * options, not its `includeRootIds`.
+ * A part: the nodes named, and nothing inferred. `includeRootIds` is a list of
+ * node ids, **not** §2's `ExportSelection` object — that object carries
+ * `docFilter?: (doc) => boolean`, a *function*, and a command's params are JSON
+ * (they travel over MCP and are written to the activity log), so a callable
+ * filter cannot be one. A caller that wants a filter resolves it to a node-id
+ * list before sending. exporter.md §5 states this at the same level.
+ *
+ * `recipeName` names a saved recipe whose **options** apply to the part: the title page, the contents, the author and the
+ * dialogue table's character limit. The recipe's own `includeRootIds` does not, because the part names its nodes itself.
  */
 export type ExportCompileSelectionParams = { includeRootIds: string[]; format: string; templateId?: string; recipeName?: string };
 
@@ -372,10 +440,18 @@ export type ViewSetExpandedParams = { nodeId: string; expanded: boolean };
 /** `null` clears the scope back to the manuscript default. */
 export type ViewSetCorkboardScopeParams = { nodeId: string | null };
 
-/** coherence.md §7.1: one document's scene declarations, changed by a `SCENE_PATCH_KEYS` patch (coherence.ts). */
+/**
+ * coherence.md §7.1: one document's scene declarations, changed by a patch. The patch is
+ * the closed set `SCENE_PATCH_KEYS` (coherence.ts), and the rule that applies it is shared
+ * with the store, so this type is the shape a caller sends and the rule is what checks it.
+ */
 export type CoherenceSetSceneMetaParams = { docId: string; patch: ScenePatch };
 
-/** coherence.md §7.1: one finding's status. `dismissed` needs a `reason` and is the writer's alone. */
+/**
+ * coherence.md §7.1: one finding's status. `dismissed` needs a `reason` from the picker and
+ * is the writer's (the agent path is refused at the gate); `open` re-opens; `fixed` is the
+ * writer's or, through the coherence tool after its postcondition, the agent's.
+ */
 export type CoherenceSetFindingStatusParams = {
   findingId: string;
   status: CoherenceStatusName;
@@ -383,10 +459,16 @@ export type CoherenceSetFindingStatusParams = {
   note?: string;
 };
 
-/** coherence.md §7.1, §8: one run removed, with the untouched findings it created. */
+/**
+ * coherence.md §7.1 and §8: one run removed from the run history, with the findings it created that nobody has touched.
+ * Touched findings stay. Undo puts the run and those findings back.
+ */
 export type CoherenceDiscardRunParams = { runId: string };
 
-/** coherence.md §4.4, §7.1: a knowledge fact added; the apply mints its `k_` id. */
+/**
+ * coherence.md §4.4 and §7.1: a knowledge fact added. The text is one sentence; `ruleId` and `entryId` link the world rule it
+ * restates and the codex entry it is about. The `k_` id is minted by the apply.
+ */
 export type CoherenceAddKnowledgeFactParams = { text: string; ruleId?: string; entryId?: string };
 
 /** coherence.md §7.1: the fields of a fact the call names change. `null` clears a link. */
@@ -395,18 +477,34 @@ export type CoherenceEditKnowledgeFactParams = { factId: string; text?: string; 
 /** coherence.md §7.1: a fact removed, with every `learns` and `knows` pair that names it. */
 export type CoherenceRemoveKnowledgeFactParams = { factId: string };
 
-/** The reserved tree ids (project-format §2), not deletable. A copy of the store's `FIXED_ROOT_IDS`, which the bus cannot import. */
+/**
+ * The three reserved tree ids — project-format §2: *"Reserved ids: `root`,
+ * `manuscript`, `research` (fixed roots, not deletable)"*.
+ *
+ * **Duplicated deliberately.** The canonical copy is `packages/store`'s
+ * `FIXED_ROOT_IDS`, and the bus cannot import it: the dependency runs store →
+ * bus. The list could move here and have the store re-export it; until then
+ * the two copies are kept equal by hand.
+ */
 export const FIXED_ROOT_IDS = ['root', 'manuscript', 'research'] as const;
 
 export function isFixedRootId(id: string): boolean {
   return (FIXED_ROOT_IDS as readonly string[]).includes(id);
 }
 
+/**
+ * Project export param shapes. Each is the closed key set its descriptor in `descriptors-project.ts` accepts.
+ */
+
 /** `project.rename`: the project's title. The root node carries the same title, and the apply keeps them equal. */
 export type ProjectRenameParams = { title: string };
 export type ProjectRestoreRunParams = { readonly runId: string };
 
-/** `project.setMetadata` (epub-metadata.md): a key left out is untouched, `null` clears it; the cover is an asset id. */
+/**
+ * `project.setMetadata`: the EPUB and byline fields (epub-metadata.md). A key left out is left alone; `null` clears
+ * the field. The cover is named by an asset id: `project.importAsset` mints one for a file it writes, and an undo of a
+ * cover change restores the id it replaced, so the reference can always name a file that was written. `null` removes it.
+ */
 export type ProjectSetMetadataParams = {
   patch: {
     author?: string | null;
@@ -416,10 +514,16 @@ export type ProjectSetMetadataParams = {
   };
 };
 
-/** `project.importAsset`: a staged image written into `assets/` and set as the target. */
+/**
+ * `project.importAsset`: write a staged image into `assets/` and set it as the target. The bytes are not params (they
+ * would travel as JSON and be copied into the undo group), so the host stages them and names the staging id here.
+ */
 export type ProjectImportAssetParams = { stagingId: string; target: 'cover' };
 
-/** `skill.import` (extensibility.md §10): one staged skill folder taken into the project. */
+/**
+ * `skill.import` (extensibility.md §10): take one skill folder the writer chose into the project. The files are not params. The host
+ * stages them and names the staging id, as it does an image, and the apply refuses a name that is taken or a folder over a cap.
+ */
 export type SkillImportParams = { stagingId: string };
 
 /** `skill.write`: one text file of a skill, created or replaced. A new skill starts with its `SKILL.md`. */
@@ -431,7 +535,11 @@ export type SkillDeleteParams = { name: string };
 /** `skill.setEnabled`: whether the agent may be told about the skill. The skill's files are not touched. */
 export type SkillSetEnabledParams = { name: string; enabled: boolean };
 
-/** `extension.install` (extensions.md §3): one staged bundle installed in app scope; a different pin for an installed name is an update (§3.6). */
+/**
+ * `extension.install` (extensions.md §3): install one bundle the writer chose, in app scope. The bundle's files are not params. The host
+ * reads the zip or folder, stages the files and names the staging id, as it does a skill; the apply refuses every bundle the reader
+ * refuses, and nothing is active before the writer's click. An installed name with a different pin is the update flow (§3.6).
+ */
 export type ExtensionInstallParams = { stagingId: string };
 
 /** `extension.setEnabled`: whether the extension's parts may be offered. The installed files are not touched. */
@@ -440,10 +548,17 @@ export type ExtensionSetEnabledParams = { name: string; enabled: boolean };
 /** `extension.remove` (extensions.md §3.7): the pin and the extension's own state, never a project's files. */
 export type ExtensionRemoveParams = { name: string };
 
-/** `project.setInstructions` (context-assembly.md §2, LI): the text of `CAOTANG.md`, refused when the file no longer has `expectedDigest`. */
+/**
+ * `project.setInstructions` (context-assembly.md §2, layer LI): replace the text of `CAOTANG.md`. An empty text leaves the file empty, which
+ * keeps an `AGENTS.md` beside it unread. `expectedDigest` is the digest of the text the caller read (`textDigest`); the write is refused
+ * when the file is no longer that text.
+ */
 export type ProjectSetInstructionsParams = { text: string; expectedDigest?: string };
 
-/** `memory.write`: one memory note and its index line; `expectedDigest` guards an update. The note's provenance fields are the apply's. */
+/**
+ * `memory.write`: create or update one memory note and its line in `memory/MEMORY.md`. `expectedDigest` is the digest of the note body the
+ * caller read, for an update; a new note carries none. The note's `modified`, `origin` and `sourceTurn` are the apply's, never params.
+ */
 export type MemoryWriteParams = {
   slug: string;
   type: 'style' | 'preference' | 'process' | 'reference';
@@ -470,7 +585,10 @@ export type HookDeleteParams = { hookId: string };
 /** The two vocabularies (project-format.md §2). */
 export type VocabularyKind = 'status' | 'label';
 
-/** `vocabulary.upsert`: create a term (the apply mints its id from the name), or update one by `id`. */
+/**
+ * `vocabulary.upsert`: create a term, or update one by `id`. A created term's id is the apply's to mint from its name,
+ * so a caller that names no id is told the one it got in the activity row.
+ */
 export type VocabularyUpsertParams = { kind: VocabularyKind; id?: string; name: string; color: string };
 
 /** `vocabulary.remove`: drop a term. Nodes that hold it are detached (set to no status or label), and the undo restores them. */
@@ -498,7 +616,10 @@ export type RecipeOptionsParams = {
   cropMarks?: boolean;
   /** The contents heading this recipe writes, over the project language's word (i18n.md §7.1). */
   contentsLabel?: string;
-  /** How the prose exports treat placed pictures (pictures.md §4). Absent: the format's own default. */
+  /**
+   * How the prose exports treat the pictures placed in the bodies (pictures.md §4): Markdown reads `copy`, `link`
+   * or `drop`, plain text `placeholder` or `drop`. Absent: the format's own default.
+   */
   pictures?: PictureMode;
   /** The EPUB's image long edge in pixels (pictures.md §4). Absent: 1600. */
   epubImageMaxPx?: number;
@@ -524,14 +645,25 @@ export type RecipeOptionsParams = {
   siteUrl?: string;
   /** `pdfa-2u` writes the prose PDF as PDF/A-2u (exporter.md §3). Absent: a plain PDF. Only `prose-pdf` reads it. */
   pdfProfile?: 'pdfa-2u';
-  /** The shipped style `[@key]` citations render in (csl.md §14, halls.md §8.1). Absent: the brackets stay and no bibliography is written. */
+  /**
+   * The citation style a compile renders the bodies' `[@key]` citations in (csl.md §14, halls.md §8.1): one of the shipped
+   * styles. Absent: the brackets are left as the writer wrote them and no bibliography is written.
+   */
   citationStyle?: CitationStyleId;
 };
 
-/** The `pictures` recipe option (pictures.md §4): `copy`, `link`, `drop` for Markdown; `placeholder`, `drop` for plain text. */
+/**
+ * The `pictures` recipe option's values (pictures.md §4): `copy`, `link` and `drop` are the Markdown modes,
+ * `placeholder` and `drop` the plain-text ones. Declared beside the runtime list in `descriptors-project.ts` and
+ * re-exported here, where the recipe options (and their consumers) already read the bus's types.
+ */
 export type PictureMode = 'copy' | 'link' | 'drop' | 'placeholder';
 
-/** Declared beside their runtime lists in `descriptors-project.ts`. */
+/**
+ * Where the screenplay PDF prints scene numbers (screenplay.md §5.3): off by default.
+ * Declared beside the runtime list in `descriptors-project.ts` and re-exported here,
+ * where the recipe options (and their consumers) already read the bus's types.
+ */
 export type { RecipeScriptFont, SceneNumbersOption };
 
 /** The paper of a PDF (screenplay.md §5.3, storyboard.md §6), a recipe option. */

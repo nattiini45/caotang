@@ -310,7 +310,10 @@ export type {
   ProjectSaveGoalParams,
   SavedFilterParams,
 } from './descriptors-furniture.js';
-// The criterion-key list the furniture commands refuse a key outside of.
+// The criterion-key list the furniture commands refuse a key outside of. The store's loader reads the same list to drop an
+// unknown criterion key from a saved filter on load (binder-filters §4), so the two halves never keep two records of it.
+// The name limit is exported for the same reason: the loader drops a saved filter whose name the bus would refuse — and the
+// rule itself, `filterNameFits`, so the loader counts a name exactly as the bus counts it.
 export { CRITERIA_KEYS, FILTER_NAME_MAX, filterNameFits } from './descriptors-furniture.js';
 // The limits and value lists the harness's filter and goal tools declare their params from, so a tool never keeps a copy.
 export {

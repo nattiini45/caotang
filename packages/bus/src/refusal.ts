@@ -1,7 +1,12 @@
 // i18n: package-refs
 /**
- * The model-facing refusal constructor, [command-bus.md §7](../../../docs/architecture/command-bus.md): always with a `correctiveHint`.
- * In the bus so a media module can refuse in the registry's shape without importing the harness, which re-exports it.
+ * The model-facing refusal constructor, [command-bus.md §7](../../../docs/architecture/command-bus.md).
+ *
+ * A refusal is the bus's `CommandError`, so a plan card, an eval and the model all read one shape. It lives in the
+ * bus, the leaf every tool package depends on, so a media module can refuse in the registry's own shape without
+ * importing the harness, which imports the module. `@caotang/harness` re-exports it, so its callers are unchanged.
+ *
+ * Every constructor here takes a `correctiveHint`, and a refusal without one is a spec violation (§7: never a bare code).
  */
 
 import type { MessageRef } from '@caotang/i18n';
