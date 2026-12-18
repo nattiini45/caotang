@@ -1,16 +1,65 @@
 /**
- * §6's `callId` dedupe — [command-bus.md](docs/architecture/command-bus.md): replays of the same `callId` within a turn
- * return the cached result without re-execution, and the cache is cleared at turn end.
+ * §6's `callId` dedupe — [command-bus.md](docs/architecture/command-bus.md).
  *
- * - **The key is the turn.** A `callId` with no turn is not a key: there is no turn end to clear it, and an immortal entry
- *   under a reused id is a write the caller could never perform again.
- * - **Only a dispatch that reached `apply` is stored**, success or post-apply failure: its effect is committed, so a re-run
- *   would apply it twice. A refusal before the apply is never cached, because nothing ran and the gate's answer depends on
- *   context — caching it would make a confirmed write permanently unconfirmable.
- * - **A `callId` reused for a different command is refused, not merged**, naming both calls: returning the first result
- *   would silently swallow the second write.
- * - **The fingerprint is order-insensitive for object keys** (a model's JSON round trip does not promise key order) and
- *   order-sensitive for arrays, which are data.
+ * §6: *"**callId dedupe:** replays of the same `callId` within a turn return the
+ * cached result without re-execution. Cache is per turn, cleared at turn
+ * end."* agent-harness §3 restates it from the other end: *"every call carries a
+ * turn-scoped `callId`; the command bus dedupes replays."*
+ *
+ * ## The key is the turn, and that is not bookkeeping
+ *
+ * `Command.callId` is optional and `Command.turnId` is optional, so "replays of
+ * the same callId **within a turn**" has to answer a case the spec does not spell
+ * out: a `callId` with no turn. It is **not** a key.
+ *
+ * The alternative — treat "no turn" as its own bucket — makes the entry immortal,
+ * because there is no turn end to clear it, and §6's sentence pairs the cache with
+ * *"cleared at turn end"* as a matched clause. A user gesture carries no `callId`
+ * at all (it is a *tool-call* id), so the case that would be lost is a harness
+ * that invented one, and an immortal entry under a reused id is a write the caller
+ * can never perform again.
+ *
+ * ## What gets stored, and the one line that decides it
+ *
+ * `record` is called by `execute()` **after §3's step 2**, so the cache holds every
+ * dispatch that reached `apply` — successes *and* the post-apply failures — and
+ * holds no refusal at all. That split is §3's own sentence applied to §6:
+ *
+ * | The dispatch | Re-run it? | Why |
+ * |---|---|---|
+ * | refused at resolution, `validate`, the §4 gate or §6's conflict check | **yes, freely** | §3: *"Failure at any step aborts with zero partial effects."* Nothing ran, and the gate's answer is a function of context (`approvedPlan`, `confirmed`), so the *same* command can legitimately succeed a moment later — that is the confirm-card flow, and caching the refusal would make a confirmed write permanently unconfirmable. |
+ * | reached `apply` — ok, or a postcondition / `internal` failure | **no** | The effect is committed. The pipeline's own message for a throwing subscriber says it outright: *"the command is committed, so retrying it would apply the effect twice."* |
+ *
+ * So "return the cached result" is honoured where re-execution is a double-apply,
+ * and deliberately **not** honoured where re-execution is free.
+ *
+ * An asynchronous dispatch (`executeAsync`) holds an **in-flight** promise under
+ * the same key from admission until it settles, so a concurrent replay awaits the
+ * one running rather than starting a second, and a dispatch that fails after
+ * admission stays recorded under its id — its effect may already be applied.
+ *
+ * ## A `callId` under which two different commands arrive is refused, not merged
+ *
+ * Rejected first: return the first result anyway. A harness that reuses one id for
+ * two calls would then have its second write **silently swallowed** — the model is
+ * told the second write happened and it did not, which is the worst outcome
+ * available and the one §7's *"never a bare code"* is written against.
+ *
+ * Rejected second: run the second command and overwrite the entry. That is not
+ * wrong in itself, but it leaves the reuse invisible, and §6's guarantee is about
+ * the id. So a mismatch is an `internal` refusal naming both calls — the same trade
+ * as the store's `DocumentExistsError`, which refuses a replayed `create`
+ * rather than overwriting a body the author has.
+ *
+ * ## The fingerprint is order-insensitive, and that is load-bearing
+ *
+ * Two submissions of one call are equal as *values*, not as *text*: a JSON round
+ * trip through a model does not promise a key order. A fingerprint taken over
+ * `JSON.stringify(params)` alone would raise the mismatch refusal above on a
+ * genuine replay whose keys arrived shuffled — failing loudly on the correct
+ * path, which is worse than not checking at all. Hence the sorted-key
+ * stringify. **Array order is preserved**, because it is data
+ * (`attachTo: [a, b]` and `[b, a]` are different commands).
  */
 
 import type { Command } from './command.js';
@@ -71,7 +120,12 @@ function keyOf(command: Command): { turnId: string; callId: string } | undefined
 }
 
 /**
- * The command's identity as a value: keys sorted at every depth, and an `undefined`-valued key the same as an absent one.
+ * The command's identity as a value.
+ *
+ * The key-sorted replacer runs at every depth, so `{docId, body}` and
+ * `{body, docId}` are one command. `JSON.stringify` drops `undefined`-valued keys
+ * already, which is the behaviour wanted here: a param the caller left `undefined`
+ * is the same call as one that never mentioned it.
  */
 function fingerprintOf(command: Command): string {
   try {
@@ -82,8 +136,11 @@ function fingerprintOf(command: Command): string {
     );
     return command.name + (params ?? 'undefined');
   } catch {
-    // A BigInt or a cycle: `record` runs after the apply, so a throw here would strand an applied effect. Such a command
-    // gets a fingerprint nothing else equals, so a replay of it is refused as a mismatch, never merged.
+    // JSON.stringify throws on a BigInt and on a cycle. `record` runs after the
+    // apply, so a throw here would leave an effect applied and the caller holding
+    // an exception rather than a result — the worst half-state available. A
+    // command whose params have no JSON form therefore gets a fingerprint nothing
+    // else can equal: a replay of it is refused as a mismatch, never merged.
     unserialisableCount += 1;
     return `${command.name}#unserialisable-${unserialisableCount}`;
   }
@@ -93,8 +150,15 @@ function fingerprintOf(command: Command): string {
 let unserialisableCount = 0;
 
 /**
- * The cache: one map per turn, so `endTurn` is a delete. Unbounded within a turn on purpose — §6 names no cap, and the
- * retained values are references the dispatch already held.
+ * The cache itself. One map per turn, so `endTurn` is a delete rather than a sweep
+ * — §6's clause is about a turn's entries, and an entry whose turn is over has no
+ * turn to answer for.
+ *
+ * **Unbounded within a turn, deliberately.** §6 names no cap, and the retained
+ * values are references the dispatch already held (an outcome's `result` is the
+ * apply's own return value, and its `params` are the normalized params), so a long
+ * turn costs one small object per call rather than a second copy of the project.
+ * A cap would be a guess against a spec that does not ask for one.
  */
 export function createIdempotencyCache(): IdempotencyCache {
   const byTurn = new Map<string, Map<string, CallEntry>>();
@@ -182,7 +246,16 @@ export function createIdempotencyCache(): IdempotencyCache {
   };
 }
 
-/** The mismatch refusal: `internal`, because two commands under one id is the harness's defect. It names both commands. */
+/**
+ * The mismatch refusal. `internal` because nothing in the bus can produce it: §2's
+ * envelope promises one command per `id`, so two commands under one `id` is the
+ * harness's defect to fix, and `internal` is the code this codebase already uses
+ * for "a caller broke a contract the bus cannot repair" (see `pipeline.ts`'s
+ * apply-throws and subscriber-throws refusals).
+ *
+ * The message names **both** commands, because the actionable half is the second
+ * one: the caller has to decide which of the two it meant.
+ */
 function mismatch(command: Command, first: string): CommandError {
   const second = fingerprintOf(command);
   return {
