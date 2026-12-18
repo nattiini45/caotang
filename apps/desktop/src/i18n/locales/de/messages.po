@@ -1304,8 +1304,8 @@ msgstr "{count} im weggelassenen Text wurde nicht importiert."
 msgid "{count} in left-out text were not imported."
 msgstr "{count} im weggelassenen Text wurden nicht importiert."
 
-#. Interpolated values: scope, title
-#: apps/desktop/src/components/Corkboard.tsx
+#. The corkboard's cards. Interpolated values: title, count.
+#: apps/desktop/src/components/corkboard-card.tsx
 msgid "{count} items"
 msgstr "{count} Elemente"
 
@@ -3324,8 +3324,8 @@ msgstr "≈ {pace}/Tag, um diesen Monat abzuschließen"
 msgid "≈ {pace}/day to finish this week"
 msgstr "≈ {pace}/Tag, um diese Woche abzuschließen"
 
-#. Interpolated values: scope, title
-#: apps/desktop/src/components/Corkboard.tsx
+#. The corkboard's cards. Interpolated values: title, count.
+#: apps/desktop/src/components/corkboard-card.tsx
 msgid "1 item"
 msgstr "1 Element"
 
@@ -8058,8 +8058,8 @@ msgstr "Entwürfe zur Freigabe ({count})"
 msgid "Drafts wait for your approval. Review reports show findings already recorded; dismissing a report keeps its findings."
 msgstr "Entwürfe warten auf Ihre Freigabe. Prüfberichte zeigen bereits erfasste Feststellungen; wenn Sie einen Bericht ausblenden, bleiben seine Feststellungen erhalten."
 
-#. Interpolated values: scope, title
-#: apps/desktop/src/components/Corkboard.tsx
+#. The corkboard's cards. Interpolated values: title, count.
+#: apps/desktop/src/components/corkboard-card.tsx
 msgid "Drag {title} to reorder"
 msgstr "Ziehen Sie {title}, um die Reihenfolge zu ändern"
 
@@ -12847,11 +12847,11 @@ msgid "No spoken line in this node."
 msgstr "Keine gesprochene Zeile in diesem Knoten."
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#. Interpolated values: scope, title
 #. Storyboard board text and refusals. Interpolated values: sceneTitle is a scene title the writer wrote; shotId and folderId are ids; field and the quoted value come from the shot record; count is a number.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
+#. The corkboard's cards. Interpolated values: title, count.
 #: apps/desktop/src/components/Binder.tsx
-#: apps/desktop/src/components/Corkboard.tsx
+#: apps/desktop/src/components/corkboard-card.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/components/vocabulary-menu.ts
 #: apps/desktop/src/media/storyboard-model.ts
@@ -14029,8 +14029,8 @@ msgstr "Bild gelöscht"
 msgid "Picture details changed"
 msgstr "Bilddetails geändert"
 
-#. Interpolated values: scope, title
-#: apps/desktop/src/components/Corkboard.tsx
+#. The corkboard's cards. Interpolated values: title, count.
+#: apps/desktop/src/components/corkboard-card.tsx
 msgid "Picture file missing"
 msgstr "Bilddatei fehlt"
 
@@ -15575,9 +15575,9 @@ msgstr "{name} umbenennen"
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#. Interpolated values: scope, title
+#. The corkboard's cards. Interpolated values: title, count.
 #: apps/desktop/src/components/Binder.tsx
-#: apps/desktop/src/components/Corkboard.tsx
+#: apps/desktop/src/components/corkboard-card.tsx
 #: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Rename {title}"
 msgstr "{title} umbenennen"
@@ -17835,12 +17835,12 @@ msgstr "Startet diesen Hintergrundplan und sendet den freigegebenen Text an sein
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#. Interpolated values: scope, title
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
+#. The corkboard's cards. Interpolated values: title, count.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/components/Binder.tsx
-#: apps/desktop/src/components/Corkboard.tsx
+#: apps/desktop/src/components/corkboard-card.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/import-preview/preview-panes.tsx
 #: apps/desktop/src/media/StoryboardView.tsx
@@ -18952,8 +18952,8 @@ msgstr "Das Bundle konnte nicht erstellt werden: {error}"
 msgid "The bundle file itself is not changed. Its unreadable caotang.json is not kept, so keep the bundle file if you may need that copy."
 msgstr "Die Bundle-Datei selbst wird nicht geändert. Ihre unlesbare caotang.json wird nicht aufbewahrt; bewahren Sie die Bundle-Datei auf, falls Sie diese Kopie noch brauchen."
 
-#. Interpolated values: scope, title
-#: apps/desktop/src/components/Corkboard.tsx
+#. The corkboard's cards. Interpolated values: title, count.
+#: apps/desktop/src/components/corkboard-card.tsx
 msgid "The card picture is missing from the project"
 msgstr "Das Kartenbild fehlt im Projekt"
 
@@ -22402,14 +22402,14 @@ msgstr "Unbekannter Sprecher"
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: error, name, reason, refused
-#. Interpolated values: scope, title
 #. Storyboard board text and refusals. Interpolated values: sceneTitle is a scene title the writer wrote; shotId and folderId are ids; field and the quoted value come from the shot record; count is a number.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
+#. The corkboard's cards. Interpolated values: title, count.
 #: apps/desktop/src/app/furniture-store.ts
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/BinderFilters.tsx
-#: apps/desktop/src/components/Corkboard.tsx
+#: apps/desktop/src/components/corkboard-card.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/media/storyboard-model.ts
 msgid "Unknown status"
