@@ -34,7 +34,8 @@ import type { ProjectState } from '@caotang/store';
 import type { Box, StoryPart, TimelineItem, TimelineModel } from '@caotang/timeline';
 
 import type { IndicFontLoaders } from './indic-font.js';
-import { PdfText, fallbackNeeds, writePdfMetadata, type Piece, type Shade } from './pdf-text.js';
+import { writePdfMetadata, type Shade } from './pdf-meta.js';
+import { PdfText, fallbackNeeds, type Piece } from './pdf-text.js';
 import { buildExportModel, type TimelineTableInput } from './render-timeline-csv.js';
 import { prepareThumbnail, timelinePicturesOf, type ThumbnailHost, type TimelineScenePicture } from './timeline-pictures.js';
 

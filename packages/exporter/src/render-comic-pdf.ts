@@ -61,6 +61,7 @@ import type * as PdfLib from 'pdf-lib';
 
 import { ComicTextKit, type TextRun } from './comic-text.js';
 import { isAnimatedWebp } from './image-size.js';
+import { PAPER, writePdfMetadata, type Shade } from './pdf-meta.js';
 import type { PictureTranscoder } from './render-contact-sheet.js';
 
 const MM = 72 / 25.4;
@@ -72,14 +73,7 @@ const MARK_GAP_MM = 1;
 const MARK_LENGTH_MM = 5;
 const MARK_MARGIN_MM = 1;
 
-interface Shade {
-  readonly r: number;
-  readonly g: number;
-  readonly b: number;
-}
-
 const INK: Shade = { r: 0.06, g: 0.06, b: 0.06 };
-const PAPER: Shade = { r: 1, g: 1, b: 1 };
 const GUIDE: Shade = { r: 0.55, g: 0.55, b: 0.55 };
 const FRAME_FILL: Shade = { r: 0.9, g: 0.9, b: 0.9 };
 const FRAME_RULE: Shade = { r: 0.3, g: 0.3, b: 0.3 };
@@ -216,12 +210,7 @@ export async function drawComicPdf(input: ComicPdfInput): Promise<ComicPdf> {
   let helveticaFont: PdfLib.PDFFont | undefined;
   const helvetica = async (): Promise<PdfLib.PDFFont> => (helveticaFont ??= await pdf.embedFont(StandardFonts.Helvetica));
 
-  pdf.setTitle(input.title);
-  if (input.author !== undefined && input.author.trim() !== '') pdf.setAuthor(input.author.trim());
-  pdf.setCreator('Caotang');
-  pdf.setProducer('Caotang (pdf-lib)');
-  pdf.setCreationDate(input.at);
-  pdf.setModificationDate(input.at);
+  writePdfMetadata(pdf, { title: input.title, author: input.author, at: input.at });
   pdf.catalog.set(lib.PDFName.of('Lang'), lib.PDFString.of(language));
   // A right-to-left book binds on the right: a reader that lays pages out two to a spread puts the first page there.
   if (settings.readingDirection === 'rtl') {

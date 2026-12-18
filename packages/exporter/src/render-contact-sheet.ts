@@ -90,7 +90,8 @@ import type { FontkitFont } from './cid-embedding.js';
 import { CjkEmbedding, CjkFace } from './cjk-font.js';
 import { INDIC_FONT_INFO, type IndicFontLoaders } from './indic-font.js';
 import { isAnimatedWebp } from './image-size.js';
-import { PAPER, PdfText, fallbackNeeds, writePdfMetadata, type Piece, type Shade } from './pdf-text.js';
+import { PAPER, writePdfMetadata, type Shade } from './pdf-meta.js';
+import { PdfText, fallbackNeeds, type Piece } from './pdf-text.js';
 
 export { fallbackNeeds };
 

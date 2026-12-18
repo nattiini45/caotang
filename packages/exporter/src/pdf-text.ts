@@ -38,16 +38,7 @@ import { IndicEmbedding, IndicFace, INDIC_FONT_INFO, type IndicFontLoaders } fro
 import { ColourEmbedding } from './colour-emoji-font.js';
 import { EmojiEmbedding, EmojiFace, type EmojiGlyph } from './emoji-font.js';
 import { RtlEmbedding, RtlFace, type PlacedGlyph } from './rtl-font.js';
-
-/** A colour as red, green and blue from 0 to 1. */
-export interface Shade {
-  readonly r: number;
-  readonly g: number;
-  readonly b: number;
-}
-
-/** The paper's white, the ink of a number chip: a colour emoji there gets a light backing so it stays legible. */
-export const PAPER: Shade = { r: 1, g: 1, b: 1 };
+import { PAPER, type Shade } from './pdf-meta.js';
 
 /** The fonts a piece of text can be set in: Helvetica (or Helvetica-Bold), Noto Sans Mono CJK (or its Bold), Noto Emoji, Noto Color Emoji, Noto Sans Arabic, Noto Sans Hebrew, and the Indic fonts. */
 export type Face = 'base' | 'cjk' | 'cjk-bold' | 'emoji' | 'colour' | IndicScript | RtlScript;
@@ -116,19 +107,6 @@ export function fallbackNeeds(texts: Iterable<string>, builtIn: ReadonlySet<numb
     }
   }
   return { cjk, emoji };
-}
-
-/** The metadata both PDF renderers write: one title, author, producer and date for a single compile. */
-export function writePdfMetadata(
-  pdf: PdfLib.PDFDocument,
-  meta: { readonly title: string; readonly author?: string; readonly at: Date },
-): void {
-  pdf.setTitle(meta.title);
-  if (meta.author !== undefined && meta.author.trim() !== '') pdf.setAuthor(meta.author.trim());
-  pdf.setCreator('Caotang');
-  pdf.setProducer('Caotang (pdf-lib)');
-  pdf.setCreationDate(meta.at);
-  pdf.setModificationDate(meta.at);
 }
 
 /** What a PDF's fallback text engine is built with. */
