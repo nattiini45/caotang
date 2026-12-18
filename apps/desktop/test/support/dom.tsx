@@ -127,6 +127,27 @@ export function renderMarkup(node: ReactNode): string {
   return renderToStaticMarkup(<I18nProvider i18n={i18n}>{node}</I18nProvider>);
 }
 
+export interface ButtonOptions {
+  /** Matches the button's trimmed text rather than its exact text. Default false. */
+  readonly trim?: boolean;
+  /** Matches the button's `aria-label` rather than its text. Default false. */
+  readonly label?: boolean;
+  /** Ignores buttons in a closed `<dialog>`. Default false. */
+  readonly openDialogsOnly?: boolean;
+}
+
+/** The button under `root` whose text (or, with `label`, `aria-label`) is `text`; throws when there is none. */
+export function findButton(root: ParentNode, text: string, options: ButtonOptions = {}): HTMLButtonElement {
+  const found = [...root.querySelectorAll('button')].find((candidate) => {
+    if (options.openDialogsOnly === true && !(candidate.closest('dialog')?.open ?? true)) return false;
+    if (options.label === true) return candidate.getAttribute('aria-label') === text;
+    const content = candidate.textContent;
+    return (options.trim === true ? content?.trim() : content) === text;
+  });
+  if (found === undefined) throw new Error(`Missing button: ${text}`);
+  return found;
+}
+
 export interface WordsOptions {
   /** Keeps the bidi isolation marks writer text carries (U+2066–U+2069). Default false. */
   readonly keepIsolates?: boolean;
