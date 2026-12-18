@@ -173,9 +173,13 @@ The turn/call key and sorted-parameter fingerprint are unchanged. Mismatched reu
 
 ### `store.connection`
 
-Owner: `packages/store/src/runtime/store.ts`; contract: [project-format.md §4 and §8](project-format.md#8-runtime-store-vs-artifact-explicit-split). `opening` accepts `opened`, `blocked` or `error`; the error branches into a newer-version refusal or the original browser failure. An open connection accepts `versionchange` into stale, or an ordinary `close` into closed. Stale, closed, blocked, newer and failed are final for that attempt. An ordinary close still yields the browser's normal closed-connection error; a stale close retains the specific newer-tab refusal.
+Owner: `packages/store/src/runtime/transact.ts` (re-exported by `runtime/store.ts`); contract: [project-format.md §4 and §8](project-format.md#8-runtime-store-vs-artifact-explicit-split). `opening` accepts `opened`, `blocked` or `error`; the error branches into a newer-version refusal or the original browser failure. An open connection accepts `versionchange` into stale, or an ordinary `close` into closed. Stale, closed, blocked, newer and failed are final for that attempt. An ordinary close still yields the browser's normal closed-connection error; a stale close retains the specific newer-tab refusal.
 
 A blocked request rejects with guidance to close the other tabs and reload, rather than leaving startup pending indefinitely. IndexedDB cannot cancel that request: a late success is closed immediately and never published as a usable store. The in-memory test factory models the versionchange/blocked handshake, including cooperative close and delayed success. It serializes opens per database through their completion event and rereads the current version after waiting, so a queued lower upgrade cannot downgrade the store or notify a connection before its success handler can install cooperative close. A throwing or explicitly aborted upgrade restores the previous schema/version, fails its request and releases the queue; a failed first creation leaves no database. Closing connections keep their unfinished transactions as blockers until completion or abort has been delivered. Exhaustive samples and connection scenarios cover the lifecycle. State is session-only; the public RuntimeStore API, DB version 4, saved projects and bundles are unchanged.
+
+### `goal.run`
+
+Owner: `packages/store/src/runtime/goal-run-store.ts`; contract: [agent-harness.md §7.2](agent-harness.md). The durable goal record's `status` follows this table: `checkpoint` (re)starts a running or interrupted goal, only a running goal records an iteration or is interrupted, only an interrupted goal resumes, and any goal settles. A settled record accepts only `settle`, which records the latest result, so no state is final. Each store write checks its move with `canMove` and refuses an unlisted one with its existing message; the row format is unchanged.
 
 ### `asset.staging`
 

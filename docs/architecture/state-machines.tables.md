@@ -394,6 +394,21 @@ Initial: `idle`. Final: none.
 | `saving` | `fail` | `idle` |
 | `saving` | `saved` | `saved` |
 
+## goal.run
+
+Initial: `running`. Final: none.
+
+| State | Event | Targets |
+| --- | --- | --- |
+| `interrupted` | `checkpoint` | `running` |
+| `interrupted` | `resume` | `running` |
+| `interrupted` | `settle` | `settled` |
+| `running` | `checkpoint` | `running` |
+| `running` | `interrupt` | `interrupted` |
+| `running` | `iterate` | `running` |
+| `running` | `settle` | `settled` |
+| `settled` | `settle` | `settled` |
+
 ## home.pending-open
 
 Initial: `idle`. Final: none.

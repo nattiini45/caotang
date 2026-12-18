@@ -25,6 +25,7 @@ import { findingStatusTable } from '../packages/bus/src/coherence.js';
 import { callIdTable } from '../packages/bus/src/idempotency.js';
 import { runtimeConnectionTable } from '../packages/store/src/runtime/store.js';
 import { runStatusTable } from '../packages/store/src/runtime/run-log-store.js';
+import { goalRunTable } from '../packages/store/src/runtime/goal-run-store.js';
 import { assetStagingTable } from '../packages/store/src/asset-staging.js';
 import { assetRemovalHoldTable } from '../packages/store/src/asset-removals.js';
 import { autosaveTable } from '../packages/store/src/runtime/autosave-machine.js';
@@ -48,6 +49,7 @@ export const machineTables = [
   sprintTable, taskStatusTable, agentControllerTable, sessionSelectionTable, recurringRunTable, turnMarkerTable, folderSaveTable, importPreviewTable,
   exportCompileMachine.table, exportReadinessMachine.table, encodingPanelMachine.table,
   sidebarTable, menuTable, findingStatusTable, callIdTable, runtimeConnectionTable, runStatusTable,
+  goalRunTable,
   assetStagingTable, assetRemovalHoldTable, autosaveTable, reviewTable, interfaceTable,
   turnPhaseTable, cardStatusTable,
   cardDecisionTable, budgetMeterTable,

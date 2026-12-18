@@ -145,40 +145,38 @@ export function stepAutosave(slot: AutosaveSlot, event: AutosaveSlotEvent): {
   }
 }
 
+type SlotKind = AutosaveSlot['kind'];
+type SlotMoves = MachineTable<AutosaveSlot, AutosaveSlotEvent>['on'][SlotKind];
+
+/** The events that never change the kind: the window, the producer's bookkeeping and a recorded read failure. */
+const KIND_KEEPING = ['cancel-window', 'window-fired', 'reset-budget', 'produce', 'produced', 'read-failed'] as const;
+
+const targets = (...kinds: SlotKind[]): readonly SlotKind[] => [...new Set(kinds)];
+
+const keeping = (kind: SlotKind): SlotMoves => Object.fromEntries(KIND_KEEPING.map((type) => [type, [kind]] as const));
+
+/** The moves of every kind but `saving`: the same table, with the kind itself as the "nothing changed" target. */
+function idleMoves(kind: Exclude<SlotKind, 'saving'>): SlotMoves {
+  return {
+    ...keeping(kind),
+    open: targets(kind, 'clean'), edit: ['pending'], 'producer-failed': ['pending', 'error'],
+    take: targets(kind, 'clean', 'pending', 'saving'), reseat: ['clean'], reseated: targets(kind, 'clean'),
+  };
+}
+
 export const autosaveTable: MachineTable<AutosaveSlot, AutosaveSlotEvent> = {
   id: 'document.autosave', initial: 'clean', final: [],
   on: {
-    clean: {
-      'cancel-window': ['clean'], 'window-fired': ['clean'], 'reset-budget': ['clean'],
-      produce: ['clean'], produced: ['clean'], 'read-failed': ['clean'],
-      open: ['clean'], edit: ['pending'], 'producer-failed': ['pending', 'error'],
-      take: ['clean', 'pending', 'saving'], reseat: ['clean'], reseated: ['clean'],
-    },
-    pending: {
-      'cancel-window': ['pending'], 'window-fired': ['pending'], 'reset-budget': ['pending'],
-      produce: ['pending'], produced: ['pending'], 'read-failed': ['pending'],
-      open: ['pending', 'clean'], edit: ['pending'], 'producer-failed': ['pending', 'error'],
-      take: ['clean', 'pending', 'saving'], reseat: ['clean'], reseated: ['pending', 'clean'],
-    },
+    clean: idleMoves('clean'),
+    pending: idleMoves('pending'),
     saving: {
-      'cancel-window': ['saving'], 'window-fired': ['saving'], 'reset-budget': ['saving'],
-      produce: ['saving'], produced: ['saving'], 'read-failed': ['saving'],
+      ...keeping('saving'),
       edit: ['saving'], 'producer-failed': ['pending', 'error'],
       written: ['clean', 'pending'], 'write-failed': ['error', 'pending', 'conflict'],
       reseat: ['saving'], reseated: ['saving', 'clean'],
     },
-    error: {
-      'cancel-window': ['error'], 'window-fired': ['error'], 'reset-budget': ['error'],
-      produce: ['error'], produced: ['error'], 'read-failed': ['error'],
-      open: ['error', 'clean'], edit: ['pending'], 'producer-failed': ['pending', 'error'],
-      take: ['error', 'clean', 'pending', 'saving'], reseat: ['clean'], reseated: ['error', 'clean'],
-    },
-    conflict: {
-      'cancel-window': ['conflict'], 'window-fired': ['conflict'], 'reset-budget': ['conflict'],
-      produce: ['conflict'], produced: ['conflict'], 'read-failed': ['conflict'],
-      open: ['conflict', 'clean'], edit: ['pending'], 'producer-failed': ['pending', 'error'],
-      take: ['conflict', 'clean', 'pending', 'saving'], reseat: ['clean'], reseated: ['conflict', 'clean'],
-    },
+    error: idleMoves('error'),
+    conflict: idleMoves('conflict'),
   },
 };
 

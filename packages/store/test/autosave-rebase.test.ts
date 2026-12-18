@@ -1,15 +1,9 @@
 /**
- * A rebase onto a lower revision (editor-engine §9). A store that reports a revision below the one the scheduler holds
- * must have its base follow it down, or the next write is sent against a revision the store no longer holds and is
- * refused on every flush.
+ * A rebase onto a lower revision (editor-engine §9): the scheduler's base must follow the store down, or every flush is refused.
+ * An undo no longer produces one (it writes the body back, so the revision rises); the contract is the scheduler's own.
  *
- * An undo no longer produces one: it writes the body back as a write, so the revision rises (commands.ts
- * `compensateBody`, project-format §4). The contract here is the scheduler's own, for any store that reports a lower
- * revision.
- *
- * `open` re-seeds a quiet slot to the revision it is given, even a lower one. `reseat` only raises the base
- * (autosave.ts, `Math.max`), so it is the wrong call for a rebase onto a lower revision. The second test pins that, so a
- * view that reaches for `reseat` there fails here rather than in the app.
+ * `open` re-seeds a quiet slot to the revision it is given, even a lower one; `reseat` only raises the base (`Math.max`), so
+ * the second test pins that a view reaching for `reseat` here fails in this file rather than in the app.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -35,15 +29,20 @@ function storeOf(body: string, revision: number) {
   return { stored, requests, write };
 }
 
+/** An autosave over a store at `AAA`/1, opened there, after the store has moved to `''` at revision 0. */
+function rebasedUnder() {
+  const store = storeOf('AAA', 1);
+  const autosave = createAutosave({ projectId: 'p_9XK2M4Q7RZ', source: 'write', write: store.write });
+  autosave.open(DOC, { body: 'AAA', revision: 1 });
+  store.stored.body = '';
+  store.stored.revision = 0;
+  return { ...store, autosave };
+}
+
 describe('a rebase after an undo moves the base down with the store', () => {
   it('a quiet open at a lower revision re-seeds the base, so the next write is based on the revision the store holds', async () => {
-    const { stored, requests, write } = storeOf('AAA', 1);
-    const autosave = createAutosave({ projectId: 'p_9XK2M4Q7RZ', source: 'write', write });
-    autosave.open(DOC, { body: 'AAA', revision: 1 });
-
     // The store moves to '' at a lower revision than the scheduler's base: the rebase this file is about.
-    stored.body = '';
-    stored.revision = 0;
+    const { stored, requests, autosave } = rebasedUnder();
     await autosave.flush(DOC);
     autosave.open(DOC, { body: '', revision: 0 });
 
@@ -57,11 +56,7 @@ describe('a rebase after an undo moves the base down with the store', () => {
   });
 
   it('a reseat to a lower revision keeps the higher base, so the next write is refused as a conflict', async () => {
-    const { stored, requests, write } = storeOf('AAA', 1);
-    const autosave = createAutosave({ projectId: 'p_9XK2M4Q7RZ', source: 'write', write });
-    autosave.open(DOC, { body: 'AAA', revision: 1 });
-    stored.body = '';
-    stored.revision = 0;
+    const { stored, requests, autosave } = rebasedUnder();
 
     await autosave.reseat(DOC, { body: '', revision: 0 });
     autosave.noteEdit(DOC, 'BBB');

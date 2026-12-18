@@ -1,25 +1,19 @@
 /**
- * The agent run log in the runtime store — [agent-harness.md §5.1](docs/architecture/agent-harness.md).
+ * The agent run log in the runtime store — [agent-harness.md §5.1](docs/architecture/agent-harness.md): `runs` (one record per
+ * run) and `runEvents` (one row per event, keyed `[runId, seq]`). The harness owns the event shapes; a reader validates every row.
  *
- * Two object stores hold it: `runs` (one record per run, keyed by `runId`) and `runEvents` (one row per event, keyed
- * `[runId, seq]`). The harness writes the events ahead of the work they describe; this file knows nothing of what they mean
- * beyond a `seq` and a type name, so the harness owns the event shapes and a reader validates every row it takes back.
- *
- * ## One transaction per append, and nothing awaited inside it
- *
- * `appendRunEvents` adds a batch of rows, and the run's status change that goes with them, in one transaction. The body is
- * callbacks only (see `transact`): a promise that settles on a later task would close the transaction under it.
- *
- * ## The log is runtime state
- *
- * It lives in the `caotang` database beside the project it belongs to and goes with it (`deleteProject`). It is never a project
- * file, never in a bundle, and never in the key vault. Unreferenced runs use the checkpoints' clock: thirty days, fifty runs
- * (`pruneRuns`). A retained session or fork keeps its referenced runs.
+ * - An append and the status change that goes with it are one transaction, with nothing awaited inside it (see `transact`).
+ * - The log is runtime state: it goes with its project (`deleteProject`), and is never a project file, a bundle or the key vault.
+ *   Unreferenced runs keep the checkpoints' thirty days and fifty runs (`pruneRuns`).
  */
 
 import { canMove, type Machine, type MachineTable } from '@caotang/machine';
 
-import { guarded, transact, AGENT_SESSION_PROJECT_INDEX, AGENT_SESSION_STORE, RUN_EVENT_RUN_INDEX, RUN_EVENT_STORE, RUN_PROJECT_INDEX, RUN_STORE, type RuntimeStore } from './store.js';
+import {
+  AGENT_SESSION_PROJECT_INDEX, AGENT_SESSION_STORE, RUN_EVENT_RUN_INDEX, RUN_EVENT_STORE, RUN_PROJECT_INDEX, RUN_STORE, pastRetention,
+  type LogRetention, type RuntimeStore,
+} from './schema.js';
+import { addNew, getAllByIndex, getOrFail, guarded, readByIndex, readByKey, transact } from './transact.js';
 import { deleteRunRecords, type AgentSessionRow } from './agent-sessions.js';
 
 /** Where a run stands. `interrupted` is a run a reload, a crash or a closed tab left unfinished; only the writer resumes or discards it. */
@@ -28,19 +22,18 @@ export type RunStatus = 'running' | 'awaiting-approval' | 'interrupted' | 'finis
 type RunStatusState = { [K in RunStatus]: { readonly kind: K } }[RunStatus];
 type RunStatusEvent = { [K in RunStatus]: { readonly type: K } }[RunStatus];
 
+/** A live run may move to any status, itself included. */
+const LIVE_MOVES = {
+  running: ['running'], 'awaiting-approval': ['awaiting-approval'], interrupted: ['interrupted'], finished: ['finished'], failed: ['failed'],
+} as const;
+
 export const runStatusTable: MachineTable<RunStatusState, RunStatusEvent> = {
   id: 'run.status',
   initial: 'running',
   final: ['finished', 'failed'],
   on: {
-    running: {
-      running: ['running'], 'awaiting-approval': ['awaiting-approval'], interrupted: ['interrupted'],
-      finished: ['finished'], failed: ['failed'],
-    },
-    'awaiting-approval': {
-      running: ['running'], 'awaiting-approval': ['awaiting-approval'], interrupted: ['interrupted'],
-      finished: ['finished'], failed: ['failed'],
-    },
+    running: LIVE_MOVES,
+    'awaiting-approval': LIVE_MOVES,
     interrupted: { running: ['running'], interrupted: ['interrupted'], finished: ['finished'], failed: ['failed'] },
     finished: {},
     failed: {},
@@ -71,7 +64,7 @@ export type RunOutcome = 'replied' | 'applied' | 'failed' | 'cancelled' | 'stopp
 export const OPEN_RUN_STATUSES: readonly RunStatus[] = ['running', 'awaiting-approval', 'interrupted'];
 
 /** The statuses a tab that holds the project's lease finds only after a tab died: nobody is running them. */
-const LIVE_RUN_STATUSES: readonly RunStatus[] = ['running', 'awaiting-approval'];
+export const LIVE_RUN_STATUSES: readonly RunStatus[] = ['running', 'awaiting-approval'];
 
 /** One run's record. Counts and spend are read from its events; the record carries only what a list needs without them. */
 export interface RunRow {
@@ -125,18 +118,7 @@ export class RunExistsError extends Error {
 
 /** Starts a run's record. One transaction; a run id already taken is refused by name. */
 export function createRun(store: RuntimeStore, run: RunRow): Promise<void> {
-  return transact<void>(store.db, [RUN_STORE], 'readwrite', (tx, done, fail) => {
-    const runs = tx.objectStore(RUN_STORE);
-    const existing = runs.get(run.runId);
-    existing.onsuccess = guarded(fail, () => {
-      if (existing.result !== undefined) {
-        fail(new RunExistsError(run.runId));
-        return;
-      }
-      runs.add(run);
-      done();
-    });
-  });
+  return addNew(store, RUN_STORE, run.runId, run, () => new RunExistsError(run.runId));
 }
 
 /**
@@ -145,16 +127,9 @@ export function createRun(store: RuntimeStore, run: RunRow): Promise<void> {
  */
 export function appendRunEvents(store: RuntimeStore, runId: string, events: readonly RunEventInput[], patch: RunPatch = {}): Promise<void> {
   return transact<void>(store.db, [RUN_STORE, RUN_EVENT_STORE], 'readwrite', (tx, done, fail) => {
-    const runs = tx.objectStore(RUN_STORE);
-    const rows = tx.objectStore(RUN_EVENT_STORE);
-    const found = runs.get(runId);
-    found.onsuccess = guarded(fail, () => {
-      const run = found.result as RunRow | undefined;
-      if (run === undefined) {
-        fail(new RunNotFoundError(runId));
-        return;
-      }
+    getOrFail<RunRow>(tx, RUN_STORE, runId, fail, () => new RunNotFoundError(runId), (run, runs) => {
       if (patch.status !== undefined) assertRunStatusTransition(runId, run.status, patch.status);
+      const rows = tx.objectStore(RUN_EVENT_STORE);
       for (const event of events) rows.add({ ...event, runId } satisfies RunEventRow);
       if (events.length > 0 || Object.keys(patch).length > 0) runs.put({ ...run, ...patch } satisfies RunRow);
       done();
@@ -169,18 +144,12 @@ export function updateRun(store: RuntimeStore, runId: string, patch: RunPatch): 
 
 /** One run's record, or `undefined`. */
 export function readRun(store: RuntimeStore, runId: string): Promise<RunRow | undefined> {
-  return transact<RunRow | undefined>(store.db, [RUN_STORE], 'readonly', (tx, done, fail) => {
-    const request = tx.objectStore(RUN_STORE).get(runId);
-    request.onsuccess = guarded(fail, () => done(request.result as RunRow | undefined));
-  });
+  return readByKey<RunRow>(store, RUN_STORE, runId);
 }
 
 /** Every run of a project, oldest first. */
 export function readRuns(store: RuntimeStore, projectId: string): Promise<RunRow[]> {
-  return transact<RunRow[]>(store.db, [RUN_STORE], 'readonly', (tx, done, fail) => {
-    const request = tx.objectStore(RUN_STORE).index(RUN_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => done((request.result as RunRow[]).sort(byCreated)));
-  });
+  return readByIndex<RunRow>(store, RUN_STORE, RUN_PROJECT_INDEX, projectId, (a, b) => a.createdAt - b.createdAt);
 }
 
 /** The runs of a project that have not settled, oldest first. */
@@ -190,10 +159,7 @@ export async function readOpenRuns(store: RuntimeStore, projectId: string): Prom
 
 /** One run's events in the order they were appended. */
 export function readRunEvents(store: RuntimeStore, runId: string): Promise<RunEventRow[]> {
-  return transact<RunEventRow[]>(store.db, [RUN_EVENT_STORE], 'readonly', (tx, done, fail) => {
-    const request = tx.objectStore(RUN_EVENT_STORE).index(RUN_EVENT_RUN_INDEX).getAll(runId);
-    request.onsuccess = guarded(fail, () => done((request.result as RunEventRow[]).sort((a, b) => a.seq - b.seq)));
-  });
+  return readByIndex<RunEventRow>(store, RUN_EVENT_STORE, RUN_EVENT_RUN_INDEX, runId, (a, b) => a.seq - b.seq);
 }
 
 /**
@@ -202,11 +168,9 @@ export function readRunEvents(store: RuntimeStore, runId: string): Promise<RunEv
  */
 export function markRunsInterrupted(store: RuntimeStore, projectId: string, now: number = Date.now()): Promise<number> {
   return transact<number>(store.db, [RUN_STORE], 'readwrite', (tx, done, fail) => {
-    const runs = tx.objectStore(RUN_STORE);
-    const request = runs.index(RUN_PROJECT_INDEX).getAll(projectId);
-    request.onsuccess = guarded(fail, () => {
+    getAllByIndex<RunRow>(tx, RUN_STORE, RUN_PROJECT_INDEX, projectId, fail, (rows, runs) => {
       let marked = 0;
-      for (const run of request.result as RunRow[]) {
+      for (const run of rows) {
         if (!LIVE_RUN_STATUSES.includes(run.status)) continue;
         runs.put({ ...run, status: 'interrupted', updatedAt: now } satisfies RunRow);
         marked += 1;
@@ -232,14 +196,9 @@ export function deleteRun(store: RuntimeStore, runId: string): Promise<void> {
 }
 
 /** How long a settled run is kept, and how many a project keeps: the checkpoints' thirty days, and fifty runs. */
-export interface RunRetention {
-  readonly days: number;
-  readonly count: number;
-}
+export type RunRetention = LogRetention;
 
 export const DEFAULT_RUN_RETENTION: RunRetention = Object.freeze({ days: 30, count: 50 });
-
-const DAY_MS = 86_400_000;
 
 /**
  * Deletes the runs a project no longer keeps and answers how many went. An open run, including an interrupted run, is never evicted.
@@ -248,24 +207,17 @@ const DAY_MS = 86_400_000;
  */
 export function pruneRuns(store: RuntimeStore, projectId: string, now: number = Date.now(), keep: RunRetention = DEFAULT_RUN_RETENTION): Promise<number> {
   return transact<number>(store.db, [RUN_STORE, RUN_EVENT_STORE, AGENT_SESSION_STORE], 'readwrite', (tx, done, fail) => {
-    const runs = tx.objectStore(RUN_STORE).index(RUN_PROJECT_INDEX).getAll(projectId);
-    runs.onsuccess = guarded(fail, () => {
-      const sessions = tx.objectStore(AGENT_SESSION_STORE).index(AGENT_SESSION_PROJECT_INDEX).getAll(projectId);
-      sessions.onsuccess = guarded(fail, () => {
-        const referenced = new Set((sessions.result as AgentSessionRow[]).flatMap((row) => row.turns.map((ref) => ref.runId)));
-        const cutoff = now - keep.days * DAY_MS;
-        const settled = (runs.result as RunRow[]).filter((run) => !OPEN_RUN_STATUSES.includes(run.status) && !referenced.has(run.runId))
+    getAllByIndex<RunRow>(tx, RUN_STORE, RUN_PROJECT_INDEX, projectId, fail, (runs) => {
+      getAllByIndex<AgentSessionRow>(tx, AGENT_SESSION_STORE, AGENT_SESSION_PROJECT_INDEX, projectId, fail, (sessions) => {
+        const referenced = new Set(sessions.flatMap((row) => row.turns.map((ref) => ref.runId)));
+        const settled = runs.filter((run) => !OPEN_RUN_STATUSES.includes(run.status) && !referenced.has(run.runId))
           .sort((a, b) => b.createdAt - a.createdAt);
-        const evict = settled.filter((run, index) => index >= keep.count || run.updatedAt < cutoff);
+        const evict = pastRetention(settled, now, keep);
         for (const run of evict) deleteRunRecords(tx, run.runId, fail);
         done(evict.length);
       });
     });
   });
-}
-
-function byCreated(a: RunRow, b: RunRow): number {
-  return a.createdAt - b.createdAt;
 }
 
 /** The run log as the harness's `RunLogPort` takes it: the functions above over one runtime store, with retention's clock. */

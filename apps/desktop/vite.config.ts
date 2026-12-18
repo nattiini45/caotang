@@ -167,7 +167,7 @@ function vendorChunkOf(id: string): string | null {
   if (/[\\/]packages[\\/]store[\\/]src[\\/]runtime[\\/]source-files\.ts$/.test(path)) return null;
   // The memory-backed IndexedDB is the home agent's no-database fallback, not startup storage. It is large and used only
   // when the app database cannot open; forcing it into the startup vendor store would make every writer download it.
-  if (/[\\/]packages[\\/]store[\\/]src[\\/]runtime[\\/]memory-idb\.ts$/.test(path)) return null;
+  if (/[\\/]packages[\\/]store[\\/]src[\\/]runtime[\\/]memory-idb(?:-[a-z]+)?\.ts$/.test(path)) return null;
   if (/[\\/]packages[\\/]store[\\/]src[\\/]/.test(path)) return 'vendor-store';
   // The citation engine (csl.md §14) in a chunk of its own. The exporter imports it dynamically, so a compile that names no style or
   // cites nothing never downloads it, and its own cap can move without touching the exporter's.

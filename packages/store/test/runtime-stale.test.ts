@@ -21,16 +21,13 @@ import {
   RuntimeStoreStaleError,
   RUNTIME_DB_VERSION,
   MAX_RUNTIME_DB_VERSION,
-  addDocument,
-  addFolder,
-  createEmptyManifest,
-  createProjectState,
   evictSnapshots,
   openRuntimeStore,
   readProjectState,
   writeProjectState,
   type RuntimeStore,
 } from '../src/index.js';
+import { projectWith } from '../src/testing.js';
 
 const STAMP = new Date('2026-10-08T09:00:00.000Z');
 
@@ -40,10 +37,33 @@ function upgradeFromAnotherTab(store: RuntimeStore): void {
 }
 
 function aProject() {
-  const state = createProjectState(createEmptyManifest('Stale Book', STAMP));
-  addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: STAMP, id: 'n_CHAPTR0001' });
-  addDocument(state, { parentId: 'n_CHAPTR0001', title: 'Kept', body: 'The ferry was late.', now: STAMP, id: 'n_KEEP000001' });
-  return state;
+  return projectWith({
+    title: 'Stale Book',
+    now: STAMP,
+    nodes: [
+      { type: 'folder', title: 'Chapter 1', id: 'n_CHAPTR0001' },
+      { parentId: 'n_CHAPTR0001', title: 'Kept', body: 'The ferry was late.', id: 'n_KEEP000001' },
+    ],
+  });
+}
+
+/** A store over `factory` holding {@link aProject}. */
+async function storedProject(factory = new MemoryIndexedDb()) {
+  const store = await openRuntimeStore(factory);
+  const state = aProject();
+  await writeProjectState(store, state);
+  return { store, state };
+}
+
+/** A factory whose open fails with `error` on a microtask. */
+function failingFactory(error: DOMException | null): IDBFactory {
+  return {
+    open() {
+      const request = { error } as IDBOpenDBRequest;
+      queueMicrotask(() => request.onerror?.call(request, new Event('error')));
+      return request;
+    },
+  } as unknown as IDBFactory;
 }
 
 function openDatabase(factory: IDBFactory, name: string, version: number): Promise<IDBDatabase> {
@@ -86,18 +106,14 @@ describe('the runtime connection machine', () => {
 
 describe('a runtime store another tab has upgraded', () => {
   it('a store that no other tab has upgraded keeps writing', async () => {
-    const store = await openRuntimeStore(new MemoryIndexedDb());
-    const state = aProject();
-    await writeProjectState(store, state);
+    const { store, state } = await storedProject();
     expect((await readProjectState(store, state.manifest.project.id)).documents.get('n_KEEP000001')?.body).toBe(
       'The ferry was late.',
     );
   });
 
   it('the next write is refused with an error that names the reload, not the browser’s closed-connection error', async () => {
-    const store = await openRuntimeStore(new MemoryIndexedDb());
-    const state = aProject();
-    await writeProjectState(store, state);
+    const { store, state } = await storedProject();
 
     upgradeFromAnotherTab(store);
 
@@ -107,9 +123,7 @@ describe('a runtime store another tab has upgraded', () => {
   });
 
   it('a read on the upgraded store is refused the same way, so no screen shows a partly loaded project', async () => {
-    const store = await openRuntimeStore(new MemoryIndexedDb());
-    const state = aProject();
-    await writeProjectState(store, state);
+    const { store, state } = await storedProject();
 
     upgradeFromAnotherTab(store);
 
@@ -125,9 +139,7 @@ describe('a runtime store another tab has upgraded', () => {
 
   it('cooperates with a real upgrade request and retains the stale refusal after close', async () => {
     const factory = new MemoryIndexedDb();
-    const store = await openRuntimeStore(factory);
-    const state = aProject();
-    await writeProjectState(store, state);
+    const { store, state } = await storedProject(factory);
 
     const upgraded = await openDatabase(factory, store.name, MAX_RUNTIME_DB_VERSION + 1);
     try {
@@ -269,25 +281,11 @@ describe('a runtime store blocked by another tab', () => {
 describe('other runtime store open failures', () => {
   it('keeps the original browser error', async () => {
     const error = new DOMException('Storage was refused', 'SecurityError');
-    const factory = {
-      open() {
-        const request = { error } as IDBOpenDBRequest;
-        queueMicrotask(() => request.onerror?.call(request, new Event('error')));
-        return request;
-      },
-    } as unknown as IDBFactory;
-    await expect(openRuntimeStore(factory)).rejects.toBe(error);
+    await expect(openRuntimeStore(failingFactory(error))).rejects.toBe(error);
   });
 
   it('keeps the fallback message when the request provides no error', async () => {
-    const factory = {
-      open() {
-        const request = { error: null } as IDBOpenDBRequest;
-        queueMicrotask(() => request.onerror?.call(request, new Event('error')));
-        return request;
-      },
-    } as unknown as IDBFactory;
-    await expect(openRuntimeStore(factory, 'unavailable')).rejects.toThrow('could not open the runtime store "unavailable"');
+    await expect(openRuntimeStore(failingFactory(null), 'unavailable')).rejects.toThrow('could not open the runtime store "unavailable"');
   });
 });
 

@@ -1,31 +1,40 @@
 /**
- * The IndexedDB binding's own contract.
- *
- * `memory-idb.ts` is 900+ lines of the one thing in this package that is *not*
- * the product: a test double standing in for a browser API. Its value is exactly
- * inverse to its line count — a binding that quietly agrees with whatever the
- * store happens to do makes the atomicity and concurrency tests prove nothing
- * about a browser. docs/decisions.md put it
- * plainly: "A test binding is only worth its lines if its bugs are findable this
- * way."
- *
- * So the properties below are tested the only way a double can be: by using the
- * real API in a way the real API refuses. Each one is mutation-checked — the
- * mutation that removes the behaviour, the test that catches it.
+ * The IndexedDB binding's own contract. A test double that quietly agrees with whatever the store does makes the atomicity and
+ * concurrency tests prove nothing about a browser, so each property below uses the real API in a way the real API refuses, and each
+ * is mutation-checked.
  */
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { MemoryIndexedDb } from '../src/runtime/memory-idb.js';
-import { DOCUMENT_STORE, PROJECT_STORE, SESSION_STORE, openRuntimeStore } from '../src/runtime/store.js';
+import { DOCUMENT_STORE, PROJECT_STORE, SESSION_STORE } from '../src/runtime/store.js';
+import { closeOpenedStores, openTestStore } from '../src/testing.js';
 
 const DB = 'caotang-binding-test';
+
+afterEach(closeOpenedStores);
+
+/** Opens `DB` at `version`, creating each of `stores` in the upgrade, and resolves with the connection. */
+async function connect(factory: MemoryIndexedDb, version: number, ...stores: string[]): Promise<IDBDatabase> {
+  const request = factory.open(DB, version);
+  request.onupgradeneeded = () => {
+    for (const name of stores) request.result.createObjectStore(name, { keyPath: 'id' });
+  };
+  await new Promise<void>((resolve) => { request.onsuccess = () => resolve(); });
+  return request.result;
+}
+
+/** Resolves when `request` succeeds, closing the connection it opened; rejects with its error. */
+function closesOnSuccess(request: IDBOpenDBRequest): Promise<void> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => { request.result.close(); resolve(); };
+    request.onerror = () => reject(request.error);
+  });
+}
 
 describe('open requests release their queue and respect closing transactions', () => {
   it.each([false, true])('continues a queued open after a versionchange handler throws (closes first: %s)', async (closesFirst) => {
     const factory = new MemoryIndexedDb();
-    const initial = factory.open(DB, 1);
-    await new Promise<void>((resolve) => { initial.onsuccess = () => resolve(); });
-    const db = initial.result;
+    const db = await connect(factory, 1);
     const boom = new Error('The versionchange handler failed');
     db.onversionchange = () => {
       if (closesFirst) db.close();
@@ -36,15 +45,8 @@ describe('open requests release their queue and respect closing transactions', (
       upgrade.onblocked = () => resolve('blocked');
       upgrade.addEventListener('success', () => resolve('opened'));
     });
-    const upgraded = new Promise<void>((resolve, reject) => {
-      upgrade.onsuccess = () => { upgrade.result.close(); resolve(); };
-      upgrade.onerror = () => reject(upgrade.error);
-    });
-    const retry = factory.open(DB, 2);
-    const retried = new Promise<void>((resolve, reject) => {
-      retry.onsuccess = () => { retry.result.close(); resolve(); };
-      retry.onerror = () => reject(retry.error);
-    });
+    const upgraded = closesOnSuccess(upgrade);
+    const retried = closesOnSuccess(factory.open(DB, 2));
     expect(await outcome).toBe(closesFirst ? 'opened' : 'blocked');
     db.close();
     await Promise.all([upgraded, retried]);
@@ -53,10 +55,7 @@ describe('open requests release their queue and respect closing transactions', (
 
   it.each(['throw', 'abort'] as const)('rolls back a failed %s upgrade and lets the next queued open finish', async (failure) => {
     const factory = new MemoryIndexedDb();
-    const initial = factory.open(DB, 1);
-    initial.onupgradeneeded = () => initial.result.createObjectStore('kept', { keyPath: 'id' });
-    await new Promise<void>((resolve) => { initial.onsuccess = () => resolve(); });
-    initial.result.close();
+    (await connect(factory, 1, 'kept')).close();
     const boom = new Error('The upgrade handler failed');
     const order: string[] = [];
     const bad = factory.open(DB, 2);
@@ -113,10 +112,7 @@ describe('open requests release their queue and respect closing transactions', (
 
   it.each(['commit', 'abort'] as const)('delivers a transaction ended by %s in versionchange before the immediate upgrade', async (ending) => {
     const factory = new MemoryIndexedDb();
-    const initial = factory.open(DB, 1);
-    initial.onupgradeneeded = () => initial.result.createObjectStore('items', { keyPath: 'id' });
-    await new Promise<void>((resolve) => { initial.onsuccess = () => resolve(); });
-    const db = initial.result;
+    const db = await connect(factory, 1, 'items');
     const tx = db.transaction('items', 'readwrite');
     const order: string[] = [];
     const ended = new Promise<void>((resolve) => {
@@ -126,66 +122,46 @@ describe('open requests release their queue and respect closing transactions', (
     db.onversionchange = () => { tx[ending](); db.close(); };
     const upgrade = factory.open(DB, 2);
     upgrade.onupgradeneeded = () => { order.push('upgrade'); };
-    const upgraded = new Promise<void>((resolve, reject) => {
-      upgrade.onsuccess = () => { upgrade.result.close(); resolve(); };
-      upgrade.onerror = () => reject(upgrade.error);
-    });
-    await Promise.all([ended, upgraded]);
+    await Promise.all([ended, closesOnSuccess(upgrade)]);
     expect(order).toEqual([ending === 'commit' ? 'complete' : 'abort', 'upgrade']);
   });
 
-  for (const mode of ['readonly', 'readwrite'] as const) {
-    for (const ending of ['complete', 'abort'] as const) {
-      it(`waits for a closing connection's ${mode} transaction to ${ending} before upgrading`, async () => {
-        const factory = new MemoryIndexedDb();
-        const initial = factory.open(DB, 1);
-        initial.onupgradeneeded = () => initial.result.createObjectStore('items', { keyPath: 'id' });
-        await new Promise<void>((resolve) => { initial.onsuccess = () => resolve(); });
-        const db = initial.result;
-        const tx = db.transaction('items', mode);
-        const order: string[] = [];
-        const request = mode === 'readwrite' ? tx.objectStore('items').put({ id: 'one' }) : tx.objectStore('items').get('one');
-        request.onsuccess = () => {
-          order.push('request');
-          if (ending === 'abort') tx.abort();
-        };
-        const ended = new Promise<void>((resolve) => {
-          tx.oncomplete = () => { order.push('complete'); resolve(); };
-          tx.onabort = () => { order.push('abort'); resolve(); };
-        });
-        db.onversionchange = () => db.close();
-        const upgrade = factory.open(DB, 2);
-        let observed: string[] = [];
-        upgrade.onupgradeneeded = () => { observed = [...order]; };
-        const upgraded = new Promise<void>((resolve, reject) => {
-          upgrade.onsuccess = () => { upgrade.result.close(); resolve(); };
-          upgrade.onerror = () => reject(upgrade.error);
-        });
-        await Promise.all([ended, upgraded]);
-        expect(observed).toEqual(['request', ending]);
-        expect(() => db.transaction('items')).toThrow(expect.objectContaining({ name: 'InvalidStateError' }));
+  it.each((['readonly', 'readwrite'] as const).flatMap((mode) => (['complete', 'abort'] as const).map((ending) => ({ mode, ending }))))(
+    "waits for a closing connection's $mode transaction to $ending before upgrading",
+    async ({ mode, ending }) => {
+      const factory = new MemoryIndexedDb();
+      const db = await connect(factory, 1, 'items');
+      const tx = db.transaction('items', mode);
+      const order: string[] = [];
+      const request = mode === 'readwrite' ? tx.objectStore('items').put({ id: 'one' }) : tx.objectStore('items').get('one');
+      request.onsuccess = () => {
+        order.push('request');
+        if (ending === 'abort') tx.abort();
+      };
+      const ended = new Promise<void>((resolve) => {
+        tx.oncomplete = () => { order.push('complete'); resolve(); };
+        tx.onabort = () => { order.push('abort'); resolve(); };
       });
-    }
-  }
+      db.onversionchange = () => db.close();
+      const upgrade = factory.open(DB, 2);
+      let observed: string[] = [];
+      upgrade.onupgradeneeded = () => { observed = [...order]; };
+      await Promise.all([ended, closesOnSuccess(upgrade)]);
+      expect(observed).toEqual(['request', ending]);
+      expect(() => db.transaction('items')).toThrow(expect.objectContaining({ name: 'InvalidStateError' }));
+    },
+  );
 });
 
-async function opened(): Promise<{ factory: MemoryIndexedDb; store: Awaited<ReturnType<typeof openRuntimeStore>> }> {
+async function opened() {
   const factory = new MemoryIndexedDb();
-  const store = await openRuntimeStore(factory, DB);
-  return { factory, store };
+  return { factory, store: await openTestStore(factory, DB) };
 }
 
 describe('a transaction is scoped to the stores it was opened with', () => {
   it('refuses an object store outside its own scope, and allows the ones inside', async () => {
-    // Real IndexedDB raises NotFoundError for a store the transaction does not
-    // cover, and the consequence is the whole reason it matters: a mutation that
-    // reached a store outside its own transaction would be a second mutation
-    // wearing one name — the torn-write class §4 says cannot occur here.
-    //
-    // Mutation-checked: resolving the store regardless of scope
-    // leaves the whole store suite green (190 tests), because every store list in
-    // the package happens to be complete. This test is what makes the check
-    // load-bearing rather than incidentally true.
+    // Real IndexedDB raises NotFoundError here: a mutation that reached a store outside its transaction would be a second
+    // mutation wearing one name. Mutation-checked: every store list in the package is complete, so only this test catches it.
     const { store } = await opened();
 
     const tx = store.db.transaction([PROJECT_STORE], 'readwrite');
@@ -195,14 +171,10 @@ describe('a transaction is scoped to the stores it was opened with', () => {
   });
 
   it('names the stores it was opened with, so the refusal says which transaction', async () => {
-    // The error is a diagnostic the store author reads in a failing test, and a
-    // refusal that does not say what it *was* allowed to touch costs a debugging
-    // round-trip to earn.
+    // A refusal that does not say what it *was* allowed to touch costs a debugging round-trip.
     const { store } = await opened();
     const tx = store.db.transaction([PROJECT_STORE, DOCUMENT_STORE], 'readwrite');
-    expect(() => tx.objectStore(SESSION_STORE)).toThrow(
-      /opened with \[projects, documents\]/,
-    );
+    expect(() => tx.objectStore(SESSION_STORE)).toThrow(/opened with \[projects, documents\]/);
   });
 });
 
