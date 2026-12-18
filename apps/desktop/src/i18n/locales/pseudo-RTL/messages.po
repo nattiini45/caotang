@@ -12595,7 +12595,7 @@ msgid "No matching file is in the folder."
 msgstr ""
 
 #. Interpolated values: key
-#: apps/desktop/src/app/mcp.ts
+#: apps/desktop/src/app/mcp/app.ts
 msgid "no MCP server with key {key} is configured"
 msgstr ""
 
@@ -19778,7 +19778,7 @@ msgid "The new read matches the approved text."
 msgstr ""
 
 #. Interpolated values: key
-#: apps/desktop/src/app/mcp.ts
+#: apps/desktop/src/app/mcp/app.ts
 msgid "The new token was not kept, and the old one could not be put back. Enter the token again for this server."
 msgstr ""
 
@@ -20852,7 +20852,7 @@ msgid "The title page was read but not stored: set the project title and author 
 msgstr ""
 
 #. Interpolated values: key
-#: apps/desktop/src/app/mcp.ts
+#: apps/desktop/src/app/mcp/app.ts
 msgid "the token is empty — enter the token the server gave you"
 msgstr ""
 
@@ -21001,7 +21001,7 @@ msgid "The write scope has no live binder item. Choose another binder item or th
 msgstr ""
 
 #. Interpolated values: key
-#: apps/desktop/src/app/mcp.ts
+#: apps/desktop/src/app/mcp/fixtures.ts
 msgid "the writer answered {action}"
 msgstr ""
 
