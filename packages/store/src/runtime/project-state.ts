@@ -155,6 +155,9 @@ function writeProjectTransaction<T>(store: RuntimeStore, manifest: Manifest, bod
 }
 
 /** Every project id in the runtime store, sorted. */
+// ---------------------------------------------------------------------------
+// Reading
+// ---------------------------------------------------------------------------
 export function listProjectIds(store: RuntimeStore): Promise<string[]> {
   return transact<string[]>(store.db, [PROJECT_STORE], 'readonly', (tx, done, fail) => {
     const request = tx.objectStore(PROJECT_STORE).getAll();
@@ -162,7 +165,12 @@ export function listProjectIds(store: RuntimeStore): Promise<string[]> {
   });
 }
 
-/** Rebuild the in-memory project state from the project row and its document rows; revisions come back as stored. */
+/**
+ * Rebuild the in-memory project state from the runtime store.
+ *
+ * Revisions come back as stored, not as zero: see the module header on why a
+ * reload must not restart the counter.
+ */
 function readProjectStateRows(store: RuntimeStore, projectId: string): Promise<ProjectState> {
   return transact<ProjectState>(store.db, [PROJECT_STORE, DOCUMENT_STORE], 'readonly', (tx, done, fail) => {
     getProjectOrFail(tx, projectId, fail, (row) => {
@@ -182,7 +190,16 @@ function readProjectStateRows(store: RuntimeStore, projectId: string): Promise<P
           state.revisionFloors.set(document.id, Math.max(state.revisionFloors.get(document.id) ?? 0, document.revision));
           state.documents.set(document.id, { id: document.id, body: document.body, revision: document.revision });
         }
-        // §2's "loader recomputes on open if absent": a row written before the counts had a producer carries `wordCounts: {}`.
+        // §2's "loader recomputes on open if absent", and this is the *other*
+        // loader. Added, and it is not a duplicate of `readProject`'s
+        // call for a measured reason: a project row written by a build before
+        // the counts had a producer carries `"wordCounts": {}`, so rehydrating
+        // it reproduces exactly the state the artifact loader has to repair —
+        // and this one was reachable without any filesystem involved at all.
+        // Runs after the rows are in, for the same reason `readProject` does:
+        // the documents are the input.
+        // In-memory only, like every rebuild here — the durable row is written
+        // by the next `commitProject`, and §2 makes the field a cache.
         rebuildDerived(state);
         done(state);
       });
@@ -191,8 +208,11 @@ function readProjectStateRows(store: RuntimeStore, projectId: string): Promise<P
 }
 
 /**
- * Rebuild the in-memory project state from the runtime store, including the source shelf's metadata. The shelf is read after
- * the project rows, in its own transaction, and both its parser and its row port load on use.
+ * Rebuild the in-memory project state from the runtime store, including the source shelf's metadata.
+ *
+ * The shelf file is read after the project rows rather than in their transaction: it is an artifact row, not part of
+ * the manifest/documents transaction, and no original bytes or projections are copied into the state. Both the parser
+ * and the row port load on use so a project shell does not pay for the shelf before one exists.
  */
 export async function readProjectState(store: RuntimeStore, projectId: string): Promise<ProjectState> {
   const state = await readProjectStateRows(store, projectId);
@@ -206,13 +226,35 @@ export async function readProjectState(store: RuntimeStore, projectId: string): 
   return state;
 }
 
+// ---------------------------------------------------------------------------
+// Writing
+// ---------------------------------------------------------------------------
 export interface ProjectCommit {
   projectId: string;
   manifest: Manifest;
   /**
-   * Documents this change **creates**. An entry naming a row that already exists refuses the whole commit with
-   * `DocumentExistsError`, so no body and no revision is overwritten by a call that meant to add a node. Bodies change only
-   * through `writeDocumentBody`, the one writer that bumps a revision (`writeProjectState`, the wholesale path, assigns them).
+   * Documents this change **creates**. An entry naming a row that already exists
+   * is refused — the whole commit, with `DocumentExistsError` — so no body and
+   * no revision is overwritten by a call that meant to add a node.
+   *
+   * `writeDocumentBody` is the only writer on the **ordinary** path, and the only
+   * one that *bumps* a revision; that is what makes §4's "every mutation bumps a
+   * per-document revision" true where it is load-bearing — the autosave and
+   * agent writes that carry an `expectedRevision`. It is **not** true of the
+   * whole store, and the exception is deliberate rather than overlooked:
+   * `writeProjectState` writes bodies too and *assigns* the revisions its state
+   * carries, so an import moves a counter (measured: an import over a document
+   * at revision 3 lands it at 1). That path's own comment carries the reason —
+   * an artifact has no revision, and nothing outside this store holds a
+   * captured one — so §4's sentence is exactly true of `writeDocumentBody` and
+   * approximately true of the store. Do not read a rewind through the wholesale
+   * path as the failure this interface is about.
+   *
+   * "Refused" rather than "skipped" is load-bearing, and it was chosen over the
+   * quieter alternative: an entry that already exists is not a harmless repeat,
+   * it is a caller that believes it is adding a document and is not. Skipping it
+   * would let the commit succeed with the addition silently missing, which is
+   * the failure class this store's `add`-not-`put` discipline exists to remove.
    */
   createDocuments?: readonly { id: string; body?: string }[];
   /** Document ids whose node left the tree. Their rows go with them. */
@@ -231,6 +273,13 @@ export function commitProject(store: RuntimeStore, commit: ProjectCommit): Promi
   return writeProjectTransaction<void>(store, manifest, (tx, _done, fail) => {
     const projects = tx.objectStore(PROJECT_STORE);
     const documents = tx.objectStore(DOCUMENT_STORE);
+    // The row is read before it is written for one reason: `declinedCodexFiles`
+    // belongs to the *load*, not to this commit. A structural commit carries a
+    // manifest and nothing else, so a blind `put` would clear the record of
+    // which `codex/*.md` files the loader could not read — and the next
+    // artifact write would prune them, which is the exact data loss
+    // `ProjectRow.declinedCodexFiles` exists to prevent. Read and write stay in
+    // one transaction, so there is no window between them.
     const existingRequest = projects.get(commit.projectId);
     existingRequest.onsuccess = guarded(fail, () => {
       const previous = existingRequest.result as ProjectRow | undefined;
@@ -238,12 +287,31 @@ export function commitProject(store: RuntimeStore, commit: ProjectCommit): Promi
       const row: ProjectRow = { id: commit.projectId, manifest, storedAt, revisionFloors: floors, ...carriedFrom(previous) };
       for (const doc of commit.createDocuments ?? []) {
         // `add`, not `put`: a taken id refuses (and aborts) the whole commit instead of replacing a body and its revision.
+        // `add`, not `put`. A `put` at a key that is taken overwrites the row, so a
+        // `createDocuments` entry naming a document that already exists would
+        // replace its body and restart its revision at 0 — the one failure
+        // the counter exists to prevent, and the exact opposite of what this
+        // interface's own comment promises its callers.
+        // `sessions.jsonl` makes the same move, where a `put` would have
+        // rewritten a line in a file that is append-only by definition. The point in
+        // both cases is that the rule becomes **a constraint the runtime
+        // enforces** rather than a check this function might forget or
+        // reorder — the same reason the permission gate puts hard-deny ahead of the
+        // inheritance branch instead of inside it.
+        // The refusal aborts the transaction, so the manifest swap staged
+        // here, the other rows this commit creates and every id it removes go
+        // with it. That is §4's "one transaction (atomic by construction)"
+        // doing the work: a refused create cannot leave a new manifest
+        // attached to a half-created document.
         const floor = floors[doc.id];
         const revision = floor === undefined ? 0 : floor + 1;
         floors[doc.id] = revision;
         const create = documents.add({ projectId: commit.projectId, id: doc.id, body: doc.body ?? '', revision } satisfies DocumentRow);
         create.onerror = () => {
-          // `ConstraintError` is the refusal and the id is what the caller needs; anything else passes through unrelabelled.
+          // `ConstraintError` is the refusal; the id is the fact the caller
+          // needs. Anything else is passed through rather than relabelled,
+          // because a handler that maps every failure onto one diagnosis
+          // hides the next fault behind this one.
           fail(
             create.error?.name === 'ConstraintError'
               ? new DocumentExistsError(commit.projectId, doc.id)
@@ -272,8 +340,17 @@ export interface WriteDocumentOptions {
   docId: string;
   body: string;
   /**
-   * command-bus.md §6's optional optimistic-concurrency check; omitted means "no opinion". The autosave always supplies one
-   * (editor-engine.md §9: "autosave flushes carry the revision they were based on").
+   * [command-bus.md](docs/architecture/command-bus.md) §6's optional optimistic
+   * concurrency check. Omitted means "no opinion" — a write that is not guarding
+   * against a concurrent change.
+   *
+   * The user typing path does **not** omit it, despite this looking like a
+   * single-writer app where a guard has nothing to catch:
+   * [editor-engine.md](docs/architecture/editor-engine.md) §9 is explicit that
+   * "autosave flushes carry the revision they were based on", so the autosave
+   * scheduler always supplies one. Omitting it there would make the counter
+   * inert for the only writer that runs while the user is not looking, which is
+   * exactly the window a second tab gets. See `runtime/autosave.ts`.
    */
   expectedRevision?: number;
 }
@@ -285,7 +362,15 @@ export interface WriteDocumentResult {
   changed: boolean;
 }
 
-/** Write a document body and bump its revision — one transaction, with the `expectedRevision` read inside it. */
+/**
+ * Write a document body and bump its revision — one transaction, one row.
+ *
+ * The read that the `expectedRevision` guard needs happens *inside* this
+ * transaction. That is the whole reason this function exists separately from
+ * `commitProject`: the check and the write it guards must not be separated by a
+ * task boundary, or a second tab can slip a write between them and the check
+ * protects nothing.
+ */
 export function writeDocumentBody(store: RuntimeStore, options: WriteDocumentOptions): Promise<WriteDocumentResult> {
   const { projectId, docId } = options;
   return transact<WriteDocumentResult>(store.db, [PROJECT_STORE, DOCUMENT_STORE], 'readwrite', (tx, done, fail) => {
@@ -362,6 +447,8 @@ export async function writeProjectState(
       const projects = tx.objectStore(PROJECT_STORE);
       const documents = tx.objectStore(DOCUMENT_STORE);
       const project: ProjectRow = { id: projectId, manifest, storedAt, ...stateRowFields(state) };
+      // The coherence set is not in the state, so the row keeps the one it held (ProjectRow.coherenceFiles). The read
+      // comes first in this transaction, so the put that follows it sees the row as it was.
       const previousRequest = projects.get(projectId);
       previousRequest.onsuccess = guarded(fail, () => {
         const previous = previousRequest.result as ProjectRow | undefined;

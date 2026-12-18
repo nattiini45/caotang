@@ -1,9 +1,19 @@
-/** `MemoryIndexedDb`'s object stores and indexes: each read or write is a request queued on the transaction. */
+/**
+ * `MemoryIndexedDb`'s object stores and indexes — [project-format.md §4](docs/architecture/project-format.md).
+ *
+ * Each read or write is a request queued on the transaction that opened the store (`memory-idb-requests.ts`); the store
+ * validates its key range and index names the way a browser would, so the runtime store's enumeration and refusal paths are
+ * exercised against the same shape.
+ */
+
 
 import { domError, makeStringList, readPath, unsupported, type BackingStore, type StoredRecord } from './memory-idb-keys.js';
 import { StoreRequest } from './memory-idb-requests.js';
 import type { FakeTransaction } from './memory-idb-connection.js';
 
+// ---------------------------------------------------------------------------
+// Object stores and indexes
+// ---------------------------------------------------------------------------
 export class FakeObjectStore implements IDBObjectStore {
   readonly name: string;
   readonly keyPath: string | string[];

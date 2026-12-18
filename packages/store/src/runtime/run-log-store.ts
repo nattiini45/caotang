@@ -1,10 +1,20 @@
 /**
- * The agent run log in the runtime store — [agent-harness.md §5.1](docs/architecture/agent-harness.md): `runs` (one record per
- * run) and `runEvents` (one row per event, keyed `[runId, seq]`). The harness owns the event shapes; a reader validates every row.
+ * The agent run log in the runtime store — [agent-harness.md §5.1](docs/architecture/agent-harness.md).
  *
- * - An append and the status change that goes with it are one transaction, with nothing awaited inside it (see `transact`).
- * - The log is runtime state: it goes with its project (`deleteProject`), and is never a project file, a bundle or the key vault.
- *   Unreferenced runs keep the checkpoints' thirty days and fifty runs (`pruneRuns`).
+ * Two object stores hold it: `runs` (one record per run, keyed by `runId`) and `runEvents` (one row per event, keyed
+ * `[runId, seq]`). The harness writes the events ahead of the work they describe; this file knows nothing of what they mean
+ * beyond a `seq` and a type name, so the harness owns the event shapes and a reader validates every row it takes back.
+ *
+ * ## One transaction per append, and nothing awaited inside it
+ *
+ * `appendRunEvents` adds a batch of rows, and the run's status change that goes with them, in one transaction. The body is
+ * callbacks only (see `transact`): a promise that settles on a later task would close the transaction under it.
+ *
+ * ## The log is runtime state
+ *
+ * It lives in the `caotang` database beside the project it belongs to and goes with it (`deleteProject`). It is never a project
+ * file, never in a bundle, and never in the key vault. Unreferenced runs use the checkpoints' clock: thirty days, fifty runs
+ * (`pruneRuns`). A retained session or fork keeps its referenced runs.
  */
 
 import {

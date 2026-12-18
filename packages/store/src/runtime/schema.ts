@@ -7,11 +7,23 @@
 import type { Manifest } from '../manifest.js';
 import type { SessionRecord } from '../sessions.js';
 
+// ---------------------------------------------------------------------------
+// Schema
+// ---------------------------------------------------------------------------
 export const RUNTIME_DB_NAME = 'caotang';
 /**
- * 11: `sourceArtifacts`, one byte row per source artifact file. 7–10: codex details, references, relations and types (opened
- * only for a manifest that needs them). 6: `goalRuns`. 5: `agentSessions`. 4: `runs` and `runEvents` (agent-harness §5.1).
- * 3: `snapshots`. Every upgrade is additive: it creates the missing stores and leaves every other store and row as it was.
+ * 11: `sourceArtifacts` holds one byte row per source artifact file, so writes that do not touch the shelf do not rewrite its binary originals.
+ *
+ * 6: `goalRuns` holds durable goal checkpoints and their conversation ownership.
+ *
+ * 5: `agentSessions` holds conversation metadata referencing settled runs. Upgrades
+ * from shipped versions add missing stores without rewriting existing records.
+ *
+ * 4: the `runs` and `runEvents` object stores joined (agent-harness §5.1, the run log). The upgrade is additive: it creates them and
+ * leaves every other store and row as it was.
+ *
+ * 3: the `snapshots` object store joined `projects`, `documents` and
+ * `sessions`.
  */
 export const RUNTIME_DB_VERSION = 6;
 export const CODEX_DETAILS_RUNTIME_DB_VERSION = 7;
@@ -23,30 +35,63 @@ export const MAX_RUNTIME_DB_VERSION = SOURCE_ARTIFACTS_RUNTIME_DB_VERSION;
 
 /** The manifest — structural truth, vocabulary, codex (§2). */
 export const PROJECT_STORE = 'projects';
-/** One row per document: the body plus its revision. */
+/** One row per document: the body (§4's irreplaceable content) plus its revision. */
 export const DOCUMENT_STORE = 'documents';
+/** Index for "every document of project P", so enumeration needs no key range. */
 export const DOCUMENT_PROJECT_INDEX = 'byProject';
-/** One row per `sessions.jsonl` line, keyed `[projectId, index]`: append-only, so no row is ever put at a taken index. */
+/**
+ * One row per `sessions.jsonl` line — the writing-session log.
+ *
+ * §4 ranks it with the disposable tier ("stats = `sessions.jsonl`") but with one
+ * difference that the row shape encodes: it is **append-only**, so its key is
+ * `[projectId, index]` and nothing in this file ever puts a row at an index that
+ * is already taken. §1's tier list calls the file "append-only, keep" in the same
+ * breath as "survives everything except full folder loss"; the two together are
+ * why a session line is the one artifact record this store never rewrites.
+ */
 export const SESSION_STORE = 'sessions';
+/** Index for "every session line of project P". */
 export const SESSION_PROJECT_INDEX = 'byProject';
 /**
- * One row per §5.1 checkpoint body snapshot — the *undo* tier, unrelated to the `.bak` recovery ladder of `paths.ts`. Keyed
- * `[projectId, docId, revision]`, so rule 4's "an unchanged body is not re-stored" is a property of the key. `retention.ts`
- * owns the eviction ladder.
+ * One row per §5.1 checkpoint body snapshot.
+ *
+ * **Not the artifact's `.bak` ladder.** `paths.ts` already has `snapshotFile(n)`
+ * and `SNAPSHOT_COUNT` for the manifest backup files, and the two are unrelated:
+ * those are §5.3's *recovery* ladder on disk, these are §5.1's *undo* snapshots
+ * in IndexedDB. The name collision is real and this comment is the only thing
+ * standing between the next reader and a diff that moves the wrong tier.
+ *
+ * The key is `[projectId, docId, revision]` rather than a per-project ordinal,
+ * because §5.1 rule 4 says a body unchanged since the last snapshot is not
+ * re-stored — the checkpoint *references the existing snapshot*. Keying on the
+ * revision a body was captured at makes that dedupe a property of the key: the
+ * same revision cannot be written twice, so "re-stored" is impossible rather
+ * than merely avoided. `retention.ts` owns the eviction ladder that walks these rows.
  */
 export const SNAPSHOT_STORE = 'snapshots';
+/** Index for "every snapshot of project P", so the retention sweep needs no key range. */
 export const SNAPSHOT_PROJECT_INDEX = 'byProject';
-/** One row per agent run, keyed by `runId` (agent-harness §5.1); its events are `runEvents` rows keyed `[runId, seq]`. */
+/**
+ * One row per agent run (agent-harness §5.1): its record, keyed by `runId`. The log of what the run did is the `runEvents` rows, one
+ * per event, keyed `[runId, seq]` so a run's events are one contiguous range in the order they were appended. Neither store carries a
+ * key, a header or a request body: the events hold the chat messages the harness built, which are the writer's own text.
+ */
 export const RUN_STORE = 'runs';
+/** Index for "every run of project P". */
 export const RUN_PROJECT_INDEX = 'byProject';
 export const RUN_EVENT_STORE = 'runEvents';
+/** Index for "every event of run R", read without a key range. */
 export const RUN_EVENT_RUN_INDEX = 'byRun';
 export const AGENT_SESSION_STORE = 'agentSessions';
 export const AGENT_SESSION_PROJECT_INDEX = 'byProject';
 export const GOAL_RUN_STORE = 'goalRuns';
 export const GOAL_RUN_PROJECT_INDEX = 'byProject';
-/** One row per source artifact file (sources-and-evidence.md §2.2), keyed `[projectId, path]`, so a commit never rewrites the bytes. */
+/**
+ * One row per source artifact file (sources-and-evidence.md §2.2), keyed `[projectId, path]`. The bytes are their own rows so
+ * a structural commit or body save never rewrites a binary original it did not change.
+ */
 export const SOURCE_ARTIFACT_STORE = 'sourceArtifacts';
+/** Index for "every source artifact of project P". */
 export const SOURCE_ARTIFACT_PROJECT_INDEX = 'byProject';
 
 export interface ProjectRow {
@@ -55,26 +100,67 @@ export interface ProjectRow {
   storedAt: string;
   revisionFloors?: Record<string, number>;
   /**
-   * `ProjectState.declinedCodexFiles`, flattened: the `codex/*.md` files the load could not import. Kept here so a prune
-   * against a rehydrated state does not delete them after a restart. Absent means "declined nothing".
+   * `ProjectState.declinedCodexFiles`, flattened for storage: the `codex/*.md`
+   * files the load that produced this row read and could not import.
+   *
+   * It lives here because this store rehydrates a `ProjectState` between
+   * sessions, and a prune that ran against a rehydrated state which had
+   * forgotten the load's reading would delete those files all over again — the
+   * fix would hold for one session and quietly stop holding after a restart,
+   * which is the same defect wearing a shorter fuse. Optional, because a row
+   * written before this field existed reads back without it, and absent means
+   * "this row's load declined nothing", not "prune anything".
    */
   declinedCodexFiles?: string[];
-  /** `ProjectState.declinedDocFiles`, flattened, with the same contract. */
+  /**
+   * `ProjectState.declinedDocFiles`, flattened for storage — the same contract as
+   * {@link declinedCodexFiles}, for `docs/*.md` files the load named for a node
+   * that is not a document. Optional for the same reason: absent is "declined
+   * nothing", and a row written before this field existed reads back without it.
+   */
   declinedDocFiles?: string[];
-  /** `ProjectState.declinedText`, flattened: what the declined files held, so an export from a rehydrated state carries them. */
+  /**
+   * `ProjectState.declinedText`, flattened: the path → text of every file the load
+   * declined. The sets above say which files to keep; this is what they held, so an
+   * export from a rehydrated state still carries them. Optional, and absent
+   * means "declined nothing".
+   */
   declinedText?: Record<string, string>;
   /**
-   * The coherence artifact set (coherence.md §3) by project path: `coherence.json`, its `.bak.N` snapshots and any kept
-   * `.corrupt-<ts>` copy. Not the manifest's, so a manifest write carries it across; only `writeCoherenceFiles` writes it.
+   * The project's coherence artifact set (coherence.md §3), by its project-relative path: `coherence.json`, its
+   * `.bak.N` snapshots and any kept `.corrupt-<ts>` copy. It is the store's home for the file, the way the rows above
+   * are for the load's declines: the coherence module reads and writes it through `ArtifactFs`, and the app mirrors that
+   * set here. Optional, and absent means "no file yet", which is what a project that never ran a check has.
+   *
+   * It is not part of the manifest, so a manifest write leaves it alone (`commitProject` and `writeProjectState` carry it
+   * across), and the only writer is {@link writeCoherenceFiles}.
    */
   coherenceFiles?: Record<string, string>;
-  /** The recurring-tasks artifact set (agent-harness.md §12), kept apart from the coherence set so one cannot tear the other. */
+  /**
+   * The project's recurring-tasks artifact set (agent-harness.md §12), by its project-relative path: `tasks.json` and its `.bak.N`
+   * snapshots and any kept `.corrupt-<ts>` copy. The same home the coherence set has, for the same reason, and kept apart from it so
+   * that rewriting one set cannot tear the other. Optional, and absent means no tasks file yet. A manifest write leaves it alone, and
+   * the only writer is {@link writeTaskFiles}.
+   */
   taskFiles?: Record<string, string>;
-  /** `ProjectState.skills`, flattened: each skill file by `<folder>/<path>` inside `.agents/skills/`, as bytes. */
+  /**
+   * `ProjectState.skills`, flattened: every skill file by its path inside `.agents/skills/` (`<folder>/<path>`), as bytes. The
+   * store is a view over the state, so a rehydrated state holds the skills the project had. Optional, and absent means no skills,
+   * which is what a row written before skills existed has. A structural commit carries it across, as it does `declinedText`.
+   */
   skillFiles?: Record<string, Uint8Array>;
-  /** `ProjectState.carriedExtensions`, flattened by `<name>/<path>` inside `.agents/extensions/` (extensions.md §7). */
+  /**
+   * `ProjectState.carriedExtensions`, flattened: every carried file by its path inside `.agents/extensions/` (`<name>/<path>`), as
+   * bytes. Optional, and absent means no carried extensions, which is what a row written before they existed has. A structural
+   * commit carries it across, as it does `skillFiles`. The app never writes into the folder itself (extensions.md §7), so what is
+   * here is exactly what the load read.
+   */
   carriedFiles?: Record<string, Uint8Array>;
-  /** `ProjectState.agentFiles` as their texts by project path (agent-files.ts `agentFileTexts`). */
+  /**
+   * `ProjectState.agentFiles`, as the texts of its files by project path (`CAOTANG.md`, `memory/MEMORY.md`, `memory/<slug>.md`; agent-files.ts
+   * `agentFileTexts`). A rehydrated state parses them again. Optional, and absent means no agent files, which is what a row written before
+   * they existed has. A structural commit carries it across, as it does `skillFiles`.
+   */
   agentFiles?: Record<string, string>;
   /** The agent files the load held back because their bytes are not UTF-8 text (`AgentFiles.unreadable`). */
   agentFilesUnreadable?: string[];
@@ -93,14 +179,27 @@ export interface DocumentRow {
   revision: number;
 }
 
-/** One `sessions.jsonl` line: the A5 record whole, and its line number, which is the append-only guarantee. */
+/**
+ * One `sessions.jsonl` line. The A5 record travels whole and unflattened: the
+ * line *is* the record, so a reader of the store and a reader of the file see the
+ * same four fields rather than a storage shape and a file shape that have to be
+ * translated. `index` is the line number, and it is the append-only guarantee.
+ */
 export interface SessionRow {
   projectId: string;
   index: number;
   record: SessionRecord;
 }
 
-/** One §5.1 checkpoint snapshot: the body a document held before a compensable text mutation replaced it. */
+/**
+ * One §5.1 checkpoint snapshot: the body a document held **before** a
+ * compensable text mutation replaced it.
+ *
+ * `revision` is the document revision the captured body was at. It is the key's
+ * part that keeps one body from being captured twice at the same revision. The
+ * restore does not put it back: the undo is a write, so the document's revision
+ * moves up past it.
+ */
 export interface SnapshotRow {
   projectId: string;
   docId: string;
@@ -182,9 +281,15 @@ export function createSourceArtifactStore(db: IDBDatabase): void {
 }
 
 /**
- * A document-writing command carried an `expectedRevision` that no longer holds. The bus turns this fact into
- * command-bus.md §6's `conflict` envelope.
+ * A document-writing command carried an `expectedRevision` that no longer
+ * holds. [command-bus.md](docs/architecture/command-bus.md) §6 turns this into
+ * `CommandError('conflict', 'doc was modified since plan (rev N → M)')`; the
+ * store throws the fact and lets the bus own the envelope, because the bus is
+ * where the undo group and the callId dedupe live.
  */
+// ---------------------------------------------------------------------------
+// Errors
+// ---------------------------------------------------------------------------
 export class RevisionConflictError extends Error {
   constructor(
     readonly docId: string,
@@ -214,6 +319,21 @@ export class ProjectWriteConflictError extends Error {
  * A `commitProject` named a document row that already exists. `createDocuments` means *create*, so the whole commit is
  * refused rather than replacing a body; the class exists so the refusal names the document, which `ConstraintError` does not.
  */
+/**
+ * A `commitProject` named a document row that already exists.
+ *
+ * `createDocuments` means *create*. An id that is already in the store is a
+ * command replayed against a tree that has moved, or a command built from a
+ * stale one — and writing the row would replace a body the author has, so the
+ * commit is refused whole rather than half-applied.
+ *
+ * The store raises the refusal either way: this class exists so the refusal
+ * **names the document**, which `ConstraintError` does not. One structural
+ * commit creates several rows in one transaction, and a caller that cannot say
+ * which id collided cannot write a message anyone can act on — see
+ * `RevisionConflictError` for the same trade, and command-bus.md §6, which owns
+ * the `CommandError` envelope this fact is turned into.
+ */
 export class DocumentExistsError extends Error {
   constructor(
     readonly projectId: string,
@@ -225,8 +345,14 @@ export class DocumentExistsError extends Error {
 }
 
 /**
- * A snapshot was captured for a revision that already has one. The compensable applies treat it as the success it is — a
- * second snapshot of an unchanged body is the same snapshot — so it is a refusal by name rather than a silent overwrite.
+ * A snapshot was captured for a revision that already has one.
+ *
+ * §5.1 rule 4's dedupe is expressed by the key, so this refusal is what a
+ * duplicate capture *looks like* rather than a silent overwrite. The caller
+ * (`restore` in the compensable applies) treats it as the success it is — a
+ * second snapshot of an unchanged body is the same snapshot — and a caller that
+ * meant to replace a body at a revision it has already snapshotted has a real
+ * bug worth naming. Same trade as `DocumentExistsError`, for the same reason.
  */
 export class SnapshotExistsError extends Error {
   constructor(

@@ -1,4 +1,11 @@
-/** `MemoryIndexedDb`'s keys, errors and backing storage: what every part of the binding shares. */
+/**
+ * `MemoryIndexedDb`'s keys, errors and backing storage — [project-format.md §4](docs/architecture/project-format.md)'s runtime store,
+ * bound in memory for headless tests ([§8](docs/architecture/project-format.md)).
+ *
+ * What every other `memory-idb-*.ts` part shares: key comparison and the key-path reads the indexes use, DOMException names,
+ * and the backing records and store that transactions copy into their overlay. No request or transaction logic lives here.
+ */
+
 
 type DomExceptionName =
   | 'AbortError'
@@ -33,6 +40,7 @@ export function keyId(key: IDBValidKey): string {
   return JSON.stringify(key);
 }
 
+/** Recover the key from its serialized form, for the commit path. */
 export function keyFromId(key: string): IDBValidKey {
   return JSON.parse(key) as IDBValidKey;
 }
@@ -41,6 +49,23 @@ export function keyFromId(key: string): IDBValidKey {
  * Compare keys well enough for `IDBFactory.cmp` and record ordering. A compound key is compared **component-wise**, as
  * IndexedDB specifies: a whole-key string comparison would put `["p",10]` before `["p",2]` and read a session log with eleven
  * lines out of order. A length difference settles a shared prefix, so the snapshot key sorts by revision within a document.
+ */
+/**
+ * Compare keys well enough for `IDBFactory.cmp` and record ordering.
+ *
+ * A compound key is compared **component-wise**, as IndexedDB specifies. That is
+ * not a detail: every compound store in this package keys on `[projectId, …]` —
+ * `[projectId, index]` for sessions, `[projectId, id]` for documents, and
+ * `[projectId, docId, revision]` for the snapshots — and a whole-key string
+ * comparison puts `["p",10]` *before* `["p",2]` ("p,10" < "p,2"). A session log
+ * with eleven lines would then read back out of order, and a reader would sum a
+ * day's words from the wrong sequence. Found by the ordering test rather than
+ * by foresight, which is the argument for writing a test that counts past nine.
+ *
+ * The loop is over `Math.min` of the two lengths and a length difference
+ * settles the rest, so a two-part key and a three-part key at the same project
+ * compare correctly and arithmetically — which is what the snapshot key needs
+ * to sort by revision within a document, with a *string* in the middle.
  */
 export function compareKeys(a: unknown, b: unknown): number {
   if (Array.isArray(a) || Array.isArray(b)) {
@@ -71,6 +96,8 @@ export function makeStringList(values: string[]): DOMStringList {
   const list: Record<string, unknown> = {
     length: values.length,
     item: (i: number): string | null => values[i] ?? null,
+    // `contains` is the member every real caller reaches for first; a
+    // DOMStringList without it fails the caller, not the binding.
     contains: (value: string): boolean => values.includes(value),
   };
   values.forEach((value, i) => {
@@ -105,6 +132,7 @@ export class BackingStore {
     readonly autoIncrement: boolean,
   ) {}
 
+  /** The same key path as segments, for reading a value's key out of it. */
   get keySegments(): string[] {
     return Array.isArray(this.keyPath) ? this.keyPath : [this.keyPath];
   }

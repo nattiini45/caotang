@@ -19,8 +19,12 @@ import {
 } from './schema.js';
 
 /**
- * This tab's connection was closed because another tab opened the database at a newer version. This build cannot write
- * that schema, so every use of the closed connection is refused with this error rather than the browser's `InvalidStateError`.
+ * This tab's connection to the runtime store was closed because another tab opened the database at a newer version.
+ *
+ * A newer build of Caotang has upgraded the store, and this build does not know that schema, so it cannot write to it. The browser
+ * refuses to reopen at this build's version for the same reason, so the way forward is a reload of this tab, which opens the store
+ * at the newer version. Every use of the closed connection is refused with this error, rather than the browser's `InvalidStateError`,
+ * so the writer's save state names the cause.
  */
 export class RuntimeStoreStaleError extends Error {
   constructor() {
@@ -95,16 +99,26 @@ function isStale(db: IDBDatabase): boolean {
   return connectionStates.get(db)?.state.kind === 'stale';
 }
 
-/** Throws {@link RuntimeStoreStaleError} when another tab upgraded the store; for a caller that opens its own transactions. */
+/**
+ * Throws {@link RuntimeStoreStaleError} when another tab upgraded the store and closed this connection. A caller that reads or writes the
+ * store outside this file's own transactions calls it first, so its refusal names the cause rather than the browser's `InvalidStateError`.
+ */
 export function requireLiveConnection(store: RuntimeStore): void {
   if (isStale(store.db)) throw new RuntimeStoreStaleError();
 }
 
 export type TransactionBody<T> = (tx: IDBTransaction, done: (value: T) => void, fail: (error: unknown) => void) => void;
 
+// The transaction primitive
 /**
- * Run `body` in one transaction and settle on the transaction's own outcome: resolve on `complete`, reject on `abort`.
- * `body` is called synchronously with the transaction active, and may issue further requests from request callbacks.
+ * Run `body` in one transaction and settle on the transaction's own outcome.
+ *
+ * The promise resolves on `complete` and rejects on `abort`, so a caller that
+ * awaits a write is waiting for the commit rather than for the request that
+ * proposed it. `body` is called synchronously with the transaction still
+ * active, and may issue further requests from inside a request callback — that
+ * is the only window IndexedDB gives, and it is why there is no `await` in any
+ * transaction body in this file.
  */
 export function transact<T>(
   db: IDBDatabase,
@@ -123,7 +137,8 @@ export function transact<T>(
 function runTransaction<T>(tx: IDBTransaction, body: TransactionBody<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     let result: T | undefined;
-    // The first real cause of the failure; an echo of the abort (see `isAbortEcho`) must not replace the refusal that aborted it.
+    // The first real cause of the failure, which is what the promise rejects with. An echo of the abort is not a cause (see
+    // `isAbortEcho`): a request still queued when the transaction aborts errors with `AbortError`, and that must not replace the
     let cause: unknown;
     let caused = false;
 
@@ -161,15 +176,20 @@ function runTransaction<T>(tx: IDBTransaction, body: TransactionBody<T>): Promis
 }
 
 /**
- * The errors that say a transaction has already ended, rather than what went wrong inside it: `TransactionInactiveError`
- * (`InvalidStateError` from `objectStore`) for a request on a finished transaction, `AbortError` for one still queued at the abort.
+ * The errors that say a transaction has already ended, rather than what went wrong inside it. A request issued on a transaction
+ * that has finished throws `TransactionInactiveError` (`InvalidStateError` from `objectStore`), and a request still queued when the
+ * transaction aborts errors with `AbortError`. Each is a consequence of the transaction's ending, so the abort reports it.
  */
 export function isAbortEcho(error: unknown): boolean {
   const name = typeof error === 'object' && error !== null ? (error as { name?: unknown }).name : undefined;
   return name === 'TransactionInactiveError' || name === 'InvalidStateError' || name === 'AbortError';
 }
 
-/** Wraps a request callback, so an exception it throws fails its transaction rather than escaping the event loop. */
+/**
+ * Wraps a request callback, so an exception it throws is a failure of its transaction rather than an unhandled error out of the
+ * event loop. A callback runs while its transaction is active, but the requests it issues can find the transaction already aborted
+ * by an earlier failure in the same transaction. The thrown error is then an echo of that abort, and the abort settles the promise.
+ */
 export function guarded(fail: (error: unknown) => void, callback: () => void): () => void {
   return () => {
     try {
@@ -306,6 +326,9 @@ export function after<T>(pending: Promise<unknown>, retry: () => Promise<T>): Pr
  * Open (and if necessary create) the runtime store. The factory is a parameter so the browser binding and the in-memory
  * binding are interchangeable, and the store's tests run headless.
  */
+// ---------------------------------------------------------------------------
+// Opening
+// ---------------------------------------------------------------------------
 export async function openRuntimeStore(
   factory: IDBFactory,
   name: string = RUNTIME_DB_NAME,
@@ -358,7 +381,10 @@ function openRuntimeConnection(
       }
       const db = state.db;
       connectionStates.set(db, connection);
-      // The cooperative half of the version-change handshake: marked first, so a later write says why it was closed.
+      // Another tab asking for a newer version must not be blocked by this
+      // connection holding the old one open forever, so the cooperative half of
+      // the version-change handshake lives here. The connection is marked first, so
+      // a later write says it was closed by an upgrade (RuntimeStoreStaleError).
       db.onversionchange = () => {
         step({ type: 'versionchange' });
         db.close();

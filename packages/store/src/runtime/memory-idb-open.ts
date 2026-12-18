@@ -1,4 +1,10 @@
-/** `MemoryIndexedDb`'s open and delete requests, with the version upgrade an open runs before it succeeds. */
+/**
+ * `MemoryIndexedDb`'s open and delete requests — [project-format.md §4](docs/architecture/project-format.md).
+ *
+ * Open runs the version upgrade an open requests before it succeeds (`createRuntimeObjectStores`), and a delete closes the
+ * open connections and forgets the database, matching the browser factory the runtime store is written against.
+ */
+
 
 import { domError, versionChangeEvent } from './memory-idb-keys.js';
 import { FakeRequestBase } from './memory-idb-requests.js';
@@ -7,6 +13,9 @@ import type { MemoryIndexedDb } from './memory-idb.js';
 
 class OpenRequestBase extends FakeRequestBase implements IDBOpenDBRequest {
   // Typed as the interface declares them and never read by the store: an open request has no object store behind it.
+  // `result` and `source` are typed as the interface declares them and are
+  // A binding that invented values here would be the kind of plausible lie this
+  // file exists to avoid.
   result!: IDBDatabase;
   source!: IDBObjectStore | IDBIndex | IDBCursor;
   onsuccess: IDBOpenDBRequest['onsuccess'] = null;
@@ -72,6 +81,7 @@ export class OpenRequest extends OpenRequestBase {
 
     if (target > current) {
       // The upgrade transaction runs to completion before `success` is delivered, so `onupgradeneeded` can create object stores.
+      // delivered, so an `onupgradeneeded` handler can create object stores.
       const tx = this.upgrade();
       this.transaction = tx;
       const event = versionChangeEvent('upgradeneeded', current, target);
