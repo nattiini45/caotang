@@ -695,7 +695,7 @@ msgid "{callouts, plural, one {# callout stayed a labelled blockquote} other {# 
 msgstr "{callouts, plural, one {# callout stayed a labelled blockquote} other {# callouts stayed labelled blockquotes}}"
 
 #. Number of model calls reserved for the delegated agent.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "{calls, plural, one {# model call reserved} other {# model calls reserved}}"
 msgstr "{calls, plural, one {# model call reserved} other {# model calls reserved}}"
 
@@ -890,7 +890,7 @@ msgid "{containers, plural, one {Import # container} other {Import # containers}
 msgstr "{containers, plural, one {Import # container} other {Import # containers}}"
 
 #. Live USD spend against its USD limit; values include the currency sign.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "{cost} of {costLimit}"
 msgstr "{cost} of {costLimit}"
 
@@ -2050,7 +2050,7 @@ msgid "{minted, plural, one {Added # line id to the Ink text.} other {Added # li
 msgstr "{minted, plural, one {Added # line id to the Ink text.} other {Added # line ids to the Ink text.}}"
 
 #. Elapsed minutes and remaining seconds, each a formatted count.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "{minutes} min {seconds} s"
 msgstr "{minutes} min {seconds} s"
 
@@ -2262,7 +2262,7 @@ msgid "{others, plural, one {The compile will write {fileName}, and # more file:
 msgstr "{others, plural, one {The compile will write {fileName}, and # more file: {files}.} other {The compile will write {fileName}, and # more files: {files}.}}"
 
 #. Outcome of a delegated agent; partial means stopped before completion.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "{outcome, select, running {Working} done {Finished} partial {Stopped before it finished} other {Failed}}"
 msgstr "{outcome, select, running {Working} done {Finished} partial {Stopped before it finished} other {Failed}}"
 
@@ -2373,7 +2373,7 @@ msgid "gateway.localCors"
 msgstr "{product} did not accept the request from this page, so the browser blocked it. {fix}"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "{progress} of {total}"
 msgstr "{progress} of {total}"
 
@@ -2403,12 +2403,12 @@ msgid "{prompt} tokens in, {completion} out ({model})"
 msgstr "{prompt} tokens in, {completion} out ({model})"
 
 #. Delegated proposals are not executed; proposed is the number of suggested steps.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "{proposed, plural, one {# step proposed. None has run: a step only runs if it is in a plan you approve.} other {# steps proposed. None has run: a step only runs if it is in a plan you approve.}}"
 msgstr "{proposed, plural, one {# step proposed. None has run: a step only runs if it is in a plan you approve.} other {# steps proposed. None has run: a step only runs if it is in a plan you approve.}}"
 
 #. Names the agent that proposed this step. agent is an isolated identifier for an unknown agent.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "{proposedBy, select, reader {Proposed by the reader agent} general {Proposed by the general agent} other {Proposed by the {agent} agent}}"
 msgstr "{proposedBy, select, reader {Proposed by the reader agent} general {Proposed by the general agent} other {Proposed by the {agent} agent}}"
 
@@ -2607,7 +2607,7 @@ msgstr "{searchCount, plural, one {# saved search stays out; its query is not in
 #. Elapsed seconds, with one decimal place; s is the unit abbreviation.
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #. The prompt pack panel. Interpolated values: label names a pack file; fileName is a file name; vendor is a video model's name; number is a shot number; seconds and the counts are numbers.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 #: apps/desktop/src/import-preview/captions-source.ts
 #: apps/desktop/src/media/PromptPackPanel.tsx
 msgid "{seconds} s"
@@ -2808,7 +2808,7 @@ msgid "{steps, plural, one {Run a plan of # step} other {Run a plan of # steps}}
 msgstr "{steps, plural, one {Run a plan of # step} other {Run a plan of # steps}}"
 
 #. Completed agent steps against the allowed total; values are formatted counts.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "{steps} of {stepLimit} steps"
 msgstr "{steps} of {stepLimit} steps"
 
@@ -2983,7 +2983,7 @@ msgid "{tokens} of {budget} tokens"
 msgstr "{tokens} of {budget} tokens"
 
 #. Live token spend against its limit; both values are locale-formatted counts.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "{tokens} of {tokenLimit} tokens used"
 msgstr "{tokens} of {tokenLimit} tokens used"
 
@@ -2999,7 +2999,7 @@ msgid "{tokens} tokens"
 msgstr "{tokens} tokens"
 
 #. Live token spend; tokens is a locale-formatted count.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "{tokens} tokens used"
 msgstr "{tokens} tokens used"
 
@@ -3197,12 +3197,12 @@ msgid "{wordsGained, plural, one {# word} other {# words}}"
 msgstr "{wordsGained, plural, one {# word} other {# words}}"
 
 #. Active work time; worked is minutes:seconds, not wall-clock time.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "{worked} worked"
 msgstr "{worked} worked"
 
 #. Active work time, then the active time the writer allowed; both values are minutes:seconds, not wall-clock time.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "{worked} worked of {timeLimit} allowed"
 msgstr "{worked} worked of {timeLimit} allowed"
 
@@ -4953,7 +4953,7 @@ msgid "Apply writes it into the scene. Retry drafts it again. Discard leaves the
 msgstr "Apply writes it into the scene. Retry drafts it again. Discard leaves the scene as it is."
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Applying"
 msgstr "Applying"
 
@@ -5627,7 +5627,7 @@ msgid "Cache writes"
 msgstr "Cache writes"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cache.ts
 msgid "Call {call} read nothing from the cache: {cause}."
 msgstr "Call {call} read nothing from the cache: {cause}."
 
@@ -5747,7 +5747,7 @@ msgstr "cancelled"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
 #. Interpolated values: done, intent, outdated, staged, total
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 #: apps/desktop/src/app/task-model.ts
 msgid "Cancelled"
 msgstr "Cancelled"
@@ -5968,7 +5968,7 @@ msgid "Cards in {scope}"
 msgstr "Cards in {scope}"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Cards that change the project’s own text or fields (including dialogue drafts, prompt drafts and storyboard shots) are approved as shown. Everything else asks."
 msgstr "Cards that change the project’s own text or fields (including dialogue drafts, prompt drafts and storyboard shots) are approved as shown. Everything else asks."
 
@@ -7899,7 +7899,7 @@ msgid "Documents in scope:"
 msgstr "Documents in scope:"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "done"
 msgstr "done"
 
@@ -7909,7 +7909,7 @@ msgstr "done"
 #. Interpolated values: name
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 #: apps/desktop/src/components/ElicitationCard.tsx
 #: apps/desktop/src/components/SkillsPanel.tsx
@@ -8565,7 +8565,7 @@ msgid "Every {day} from {at}"
 msgstr "Every {day} from {at}"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Every card of the agent’s own tools is approved as shown, inside the turn’s budgets."
 msgstr "Every card of the agent’s own tools is approved as shown, inside the turn’s budgets."
 
@@ -9423,7 +9423,7 @@ msgid "Full width"
 msgstr "Full width"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "General agent"
 msgstr "General agent"
 
@@ -9672,7 +9672,7 @@ msgid "I approve reading this large scope for these checks"
 msgstr "I approve reading this large scope for these checks"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Idle"
 msgstr "Idle"
 
@@ -13489,7 +13489,7 @@ msgid "Open"
 msgstr "Open"
 
 #. Unread-draft barrier; title is the isolated scene title and number is the plan step.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/drafts.ts
 msgid "Open “{title}” to read the draft for step {number} before you approve it."
 msgstr "Open “{title}” to read the draft for step {number} before you approve it."
 
@@ -14263,7 +14263,7 @@ msgid "harness.progress.plan.content"
 msgstr "Plan"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Plan and confirm cards wait for your decision unless an eligible Settings allow rule approves them."
 msgstr "Plan and confirm cards wait for your decision unless an eligible Settings allow rule approves them."
 
@@ -14284,7 +14284,7 @@ msgid "harness.progress.plan.active"
 msgstr "Planning"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Planning"
 msgstr "Planning"
 
@@ -14471,7 +14471,7 @@ msgid "Progress toward the manuscript"
 msgstr "Progress toward the manuscript"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "Progress: {progress}"
 msgstr "Progress: {progress}"
 
@@ -14581,12 +14581,12 @@ msgid "gateway.contextLength"
 msgstr "Prompt ≈ {promptTokens} tokens exceeds model window ({window}). Reduce context: see activity log token budget."
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cache.ts
 msgid "Prompt cache: {cached} of {total} input tokens were read from the provider's cache."
 msgstr "Prompt cache: {cached} of {total} input tokens were read from the provider's cache."
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cache.ts
 msgid "Prompt cache: no input was read from the provider's cache this turn."
 msgstr "Prompt cache: no input was read from the provider's cache this turn."
 
@@ -14656,7 +14656,7 @@ msgid "Proof"
 msgstr "Proof"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "proposed, not run"
 msgstr "proposed, not run"
 
@@ -14934,7 +14934,7 @@ msgid "harness.progress.hallDescribe.content"
 msgstr "Read what this project’s hall asks for"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "Reader agent"
 msgstr "Reader agent"
 
@@ -15052,7 +15052,7 @@ msgid "harness.progress.reads.one.active"
 msgstr "Reading the project"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 #: apps/desktop/src/hosted-reader/reader.tsx
 msgid "Reading the project"
 msgstr "Reading the project"
@@ -15132,7 +15132,7 @@ msgid "Reads right to left"
 msgstr "Reads right to left"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Reads run. Every write is refused and kept as a plan you can run later."
 msgstr "Reads run. Every write is refused and kept as a plan you can run later."
 
@@ -15274,7 +15274,7 @@ msgid "References of “{title}”"
 msgstr "References of “{title}”"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/cards.ts
 msgid "refused"
 msgstr "refused"
 
@@ -17912,12 +17912,12 @@ msgid "Step {index}: {was} → {now}{which}"
 msgstr "Step {index}: {was} → {now}{which}"
 
 #. Approval barrier; number is the one-based plan step.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/drafts.ts
 msgid "Step {number} has no draft to show yet. Retry the draft, or cancel the card."
 msgstr "Step {number} has no draft to show yet. Retry the draft, or cancel the card."
 
 #. number is a plan step; ref is an isolated scene reference supplied by the model.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/drafts.ts
 msgid "Step {number} names “{ref}”, which is not a scene in this project. Edit the step to name a scene, or cancel the card."
 msgstr "Step {number} names “{ref}”, which is not a scene in this project. Edit the step to name a scene, or cancel the card."
 
@@ -17955,7 +17955,7 @@ msgid "Steps"
 msgstr "Steps"
 
 #. Duplicate-draft barrier; values are two plan step numbers and the isolated scene title.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/drafts.ts
 msgid "Steps {earlierNumber} and {number} both draft “{title}”. Drop one of them."
 msgstr "Steps {earlierNumber} and {number} both draft “{title}”. Drop one of them."
 
@@ -18016,7 +18016,7 @@ msgid "stopped"
 msgstr "stopped"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Stopped"
 msgstr "Stopped"
 
@@ -22180,7 +22180,7 @@ msgid "harness.progress.plan.retrying"
 msgstr "Trying again"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Trying again"
 msgstr "Trying again"
 
@@ -22822,7 +22822,7 @@ msgid "harness.progress.header.waitingPlan"
 msgstr "Waiting for you · Plan, {count, plural, one {# step} other {# steps}}"
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
-#: apps/desktop/src/app/agent-model.ts
+#: apps/desktop/src/app/agent-model/format.ts
 msgid "Waiting for your decision"
 msgstr "Waiting for your decision"
 
