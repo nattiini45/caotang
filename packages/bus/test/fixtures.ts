@@ -23,15 +23,24 @@ export const UNKNOWN_ID = 'n_ZZZZZZZZZZ';
 export const BODY = 'Elena returns to the island.';
 export const REVISION = 7;
 
-function node(partial: Partial<ValidationNode> & Pick<ValidationNode, 'id' | 'parentId' | 'type'>): ValidationNode {
+/**
+ * A validation-tree node with the snapshot fields filled in.
+ *
+ * Defaults to a root-level node titled by its id with no status, label, keywords,
+ * synopsis or notes; any override wins. Shared by the suites that hand-build a small
+ * tree (`furniture-descriptors`, `descriptors-script`, `descriptors-av-script`,
+ * `coherence`) alongside `makeSnapshot`'s default tree.
+ */
+export function testNode(overrides: Partial<ValidationNode> & Pick<ValidationNode, 'id' | 'type'>): ValidationNode {
   return {
-    title: partial.id,
+    parentId: null,
+    title: overrides.id,
     status: null,
     label: null,
     keywords: [],
     synopsis: '',
     notes: '',
-    ...partial,
+    ...overrides,
   };
 }
 
@@ -71,11 +80,11 @@ export function makeSnapshot(overrides: {
   const tree =
     overrides.tree ??
     [
-      node({ id: ROOT, parentId: null, type: 'root', title: 'The Lighthouse Keeper' }),
-      node({ id: MANUSCRIPT, parentId: ROOT, type: 'folder', title: 'Manuscript' }),
-      node({ id: RESEARCH, parentId: ROOT, type: 'folder', title: 'Research' }),
-      node({ id: CHAPTER_ONE, parentId: MANUSCRIPT, type: 'folder', title: 'Chapter 1' }),
-      node({
+      testNode({ id: ROOT, parentId: null, type: 'root', title: 'The Lighthouse Keeper' }),
+      testNode({ id: MANUSCRIPT, parentId: ROOT, type: 'folder', title: 'Manuscript' }),
+      testNode({ id: RESEARCH, parentId: ROOT, type: 'folder', title: 'Research' }),
+      testNode({ id: CHAPTER_ONE, parentId: MANUSCRIPT, type: 'folder', title: 'Chapter 1' }),
+      testNode({
         id: THE_LANDING,
         parentId: CHAPTER_ONE,
         type: 'document',
@@ -86,8 +95,8 @@ export function makeSnapshot(overrides: {
         synopsis: 'Elena returns to the island.',
         notes: 'Fix pacing in the last three paragraphs.',
       }),
-      node({ id: CHAPTER_TWO, parentId: MANUSCRIPT, type: 'folder', title: 'Chapter 2' }),
-      ...(overrides.extraNodes ?? []).map((extra) => node(extra)),
+      testNode({ id: CHAPTER_TWO, parentId: MANUSCRIPT, type: 'folder', title: 'Chapter 2' }),
+      ...(overrides.extraNodes ?? []).map((extra) => testNode(extra)),
     ];
   const bodies =
     overrides.bodies ?? ({ [THE_LANDING]: BODY } as Record<string, string>);
@@ -122,7 +131,7 @@ export function makeSnapshot(overrides: {
 
 /** A node carrying `keywords`, for the keyword-limit rules. */
 export function nodeWithKeywords(keywords: string[]): ValidationNode {
-  return node({
+  return testNode({
     id: THE_LANDING,
     parentId: CHAPTER_ONE,
     type: 'document',

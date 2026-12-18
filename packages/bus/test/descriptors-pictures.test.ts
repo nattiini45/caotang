@@ -6,15 +6,12 @@ import { describe, expect, it } from 'vitest';
 
 import { ASSET_IMPORT_BATCH_MAX, COMMAND_REGISTRY, pictureCommands, picturesUsesSnapshot } from '../src/index.js';
 import { RESEARCH, makeSnapshot } from './fixtures.js';
+import { codeOf } from './outcome.js';
 
 const snapshot = makeSnapshot({
   // The record `asset.setMeta` names, with the caption its expect reads (the validate reads the record, pictures.md §2.4).
   assets: [{ id: 'a_7K2QX9M4A1', file: 'a_7K2QX9M4A1.png', mime: 'image/png', sha256: 'a'.repeat(64), bytes: 10, caption: 'Dawn', createdAt: '2026-10-30T10:00:00.000Z' }],
 });
-
-function codeOf(result: ReturnType<typeof pictureCommands.assetImport.validate>): string | undefined {
-  return result.ok ? undefined : result.error.code;
-}
 
 describe('asset.import', () => {
   it('takes a staged id with a caption, alt, source and the large-photo answer', () => {

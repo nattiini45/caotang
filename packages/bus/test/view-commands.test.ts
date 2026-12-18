@@ -21,6 +21,7 @@ import {
 } from '../src/index.js';
 import { createTestBus, okValue, refusalOf } from '../src/testing.js';
 import { CHAPTER_ONE, MANUSCRIPT, THE_LANDING, UNKNOWN_ID, makeSnapshot } from './fixtures.js';
+import { expectRefusalFields, type ExpectedRefusal as Expected } from './outcome.js';
 
 /** A bus over the shipped pieces, with the view state held where the test can read it. */
 function bus(view: ViewState = createViewState()) {
@@ -31,14 +32,6 @@ function validate(name: CommandName, params: unknown) {
   const registration = lookupCommand(name);
   if (!registration.ok) throw new Error(`no registration for ${name}`);
   return registration.value.descriptor.validate(params, makeSnapshot());
-}
-
-/** What a refusal must say: `message` and `hint` are substrings. */
-interface Expected {
-  readonly code?: string;
-  readonly message?: string;
-  readonly hint?: string;
-  readonly target?: string;
 }
 
 describe('the two view commands', () => {
@@ -97,10 +90,7 @@ describe('the two view commands', () => {
     ],
   ])('%s (%s)', (_, name, params, expected) => {
     const error = refusalOf(validate(name, params));
-    if (expected.code !== undefined) expect(error.code).toBe(expected.code);
-    if (expected.message !== undefined) expect(error.message).toContain(expected.message);
-    if (expected.hint !== undefined) expect(error.correctiveHint).toContain(expected.hint);
-    if (expected.target !== undefined) expect(error.target).toBe(expected.target);
+    expectRefusalFields(error, expected);
   });
 });
 

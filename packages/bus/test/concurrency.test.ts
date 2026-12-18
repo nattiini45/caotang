@@ -38,8 +38,6 @@
  *   standing between a replay and a second unreversible effect.
  */
 
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   COMMAND_REGISTRY,
@@ -63,6 +61,8 @@ import {
 } from '../src/index.js';
 import { command, type CommandOptions, expectRefusal, okValue } from '../src/testing.js';
 import { BODY, REVISION, THE_LANDING, makeSnapshot } from './fixtures.js';
+import { readSpecRegistry } from './command-bus-spec.js';
+import { descriptorWith } from './rig.js';
 import { canMove } from '@caotang/machine';
 import { callIdTable } from '../src/idempotency.js';
 
@@ -82,20 +82,6 @@ const TURN = 'turn_01HZX';
 const CALL = 'call_abc';
 /** §4: an agent's `write-confirm` command is allowed "inside an approved plan". */
 const AGENT_PLAN: PermissionContext = { approvedPlan: true };
-
-/** A descriptor that passes params through, so a test controls the whole shape. */
-function descriptorWith(overrides: Partial<CommandDescriptor> = {}): CommandDescriptor {
-  return {
-    mutates: 'project',
-    agentRisk: 'write-auto',
-    undo: 'none',
-    validate: (params) =>
-      params !== null && typeof params === 'object'
-        ? ok(params as Record<string, unknown>)
-        : { ok: false, error: { code: 'invalid-params', message: 'params must be an object' } },
-    ...overrides,
-  };
-}
 
 interface Harness {
   bus: BusContext;
@@ -180,31 +166,20 @@ const cmd = ({ name, params, ...options }: CommandOptions & Pick<Command, 'name'
 /** §6's own sentence, with the numbers filled in. */
 const conflictMessage = (expected: number, actual: number) => `doc was modified since plan (rev ${expected} → ${actual})`;
 
-const specPath = resolve(__dirname, '../../../docs/architecture/command-bus.md');
-
 /**
  * §9's rows whose Params cell carries `expectedRevision?`, read out of the spec.
  *
- * Cells are split on **unescaped** pipes for the reason `registry.test.ts` gives:
- * §9's params cell contains `type: 'folder'\|'document'`, and a naive split shifts
- * every later column by one. Only the Params cell is read, and only a name whose
- * params cell actually mentions `expectedRevision` counts — which is what makes the
- * expectation a fact about §9 rather than a second copy of it.
+ * The rows come from `command-bus-spec.ts`, the same reader `registry.test.ts`
+ * compares the registry against, so both suites see one parse of §9. Only the
+ * Params cell is read, and only a name whose params cell actually mentions
+ * `expectedRevision` counts — which is what makes the expectation a fact about §9
+ * rather than a second copy of it.
  */
 function specExpectedRevisionRows(): string[] {
-  const spec = readFileSync(specPath, 'utf8');
-  const section = spec.slice(spec.indexOf('## 9. v0.1 command registry'));
-  expect(section.length, '§9 not found in command-bus.md').toBeGreaterThan(0);
-  const names: string[] = [];
-  for (const line of section.split('\n')) {
-    if (!line.startsWith('|')) continue;
-    const cells = line.split(/(?<!\\)\|/).map((c) => c.trim());
-    if (!(cells[2] ?? '').includes('expectedRevision')) continue;
-    for (const name of (cells[1] ?? '').matchAll(/`([a-z][a-zA-Z]*\.[a-zA-Z]+)`/g)) {
-      names.push(name[1] ?? '');
-    }
-  }
-  return names.sort();
+  return readSpecRegistry()
+    .filter((row) => row.params.includes('expectedRevision'))
+    .map((row) => row.name)
+    .sort();
 }
 
 // -------------------------------------------------- §6 optimistic concurrency

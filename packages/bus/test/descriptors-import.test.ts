@@ -10,9 +10,10 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { COMMAND_REGISTRY, type PerOpFailure } from '../src/index.js';
+import { COMMAND_REGISTRY } from '../src/index.js';
 import { IMPORT_TREE_NODES_MAX, binderImportTree } from '../src/descriptors-import.js';
 import { CHAPTER_ONE, CODEX_ENTRY, MANUSCRIPT, makeSnapshot } from './fixtures.js';
+import { failuresOf } from './outcome.js';
 
 const SCENE = 'The ferry came at noon. Mara watched it.';
 const BOOK = [
@@ -21,12 +22,6 @@ const BOOK = [
   { type: 'document', title: 'Chapter 1 · 1', parent: 1, body: SCENE },
   { type: 'document', title: 'Before chapter 1', place: 'research', body: 'For my mother.' },
 ];
-
-function failuresOf(result: ReturnType<typeof binderImportTree.validate>): PerOpFailure[] {
-  expect(result.ok).toBe(false);
-  if (result.ok) return [];
-  return (result.error.details?.['failures'] as PerOpFailure[] | undefined) ?? [];
-}
 
 describe('binder.importTree — the descriptor', () => {
   it('is the writer’s alone, compensable, async and registered by the bus', () => {

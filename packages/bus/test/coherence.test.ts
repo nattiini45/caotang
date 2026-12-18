@@ -21,6 +21,7 @@ import {
   COMMAND_REGISTRY,
   type ValidationSnapshot,
 } from '../src/index.js';
+import { testNode } from './fixtures.js';
 
 const SCENE = 'n_SCENE00001';
 const ENTRY = 'c_ENTRY00001';
@@ -36,9 +37,9 @@ function snapshot(overrides: Partial<ValidationSnapshot> = {}): ValidationSnapsh
   return {
     manifest: {
       tree: [
-        { id: 'manuscript', parentId: 'root', type: 'folder', title: 'Manuscript', status: null, label: null, keywords: [], synopsis: '', notes: '' },
-        { id: SCENE, parentId: 'manuscript', type: 'document', title: 'The Storm', status: null, label: null, keywords: [], synopsis: '', notes: '' },
-        { id: 'n_OTHER00001', parentId: 'manuscript', type: 'document', title: 'The Letter', status: null, label: null, keywords: [], synopsis: '', notes: '' },
+        testNode({ id: 'manuscript', parentId: 'root', type: 'folder', title: 'Manuscript' }),
+        testNode({ id: SCENE, parentId: 'manuscript', type: 'document', title: 'The Storm' }),
+        testNode({ id: 'n_OTHER00001', parentId: 'manuscript', type: 'document', title: 'The Letter' }),
       ],
       vocabulary: { statuses: [], labels: [] },
       codex: [{ id: ENTRY, name: 'Elena' }],
