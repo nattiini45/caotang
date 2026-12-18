@@ -283,7 +283,7 @@ msgid "“{name}” could not be restored: {error}"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/leave-suggestion.tsx
 msgid "“{name}” has changes that are not in a bundle yet. A bundle is the copy that does not depend on this browser."
 msgstr ""
 
@@ -543,7 +543,7 @@ msgid "“{title}” was left out, as chosen in the preview."
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 msgid "“{value}” is already here."
 msgstr ""
 
@@ -610,12 +610,12 @@ msgid "(page break)"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 msgid "{access} (set on {from})"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "{action, select, creating {Creating the project} openingProject {Opening the project} makingBundle {Making the bundle} renamingProject {Renaming the project} openingFolder {Opening the folder} importingBundle {Importing the bundle} recovering {Recovering the project} removing {Removing the project} other {That action}} did not finish: {error}"
 msgstr ""
 
@@ -860,7 +860,7 @@ msgid "{comments, plural, one {# comment became a scene note} other {# comments 
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "{comments, plural, one {# comment.} other {# comments.}}"
 msgstr ""
 
@@ -972,7 +972,7 @@ msgid "{count, plural, one {# iA Writer Content Block came in where the index li
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 msgid "{count, plural, one {# item} other {# items}}"
 msgstr ""
 
@@ -1482,7 +1482,7 @@ msgid "{documents, plural, one {Import # document} other {Import # documents}}"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "{documents} · {words}"
 msgstr ""
 
@@ -1909,7 +1909,7 @@ msgid "{inTokens} in, {outTokens} out{estimated}"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "{invisible, plural, one {# character that cannot be seen.} other {# characters that cannot be seen.}}"
 msgstr ""
 
@@ -1924,7 +1924,7 @@ msgid "{kilobytes} KB"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "{kind, select, document {Attach an entry to this document} other {Attach an entry to this folder}}"
 msgstr ""
 
@@ -2030,7 +2030,7 @@ msgid "{mentions, plural, one {# mention names an entity the export does not car
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/helpers.ts
 msgid "{mentions} {mentionCount, plural, one {mention} other {mentions}} in {documents} {documentCount, plural, one {document} other {documents}}"
 msgstr ""
 
@@ -2252,7 +2252,7 @@ msgid "{other, plural, one {# picture in a format Caotang does not keep was left
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "{otherFiles, plural, one {# other file.} other {# other files.}}"
 msgstr ""
 
@@ -2312,7 +2312,7 @@ msgid "{paramsCut} characters of these parameters were cut to keep the record sm
 msgstr ""
 
 #. The value is the title of the folder above the scene; the choice is the story part that folder declares.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/story-part.tsx
 msgid "{part, select, prologue {Covered by the folder “{folder}”, which is declared prologue.} epilogue {Covered by the folder “{folder}”, which is declared epilogue.} other {Covered by the folder “{folder}”, which is declared the main story.}}"
 msgstr ""
 
@@ -2438,12 +2438,12 @@ msgid "{rate} words per minute"
 msgstr ""
 
 #. The value is a day reading such as “Day −14”.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "{reading}, before day 0."
 msgstr ""
 
 #. The value is a day reading such as “Day 3”.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "{reading}."
 msgstr ""
 
@@ -2689,7 +2689,7 @@ msgid "{shots} {shotCount, plural, one {shot} other {shots}}"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/helpers.ts
 msgid "{shown} {count, plural, one {mention} other {mentions}}"
 msgstr ""
 
@@ -2818,7 +2818,7 @@ msgid "{steps}, {spend}."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-style-section.tsx
 msgid "{style} (unknown, exported as Normal)"
 msgstr ""
 
@@ -2918,7 +2918,7 @@ msgid "{timed} of {total}"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "{title} (folder)"
 msgstr ""
 
@@ -3143,7 +3143,7 @@ msgid "{view} (desktop)"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "{waiting, plural, one {# skill is waiting for you to read and approve it.} other {# skills are waiting for you to read and approve them.}}"
 msgstr ""
 
@@ -3237,7 +3237,7 @@ msgid "### {intent}"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "← All entries"
 msgstr ""
 
@@ -3270,12 +3270,12 @@ msgid "<0/> learns it in <1><2/></1>"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "<0><1/></0> is paid off in <2/>"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "<0><1/></0> is paid off in <2/>: <3/>"
 msgstr ""
 
@@ -3335,7 +3335,7 @@ msgid "1 model call"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "2026-11-15T12:00:00Z"
 msgstr ""
 
@@ -3472,12 +3472,12 @@ msgid "A comic page belongs to a comic book. Move it into one, or choose another
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "A comma-separated list"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "A comment is text that a formatted view would hide. It is shown below as written."
 msgstr ""
 
@@ -3487,7 +3487,7 @@ msgid "A comment was not kept."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "A container that is missing"
 msgstr ""
 
@@ -3544,7 +3544,8 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "a document that is gone"
 msgstr ""
 
@@ -3561,7 +3562,7 @@ msgid "A document that is no longer in the project"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "A document with no publish date is a draft: it compiles into a preview but stays out of a feed."
 msgstr ""
 
@@ -3701,7 +3702,7 @@ msgid "A long description in row {line} is shown as an excerpt; its full text is
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/story-part.tsx
 msgid "A long jump into the epilogue or out of the prologue is never reported as a gap."
 msgstr ""
 
@@ -3711,7 +3712,7 @@ msgid "A macro takes at most {MACRO_PARAMS_MAX} params."
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "A mention inside one of these phrases is not counted."
 msgstr ""
 
@@ -3789,7 +3790,7 @@ msgid "A panel of “{title}”"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/story-part.tsx
 msgid "A part declared here covers the scenes inside, unless a scene declares its own. A long jump into the epilogue or out of the prologue is never reported as a gap."
 msgstr ""
 
@@ -3814,7 +3815,7 @@ msgid "a picture that is no longer in the project"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "A picture that is no longer in the project"
 msgstr ""
 
@@ -3872,7 +3873,7 @@ msgid "A relation that cannot be shown"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "A removed item"
 msgstr ""
 
@@ -3930,7 +3931,7 @@ msgid "A screenplay character cue matches no codex entry"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "A screenplay scene is compared with its linked dialogue on speakers only."
 msgstr ""
 
@@ -3985,7 +3986,7 @@ msgid "A show holds the speech rate and the cue words its episodes share."
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "A skill is a folder of instructions kept in your project. The agent can use a skill only after you have read all of it and approved it, and a skill you or another program changes has to be approved again."
 msgstr ""
 
@@ -4025,7 +4026,7 @@ msgid "A tag may be at most {max} characters."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "A template name, passed through"
 msgstr ""
 
@@ -4194,6 +4195,7 @@ msgstr ""
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: scope, title
 #: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/components/Corkboard.tsx
 msgid "Actions for {title}"
 msgstr ""
@@ -4227,7 +4229,7 @@ msgstr ""
 #. Interpolated values: parent, title, amount
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #: apps/desktop/src/app/plan-preview/words.ts
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Add"
 msgstr ""
 
@@ -4237,12 +4239,12 @@ msgid "Add {kind, select, status {status} label {label} other {status}}"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Add a character to the codex first."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Add a fact in the Knowledge list of the Findings tab first."
 msgstr ""
 
@@ -4262,7 +4264,7 @@ msgid "Add a goal on the manuscript"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Add a keyword and press Enter"
 msgstr ""
 
@@ -4272,13 +4274,13 @@ msgid "Add a note…"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Add a phrase and press Enter"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Add a picture"
 msgstr ""
 
@@ -4288,12 +4290,12 @@ msgid "Add a reference"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Add a scene this follows"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Add a scene this follows…"
 msgstr ""
 
@@ -4302,17 +4304,17 @@ msgid "Add a synopsis"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Add an alias and press Enter"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Add an entry expected here"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Add an entry expected here…"
 msgstr ""
 
@@ -4422,22 +4424,22 @@ msgid "Add the first shot with the button below. Each card takes an image and th
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Add thread"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 msgid "Add to {field}"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Add to Knows"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Add to Learns"
 msgstr ""
 
@@ -4612,7 +4614,7 @@ msgstr ""
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Aliases"
 msgstr ""
@@ -4658,7 +4660,7 @@ msgid "Allowed on this browser. Nothing is applied automatically."
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Allowed tools:"
 msgstr ""
 
@@ -4756,7 +4758,7 @@ msgid "An empty placeholder — no art is placed in this panel yet."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "an entry that is gone"
 msgstr ""
 
@@ -4921,7 +4923,7 @@ msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Appears in"
 msgstr ""
 
@@ -4972,17 +4974,17 @@ msgid "Approve this large read scope, or narrow the checks before starting."
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Approve this skill"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Approved “{name}”."
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Approved “{name}”. The agent can use it now."
 msgstr ""
 
@@ -5151,17 +5153,17 @@ msgid "Attach"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Attach a codex entry"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Attach to"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Attach to a document or folder"
 msgstr ""
 
@@ -5171,18 +5173,18 @@ msgid "Attach to this paragraph"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Attached codex entries"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Attached to"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Attached to no items yet. A Manual entry is sent only in the items it is attached to."
 msgstr ""
 
@@ -5193,7 +5195,7 @@ msgstr ""
 
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 #: apps/desktop/src/components/PromptPreview.tsx
 msgid "Attachments"
 msgstr ""
@@ -5300,7 +5302,8 @@ msgstr ""
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Back"
 msgstr ""
 
@@ -5566,7 +5569,7 @@ msgid "Break lines only ({count})"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/bring-in-section.tsx
 msgid "Bring a project in"
 msgstr ""
 
@@ -5604,7 +5607,7 @@ msgid "Browsers may remove stored data when a device runs short of space. Asking
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/bring-in-section.tsx
 msgid "Bundle file"
 msgstr ""
 
@@ -5704,9 +5707,9 @@ msgstr ""
 #: apps/desktop/src/components/EncodingDialog.tsx
 #: apps/desktop/src/components/findings/dismiss-picker.tsx
 #: apps/desktop/src/components/findings/review-sections.tsx
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 #: apps/desktop/src/components/InspectorGoals.tsx
-#: apps/desktop/src/components/InspectorSections.tsx
 #: apps/desktop/src/components/KnowledgeList.tsx
 #: apps/desktop/src/components/PlanOfferCard.tsx
 #: apps/desktop/src/components/RecoveryDialog.tsx
@@ -5714,7 +5717,8 @@ msgstr ""
 #: apps/desktop/src/components/ReplayDialog.tsx
 #: apps/desktop/src/components/SaveAsMacro.tsx
 #: apps/desktop/src/components/shared/dialogs.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
+#: apps/desktop/src/components/skills/new-skill.tsx
 #: apps/desktop/src/components/TargetQuickSet.tsx
 #: apps/desktop/src/components/trace/export-dialog.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
@@ -5780,7 +5784,7 @@ msgid "Cannot resume: "
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "Canonical address"
 msgstr ""
 
@@ -6075,7 +6079,7 @@ msgid "Changes for {file}, file {position} of {count}"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/leave-suggestion.tsx
 msgid "Changes that are not in a bundle yet"
 msgstr ""
 
@@ -6135,7 +6139,7 @@ msgid "Chapters at"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Chapters hold scenes. Start with one, then add scenes to it from the corkboard or here."
 msgstr ""
 
@@ -6160,12 +6164,12 @@ msgid "Character"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Character who knows"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Character who learns"
 msgstr ""
 
@@ -6193,7 +6197,7 @@ msgid "Characters cued in this scene"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Characters, places and lore that recur in the prose are kept here. Their mentions are found as you write."
 msgstr ""
 
@@ -6306,7 +6310,7 @@ msgid "Choose a binder document or folder"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Choose a character…"
 msgstr ""
 
@@ -6325,7 +6329,7 @@ msgid "Choose a document, or change the check scope."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Choose a fact…"
 msgstr ""
 
@@ -6368,7 +6372,7 @@ msgid "Choose a scene, episode or document, select the words this shot covers in
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Choose a scene…"
 msgstr ""
 
@@ -6406,7 +6410,7 @@ msgid "Choose an entry to link to."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Choose an entry…"
 msgstr ""
 
@@ -6522,12 +6526,12 @@ msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Choose…"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Chosen pictures"
 msgstr ""
 
@@ -6557,7 +6561,7 @@ msgid "Clear"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Clear filter"
 msgstr ""
 
@@ -6589,7 +6593,7 @@ msgid "Clear the filter"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Clear the link"
 msgstr ""
 
@@ -6643,7 +6647,7 @@ msgid "Close panels"
 msgstr ""
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace/native-commands.ts
 msgid "Close this project before opening another one from a link."
 msgstr ""
 
@@ -6668,7 +6672,7 @@ msgstr ""
 #: apps/desktop/src/app/native-os.ts
 #: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/CommandComposer.tsx
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 #: apps/desktop/src/import-preview/preview-sections.tsx
@@ -6689,7 +6693,7 @@ msgstr ""
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 #: apps/desktop/src/components/context-labels.ts
 #: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/media/ShotPromptEditor.tsx
@@ -6732,7 +6736,7 @@ msgid "Codex rows"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Codex view"
 msgstr ""
 
@@ -6765,7 +6769,7 @@ msgid "coherence.json in the project folder was changed by another program while
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 msgid "Collapse {title}"
 msgstr ""
 
@@ -7146,17 +7150,17 @@ msgid "Covered."
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/new-skill.tsx
 msgid "Create"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Create Chapter 1"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Create one above, or bring in a bundle you exported before. Projects stay in this browser until you remove them."
 msgstr ""
 
@@ -7181,7 +7185,7 @@ msgid "Created in the last"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Creating the project"
 msgstr ""
 
@@ -7374,12 +7378,12 @@ msgid "Day {day}"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Day 0 is the story’s reference day. Use a minus sign for days before it, such as a prologue."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Day offset"
 msgstr ""
 
@@ -7447,7 +7451,7 @@ msgstr ""
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/BinderFooter.tsx
 #: apps/desktop/src/components/RecurringTasks.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 #: apps/desktop/src/components/Workspace.tsx
 msgid "Delete"
 msgstr ""
@@ -7518,7 +7522,7 @@ msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: scope, title
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 #: apps/desktop/src/components/Corkboard.tsx
 msgid "Delete…"
 msgstr ""
@@ -7539,7 +7543,7 @@ msgid "Deleted text the import keeps in the notes"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Deleted the skill “{name}”. Undo brings it back."
 msgstr ""
 
@@ -7596,8 +7600,8 @@ msgstr ""
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview/words.ts
-#: apps/desktop/src/components/CodexPanel.tsx
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/codex/fields.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Description"
 msgstr ""
@@ -7613,17 +7617,17 @@ msgid "description: Say when the agent should use this skill, in a sentence or t
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Detach {name}"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Detach from {title}"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Detach from a removed item"
 msgstr ""
 
@@ -7634,8 +7638,8 @@ msgstr ""
 
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
+#: apps/desktop/src/components/codex/entry-editor.tsx
 #: apps/desktop/src/components/CodexDetails.tsx
-#: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/import-preview/kanka-source.ts
 msgid "Details"
 msgstr ""
@@ -7677,7 +7681,7 @@ msgstr ""
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 #: apps/desktop/src/media/DialogueView.tsx
 msgid "Dialogue container"
 msgstr ""
@@ -7790,7 +7794,7 @@ msgstr ""
 #: apps/desktop/src/components/BackgroundTasks.tsx
 #: apps/desktop/src/components/BrowserStorageBanner.tsx
 #: apps/desktop/src/components/editor-parts.tsx
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/leave-suggestion.tsx
 #: apps/desktop/src/components/PictureNotices.tsx
 #: apps/desktop/src/components/workspace-status.tsx
 #: apps/desktop/src/media/picture-hooks.tsx
@@ -7915,7 +7919,7 @@ msgstr ""
 #: apps/desktop/src/app/agent-model/format.ts
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 #: apps/desktop/src/components/ElicitationCard.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 #: apps/desktop/src/components/TaskChecklist.tsx
 #: apps/desktop/src/components/VocabularyEditor.tsx
 msgid "Done"
@@ -7999,7 +8003,7 @@ msgid "harness.progress.promptDraft.content"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/helpers.ts
 msgid "Drafted by the agent"
 msgstr ""
 
@@ -8113,7 +8117,7 @@ msgid "Duration"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Duration in days"
 msgstr ""
 
@@ -8148,7 +8152,7 @@ msgid "Each file is offered as a scene and each folder as a chapter, ordered by 
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Each is shown below as its code in brackets, like ⟦U+200B⟧."
 msgstr ""
 
@@ -8215,11 +8219,11 @@ msgstr ""
 #: apps/desktop/src/components/BinderFooter.tsx
 #: apps/desktop/src/components/CodexReferences.tsx
 #: apps/desktop/src/components/CodexRelations.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 #: apps/desktop/src/components/InspectorGoals.tsx
-#: apps/desktop/src/components/InspectorSections.tsx
 #: apps/desktop/src/components/KnowledgeList.tsx
 #: apps/desktop/src/components/RecurringTasks.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Edit"
 msgstr ""
 
@@ -8264,7 +8268,7 @@ msgid "Edit summary"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 msgid "Edit synopsis"
 msgstr ""
 
@@ -8290,7 +8294,7 @@ msgid "Edit the goal {sentence}"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Edit the thread {name}"
 msgstr ""
 
@@ -8347,12 +8351,12 @@ msgid "empty"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Empty manuscript"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Empty research"
 msgstr ""
 
@@ -8644,7 +8648,7 @@ msgid "Everything is left out, so there is nothing to import. Tick at least one 
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Exclude phrases"
 msgstr ""
 
@@ -8654,12 +8658,12 @@ msgid "Excluded context"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 msgid "Excluded from compile"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 msgid "Expand {title}"
 msgstr ""
 
@@ -8674,7 +8678,7 @@ msgid "Expected character missing"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Expected to appear"
 msgstr ""
 
@@ -8696,14 +8700,14 @@ msgstr ""
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 #: apps/desktop/src/components/trace/export-dialog.tsx
 msgid "Export"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Export {name} as a bundle"
 msgstr ""
 
@@ -8728,7 +8732,7 @@ msgid "Export a backup too if you want a copy outside this browser."
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/leave-suggestion.tsx
 #: apps/desktop/src/components/PictureNotices.tsx
 msgid "Export a bundle"
 msgstr ""
@@ -8796,7 +8800,7 @@ msgstr ""
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-style-section.tsx
 msgid "Export style"
 msgstr ""
 
@@ -8898,7 +8902,7 @@ msgstr ""
 #. Interpolated values: title is the writer's reference title.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview/words.ts
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 #: apps/desktop/src/components/CodexReferences.tsx
 msgid "External references"
 msgstr ""
@@ -8923,12 +8927,12 @@ msgid "Extra high"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Fact known"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Fact learned"
 msgstr ""
 
@@ -9060,12 +9064,12 @@ msgid "harness.progress.synopsisFill.one.active"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Filter"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Filter by include policy"
 msgstr ""
 
@@ -9075,7 +9079,7 @@ msgid "Filter by title, synopsis or text"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Filter by type"
 msgstr ""
 
@@ -9248,7 +9252,7 @@ msgid "Folder"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Follows these scenes"
 msgstr ""
 
@@ -9299,7 +9303,7 @@ msgid "For example, Second pass"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "For you. Never sent to the model."
 msgstr ""
 
@@ -9529,7 +9533,7 @@ msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 #: apps/desktop/src/media/DialogueView.tsx
 msgid "Graph"
 msgstr ""
@@ -9666,7 +9670,7 @@ msgid "HTML safety"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "https://example.com/post"
 msgstr ""
 
@@ -9853,7 +9857,7 @@ msgid "harness.progress.docImport.bare.content"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Import a folder…"
 msgstr ""
 
@@ -9877,7 +9881,7 @@ msgid "Import a Scrivener project"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Import a zip…"
 msgstr ""
 
@@ -9892,7 +9896,7 @@ msgid "Import as page only"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/bring-in-section.tsx
 msgid "Import bundle (.caotang)"
 msgstr ""
 
@@ -10083,7 +10087,7 @@ msgstr ""
 
 #. Interpolated values: count, total, size, width, height, megapixels are numbers or formatted sizes; name, title, label and tag are the writer's own text or a file name; reason is a sentence.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/helpers.ts
 #: apps/desktop/src/media/picture-board-model.ts
 msgid "Imported"
 msgstr ""
@@ -10203,7 +10207,7 @@ msgid "harness.progress.codexImport.none.active"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Importing the bundle"
 msgstr ""
 
@@ -10258,7 +10262,7 @@ msgid "In-world lie"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Include"
 msgstr ""
 
@@ -10288,12 +10292,12 @@ msgid "Includes {tokens} locally estimated tokens."
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Includes scripts"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Includes scripts."
 msgstr ""
 
@@ -10310,12 +10314,12 @@ msgid "Independent review is running"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/story-part.tsx
 msgid "Inherit the part of the folder above ({part})"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/story-part.tsx
 msgid "Inherit this folder’s part ({part})"
 msgstr ""
 
@@ -10414,7 +10418,7 @@ msgstr ""
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
 #: apps/desktop/src/app/shell-actions.ts
 #: apps/desktop/src/app/skills-model.ts
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
 msgid "Instructions"
 msgstr ""
 
@@ -10429,7 +10433,7 @@ msgid "Instructions changed"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
 msgid "Instructions of “{name}”"
 msgstr ""
 
@@ -10808,7 +10812,7 @@ msgid "Keep derived run-log copies in this project’s folder on this device."
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 msgid "Keep each one to {itemLimit} characters."
 msgstr ""
 
@@ -10927,7 +10931,7 @@ msgstr ""
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The Kanka import. Interpolated values: file (the file's name), version (the Kanka version), count (entities, pictures, properties), size (megabytes)
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/kanka-source.ts
@@ -10976,7 +10980,7 @@ msgstr ""
 #. Knowledge facts. Interpolated values: fact, who, title and about are the writer's own text; declarations is a count.
 #. Knowledge facts. Interpolated values: fact, who, title and about are the writer's own text; declarations is a count.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 #: apps/desktop/src/components/KnowledgeList.tsx
 msgid "Knowledge"
 msgstr ""
@@ -11002,7 +11006,7 @@ msgid "Knowledge facts"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Knows"
 msgstr ""
 
@@ -11033,7 +11037,7 @@ msgid "Label filter"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 msgid "Label of {title}: {label}. Change label"
 msgstr ""
 
@@ -11093,7 +11097,7 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "Layout"
 msgstr ""
@@ -11104,7 +11108,7 @@ msgid "Learn why"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Learns"
 msgstr ""
 
@@ -11198,12 +11202,12 @@ msgid "Lens"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Let the agent draft entries from your manuscript"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Let the agent structure it"
 msgstr ""
 
@@ -11355,7 +11359,7 @@ msgid "Links to other codex entries. They stay out of automatic model requests."
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "List"
 msgstr ""
 
@@ -11481,7 +11485,7 @@ msgid "harness.progress.picturesView.active"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Looking for your projects…"
 msgstr ""
 
@@ -11530,7 +11534,7 @@ msgid "Low"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/new-skill.tsx
 msgid "Lower-case letters, digits and hyphens, such as close-third-person."
 msgstr ""
 
@@ -11581,7 +11585,7 @@ msgid "make sure the project folder can be read, then compile again"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Making the bundle"
 msgstr ""
 
@@ -11596,7 +11600,7 @@ msgstr ""
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/hosted-reader/reader.tsx
 #: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Manuscript"
@@ -11659,7 +11663,7 @@ msgstr ""
 #. Interpolated values: parent, title, amount
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview/words.ts
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Match case"
 msgstr ""
 
@@ -11759,12 +11763,12 @@ msgid "Memory notes"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Mentioned codex entries"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Mentioned in this document"
 msgstr ""
 
@@ -11967,18 +11971,18 @@ msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: scope, title
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 #: apps/desktop/src/components/Corkboard.tsx
 msgid "Move down"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 msgid "Move into folder above"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 msgid "Move out of folder"
 msgstr ""
 
@@ -12004,7 +12008,7 @@ msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: scope, title
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 #: apps/desktop/src/components/Corkboard.tsx
 msgid "Move up"
 msgstr ""
@@ -12033,9 +12037,9 @@ msgstr ""
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview/words.ts
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 #: apps/desktop/src/components/SaveAsMacro.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/new-skill.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Name"
 msgstr ""
@@ -12198,13 +12202,13 @@ msgid "New document"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 msgid "New document here"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "New entry"
 msgstr ""
 
@@ -12228,7 +12232,7 @@ msgid "New folder"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 msgid "New folder here"
 msgstr ""
 
@@ -12248,13 +12252,13 @@ msgid "New memory note"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "New name"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 #: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "New name for {name}"
 msgstr ""
@@ -12274,7 +12278,7 @@ msgid "New project…"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "New research note"
 msgstr ""
 
@@ -12310,12 +12314,12 @@ msgid "New show here"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/new-skill.tsx
 msgid "New skill"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "New skill…"
 msgstr ""
 
@@ -12422,7 +12426,7 @@ msgid "no checks named"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "No codex entry is mentioned here."
 msgstr ""
 
@@ -12435,7 +12439,7 @@ msgid "No deterministic checks were selected."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "No dialogue container linked"
 msgstr ""
 
@@ -12464,7 +12468,7 @@ msgid "No engine hint"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "No entries match"
 msgstr ""
 
@@ -12588,7 +12592,7 @@ msgid "No loose end, dead end or unknown speaker in this container."
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "No matches"
 msgstr ""
 
@@ -12603,7 +12607,7 @@ msgid "no MCP server with key {key} is configured"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "No mentions yet. A mention is found when the name or an alias is written into a scene."
 msgstr ""
 
@@ -12668,7 +12672,7 @@ msgid "No pictures yet"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "No point of view declared"
 msgstr ""
 
@@ -12688,7 +12692,7 @@ msgid "No project is open, so scheduled tasks are paused."
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "No projects here yet"
 msgstr ""
 
@@ -12782,7 +12786,7 @@ msgid "No scene splits"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "No scenes match"
 msgstr ""
 
@@ -12856,7 +12860,7 @@ msgstr ""
 #. Storyboard board text and refusals. Interpolated values: sceneTitle is a scene title the writer wrote; shotId and folderId are ids; field and the quoted value come from the shot record; count is a number.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The corkboard's cards. Interpolated values: title, count.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/components/corkboard-card.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/components/vocabulary-menu.ts
@@ -12923,7 +12927,7 @@ msgid "Node {name}"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 msgid "none"
 msgstr ""
 
@@ -12935,7 +12939,9 @@ msgstr ""
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "None declared."
 msgstr ""
 
@@ -12950,7 +12956,7 @@ msgid "None recorded."
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "None yet."
 msgstr ""
 
@@ -12965,7 +12971,7 @@ msgid "None: one chapter"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-style-section.tsx
 msgid "Normal"
 msgstr ""
 
@@ -13164,12 +13170,12 @@ msgid "Nothing has changed yet"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Nothing in the binder matches this filter. Clear it to see the whole binder."
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Nothing in the codex matches the search or the chips."
 msgstr ""
 
@@ -13184,7 +13190,7 @@ msgid "Nothing in the project changed."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Nothing is attached here."
 msgstr ""
 
@@ -13346,7 +13352,7 @@ msgid "of {name}"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 #: apps/desktop/src/components/thinking-levels.ts
 msgid "Off"
 msgstr ""
@@ -13447,7 +13453,7 @@ msgid "Only the screenplay has this speaker"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Only what you declare here is checked. Nothing is inferred from the text."
 msgstr ""
 
@@ -13467,7 +13473,7 @@ msgid "Only when you run it"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Only you use it"
 msgstr ""
 
@@ -13486,7 +13492,7 @@ msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #: apps/desktop/src/components/AccountProjects.tsx
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgctxt "project action"
 msgid "Open"
 msgstr ""
@@ -13512,7 +13518,7 @@ msgid "Open a document or choose the whole manuscript before setting a goal."
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/bring-in-section.tsx
 msgid "Open a folder…"
 msgstr ""
 
@@ -13543,7 +13549,7 @@ msgid "Open folder…"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 msgid "Open in editor"
 msgstr ""
 
@@ -13678,7 +13684,7 @@ msgid "Opening allowance…"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/bring-in-section.tsx
 msgid "Opening and saving a project folder needs a Chromium-based browser. Bundles work everywhere."
 msgstr ""
 
@@ -13688,12 +13694,12 @@ msgid "Opening does not change the manuscript."
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Opening the folder"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Opening the project"
 msgstr ""
 
@@ -13755,7 +13761,7 @@ msgid "Other"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Other names it is called. Matched the way the name is."
 msgstr ""
 
@@ -13862,7 +13868,7 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Paid off in"
 msgstr ""
 
@@ -13932,7 +13938,7 @@ msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Part"
 msgstr ""
@@ -14319,7 +14325,7 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Point of view"
 msgstr ""
 
@@ -14564,7 +14570,7 @@ msgid "Projects are kept in this browser’s storage. Check that it is enabled f
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Projects in this browser"
 msgstr ""
 
@@ -14679,7 +14685,7 @@ msgid "Publication date"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "Publish date"
 msgstr ""
 
@@ -14695,7 +14701,7 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "Publishing"
 msgstr ""
 
@@ -14809,7 +14815,7 @@ msgid "harness.progress.docRead.content"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Read “{name}”"
 msgstr ""
 
@@ -14834,12 +14840,12 @@ msgid "harness.progress.skillRead.content"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Read again"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Read and approve…"
 msgstr ""
 
@@ -15221,7 +15227,7 @@ msgid "Recording: {recordedPrompt} prompt + {recordedBack} back over {recordedCa
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Recovering the project"
 msgstr ""
 
@@ -15313,7 +15319,7 @@ msgid "Relation to…"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 #: apps/desktop/src/components/CodexRelations.tsx
 msgid "Relations"
 msgstr ""
@@ -15378,6 +15384,7 @@ msgstr ""
 #: apps/desktop/src/components/CodexReferences.tsx
 #: apps/desktop/src/components/CodexRelations.tsx
 #: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 #: apps/desktop/src/components/InspectorGoals.tsx
 #: apps/desktop/src/components/KnowledgeList.tsx
 #: apps/desktop/src/components/VocabularyEditor.tsx
@@ -15392,17 +15399,17 @@ msgid "Remove “{name}” from this browser?"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 msgid "Remove {item} from {field}"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Remove {name}"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Remove {name} from this browser"
 msgstr ""
 
@@ -15474,7 +15481,7 @@ msgid "Remove the tag {tag}"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Remove the thread {name}"
 msgstr ""
 
@@ -15551,7 +15558,7 @@ msgid "Removes this task from the queue and Inbox. Published findings stay."
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Removing the project"
 msgstr ""
 
@@ -15569,22 +15576,22 @@ msgstr ""
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. Interpolated values: scope, title
 #. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 #: apps/desktop/src/components/Corkboard.tsx
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 #: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "Rename"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Rename {name}"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. The corkboard's cards. Interpolated values: title, count.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/components/corkboard-card.tsx
 #: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Rename {title}"
@@ -15609,18 +15616,18 @@ msgid "Renamed the project to “{title}”."
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Renaming the project"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 #: apps/desktop/src/components/NativeFolderControls.tsx
 msgid "Reopen folder"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Reopen folder of {name}"
 msgstr ""
 
@@ -15690,7 +15697,7 @@ msgstr ""
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/hosted-reader/reader.tsx
 #: apps/desktop/src/import-preview/scrivener-source.ts
 #: apps/desktop/src/import-preview/splitter-plan.ts
@@ -15703,12 +15710,12 @@ msgid "Research cards grouped by background shapes"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Research holds notes that stay out of the manuscript. Start with one note, written first."
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Research is empty"
 msgstr ""
 
@@ -15849,7 +15856,7 @@ msgstr ""
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
 #: apps/desktop/src/app/shell-actions.ts
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Reusable writing instructions for the agent"
 msgstr ""
 
@@ -16208,7 +16215,7 @@ msgstr ""
 #. Interpolated values: name
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
 #: apps/desktop/src/components/VocabularyEditor.tsx
 #: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Save"
@@ -16348,12 +16355,12 @@ msgid "harness.progress.memoryWrite.content"
 msgstr ""
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Save the name"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Save thread"
 msgstr ""
 
@@ -16384,12 +16391,12 @@ msgid "Saved"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
 msgid "Saved “{name}”."
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
 msgid "Saved “{name}”. The agent does not see it until you approve it again."
 msgstr ""
 
@@ -16687,7 +16694,7 @@ msgid "scene break “{marker}”"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Scene declarations"
 msgstr ""
 
@@ -16906,7 +16913,7 @@ msgid "harness.progress.toolSearch.content"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Search names, aliases and descriptions"
 msgstr ""
 
@@ -16922,7 +16929,7 @@ msgid "Search scenes, codex and commands"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "Search the codex"
 msgstr ""
 
@@ -16942,12 +16949,12 @@ msgid "harness.progress.sourceSearch.active"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-style-section.tsx
 msgid "Section"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-style-section.tsx
 msgid "Section prints this scene’s title as a heading above it in Word, EPUB, Markdown and plain-text files."
 msgstr ""
 
@@ -17328,7 +17335,7 @@ msgid "Show in Findings"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Show in the codex: {name}, mentioned here {count, plural, one {# time} other {# times}}"
 msgstr ""
 
@@ -17435,7 +17442,7 @@ msgid "Skill deleted"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Skill folder"
 msgstr ""
 
@@ -17455,7 +17462,7 @@ msgid "Skill turned on or off"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Skill zip"
 msgstr ""
 
@@ -17463,13 +17470,14 @@ msgstr ""
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
 #: apps/desktop/src/app/shell-actions.ts
+#: apps/desktop/src/components/skills/skill-list.tsx
 #: apps/desktop/src/components/SkillsPanel.tsx
 msgid "Skills"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Skills that cannot be used"
 msgstr ""
 
@@ -17511,7 +17519,7 @@ msgid "Skipped by you."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "Slug"
 msgstr ""
 
@@ -17872,7 +17880,7 @@ msgid "Status filter"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 msgid "Status of {title}: {status}. Change status"
 msgstr ""
 
@@ -17989,22 +17997,22 @@ msgid "Stop after iterations without progress"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Stop declaring {words} under Knows"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Stop declaring {words} under Learns"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Stop expecting {title}"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Stop following {title}"
 msgstr ""
 
@@ -18062,7 +18070,7 @@ msgstr ""
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/story-part.tsx
 msgid "Story part"
 msgstr ""
 
@@ -18263,7 +18271,7 @@ msgstr ""
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/media/PictureDetails.tsx
@@ -18438,7 +18446,7 @@ msgid "Text inserted"
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "Text of {name}"
 msgstr ""
 
@@ -18670,7 +18678,7 @@ msgid "The 1st (the default)"
 msgstr ""
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace/regions.tsx
 msgid "the account copy"
 msgstr ""
 
@@ -18679,7 +18687,7 @@ msgid "The account returned a different project."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "The address segment"
 msgstr ""
 
@@ -18973,7 +18981,7 @@ msgid "The card picture of “{title}”"
 msgstr ""
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace/regions.tsx
 msgid "the carried extensions"
 msgstr ""
 
@@ -19033,7 +19041,7 @@ msgid "store.load.recoveredCodexEntry"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "The codex is empty"
 msgstr ""
 
@@ -19504,7 +19512,7 @@ msgid "The goals of “{title}” are too long; text after {value} characters is
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/codex-list.tsx
 msgid "the graph"
 msgstr ""
 
@@ -19661,7 +19669,7 @@ msgid "The latest words are not in browser storage. Export a backup to keep them
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "The linked dialogue container is archived, outside the manuscript or gone, so this scene is not compared with it."
 msgstr ""
 
@@ -19676,7 +19684,7 @@ msgid "The macro would not reproduce this plan, so it was not saved. Mark fewer 
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "The manuscript is empty"
 msgstr ""
 
@@ -20188,7 +20196,7 @@ msgid "the prompt pack"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "The prompt pack names these pictures for the scenes this entry appears in, so you can attach them in your video tool. Caotang uploads none of them."
 msgstr ""
 
@@ -20661,7 +20669,7 @@ msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "The skill could not be read: {reason}"
 msgstr ""
 
@@ -20706,7 +20714,7 @@ msgid "The sub-day duration of “{title}” sits in its notes: durations are wh
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "The summary a feed item shows"
 msgstr ""
 
@@ -20787,7 +20795,7 @@ msgid "The text before chapter 1 ({words} words) is left out."
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
 msgid "The text between the two lines of dashes at the top gives the skill its name and says when to use it. Everything after it is what the agent reads. Saving a change means you approve the skill again before the agent can use it."
 msgstr ""
 
@@ -21293,7 +21301,7 @@ msgid "This file is not a Scapple board."
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "This file is not text. It is kept with the skill and is part of what you approve."
 msgstr ""
 
@@ -21368,7 +21376,7 @@ msgid "This is a Scrivener 1 project. Open it once in Scrivener 3, then import t
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "This is everything in the skill, exactly as it is, as plain text. The agent will read the instructions. Read all of it before you approve it."
 msgstr ""
 
@@ -21545,7 +21553,7 @@ msgid "This project has no documents to read."
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "This project has no skills yet."
 msgstr ""
 
@@ -21767,7 +21775,7 @@ msgid "This shot has an image."
 msgstr ""
 
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
 msgid "This skill can be used."
 msgstr ""
 
@@ -21779,7 +21787,8 @@ msgstr ""
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/editor.tsx
+#: apps/desktop/src/components/skills/review.tsx
 msgid "This skill is not in the project any more."
 msgstr ""
 
@@ -21891,17 +21900,17 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Thread name"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Threads"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Threads this scene sets up"
 msgstr ""
 
@@ -21979,7 +21988,7 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Timeline mode"
 msgstr ""
 
@@ -22205,14 +22214,14 @@ msgstr ""
 #. Interpolated values: calls
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/RecurringTasks.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Turn off"
 msgstr ""
 
 #. Interpolated values: calls
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #: apps/desktop/src/components/RecurringTasks.tsx
-#: apps/desktop/src/components/SkillsPanel.tsx
+#: apps/desktop/src/components/skills/skill-list.tsx
 msgid "Turn on"
 msgstr ""
 
@@ -22254,7 +22263,7 @@ msgstr ""
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview/words.ts
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Type"
 msgstr ""
@@ -22270,7 +22279,7 @@ msgid "Type @ to pin context. Up to three documents and three sources."
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/entry-editor.tsx
 msgid "Type and include policy"
 msgstr ""
 
@@ -22381,7 +22390,7 @@ msgstr ""
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
 #: apps/desktop/src/app/furniture-store/model.ts
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/components/BinderFilters.tsx
 #: apps/desktop/src/components/Inspector.tsx
 msgid "Unknown label"
@@ -22412,7 +22421,7 @@ msgstr ""
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
 #. The corkboard's cards. Interpolated values: title, count.
 #: apps/desktop/src/app/furniture-store/model.ts
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/components/BinderFilters.tsx
 #: apps/desktop/src/components/corkboard-card.tsx
 #: apps/desktop/src/components/Inspector.tsx
@@ -22534,12 +22543,12 @@ msgid "Up and Down move, Enter opens, Esc closes."
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 msgid "Up to {limit} here"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 msgid "Up to {limit} here. Remove one to add another."
 msgstr ""
 
@@ -22797,7 +22806,7 @@ msgstr ""
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview/words.ts
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/linked-fields.tsx
 msgid "Visual references"
 msgstr ""
 
@@ -22999,7 +23008,7 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "What the payoff is for"
 msgstr ""
 
@@ -23033,7 +23042,7 @@ msgid "What the work carried"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/fields.tsx
 msgid "What the writer and the model should know about it."
 msgstr ""
 
@@ -23361,7 +23370,7 @@ msgid "Writing history"
 msgstr ""
 
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/components/CodexPanel.tsx
+#: apps/desktop/src/components/codex/helpers.ts
 msgid "Written by hand"
 msgstr ""
 

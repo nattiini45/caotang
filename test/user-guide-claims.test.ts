@@ -145,7 +145,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     // The binder no longer refuses a folder inside a folder, and New folder goes inside a selected part.
     expect(model).not.toContain("'folder-in-folder'");
     expect(model).toContain('if (isPart(state, cursor.id)) return cursor.id;');
-    expect(read('apps/desktop/src/components/Binder.tsx')).toContain('<span className="row-role"><Trans>Part</Trans></span>');
+    expect(read('apps/desktop/src/components/binder/row-view.tsx')).toContain('<span className="row-role"><Trans>Part</Trans></span>');
     // The compile counts parts apart from chapters, and the default part label is the part's title.
     expect(read('packages/exporter/src/flatten.ts')).toContain('partCount += 1;');
     expect(read('packages/exporter/src/template.ts')).toContain("partLabel: '{partTitle}',");
@@ -186,7 +186,7 @@ describe('the user guide’s reviewed claims match the code', () => {
       // Each label is a catalogue message (t`…`) in the shell actions, or a plain string literal.
       expect(actions.includes(`t\`${label}\``) || actions.includes(`'${label}'`)).toBe(true);
     }
-    expect(read('apps/desktop/src/components/Binder.tsx')).toContain('aria-label={t`Actions for ${title}`}');
+    expect(read('apps/desktop/src/components/binder/row-view.tsx')).toContain('aria-label={t`Actions for ${title}`}');
     expect(section).toContain('**Actions for …**');
     // The views left to a desktop say "Open on desktop" and name themselves; the guide lists the same six.
     const model = read('apps/desktop/src/app/narrow-model.ts');
@@ -388,14 +388,15 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(pdfSection).toContain('**Paper size** is US Letter unless you choose A4 in the recipe.');
     expect(pdfSection).toContain('A4 is taller, and the extra height is white space at the foot of the page.');
     expect(pdfSection).toContain('**Font** is Courier Prime at 12 point unless you choose another in the recipe: **Cousine (like Courier New)**, or **Courier (the reader\u2019s own)**.');
-    const dialogSource = read('apps/desktop/src/components/ExportDialog.tsx');
+    const dialogSource = read('apps/desktop/src/components/export/recipe-settings.tsx');
+    const dialogOptions = read('apps/desktop/src/components/export/recipe-options.ts');
     expect(dialogSource).toContain('<span className="export-option-label"><Trans>Paper size</Trans></span>');
     expect(dialogSource).toContain('<span className="export-option-label"><Trans>Font</Trans></span>');
     expect(dialogSource).toContain("value={shown.pageSize ?? 'Letter'}");
     expect(dialogSource).toContain("value={shown.scriptFont ?? 'courier-prime'}");
-    expect(dialogSource).toContain("get 'courier-prime'() {");
-    expect(dialogSource).toContain('get courier() {');
-    expect(dialogSource).toContain('get cousine() {');
+    expect(dialogOptions).toContain("get 'courier-prime'() {");
+    expect(dialogOptions).toContain('get courier() {');
+    expect(dialogOptions).toContain('get cousine() {');
     expect(read('packages/exporter/src/media/screenplay.ts')).toContain('...(request.scriptFont === undefined ? {} : { scriptFont: request.scriptFont }),');
     expect(pdfSection).toContain('Script pages count from 1. The number is printed at the top right from page 2.');
     expect(paginate).toContain('const all = number >= 2 ? [...lines, pageNumberLine(number)] : [...lines];');
@@ -403,16 +404,16 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(titlePage).toContain('y: LAYOUT.pageNumberY,');
     expect(layout).toContain('pageNumberY: 46,');
     // The recipe controls, in the words the export dialog shows.
-    const dialog = read('apps/desktop/src/components/ExportDialog.tsx');
+    const dialog = read('apps/desktop/src/components/export/recipe-settings.tsx');
     expect(pdfSection).toContain('**Scene numbers** can be printed in the left margin, the right margin or both. They are off unless you choose them.');
     expect(dialog).toContain('<span className="export-option-label"><Trans>Scene numbers</Trans></span>');
     expect(read('packages/screenplay/src/paginate.ts')).toContain("opts.sceneNumbers ?? 'off'");
-    expect(dialog).toContain("sceneNumbers: recipe?.options?.sceneNumbers ?? 'off',");
+    expect(dialogOptions).toContain("sceneNumbers: recipe?.options?.sceneNumbers ?? 'off',");
     expect(read('packages/exporter/src/media/screenplay.ts')).toContain("sceneNumbers: request.sceneNumbers ?? 'off',");
-    expect(dialog).toContain('return t`Left margin`;');
-    expect(dialog).toContain('return t`Right margin`;');
-    expect(dialog).toContain('return t`Both margins`;');
-    expect(dialog).toContain("...(shown.sceneNumbers === 'off' ? {} : { sceneNumbers: shown.sceneNumbers }),");
+    expect(dialogOptions).toContain('return t`Left margin`;');
+    expect(dialogOptions).toContain('return t`Right margin`;');
+    expect(dialogOptions).toContain('return t`Both margins`;');
+    expect(dialogOptions).toContain("...(shown.sceneNumbers === 'off' ? {} : { sceneNumbers: shown.sceneNumbers }),");
     expect(pdfSection).toContain('You can turn this off in the recipe: clear **(MORE) and (CONT’D) where a speech crosses a page**.');
     expect(dialog).toContain('<span className="export-option-label"><Trans>(MORE) and (CONT’D) where a speech crosses a page</Trans></span>');
   });
@@ -563,11 +564,16 @@ describe('the user guide’s reviewed claims match the code', () => {
   });
 
   it('names the Agent setting in the words the section shows, and says it is off by default', () => {
-    const section = read('apps/desktop/src/components/Settings.tsx');
+    const section = read('apps/desktop/src/components/settings/sections.ts');
     // The English name is still in the source, as the message the section's button renders.
     expect(section).toContain("{ id: 'agent', label: msg`Agent` }");
+<<<<<<< HEAD
     expect(section).toContain('<span>Load every tool on every request</span>');
     expect(read('apps/desktop/src/app/settings/model.ts')).toContain("DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({ loadEveryTool: false, defaultMode: 'ask'");
+=======
+    expect(read('apps/desktop/src/components/settings/agent-section.tsx')).toContain('<span>Load every tool on every request</span>');
+    expect(read('apps/desktop/src/app/settings.ts')).toContain("DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({ loadEveryTool: false, defaultMode: 'ask'");
+>>>>>>> simplify/w2-C-components-b
     expect(guide).toContain('**Settings › Agent** has **Load every tool on every request** for a model that searches poorly. It is off by default, and it makes every request longer.');
     expect(guide).toContain('- **Agent.** **Load every tool on every request**, off by default.');
     expect(guide).toContain('It has ten sections: Providers, Context, Agent, Macros, Hooks, Writing, Coherence, MCP & tools, Appearance and Data.');
@@ -575,7 +581,7 @@ describe('the user guide’s reviewed claims match the code', () => {
   });
 
   it('names the Interface setting and its default in the words Settings shows', () => {
-    const section = read('apps/desktop/src/components/Settings.tsx');
+    const section = read('apps/desktop/src/components/settings/appearance-section.tsx');
     expect(section).toContain('<legend>{t`Interface`}</legend>');
     expect(section).toContain("onChange={() => chooseShell('classic')} /> <Trans>Classic</Trans>");
     expect(section).toContain("onChange={() => chooseShell('modern')} />{' '}\n          {t`Modern`}");
@@ -667,7 +673,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     const panel = read('apps/desktop/src/components/MacrosPanel.tsx');
     for (const label of ['Run…', 'Show the card', 'Edit', 'Delete', 'This project has no macros yet.']) expect(panel).toContain(label);
     expect(read('apps/desktop/src/components/SaveAsMacro.tsx')).toContain('Save as macro…');
-    expect(read('apps/desktop/src/components/Settings.tsx')).toContain('{ id: \'macros\', label: msg`Macros` }');
+    expect(read('apps/desktop/src/components/settings/sections.ts')).toContain('{ id: \'macros\', label: msg`Macros` }');
     const section = guide.slice(guide.indexOf('## Macros'), guide.indexOf('## Export'));
     for (const label of ['**Save as macro…**', '**Run…**', '**Show the card**', '**Edit**', '**Delete**']) expect(section).toContain(label);
     expect(section).toContain(`A macro can hold at most ${MACRO_STEPS_MAX} steps, a project at most ${MACROS_MAX} macros, and a description at most ${MACRO_DESCRIPTION_MAX} characters`);

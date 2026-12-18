@@ -22,6 +22,13 @@
       "apps/desktop/src/components/McpCatalog.tsx",
       "apps/desktop/src/components/McpHookSettings.tsx",
       "apps/desktop/src/components/McpSection.tsx",
+      "apps/desktop/src/components/mcp/add-server-form.tsx",
+      "apps/desktop/src/components/mcp/auth-line.tsx",
+      "apps/desktop/src/components/mcp/form-message.tsx",
+      "apps/desktop/src/components/mcp/import-export.tsx",
+      "apps/desktop/src/components/mcp/review-panel.tsx",
+      "apps/desktop/src/components/mcp/server-card.tsx",
+      "apps/desktop/src/components/mcp/tool-rows.tsx",
       "apps/desktop/src/components/ModelHookSettings.tsx",
       "apps/desktop/src/components/PictureStorageMeter.tsx",
       "apps/desktop/src/components/ProfileEditor.tsx",
@@ -32,7 +39,22 @@
       "apps/desktop/src/components/Settings.tsx",
       "apps/desktop/src/components/UsagePanel.tsx",
       "apps/desktop/src/components/WallpaperSettings.tsx",
-      "apps/desktop/src/components/provider-probe-message.ts"
+      "apps/desktop/src/components/provider-probe-message.ts",
+      "apps/desktop/src/components/providers/done-step.tsx",
+      "apps/desktop/src/components/providers/key-form.tsx",
+      "apps/desktop/src/components/providers/models-step.tsx",
+      "apps/desktop/src/components/providers/setup-config.ts",
+      "apps/desktop/src/components/providers/use-provider-setup.ts",
+      "apps/desktop/src/components/settings/agent-section.tsx",
+      "apps/desktop/src/components/settings/appearance-section.tsx",
+      "apps/desktop/src/components/settings/data-section.tsx",
+      "apps/desktop/src/components/settings/form-message.tsx",
+      "apps/desktop/src/components/settings/providers-section.tsx",
+      "apps/desktop/src/components/settings/request-log-panel.tsx",
+      "apps/desktop/src/components/settings/role-model.ts",
+      "apps/desktop/src/components/settings/roles-panel.tsx",
+      "apps/desktop/src/components/settings/sections.ts",
+      "apps/desktop/src/components/settings/writing-section.tsx"
     ]
   },
   {
@@ -64,7 +86,13 @@
   {
     "name": "export-dialog",
     "include": [
-      "apps/desktop/src/components/ExportDialog.tsx"
+      "apps/desktop/src/components/ExportDialog.tsx",
+      "apps/desktop/src/components/export/compile-helpers.ts",
+      "apps/desktop/src/components/export/fields.tsx",
+      "apps/desktop/src/components/export/format-groups.ts",
+      "apps/desktop/src/components/export/format-picker.tsx",
+      "apps/desktop/src/components/export/recipe-options.ts",
+      "apps/desktop/src/components/export/recipe-settings.tsx"
     ]
   },
   {

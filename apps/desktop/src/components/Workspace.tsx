@@ -9,10 +9,14 @@
  * This file owns only ephemeral UI state (which tab, which centre, focus mode, card size, the row being renamed,
  * the delete being confirmed, the export dialog, the theme, the status line). Project and view state live in the
  * session, and every change to them is a dispatch.
+ *
+ * This file is the composition: the state, the handlers and the dialogs. The regions builder is workspace/regions.tsx, the
+ * app-wide chord table is workspace/chords.ts and the native menu's command table is workspace/native-commands.ts; the
+ * request hooks and slots are the sibling workspace-*.ts(x) modules.
  */
 /* lingui-set comment="Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words" */
 
-import { Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { isolate } from '@caotang/i18n';
@@ -20,7 +24,7 @@ import type { RuntimeStore } from '@caotang/store';
 
 import { useFolderSave } from './use-folder-save.js';
 import { focusAfterDelete, focusSoon, useDeleteQuestion } from './workspace-delete.js';
-import { DeleteSummary, FolderSaveQuestions, SaveIndicator } from './workspace-folder-questions.js';
+import { DeleteSummary, FolderSaveQuestions } from './workspace-folder-questions.js';
 import type { SubmitOptions } from '../app/agent.js';
 import type { ManuscriptPassageAttachment, SourcePassageAttachment } from '@caotang/harness';
 import { newDocumentRefusalText, newItemParent, nodeById } from '../app/binder-model.js';
@@ -28,7 +32,6 @@ import { newPlan, newTarget, type NewKind } from '../app/new-menu.js';
 import { folderAccessSupported, type DirectoryHandleLike } from '../app/fs-access.js';
 import type { Opened } from '../app/lifecycle.js';
 import { MODAL_DIALOG_SELECTOR, isImeEnter, keyFacts, keyboardLayoutStore, resolveKey } from '../app/keymap.js';
-import type { KeyAction } from '../app/keymap.js';
 import { shellActions } from '../app/shell-actions.js';
 import { narrowMediaFeature } from '../app/narrow-model.js';
 import type { ZoomLevel } from '../app/corkboard-model.js';
@@ -37,25 +40,18 @@ import type { ProjectSession } from '../app/session.js';
 import { focusBinderFilter } from './BinderFilters.js';
 import { saveStateWords } from '../app/integrity-model.js';
 import { nativeFolderId, nativeFoldersAvailable } from '../app/native-folders.js';
-import { chooseView, showSidebarTab } from './shell/navigation.js';
-import type { ModernView } from './shell/modern/layout.js';
-import { nativeRefusalSentence } from '../app/native-os.js';
-import type { NativeCommand } from '../../../desktop-shell/src/os-contract.cjs';
-import { useFolderWatch } from '../app/use-folder-watch.js';
 import { requestInspector } from '../app/inspector-request.js';
 import { activeTheme, applyTheme, rememberTheme, type Theme } from '../app/theme.js';
+import { useFolderWatch } from '../app/use-folder-watch.js';
 import type { StartIntent } from '../App.js';
-import { Binder, type CenterMode } from './Binder.js';
+import type { CenterMode } from './Binder.js';
 import { mediaKindOf, mediaPortsFor, mediaViewFor } from '../media/index.js';
 import { LazyBoundary } from './lazy-view.js';
 import { EditorPane } from './EditorPane.js';
-import { BinderFooter } from './BinderFooter.js';
-import { openFindingCount, openFindingsOfScene } from '../app/findings-model.js';
 import type { ExportSelection } from './ExportDialog.js';
 import { openDialog } from './dialog-requests.js';
 import { ModalStackState, useModalValue } from './modal.js';
 import { ImportPreviewHost } from '../import-preview/ImportPreviewHost.js';
-import { Inspector } from './Inspector.js';
 import { Settings, type SettingsSection } from './LazySettings.js';
 import { StaleTabNotice } from './StaleTabNotice.js';
 import { createFromSpec, createdNodeId, liveSelection, newNode, selectNode, succeeded } from './actions.js';
@@ -64,9 +60,7 @@ import { hostedTargetFor } from '../app/hosted-target-registry.js';
 import { useHallSuggestedChecks, useProjectHall } from '../app/hall-model.js';
 import { hallChecksToOffer, withHallChecks } from '../app/hall-checks.js';
 import { OpenOnDesktop } from './narrow.js';
-import { railTabId } from './shell/ClassicShell.js';
-import { minimapDots } from './shell/minimap.js';
-import type { RailTab, ShellRegions } from './shell/regions.js';
+import type { RailTab, ShellView } from './shell/regions.js';
 import { Shell } from './shell/Shell.js';
 import { useNarrowPanels } from './use-narrow-panel.js';
 import { usePanelRequests } from './use-panel-requests.js';
@@ -74,24 +68,11 @@ import { useWorkspaceAgent } from './use-workspace-agent.js';
 import { useWorkspaceCenter } from './use-workspace-center.js';
 import { useBundleExport } from './workspace-export.js';
 import { useNativeCommands, useSceneRoutes, useWindowKeydown } from './workspace-routes.js';
-import { ReviewStatus, StatusLine, useDailyTarget, usePendingFailureNotice, useStatusReport, useStorageNotices } from './workspace-status.js';
-import {
-  ActivityPanel,
-  AgentPanel,
-  CarriedExtensionNotice,
-  CodexPanel,
-  Corkboard,
-  DialogRequestPanel,
-  ExportDialog,
-  FindingsPanel,
-  FolderChangeStatus,
-  HostedSaveNotice,
-  PictureBoard,
-  SourceShelf,
-  TimelineView,
-  TracePanel,
-  WindowAgentPanel,
-} from './workspace-views.js';
+import { useDailyTarget, usePendingFailureNotice, useStatusReport, useStorageNotices } from './workspace-status.js';
+import { workspaceChords } from './workspace/chords.js';
+import { nativeCommands } from './workspace/native-commands.js';
+import { buildWorkspaceRegions } from './workspace/regions.js';
+import { Corkboard, DialogRequestPanel, ExportDialog } from './workspace-views.js';
 // The toolbar's project name and the dialogs other chunks draw (.export-field, .project-dialog-row, .project-dialog) are styled from
 // this sheet, so the workspace keeps it in the entry stylesheet even though the panels that used to bring it now load on use.
 import './project-dialogs.css';
@@ -254,7 +235,7 @@ export function Workspace({
     if (narrow) setPanel('rail');
   };
   const requests = usePanelRequests({ session, report, agent, setCenter, setRail, setPanel, revealRail, setAgentOpen });
-  const { reveal, clearReveal, openDocument, openInFindings, openCodexEntry } = requests;
+  const { reveal, clearReveal } = requests;
   const routes = useSceneRoutes({ session, report, narrow, showRails, revealRail, setCenter, setPanel });
   /** The agent panel, over the page in the narrow layout. */
   const openAgent = (): void => {
@@ -358,7 +339,44 @@ export function Workspace({
     [submitToAgent, setPanel, setAgentOpen],
   );
 
-  // The app-wide chords: one listener serves every render and always sees the current selection.
+  /** The view state a shell arranges (modern-interface.md §4.1), shared by the native commands and the regions builder. */
+  const shellView: ShellView = {
+    rail,
+    setRail,
+    center,
+    setCenter,
+    focusMode,
+    hideRails,
+    narrow,
+    agentOpen,
+    setAgentOpen,
+    agentActivity,
+    openPanel,
+    setPanel,
+    overflow,
+    openOverflow,
+    closeOverflow,
+    filterRequest: filterFocusRequest,
+    binderChoice,
+    railRequest,
+    zoom,
+    setZoom,
+  };
+
+  // The app-wide chords: the table is workspace/chords.ts; one listener serves every render and always sees the current selection.
+  const chords = workspaceChords({
+    undo: undoNow,
+    toggleFocus,
+    // Shows the binder rail; the effect below focuses the field once that rail has rendered.
+    focusFilter: () => {
+      setFocusMode(false);
+      setRail('binder');
+      if (narrow) setPanel('rail');
+      setFilterFocusRequest((count) => count + 1);
+    },
+    newDocument: () => createAndEdit(newItemParent(state, selected), 'document'),
+    openInEditor: openSelected,
+  });
   useWindowKeydown((event) => {
     const target = event.target;
     if (event.defaultPrevented || (target instanceof Element && target.closest(MODAL_DIALOG_SELECTOR) !== null)) return;
@@ -370,20 +388,6 @@ export function Workspace({
       { ...keyFacts(event), composing: isImeEnter(event) },
       { inTextField, inBinder: false },
     );
-    const chords: Partial<Record<KeyAction, () => void>> = {
-      undo: undoNow,
-      'focus-mode': toggleFocus,
-      // The filter field lives in the binder rail, which focus mode hides and the other rails replace. The chord shows the
-      // binder rail, and the effect below focuses the field once that rail has rendered.
-      'focus-filter': () => {
-        setFocusMode(false);
-        setRail('binder');
-        if (narrow) setPanel('rail');
-        setFilterFocusRequest((count) => count + 1);
-      },
-      'new-document': () => createAndEdit(newItemParent(state, selected), 'document'),
-      'open-in-editor': openSelected,
-    };
     const chord = action === null ? undefined : chords[action];
     if (chord === undefined) return;
     event.preventDefault();
@@ -420,11 +424,11 @@ export function Workspace({
     if (place !== null) focusAfterDelete(place);
   });
 
-  const { exportNow, exportOffering, exportActivity, sweepDialog } = useBundleExport(store, session, agent, report);
+  const bundle = useBundleExport(store, session, agent, report);
   const folderSave = useFolderSave(session, report, pendingFolder);
   const saveToFolder = (): void => folderSave.pick();
   const folderSaving = folderSave.state.kind === 'saving';
-  const storageBanner = useStorageNotices(session, { hosted, narrow, onExport: exportOffering, onSaveToFolder: browserFolderPicker ? saveToFolder : undefined });
+  const storageBanner = useStorageNotices(session, { hosted, narrow, onExport: bundle.exportOffering, onSaveToFolder: browserFolderPicker ? saveToFolder : undefined });
 
   const toggleTheme = (): void => {
     const next: Theme = theme === 'dark' ? 'light' : 'dark';
@@ -445,7 +449,7 @@ export function Workspace({
       skills: () => openDialog({ kind: 'skills' }),
       instructions: () => openDialog({ kind: 'agent-instructions' }),
       compile: () => setExporting(true),
-      bundle: exportOffering,
+      bundle: bundle.exportOffering,
       folder: saveToFolder,
       settings: openProviders,
       theme: toggleTheme,
@@ -455,33 +459,17 @@ export function Workspace({
   /**
    * What the native menu asked for while a project is open (desktop.md §Native menus). The two actions that need no project, and
    * the two sentences an outside request can start with, belong to the projects list; a link that arrives here is answered where the
-   * writer is, because opening another project would have to close this one.
+   * writer is, because opening another project would have to close this one. The command table is workspace/native-commands.ts.
    */
-  useNativeCommands((command: NativeCommand): void => {
-    if (command.kind === 'refused') {
-      report({ text: nativeRefusalSentence(command.reason), tone: 'info' });
-      return;
-    }
-    const toView = (to: ModernView) => () => chooseView({ rail, setRail, setCenter }, to);
-    const toTab = (to: RailTab | 'agent') => () => showSidebarTab({ rail, setRail, narrow, setPanel }, to);
-    const commands: Partial<Record<NativeCommand['kind'], () => void>> = {
-      compile: () => setExporting(true),
-      'export-bundle': exportOffering,
-      settings: openProviders,
-      undo: undoNow,
-      'focus-mode': toggleFocus,
-      'go-write': toView('write'),
-      'go-board': toView('board'),
-      'go-timeline': toView('timeline'),
-      'go-codex': toView('codex'),
-      'go-pictures': toView('pictures'),
-      'go-binder': toTab('binder'),
-      'go-findings': toTab('findings'),
-      'go-activity': toTab('agent'),
-      'open-project': () => report({ text: t`Close this project before opening another one from a link.`, tone: 'info' }),
-    };
-    commands[command.kind]?.();
-  });
+  useNativeCommands(nativeCommands({
+    report,
+    view: shellView,
+    compile: () => setExporting(true),
+    exportBundle: bundle.exportOffering,
+    settings: openProviders,
+    undo: undoNow,
+    toggleFocus,
+  }));
 
   // The regions a shell arranges (modern-interface.md §4.1): the feature elements, built once here, and the view state.
   const newTargetNode = newTarget(state, selected, view.activeDocId);
@@ -522,8 +510,6 @@ export function Workspace({
       },
     };
   }, [hallSuggested, settingsNow.coherence.enabledChecks, settingsNow.hallCheckAnswers, session.projectId, services.settings]);
-  const newOrder = hall?.prominence.newKinds === undefined ? {} : { newOrder: hall.prominence.newKinds };
-  const review = session.coherenceReview.snapshot();
   /** The editor pane, for the centre or for a window of its own; a window's pane keeps its caret across a remount. */
   const editorPane = (docId: string | null, visible: boolean, keepsCaret = false): ReactNode => (
     <EditorPane
@@ -580,186 +566,65 @@ export function Workspace({
           onInboxFocused: requests.clearInboxFocus,
         };
 
-  const regions: ShellRegions = {
-    documentKind: mediaView !== null && mediaNode !== undefined ? mediaKindOf(mediaNode) : activeDoc === null ? null : 'scene',
-    create: {
-      target: newTargetNode?.title ?? null,
-      make: makeNew,
-      ...(hall?.prominence.newKinds === undefined ? {} : { order: hall.prominence.newKinds }),
-    },
-    ...(hall?.prominence.views === undefined ? {} : { viewOrder: hall.prominence.views }),
-    codexTypeLabels: state.manifest.codexTypeLabels ?? {},
-    projectName: state.manifest.project.name,
+  const regions = buildWorkspaceRegions({
+    session,
+    store,
+    state,
+    services,
+    shellView,
     actions,
-    view: {
-      rail,
-      setRail,
-      center,
-      setCenter,
-      focusMode,
-      hideRails,
-      narrow,
-      agentOpen,
-      setAgentOpen,
-      agentActivity,
-      openPanel,
-      setPanel,
-      overflow,
-      openOverflow,
-      closeOverflow,
-      filterRequest: filterFocusRequest,
-      binderChoice,
-      railRequest,
-      zoom,
-      setZoom,
-    },
-    binder: (
-      <Binder
-        session={session}
-        renaming={renaming?.surface === 'binder' ? renaming.nodeId : null}
-        onRename={renameOn('binder')}
-        onAskDelete={deletion.ask}
-        onShowCenter={showCenter}
-        onOpened={() => {
-          setPanel(null);
-          setBinderChoice((count) => count + 1);
-        }}
-        onFocusSynopsis={openSynopsis}
-        onAgentIntent={runAgentIntent}
-        onNew={(kind) => makeNew(kind)}
-        {...newOrder}
-      />
-    ),
-    binderFooter: <BinderFooter session={session} runtime={store} target={target} />,
-    minimap: minimapDots(state, activeDoc),
-    codex: <CodexPanel session={session} onOpenDocument={openDocument} focus={requests.codexFocus} onAgentIntent={runAgentIntent} onShow={setCodexShown} />,
-    codexFor: (entryId, serial) => (
-      <CodexPanel session={session} onOpenDocument={openDocument} focus={{ entryId, serial }} onAgentIntent={runAgentIntent} />
-    ),
-    findings: (
-      <FindingsPanel
-        session={session}
-        onReveal={requests.revealPassage}
-        settings={settingsNow.coherence}
-        providers={services.providers}
-        controller={agent}
-        onOpenAgent={openAgent}
-        onOpenDocument={openDocument}
-        focusGroup={requests.findingsFocus}
-        onGroupFocused={requests.clearFindingsFocus}
-        focusRun={requests.findingsRunFocus}
-        onBackToInbox={requests.backToInbox}
-        onShowOnTimeline={requests.showOnTimeline}
-        {...(hallChecks === undefined ? {} : { hallChecks })}
-      />
-    ),
-    findingsBadge: openFindingCount(session.coherenceFile()),
-    sceneFindings: openFindingsOfScene(state, session.coherenceFile(), selected),
-    showInFindings: (factGroup: string) => {
-      setRailRequest((count) => count + 1);
-      openInFindings(factGroup);
-    },
-    activity: <ActivityPanel session={session} onExport={() => void exportActivity()} onResumeRun={() => setAgentOpen(true)} />,
-    trace: <TracePanel services={services} session={session} projectName={state.manifest.project.name} />,
-    inspector: (
-      <Inspector session={session} nodeId={selected} onOpenCodex={openCodexEntry} onAgentIntent={runAgentIntent} onOpenPicture={requests.openPictureBoard} />
-    ),
-    editor: editorPane(activeDoc, center === 'editor' && mediaView === null),
-    editorFor: (docId, visible) => editorPane(proseDoc(docId), visible, true),
-    isMedia: (docId) => {
-      const node = nodeById(state, docId);
-      return node !== undefined && mediaKindOf(node) !== null;
-    },
-    corkboard: corkboardOf({}),
-    corkboardFor: (folderId) => corkboardOf({ folderId }),
-    following: { codexEntry: codexShown, boardScope: session.view.corkboardScope },
-    timeline: (
-      <TimelineView
-        session={session}
-        onOpenDocument={openDocument}
-        onOpenFindings={openInFindings}
-        focusRequest={requests.timelineFocus}
-        onFocusHandled={requests.clearTimelineFocus}
-      />
-    ),
-    pictures: (
-      <PictureBoard session={session} focus={requests.pictureFocus} onFocusHandled={requests.clearPictureFocus} onOpenNode={requests.openPictureNode} />
-    ),
-    sources: <SourceShelf session={session} onDiscussPassage={discussPassage} passageTarget={shelfPassage} />,
-    media: mediaView,
-    // The agent arrives with its lazy chunk; until it exists the boundary shows nothing.
-    agent: agentProps === null ? null : <AgentPanel {...agentProps} open={agentOpen} />,
-    // The same panel for a shell that hosts it in a window of its own (Modern's companion, modern-interface.md §7.4, §8.10): always open,
-    // with Close in its header. Only the shell that places it mounts it.
-    agentWindow:
-      agentProps === null ? null : (
-        <WindowAgentPanel {...agentProps} open onClose={() => setAgentOpen(false)} onAddProvider={openProviders} placement="window" />
-      ),
+    mediaView,
+    mediaNode,
+    activeDoc,
+    activeDocId: view.activeDocId,
+    newTargetTitle: newTargetNode?.title ?? null,
+    makeNew,
+    createOrder: hall?.prominence.newKinds,
+    viewOrder: hall?.prominence.views,
+    renaming,
+    renameOn,
+    deletion,
+    showCenter,
+    bumpBinderChoice: () => setBinderChoice((count) => count + 1),
+    bumpRailRequest: () => setRailRequest((count) => count + 1),
+    openSynopsis,
+    runAgentIntent,
+    requests,
+    setCodexShown,
+    coherence: settingsNow.coherence,
+    agent,
+    openAgent,
+    hallChecks,
+    selected,
+    bundle,
+    editorPane,
+    proseDoc,
+    corkboardOf,
+    codexShown,
+    discussPassage,
+    shelfPassage,
+    agentProps,
+    openProviders,
     storageBanner,
-    // The carried banner is not part of the status slot: a toast may cover, this may not (extensions.md §7).
-    carriedBanner: session.carriedNotices().length === 0 ? null : (
-      <LazyBoundary label={t`the carried extensions`} variant="notice">
-        <CarriedExtensionNotice session={session} services={services} />
-      </LazyBoundary>
-    ),
-    status: message === null && !folderSaving && review.kind !== 'running' && folderWatch.changed === null && !hosted ? null : (
-      <>
-        <ReviewStatus
-          session={session}
-          onShow={() => {
-            setFocusMode(false);
-            revealRail('findings');
-            focusSoon(`#${railTabId('findings')}`);
-          }}
-        />
-        {/* The account's copy of a hosted project: a save it did not take, or the question another device's save asks. Rendered only
-            when a host has made this project a hosted one, so an ordinary project never fetches the notice. */}
-        {hosted && <LazyBoundary label={t`the account copy`}>
-          <HostedSaveNotice session={session} onReopenAccount={onReopenAccount} />
-        </LazyBoundary>}
-        <StatusLine message={message} folderSaving={folderSaving} onDismiss={dismissMessage} />
-        {folderCopy === null || folderWatch.changed === null ? null : (
-          <Suspense fallback={null}>
-            <FolderChangeStatus
-              folder={folderCopy}
-              changed={folderWatch.changed}
-              saved={saveState === 'saved'}
-              onDismiss={folderWatch.dismiss}
-              onReopen={onReopenFolder}
-              onExport={exportOffering}
-            />
-          </Suspense>
-        )}
-      </>
-    ),
-    saveState: saveWords === null ? (
-      <LazyBoundary label={null}><HostedSaveNotice session={session} localSaving={saveState === 'saving'} /></LazyBoundary>
-    ) : <SaveIndicator state={saveState} words={saveWords} onExport={exportNow} />,
-    progress: { target, setTarget: saveTarget, saveState, saveWords, exportBackup: exportNow },
-    search: {
-      state,
-      activeDocId: view.activeDocId,
-      openNode: (nodeId) => {
-        const node = nodeById(state, nodeId);
-        if (node === undefined) return;
-        selectNode(session, nodeId);
-        setPanel(null);
-        if (node.type !== 'document') {
-          showCenter('corkboard');
-          return;
-        }
-        setCenter('editor');
-        if (mediaKindOf(node) === null) setFocusDocId(nodeId);
-      },
-      openCodexEntry,
-      openSettings: setSettingsSection,
-      openAgent: (text) => {
-        openAgent();
-        if (text !== null) setAgentDraft({ text });
-      },
-      openSceneInfo: openSynopsis,
-    },
-  };
+    message,
+    folderSaving,
+    reviewRunning: session.coherenceReview.snapshot().kind === 'running',
+    folderWatch,
+    hosted,
+    setFocusMode,
+    revealRail,
+    dismissMessage,
+    folderCopy,
+    onReopenFolder,
+    onReopenAccount,
+    saveState,
+    saveWords,
+    saveTarget,
+    setSettingsSection,
+    setAgentDraft,
+    setFocusDocId,
+    target,
+  });
 
   return (
     <ReportContext.Provider value={report}>
@@ -780,7 +645,7 @@ export function Workspace({
 
         {leaveDialog}
 
-        {sweepDialog}
+        {bundle.sweepDialog}
 
         {exporting ? (
           <LazyBoundary label={t`the export dialog`}>
@@ -793,7 +658,7 @@ export function Workspace({
         <FolderSaveQuestions folderSave={folderSave} />
 
         {saveState === 'conflict' ? (
-          <StaleTabNotice stop={session.tabStop()} onExport={exportNow} onReload={() => window.location.reload()} />
+          <StaleTabNotice stop={session.tabStop()} onExport={bundle.exportNow} onReload={() => window.location.reload()} />
         ) : null}
 
         {settingsSection !== null ? (
