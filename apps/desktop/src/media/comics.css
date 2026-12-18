@@ -157,10 +157,6 @@
   letter-spacing: 0.2px;
 }
 
-.comic-balloon-text.is-italic {
-  font-style: italic;
-}
-
 .comic-notice {
   margin: 4px 0;
   padding: 6px 8px;
