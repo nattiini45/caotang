@@ -4217,7 +4217,7 @@ msgstr "Active-time limit (minutes)"
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/ActivityPanel.tsx
 #: apps/desktop/src/components/shell/center-views.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
@@ -4517,7 +4517,8 @@ msgstr "After loading this skill, the agent can read text files under references
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #: apps/desktop/src/app/activity-model.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/shell/modern/binder-sidebar.tsx
 #: apps/desktop/src/components/shell/modern/companion.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
@@ -4913,7 +4914,7 @@ msgstr "AO3 safety"
 
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 msgid "Appearance"
 msgstr "Appearance"
@@ -5042,7 +5043,7 @@ msgstr "Ask me again"
 #. Interpolated values: calls
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
 #: apps/desktop/src/components/RecurringTasks.tsx
 msgid "Ask the agent"
 msgstr "Ask the agent"
@@ -5053,7 +5054,7 @@ msgid "Ask the agent ({shortcut})"
 msgstr "Ask the agent ({shortcut})"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/results.ts
 msgid "Ask the agent: “{text}”"
 msgstr "Ask the agent: “{text}”"
 
@@ -5474,7 +5475,7 @@ msgstr "Beyond the {limit}-document scope limit. Split the scope."
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/binder-sidebar.tsx
@@ -5508,7 +5509,7 @@ msgstr "Binder footer"
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Board"
@@ -6662,7 +6663,7 @@ msgstr "Closing this tab loses these changes."
 #. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/CommandComposer.tsx
 #: apps/desktop/src/components/InspectorSections.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
@@ -6733,7 +6734,7 @@ msgid "Codex view"
 msgstr "Codex view"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Coherence"
 msgstr "Coherence"
 
@@ -6861,7 +6862,7 @@ msgstr "Command name"
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #. Slash command replies. Interpolated values: id and name are a context layer's key and name, tokens and budget are token counts, budgetNote is the budget phrase, topic is a command name, drop is a dropped layer, number and arg are turn numbers.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/app/slash-model.ts
 #: apps/desktop/src/components/CommandComposer.tsx
 msgid "Commands"
@@ -7003,7 +7004,7 @@ msgid "Contents: {title}"
 msgstr "Contents: {title}"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Context"
 msgstr "Context"
 
@@ -7325,7 +7326,7 @@ msgstr "Dark theme"
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Data"
 msgstr "Data"
@@ -8881,7 +8882,7 @@ msgid "Extension turned on or off"
 msgstr "Extension turned on or off"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Extensions"
 msgstr "Extensions"
 
@@ -9133,7 +9134,7 @@ msgstr "Finding status changed"
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/integrity-model.ts
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/FindingsPanel.tsx
 #: apps/desktop/src/components/InspectorDialogue.tsx
 #: apps/desktop/src/components/shell/center-views.tsx
@@ -9457,7 +9458,7 @@ msgid "Give the skill a name."
 msgstr "Give the skill a name."
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Go to"
 msgstr "Go to"
 
@@ -9637,7 +9638,7 @@ msgid "Hook saved"
 msgstr "Hook saved"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Hooks"
 msgstr "Hooks"
 
@@ -10442,7 +10443,7 @@ msgid "Intentional"
 msgstr "Intentional"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
 msgid "Interface"
 msgstr "Interface"
 
@@ -11541,7 +11542,7 @@ msgid "Macro saved"
 msgstr "Macro saved"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Macros"
 msgstr "Macros"
 
@@ -11712,7 +11713,7 @@ msgstr "May skip approval in Ask mode for any native tool inside “{title}”"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #: apps/desktop/src/app/narrow-model.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "MCP & tools"
 msgstr "MCP & tools"
 
@@ -12145,7 +12146,8 @@ msgstr "Never: one segment"
 #. Modern interface, the + New menu in the top ornament.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/shell/modern/new-menu.tsx
 msgid "New"
@@ -13703,7 +13705,7 @@ msgid "Opens in a new tab"
 msgstr "Opens in a new tab"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/results.ts
 msgid "Opens the agent with this in the Intent box. Nothing is sent until you send it."
 msgstr "Opens the agent with this in the Intent box. Nothing is sent until you send it."
 
@@ -14101,7 +14103,7 @@ msgstr "Picture: {text}"
 #. The picture board. Interpolated values: title is a picture's caption or file name, a writer's own text; count and total are numbers.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/InspectorPictures.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
@@ -14663,7 +14665,7 @@ msgid "Provider default"
 msgstr "Provider default"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Providers"
 msgstr "Providers"
 
@@ -15190,7 +15192,7 @@ msgid "Recent project folders"
 msgstr "Recent project folders"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Recent scenes"
 msgstr "Recent scenes"
 
@@ -16704,7 +16706,7 @@ msgstr "Scene headings"
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
 #: apps/desktop/src/components/shell/center-views.tsx
 #: apps/desktop/src/components/shell/modern/scene-info.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
@@ -16722,7 +16724,7 @@ msgid "Scene status"
 msgstr "Scene status"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Scenes and folders"
 msgstr "Scenes and folders"
 
@@ -17176,7 +17178,7 @@ msgstr "Setting the synopsis of “{doc}”"
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
 #: apps/desktop/src/app/integrity-model.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/app/shell-actions.ts
 #: apps/desktop/src/components/Home.tsx
 #: apps/desktop/src/components/LazySettings.tsx
@@ -17391,7 +17393,7 @@ msgid "Sibling scenes overlap in time"
 msgstr "Sibling scenes overlap in time"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
 msgid "Sidebar"
 msgstr "Sidebar"
 
@@ -17696,7 +17698,7 @@ msgstr "Source: {source}"
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 msgid "Sources"
@@ -18191,7 +18193,7 @@ msgstr "Sweep unused files…"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
 msgid "Switch to the Classic interface"
 msgstr "Switch to the Classic interface"
 
@@ -21958,7 +21960,7 @@ msgstr "Timed segments"
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 msgid "Timeline"
@@ -22084,7 +22086,7 @@ msgstr "Total runtime"
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/shell/center-views.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 msgid "Trace"
@@ -22478,7 +22480,7 @@ msgstr "Untimed"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Obsidian import. Interpolated values: file (the file's name), count (pictures), size (megabytes)
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/matches.ts
 #: apps/desktop/src/import-preview/obsidian-source.ts
 #: apps/desktop/src/import-preview/screenplay-tree.ts
 msgid "Untitled"
@@ -22737,7 +22739,7 @@ msgstr "Vendor seed"
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/items.ts
 #: apps/desktop/src/components/shell/modern/bottom-ornament.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 msgid "View"
@@ -23170,7 +23172,7 @@ msgid "Window"
 msgstr "Window"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Windows"
 msgstr "Windows"
 
@@ -23261,7 +23263,7 @@ msgstr "World history"
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #: apps/desktop/src/app/native-os.ts
 #: apps/desktop/src/app/new-menu.ts
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 msgid "Write"
 msgstr "Write"
@@ -23332,7 +23334,7 @@ msgid "Writer's standing requests"
 msgstr "Writer's standing requests"
 
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
-#: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/app/palette-model/labels.ts
 msgid "Writing"
 msgstr "Writing"
 
