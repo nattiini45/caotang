@@ -5,38 +5,12 @@
  * The desktop release cannot run here (there is no desktop shell yet), so these tests hold the parts the application and the later
  * switch-on rely on.
  */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-
-const root = resolve(__dirname, '..');
-const read = (path: string): string => readFileSync(resolve(root, path), 'utf8').split('\r\n').join('\n');
-/** Text with its markup removed and its whitespace collapsed, as a reader sees it. */
-function plain(html: string): string {
-  // A character scan rather than a tag-stripping regex: everything from a '<' to the next '>' is markup, and so is a '<' left open.
-  let text = '';
-  let inTag = false;
-  for (const char of html) {
-    if (char === '<') inTag = true;
-    else if (char === '>' && inTag) inTag = false;
-    else if (!inTag) text += char;
-  }
-  return text.replace(/\s+/g, ' ');
-}
+import { jobBlock, plainText as plain, repoFile as read } from './support/repo.js';
 
 const REQUIRED = 'Free code signing provided by SignPath.io, certificate by SignPath Foundation';
 const PRIVACY =
   'will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it';
-
-/** The text of one top-level job of a workflow, from its `  id:` line to the next job (or the end). */
-function jobBlock(workflow: string, id: string): string {
-  const jobs = workflow.slice(workflow.indexOf('\njobs:\n'));
-  const start = new RegExp(`^ {2}${id}:\\s*$`, 'm').exec(jobs);
-  if (!start) throw new Error(`workflow has no top-level ${id} job`);
-  const from = start.index + start[0].length;
-  const next = /^ {2}[A-Za-z0-9_-]+:\s*$/m.exec(jobs.slice(from));
-  return jobs.slice(start.index, next ? from + next.index : jobs.length);
-}
 
 describe('the code signing policy', () => {
   const site = read('site/index.html');

@@ -1,23 +1,9 @@
 /** The stable required status must wait for every Node and browser acceptance gate. */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-
-const root = resolve(__dirname, '..');
-const read = (path: string): string => readFileSync(resolve(root, path), 'utf8').split('\r\n').join('\n');
-
-function jobBlock(workflow: string, id: string): string {
-  const jobsStart = workflow.indexOf('\njobs:\n');
-  if (jobsStart < 0) throw new Error('workflow has no jobs block');
-  const jobs = workflow.slice(jobsStart);
-  const start = new RegExp(`^ {2}${id}:\\s*$`, 'm').exec(jobs);
-  if (!start) throw new Error(`workflow has no top-level ${id} job`);
-  const blockStart = start.index;
-  const next = /^ {2}[A-Za-z0-9_-]+:\s*$/m.exec(jobs.slice(blockStart + start[0].length));
-  const blockEnd = next ? blockStart + start[0].length + next.index : jobs.length;
-  return jobs.slice(blockStart, blockEnd);
-}
+import { jobBlock, repoFile as read, repoRoot as root } from './support/repo.js';
 
 /**
  * The suites `CAOTANG_SKIP_WORKER_SUITES` leaves out, each of which runs its cases through a Miniflare Worker runtime: too slow for

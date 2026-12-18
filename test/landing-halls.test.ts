@@ -6,12 +6,8 @@
  * names and starters, and to the one explicit list of halls that are in Preview — the tag comes off in the change that takes an id out
  * of that list, so the page and the app never disagree about how finished a hall is.
  */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-
-const root = resolve(__dirname, '..');
-const read = (path: string): string => readFileSync(resolve(root, path), 'utf8').split('\r\n').join('\n');
+import { plainText as plain, repoFile as read } from './support/repo.js';
 
 /** Study and Professional ship marked Preview until H-11d, when citations and the sources shelf land (halls.md §8). */
 const PREVIEW = new Set(['study', 'professional']);
@@ -26,18 +22,6 @@ interface HallIndex {
 
 const page = read('site/index.html');
 const { halls } = JSON.parse(read('apps/desktop/public/halls/index.json')) as HallIndex;
-
-/** Text with its markup removed and its whitespace collapsed, as a reader sees it. */
-function plain(html: string): string {
-  let text = '';
-  let inTag = false;
-  for (const char of html) {
-    if (char === '<') inTag = true;
-    else if (char === '>' && inTag) inTag = false;
-    else if (!inTag) text += char;
-  }
-  return text.replace(/\s+/g, ' ').trim();
-}
 
 const TAG = '<span class="tag">Preview</span>';
 
