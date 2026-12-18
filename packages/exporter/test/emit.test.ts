@@ -48,20 +48,15 @@ describe('name reservation', () => {
     expect(emitter.reserve('Book', 'md')).toBe('exports/Book-3.md');
   });
 
-  it('respects a file already in exports/ from an earlier session', async () => {
+  it.each([
+    ['respects a file already in exports/ from an earlier session', 'exports/Book.md', 'Book', 'md', 'exports/Book-2.md'],
+    ['respects a file already in exports/ under a different case — a synced folder cannot hold both', 'exports/Post.html', 'post', 'html', 'exports/post-2.html'],
+  ] as const)('%s', async (_title, existing, name, extension, expected) => {
     const fs = new MemoryArtifactFs();
-    fs.putFile('exports/Book.md', 'old');
+    fs.putFile(existing, 'old');
     const emitter = createEmitter({ artifacts: fs });
     await emitter.ready();
-    expect(emitter.reserve('Book', 'md')).toBe('exports/Book-2.md');
-  });
-
-  it('respects a file already in exports/ under a different case — a synced folder cannot hold both', async () => {
-    const fs = new MemoryArtifactFs();
-    fs.putFile('exports/Post.html', 'old');
-    const emitter = createEmitter({ artifacts: fs });
-    await emitter.ready();
-    expect(emitter.reserve('post', 'html')).toBe('exports/post-2.html');
+    expect(emitter.reserve(name, extension)).toBe(expected);
   });
 
   it('respects a binary file in the byte binding, which the string folder cannot see', async () => {

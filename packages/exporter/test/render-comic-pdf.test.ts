@@ -8,7 +8,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { PDFNumber} from 'pdf-lib';
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 import { describe, expect, it, vi } from 'vitest';
 
 import { pageGeometry } from '@caotang/comic';
@@ -23,6 +23,7 @@ import {
 
 import { drawComicPdf, type ComicPdfBook, type ComicPdfInput } from '../src/render-comic-pdf.js';
 import { LTR_BOOK, RTL_BOOK, mixedPage, readPicture, sixPanelPage, ART_JPEG, ART_LANDSCAPE, ART_PORTRAIT } from './comic-pdf-fixture.js';
+import { pageContent } from './pdf-read.js';
 
 const AT = new Date(Date.UTC(2026, 9, 30, 12, 0, 0));
 const MM = 72 / 25.4;
@@ -81,11 +82,7 @@ async function imageObjects(bytes: Uint8Array): Promise<ImageObject[]> {
 /** The decoded content stream of each page, as text: the operators a page was drawn with. */
 async function contentsOf(bytes: Uint8Array): Promise<string[]> {
   const doc = await PDFDocument.load(bytes);
-  return doc.getPages().map((page) => {
-    const contents = page.node.Contents();
-    const streams = contents instanceof PDFArray ? contents.asArray().map((ref) => doc.context.lookup(ref)) : [contents];
-    return streams.map((stream) => Buffer.from(decodePDFRawStream(stream as PDFRawStream).decode()).toString('latin1')).join('\n');
-  });
+  return doc.getPages().map((_, index) => pageContent(doc, index));
 }
 
 async function pdfjs() {

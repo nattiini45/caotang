@@ -8,11 +8,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectState } from '@caotang/store';
 import { loadArabicFontInNode, loadCjkFontInNode, loadEmojiFontInNode, loadHebrewFontInNode } from '@caotang/pdf-fonts/node-loader';
-import { PDFDocument, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
+import { PDFDocument } from 'pdf-lib';
 import { EXPORT_MIME, isBinaryFormat, isMediaFormat, MediaRefusedError } from '../src/index.js';
 import { holdRecipe, mediaRig, okValue, type ExporterRig } from './rig.js';
 import { drawnWords } from './rtl-text.js';
 import { MEDIA_IDS, PROJECT_NAME, makeMediaProject } from './media-fixture.js';
+import { actualTextsOf, pageContent } from './pdf-read.js';
 
 /** The media rig (`rig.ts`) with a byte store and the CJK, emoji, Arabic and Hebrew fonts. */
 function rig(options: { bytes?: boolean; state?: ProjectState; fonts?: boolean; language?: string; rtlFonts?: boolean } = {}): ExporterRig {
@@ -111,11 +112,7 @@ describe('pdf — through the §4 API', () => {
 /** Every page's content stream of a file, read back with pdf-lib, which also proves the file parses. */
 async function contentOf(bytes: Uint8Array): Promise<string> {
   const doc = await PDFDocument.load(bytes);
-  const streams = doc.getPages().flatMap((page) => {
-    const contents = page.node.Contents();
-    return contents instanceof PDFRawStream ? [contents] : [];
-  });
-  return streams.map((stream) => new TextDecoder().decode(decodePDFRawStream(stream).decode())).join('\n');
+  return doc.getPages().map((_, index) => pageContent(doc, index)).join('\n');
 }
 
 /** The Arabic and Hebrew words of a file's pages as a reader copies them (rtl-text.ts). */
@@ -123,12 +120,6 @@ async function copiedWords(bytes: Uint8Array): Promise<string[]> {
   const pdf = await PDFDocument.load(bytes);
   return pdf.getPages().flatMap((_, index) => drawnWords(pdf, undefined, index));
 }
-
-/** The `/ActualText` strings of a content stream, in the order they are written. */
-const actualTexts = (content: string): string[] =>
-  [...content.matchAll(/\/ActualText <FEFF([0-9A-F]*)>/g)].map((match) =>
-    String.fromCharCode(...(match[1]?.match(/.{4}/g) ?? []).map((hex) => parseInt(hex, 16))),
-  );
 
 describe('pdf — Arabic and Hebrew', () => {
   const body = 'INT. غرفة - NIGHT\n\n@سارة\n(بهدوء)\nمرحبا Bob، هل رأيت الفيلم؟\n\n@דוד\n(בשקט)\nשלום עולם, מה שלומך?';
@@ -150,7 +141,7 @@ describe('pdf — Arabic and Hebrew', () => {
     // Read back with pdf-lib: the file parses, and each word is glyphs in visual order whose ToUnicode texts, last drawn first,
     // are its logical text. The brackets of the parentheticals are the one thing marked content still carries: a mirrored "(".
     const content = await contentOf(bytes);
-    expect(actualTexts(content).filter((text) => /[\u0590-\u06ff]/.test(text))).toEqual([]);
+    expect(actualTextsOf(content).filter((text) => /[\u0590-\u06ff]/.test(text))).toEqual([]);
     const copied = await copiedWords(bytes);
     for (const word of ['غرفة', 'سارة', 'بهدوء', 'مرحبا', 'رأيت', 'דוד', 'בשקט', 'שלום', 'עולם', 'שלומך']) expect(copied, word).toContain(word);
   });

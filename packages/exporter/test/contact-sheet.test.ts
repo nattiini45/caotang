@@ -9,9 +9,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
+import { PDFDict, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
-import { unzlibSync } from 'fflate/browser';
 import {
   createActivityLog,
   createIdempotencyCache,
@@ -43,11 +42,13 @@ import {
   type PictureTranscoder,
 } from '../src/index.js';
 import { transcodePictureInNode } from '../src/picture-transcoder-node.js';
+import { splitRendered } from '../src/emit.js';
 import { fallbackNeeds } from '../src/render-contact-sheet.js';
 import { PNG_1X1 } from './epub-fixtures.js';
 import { webpFixture, type WebpFixture } from './webp-fixtures.js';
 import { COMPILED_AT } from './fixture.js';
-import { ASSET_FILE, ASSET_ID, ASSETS, MEDIA_IDS, OPENED, PROJECT_NAME, makeMediaProject } from './media-fixture.js';
+import { ASSET_FILE, ASSET_ID, ASSETS, MEDIA_IDS, OPENED, PROJECT_NAME, makeMediaProject, withAction } from './media-fixture.js';
+import { actualTextsOf, embeddedFontFiles, hexOf, pageContent, toUnicodeEntries, toUnicodeText } from './pdf-read.js';
 
 const A4 = { width: 595.28, height: 841.89 };
 const LETTER = { width: 612, height: 792 };
@@ -101,65 +102,47 @@ async function compileSheet(exporter: ExporterService, selection: string[] = ['m
 }
 
 /**
+ * A media project's command bus over a real exporter writing to `written`, for the tests that drive `recipe.save`
+ * and `export.compile` themselves, as the writer's click does. Each call takes an explicit command id.
+ */
+function sheetBus() {
+  const state = makeMediaProject();
+  const written = new Map<string, Uint8Array>();
+  const clock = { now: () => COMPILED_AT };
+  const bytes: ByteArtifacts = {
+    writeBytes: async (path, data) => void written.set(path, data),
+    removeBytes: async (path) => void written.delete(path),
+  };
+  const exporter = createExporter({
+    readState: () => state,
+    artifacts: new MemoryArtifactFs(),
+    bytes,
+    clock,
+    assets: () => ASSETS,
+    readAsset: async () => PNG_1X1,
+  });
+  const registry = createProjectCommandRegistry({ clock, exporter: exporter.commandPort() });
+  const undo = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
+  const bus: BusContext<ProjectState> = {
+    state,
+    view: createViewState(),
+    read: () => state,
+    undo,
+    log: createActivityLog(),
+    idempotency: createIdempotencyCache(),
+    notify: () => {},
+  };
+  const run = (name: Command['name'], params: Record<string, unknown>, id: string) =>
+    execute({ id, name, params, issuedBy: 'user', createdAt: COMPILED_AT } as Command, bus, registry);
+  return { state, written, exporter, undo, run };
+}
+
+/**
  * How many pictures the file embeds: each is one image XObject, however many cards draw it. A PNG with transparency also
  * carries its alpha as a second image (its soft mask), which is not a picture of its own, so masks are not counted.
  */
 function imageCount(pdf: PDFDocument): number {
-  const images = pdf.context
-    .enumerateIndirectObjects()
-    .filter(([, object]) => object instanceof PDFRawStream && object.dict.get(PDFName.of('Subtype')) === PDFName.of('Image'));
-  const masks = new Set(images.map(([, object]) => String((object as PDFRawStream).dict.get(PDFName.of('SMask')))));
-  return images.filter(([ref]) => !masks.has(String(ref))).length;
-}
-
-/** The embedded font programs (FontFile2 streams) in the file, decompressed. Helvetica is built in, so it has none. */
-function embeddedFontFiles(pdf: PDFDocument): Uint8Array[] {
-  const files: Uint8Array[] = [];
-  for (const [, object] of pdf.context.enumerateIndirectObjects()) {
-    if (!(object instanceof PDFDict) || object.get(PDFName.of('Type')) !== PDFName.of('FontDescriptor')) continue;
-    const ref = object.get(PDFName.of('FontFile2'));
-    const stream = ref === undefined ? undefined : pdf.context.lookup(ref);
-    if (stream instanceof PDFRawStream) files.push(inflated(stream));
-  }
-  return files;
-}
-
-function inflated(stream: PDFRawStream): Uint8Array {
-  return stream.dict.get(PDFName.of('Filter')) === PDFName.of('FlateDecode') ? unzlibSync(stream.contents) : stream.contents;
-}
-
-/**
- * The text the file's ToUnicode maps hold: what a PDF reader extracts when it copies or searches the text set in the
- * fallback font. pdf-lib writes one `bfrange`/`bfchar` entry per glyph with its UTF-16 code units in hex.
- */
-function toUnicodeText(pdf: PDFDocument): string {
-  let text = '';
-  for (const [, object] of pdf.context.enumerateIndirectObjects()) {
-    if (!(object instanceof PDFDict) || object.get(PDFName.of('Subtype')) !== PDFName.of('Type0')) continue;
-    const ref = object.get(PDFName.of('ToUnicode'));
-    const stream = ref === undefined ? undefined : pdf.context.lookup(ref);
-    if (!(stream instanceof PDFRawStream)) continue;
-    const cmap = new TextDecoder().decode(inflated(stream));
-    for (const match of cmap.matchAll(/<[0-9a-fA-F]+>\s*<([0-9a-fA-F]+)>/g)) {
-      const hex = match[1] ?? '';
-      const units: number[] = [];
-      for (let i = 0; i + 4 <= hex.length; i += 4) units.push(parseInt(hex.slice(i, i + 4), 16));
-      // pdf-lib maps .notdef to U+FFFF, which is no character of the text.
-      if (hex.toUpperCase() !== 'FFFF') text += String.fromCharCode(...units);
-    }
-  }
-  return text;
-}
-
-/** One page's content stream, decompressed, as text. */
-function pageContent(pdf: PDFDocument, index: number): string {
-  const contents = pdf.getPage(index).node.Contents();
-  const streams = contents instanceof PDFArray ? contents.asArray().map((ref) => pdf.context.lookup(ref)) : [contents];
-  return streams.map((stream) => (stream instanceof PDFRawStream ? new TextDecoder('latin1').decode(inflated(stream)) : '')).join('\n');
-}
-
-function hexOf(text: string): string {
-  return [...text].map((char) => (char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(2, '0')).join('');
+  return embeddedPictures(pdf).length;
 }
 
 /** A loader over a package's font file that counts its calls. */
@@ -172,18 +155,6 @@ function countingLoader(read: FontLoader = loadCjkFontInNode): { load: FontLoade
     },
     calls: () => calls,
   };
-}
-
-function withAction(action: string, imageAlt?: string): ProjectState {
-  const state = makeMediaProject();
-  addShotNode(state, {
-    parentId: MEDIA_IDS.shots,
-    title: 'World',
-    id: 'n_WORLD00001',
-    now: OPENED,
-    stored: { action, ...(imageAlt === undefined ? {} : { imageAlt }) },
-  });
-  return state;
 }
 
 /** A project whose one storyboard holds `count` shots, with no pictures. */
@@ -199,6 +170,11 @@ function manyShots(count: number): ProjectState {
     });
   }
   return state;
+}
+
+/** The first planned card that shows a picture, as the picture sheet lays it out with its pictures drawn. */
+function firstPictureCard() {
+  return planContactSheet(makeMediaProject(), ['manuscript'], () => ({ drawn: true })).plan.pages[0]?.cards.find((placed) => placed.hasImage);
 }
 
 describe('contact-sheet-pdf — the storyboard as a PDF of shot cards', () => {
@@ -260,7 +236,7 @@ describe('contact-sheet-pdf — the storyboard as a PDF of shot cards', () => {
     expect(imageCount(pdf)).toBe(0);
     expect(result.log.notes).toContain(`contact sheet: image ${ASSET_ID} could not be read (the disk was unplugged), so its cards show the caption`);
     // The card whose picture failed shows its caption, and the other cards are drawn as ever.
-    const card = planContactSheet(makeMediaProject(), ['manuscript'], () => ({ drawn: true })).plan.pages[0]?.cards.find((placed) => placed.hasImage);
+    const card = firstPictureCard();
     const caption = card?.placeholder?.text ?? card?.fallback.text ?? '';
     expect(caption).not.toBe('');
     expect(pageContent(pdf, 0)).toContain(`<${hexOf(caption)}> Tj`);
@@ -371,58 +347,26 @@ describe('the page size: A4 or Letter (storyboard.md §6)', () => {
     expect(output.notes).toContain('contact sheet: 2 pages of 12 shots each, Letter');
     const render = output.files[0]?.bytes;
     if (render === undefined) throw new Error('the contact sheet has no render');
-    const rendered = await render();
-    const bytes = typeof rendered === 'object' && !(rendered instanceof Uint8Array) && !('skip' in rendered) ? rendered.contents : rendered;
-    const pdf = await PDFDocument.load(bytes as Uint8Array);
+    const bytes = splitRendered(await render()).contents as Uint8Array;
+    const pdf = await PDFDocument.load(bytes);
     expect(pdf.getPageCount()).toBe(2);
     expect(pdf.getPage(1).getSize()).toEqual(LETTER);
   });
 
   it('takes the page size from a saved recipe through the bus, writes the PDF to exports/, and undo removes it', async () => {
-    const state = makeMediaProject();
-    const fs = new MemoryArtifactFs();
-    const written = new Map<string, Uint8Array>();
-    const bytes: ByteArtifacts = {
-      writeBytes: async (path, data) => void written.set(path, data),
-      removeBytes: async (path) => void written.delete(path),
-    };
-    const clock = { now: () => COMPILED_AT };
-    const exporter = createExporter({
-      readState: () => state,
-      artifacts: fs,
-      bytes,
-      clock,
-      assets: () => ASSETS,
-      readAsset: async () => PNG_1X1,
-    });
+    const { state, exporter, written, undo, run } = sheetBus();
     await exporter.ready();
-    const registry = createProjectCommandRegistry({ clock, exporter: exporter.commandPort() });
-    const undo = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-    const bus: BusContext<ProjectState> = {
-      state,
-      view: createViewState(),
-      read: () => state,
-      undo,
-      log: createActivityLog(),
-      idempotency: createIdempotencyCache(),
-      notify: () => {},
-    };
-    let serial = 0;
-    const run = (name: Command['name'], params: Record<string, unknown>) => {
-      serial += 1;
-      return execute({ id: `cmd_SHEET${String(serial).padStart(6, '0')}`, name, params, issuedBy: 'user', createdAt: COMPILED_AT } as Command, bus, registry);
-    };
 
     const saved = run('recipe.save', {
       name: 'Letter sheets',
       includeRootIds: [MEDIA_IDS.shots],
       format: 'contact-sheet-pdf',
       options: { pageSize: 'Letter' },
-    });
+    }, 'cmd_SHEET000001');
     expect(saved.ok).toBe(true);
     expect(state.manifest.recipes?.find((recipe) => recipe.name === 'Letter sheets')?.options).toEqual({ pageSize: 'Letter' });
 
-    const compiled = run('export.compile', { format: 'contact-sheet-pdf', recipeName: 'Letter sheets' });
+    const compiled = run('export.compile', { format: 'contact-sheet-pdf', recipeName: 'Letter sheets' }, 'cmd_SHEET000002');
     expect(compiled.ok).toBe(true);
     await exporter.idle();
     expect(exporter.failures()).toEqual([]);
@@ -441,29 +385,8 @@ describe('the page size: A4 or Letter (storyboard.md §6)', () => {
   });
 
   it('refuses a page size that is not A4 or Letter at validate', () => {
-    const state = makeMediaProject();
-    const clock = { now: () => COMPILED_AT };
-    const registry = createProjectCommandRegistry({ clock });
-    const bus: BusContext<ProjectState> = {
-      state,
-      view: createViewState(),
-      read: () => state,
-      undo: createUndoStore({ dispatch: (command) => execute(command, bus, registry) }),
-      log: createActivityLog(),
-      idempotency: createIdempotencyCache(),
-      notify: () => {},
-    };
-    const outcome = execute(
-      {
-        id: 'cmd_SHEETBAD001',
-        name: 'recipe.save',
-        params: { name: 'Odd', includeRootIds: ['manuscript'], format: 'contact-sheet-pdf', options: { pageSize: 'A3' } },
-        issuedBy: 'user',
-        createdAt: COMPILED_AT,
-      } as Command,
-      bus,
-      registry,
-    );
+    const { run } = sheetBus();
+    const outcome = run('recipe.save', { name: 'Odd', includeRootIds: ['manuscript'], format: 'contact-sheet-pdf', options: { pageSize: 'A3' } }, 'cmd_SHEETBAD001');
     expect(outcome.ok).toBe(false);
     expect(!outcome.ok && outcome.error.message).toContain('params.options.pageSize must be one of A4, Letter');
   });
@@ -488,8 +411,7 @@ describe('the paper sheet: blank numbered frames to draw in (storyboard.md §6, 
     });
     const render = output.files[0]?.bytes;
     if (render === undefined) throw new Error('the contact sheet has no render');
-    const rendered = await render();
-    const bytes = (typeof rendered === 'object' && !(rendered instanceof Uint8Array) && !('skip' in rendered) ? rendered.contents : rendered) as Uint8Array;
+    const bytes = splitRendered(await render()).contents as Uint8Array;
     return { output, bytes, pdf: await PDFDocument.load(bytes) };
   }
 
@@ -565,30 +487,8 @@ describe('the paper sheet: blank numbered frames to draw in (storyboard.md §6, 
   });
 
   it('takes the option from a saved recipe through the bus, and the written PDF holds frames and no picture', async () => {
-    const state = makeMediaProject();
-    const written = new Map<string, Uint8Array>();
-    const clock = { now: () => COMPILED_AT };
-    const exporter = createExporter({
-      readState: () => state,
-      artifacts: new MemoryArtifactFs(),
-      bytes: { writeBytes: async (path, data) => void written.set(path, data), removeBytes: async (path) => void written.delete(path) },
-      clock,
-      assets: () => ASSETS,
-      readAsset: async () => PNG_1X1,
-    });
+    const { state, exporter, written, run } = sheetBus();
     await exporter.ready();
-    const registry = createProjectCommandRegistry({ clock, exporter: exporter.commandPort() });
-    const bus: BusContext<ProjectState> = {
-      state,
-      view: createViewState(),
-      read: () => state,
-      undo: createUndoStore({ dispatch: (command) => execute(command, bus, registry) }),
-      log: createActivityLog(),
-      idempotency: createIdempotencyCache(),
-      notify: () => {},
-    };
-    const run = (name: Command['name'], params: Record<string, unknown>, id: string) =>
-      execute({ id, name, params, issuedBy: 'user', createdAt: COMPILED_AT } as Command, bus, registry);
 
     expect(
       run('recipe.save', { name: 'Draw here', includeRootIds: [MEDIA_IDS.shots], format: 'contact-sheet-pdf', options: { paperFrames: true } }, 'cmd_PAPER0000001').ok,
@@ -807,24 +707,6 @@ describe('contact-sheet-pdf — text outside Latin script, in the Noto Sans Mono
   });
 });
 
-/** Each ToUnicode entry of the file's Type 0 fonts, decoded: the text one CID gives back when it is copied. */
-function toUnicodeEntries(pdf: PDFDocument): string[] {
-  const entries: string[] = [];
-  for (const [, object] of pdf.context.enumerateIndirectObjects()) {
-    if (!(object instanceof PDFDict) || object.get(PDFName.of('Subtype')) !== PDFName.of('Type0')) continue;
-    const ref = object.get(PDFName.of('ToUnicode'));
-    const stream = ref === undefined ? undefined : pdf.context.lookup(ref);
-    if (!(stream instanceof PDFRawStream)) continue;
-    for (const match of new TextDecoder().decode(inflated(stream)).matchAll(/<[0-9a-fA-F]+>\s*<([0-9a-fA-F]+)>/g)) {
-      const hex = match[1] ?? '';
-      const units: number[] = [];
-      for (let i = 0; i + 4 <= hex.length; i += 4) units.push(parseInt(hex.slice(i, i + 4), 16));
-      if (hex.toUpperCase() !== 'FFFF') entries.push(String.fromCharCode(...units));
-    }
-  }
-  return entries;
-}
-
 /** The CID strings shown in the emoji font on a page: the hex of each `Tj` set after a `/NotoEmoji… Tf`. */
 function emojiShows(pdf: PDFDocument, index: number): string[] {
   return [...pageContent(pdf, index).matchAll(/\/NotoEmoji\S* [\d.]+ Tf\s+[\d.-]+ [\d.-]+ Td\s+<([0-9A-F]*)> Tj/g)].map((match) => match[1] ?? '');
@@ -991,9 +873,7 @@ describe('contact-sheet-pdf — Devanagari, in Noto Sans Devanagari', () => {
 
   /** The `/ActualText` strings of the page, in the order they are drawn. */
   function actualTexts(pdf: PDFDocument): string[] {
-    return [...pageContent(pdf, 0).matchAll(/\/ActualText <FEFF([0-9A-F]*)>/g)].map((match) =>
-      String.fromCharCode(...(match[1]?.match(/.{4}/g) ?? []).map((hex) => parseInt(hex, 16))),
-    );
+    return actualTextsOf(pageContent(pdf, 0));
   }
 
   it('sets Hindi in the font, shaped, with each word as marked content, the typed text in the ToUnicode map, and no "?"', async () => {
@@ -1447,8 +1327,11 @@ describe('fallbackNeeds — what a sheet sets in the CJK font and in the emoji f
     return { cjk: [...cjk], emoji: [...emoji] };
   };
 
-  it('is empty for Latin text', () => {
-    expect(needs('abc 123.', '')).toEqual({ cjk: [], emoji: [] });
+  it.each([
+    ['is empty for Latin text', ['abc 123.', '']],
+    ['ignores control characters and the variation selector of text presentation', ['a\tb‪', 'a︎']],
+  ] as const)('%s', (_title, texts) => {
+    expect(needs(...texts)).toEqual({ cjk: [], emoji: [] });
   });
 
   it('takes the characters of CJK text, each once', () => {
@@ -1466,9 +1349,6 @@ describe('fallbackNeeds — what a sheet sets in the CJK font and in the emoji f
     expect(result.emoji).toEqual(['🕷']);
   });
 
-  it('ignores control characters and the variation selector of text presentation', () => {
-    expect(needs('a\tb‪', 'a︎')).toEqual({ cjk: [], emoji: [] });
-  });
 });
 
 describe('the emitter draws the plan it is given', () => {
@@ -1591,7 +1471,7 @@ describe('contact-sheet-pdf — WebP pictures', () => {
     expect(result.log.notes).toContain(
       `contact sheet: image ${ASSET_ID} could not be embedded (the WebP data could not be decoded), so its cards show the caption`,
     );
-    const card = planContactSheet(makeMediaProject(), ['manuscript'], () => ({ drawn: true })).plan.pages[0]?.cards.find((placed) => placed.hasImage);
+    const card = firstPictureCard();
     expect(pageContent(pdf, 0)).toContain(`<${hexOf(card?.placeholder?.text ?? card?.fallback.text ?? '')}> Tj`);
   });
 

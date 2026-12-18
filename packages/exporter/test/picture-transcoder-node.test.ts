@@ -27,24 +27,30 @@ function readPng(png: Uint8Array): { width: number; height: number; colorType: n
 }
 
 describe('encodePng', () => {
-  it('writes an RGB PNG for a picture with no transparent pixel, which pdf-lib reads back at its size', async () => {
-    const data = new Uint8Array([10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255, 100, 110, 120, 255, 130, 140, 150, 255, 160, 170, 180, 255]);
-    const png = encodePng({ width: 3, height: 2, data });
+  it.each([
+    [
+      'writes an RGB PNG for a picture with no transparent pixel, which pdf-lib reads back at its size',
+      3,
+      2,
+      2,
+      [10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255, 100, 110, 120, 255, 130, 140, 150, 255, 160, 170, 180, 255],
+      [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 0, 100, 110, 120, 130, 140, 150, 160, 170, 180],
+    ],
+    [
+      'writes an RGBA PNG when any pixel is transparent, keeping the alpha',
+      2,
+      2,
+      6,
+      [1, 2, 3, 0, 4, 5, 6, 128, 7, 8, 9, 255, 10, 11, 12, 255],
+      [0, 1, 2, 3, 0, 4, 5, 6, 128, 0, 7, 8, 9, 255, 10, 11, 12, 255],
+    ],
+  ] as const)('%s', async (_title, width, height, colorType, pixels, rows) => {
+    const png = encodePng({ width, height, data: new Uint8Array(pixels) });
     const read = readPng(png);
-    expect(read).toMatchObject({ width: 3, height: 2, colorType: 2 });
-    expect([...read.rows]).toEqual([0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 0, 100, 110, 120, 130, 140, 150, 160, 170, 180]);
+    expect(read).toMatchObject({ width, height, colorType });
+    expect([...read.rows]).toEqual(rows);
     const image = await (await PDFDocument.create()).embedPng(png);
-    expect([image.width, image.height]).toEqual([3, 2]);
-  });
-
-  it('writes an RGBA PNG when any pixel is transparent, keeping the alpha', async () => {
-    const data = new Uint8Array([1, 2, 3, 0, 4, 5, 6, 128, 7, 8, 9, 255, 10, 11, 12, 255]);
-    const png = encodePng({ width: 2, height: 2, data });
-    const read = readPng(png);
-    expect(read).toMatchObject({ width: 2, height: 2, colorType: 6 });
-    expect([...read.rows]).toEqual([0, 1, 2, 3, 0, 4, 5, 6, 128, 0, 7, 8, 9, 255, 10, 11, 12, 255]);
-    const image = await (await PDFDocument.create()).embedPng(png);
-    expect([image.width, image.height]).toEqual([2, 2]);
+    expect([image.width, image.height]).toEqual([width, height]);
   });
 });
 

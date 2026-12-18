@@ -33,6 +33,7 @@ import { createExporter, timelineCsv, timelineTable, TIMELINE_COLUMNS, type Byte
 import { processPictureInNode } from '../src/picture-process-node.js';
 import { prepareThumbnail, timelinePicturesOf } from '../src/timeline-pictures.js';
 import { COMPILED_AT, OPENED, PROJECT_NAME } from './fixture.js';
+import { okValue } from './rig.js';
 import { solidJpeg, solidPng } from './figure-fixtures.js';
 import { readRows } from './xlsx-read.js';
 
@@ -308,11 +309,6 @@ function rig(state: ProjectState, options: { readonly process?: ProcessPicture |
     return execute({ id: `cmd_TP${String(serial).padStart(6, '0')}`, name, params, issuedBy: 'user', createdAt: COMPILED_AT } as Command, bus, registry);
   };
   return { state, fs, bytes, reads, exporter, undo, run };
-}
-
-function okValue(outcome: Dispatch): ExecutionOutcome {
-  if (!outcome.ok) throw new Error(`refused: ${outcome.error.code}: ${outcome.error.message}`);
-  return outcome.value;
 }
 
 /** Saves a timeline-pdf recipe holding `options`, compiles it through `export.compile`, and returns the file and the log row's notes. */

@@ -43,12 +43,11 @@ describe('the title page date (exporter.md §4)', () => {
       expect(await titleDateAt('2026-10-14T00:30:00.000Z')).toBe('2026-10-13');
     });
 
-    it('is the 13th on the evening of the 13th, which is the UTC day too', async () => {
-      expect(await titleDateAt('2026-10-13T23:30:00.000Z')).toBe('2026-10-13');
-    });
-
-    it('is the 14th once the writer’s own day has turned, which is the UTC day as well', async () => {
-      expect(await titleDateAt('2026-10-14T11:30:00.000Z')).toBe('2026-10-14');
+    it.each([
+      ['is the 13th on the evening of the 13th, which is the UTC day too', '2026-10-13T23:30:00.000Z', '2026-10-13'],
+      ['is the 14th once the writer’s own day has turned, which is the UTC day as well', '2026-10-14T11:30:00.000Z', '2026-10-14'],
+    ] as const)('%s', async (_title, instant, expected) => {
+      expect(await titleDateAt(instant)).toBe(expected);
     });
   });
 

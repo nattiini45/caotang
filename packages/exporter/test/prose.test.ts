@@ -103,16 +103,14 @@ describe('footnotes (#271)', () => {
     expect(plainProse(parsed.notes.get('1') ?? [], '* * *')).toBe('The Marta.');
   });
 
-  it('a definition nothing refers to stays in the body as the text it is', () => {
-    const parsed = parseProse('Plain body.\n\n[^loose]: A stray note.');
+  it.each([
+    ['a definition nothing refers to stays in the body as the text it is', 'Plain body.\n\n[^loose]: A stray note.'],
+    ['a marker naming no note stays the marker text it is', 'A gap[^nowhere].'],
+    ['an unmarked note with a picture keeps the picture and its alt text', 'Body.\n\n[^loose]: See ![map](assets/x.png "A map").'],
+  ] as const)('%s', (_title, input) => {
+    const parsed = parseProse(input);
     expect(parsed.notes.size).toBe(0);
-    expect(plainProse(parsed.blocks, '* * *')).toBe('Plain body.\n\n[^loose]: A stray note.');
-  });
-
-  it('a marker naming no note stays the marker text it is', () => {
-    const parsed = parseProse('A gap[^nowhere].');
-    expect(parsed.notes.size).toBe(0);
-    expect(plainProse(parsed.blocks, '* * *')).toBe('A gap[^nowhere].');
+    expect(plainProse(parsed.blocks, '* * *')).toBe(input);
   });
 
   it('a note cited only by a note nothing refers to stays literal with it', () => {
@@ -133,12 +131,6 @@ describe('footnotes (#271)', () => {
     const parsed = parseProse('Late[^1] and later[^2].\n\n[^1]: One.\n\n[^2]: Two.');
     const text = plainProse(parsed.blocks, '* * *', 'placeholder', (noteId) => `[${noteId}]`);
     expect(text).toBe('Late[1] and later[2].');
-  });
-
-  it('an unmarked note with a picture keeps the picture and its alt text', () => {
-    const parsed = parseProse('Body.\n\n[^loose]: See ![map](assets/x.png "A map").');
-    expect(parsed.notes.size).toBe(0);
-    expect(plainProse(parsed.blocks, '* * *')).toBe('Body.\n\n[^loose]: See ![map](assets/x.png "A map").');
   });
 });
 

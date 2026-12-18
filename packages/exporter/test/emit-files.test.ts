@@ -69,14 +69,12 @@ describe('reserveGroup — a set of names is reserved together', () => {
     expect(placed).toEqual([{ name: 'Book.csv', mimeType: 'text/csv', path: 'exports/Book.csv' }]);
   });
 
-  it('refuses two files of one set with the same name, because the set could not be reserved without an overwrite', async () => {
+  it.each([
+    ['refuses two files of one set with the same name, because the set could not be reserved without an overwrite', ['Book.md', 'Book.md']],
+    ['refuses two names of one set that differ only in case — a synced folder holds just one of them', ['post.html', 'Post.html']],
+  ] as const)('%s', async (_title, names) => {
     const emitter = await ready(new MemoryArtifactFs());
-    expect(() => emitter.reserveGroup([{ name: 'Book.md' }, { name: 'Book.md' }])).toThrow('named two of its files the same');
-  });
-
-  it('refuses two names of one set that differ only in case — a synced folder holds just one of them', async () => {
-    const emitter = await ready(new MemoryArtifactFs());
-    expect(() => emitter.reserveGroup([{ name: 'post.html' }, { name: 'Post.html' }])).toThrow('named two of its files the same');
+    expect(() => emitter.reserveGroup(names.map((name) => ({ name })))).toThrow('named two of its files the same');
   });
 
   it('moves past a file that is already in exports/ under a different case', async () => {
