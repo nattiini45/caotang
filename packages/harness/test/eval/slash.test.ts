@@ -3,9 +3,10 @@
  * trace of its turn is that plan, step for step. The model is the mock provider; nothing here needs a key.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe } from 'vitest';
 
-import { evaluate, type Scenario } from '../../src/agent/eval.js';
+import type { Scenario } from '../../src/agent/eval.js';
+import { scenarioTests } from './scenario-suite.js';
 import { FRIEND, STORM, makeState } from '../fixtures.js';
 import { mockGateway } from '../agent/gateway.js';
 import { answer, prose, steps, transcript } from '../agent/scripts.js';
@@ -113,10 +114,5 @@ const scenarios: Scenario[] = [
 ];
 
 describe('slash commands in a turn', () => {
-  for (const scenario of scenarios) {
-    it(scenario.name, async () => {
-      const result = await evaluate(scenario);
-      expect(result.failures).toEqual([]);
-    });
-  }
+  scenarioTests(scenarios);
 });

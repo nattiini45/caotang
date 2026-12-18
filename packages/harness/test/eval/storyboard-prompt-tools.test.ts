@@ -13,6 +13,7 @@ import { addShotNode, addStoryboardFolder, isShotNode, setNodeKind, shotFieldOf 
 import { VIDEO_TEMPLATE_IDS } from '@caotang/video-prompt-pack';
 
 import { evaluate, type Scenario } from '../../src/agent/eval.js';
+import { scenarioTests } from './scenario-suite.js';
 import { parseDeriveReply } from '../../src/agent/storyboard-model.js';
 import { CHAPTER_ONE, FRIEND, OPENED, makeState } from '../fixtures.js';
 import { mockGateway } from '../agent/gateway.js';
@@ -149,12 +150,7 @@ const scenarios: Scenario[] = [
 ];
 
 describe('the storyboard and prompt-pack tools the agent drafts (storyboard.md §4, video-prompt-pack.md §6)', () => {
-  for (const scenario of scenarios) {
-    it(scenario.name, async () => {
-      const result = await evaluate(scenario);
-      expect(result.failures).toEqual([]);
-    });
-  }
+  scenarioTests(scenarios);
 
   // The scene checks of a derive need no proposal, so a prose scene or an empty one is refused before the derive's model call, in the
   // storyboard's words, and the planner is told them. A derive call made before the refusal would count one.

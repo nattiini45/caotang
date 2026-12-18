@@ -11,6 +11,7 @@ import { DEMO_INSTRUCTIONS, DEMO_INTENTS, DRAFT_PREFIX, demoScripts } from '@cao
 import { agentFileTexts, type ProjectState } from '@caotang/store';
 
 import { evaluate, type Scenario } from '../../src/agent/eval.js';
+import { scenarioTests } from './scenario-suite.js';
 import { modePolicy } from '../../src/agent/mode.js';
 import { makeState } from '../fixtures.js';
 import { mockGateway } from '../agent/gateway.js';
@@ -171,12 +172,7 @@ const scenarios: Scenario[] = [
 ];
 
 describe('the writer’s instructions and the agent’s memory in a turn', () => {
-  for (const scenario of scenarios) {
-    it(scenario.name, async () => {
-      const result = await evaluate(scenario);
-      expect(result.failures).toEqual([]);
-    });
-  }
+  scenarioTests(scenarios);
 
   it('the restore check reads the agent files: a note left behind would be a different project', () => {
     const before = agentFileTexts(withFiles().agentFiles);
