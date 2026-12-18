@@ -1,12 +1,34 @@
 /**
- * `@caotang/editor` — the editor's headless engine surface: the §3 schema, the §3.3 handler table,
- * `LossWarning`, §5's `DialectNotice` and load/save pair, §7's two-lane undo policy, and §4's
- * `EditorApi` seam with its projection map. Importing it must not require an engine, a DOM or a
- * store.
+ * `@caotang/editor` — the editor's headless engine surface.
  *
- * Not exported here: the Tiptap adapter (its own entry point, `@caotang/editor/tiptap`, because it
- * needs a DOM, `@tiptap/core` and the store), and `@caotang/editor-audit`'s degrade table, which
- * `test/degrade.test.ts` holds apart from this one in both directions.
+ * This is the whole of the editor package's public contract: the §3 schema, the
+ * §3.3 handler table (exact class **and** the degrade rows §3.3 assigns a code
+ * to), `LossWarning`, §5's `DialectNotice`, §5's load/save pair, **§7's two-lane
+ * undo policy** (`laneOf`/`markLane`, the one place that reads §4's
+ * `historyExcluded`), and **§4's `EditorApi` seam with its projection map**. Two
+ * things are deliberately not exported, and each omission is a decision recorded
+ * where it was made rather than a gap:
+ *
+ * - **The Tiptap adapter.** §4's `mount` is implemented in `src/tiptap/`, and it is
+ *   exported from its own entry point, `@caotang/editor/tiptap`, because it needs a
+ *   DOM, `@tiptap/core` and the store. What ships here is the *interface* plus the
+ *   coordinate bridge, which is what §4 requires to be importable headless. The
+ *   in-memory implementation `test/memory-api.ts` uses is a **fixture**, not a
+ *   second engine: it exists because an interface nothing implements satisfies
+ *   every test written about it.
+ * - **A schema *factory*** — `caotangSchema` is a single module-level `Schema`
+ *   instance, the same way `f64`'s was in the store's validator. Constructing
+ *   it per call would make two schemas in one process, and nothing in the
+ *   product needs that.
+ *
+ * Importing this package must not require an engine, a DOM, or a store, so
+ * nothing here may grow a dependency on any of the three.
+ *
+ * `@caotang/editor-audit`'s degrade table is **not** re-exported. The audit keeps
+ * its own exact-class table and its own `DEGRADE_CLASS` expectations
+ *; re-exporting them here would make the
+ * audit's *measurements* reachable as if they were the product's behaviour, and
+ * `test/degrade.test.ts` asserts the two tables stay apart in both directions.
  */
 export { caotangSchema } from './schema.js';
 export {
@@ -41,7 +63,15 @@ export {
   pmFromBodyOffset,
   textPositionFor,
 } from './projection.js';
-export type { PmAssoc, ProjectionBlock, ProjectionMap, ProjectionRun, RunMatch } from './projection.js';
+export type {
+  PmAssoc,
+  ProjectionBlock,
+  ProjectionMap,
+  ProjectionRun,
+  // Produced and asserted per leaf (2026-10-06): the union existed and
+  // nothing returned it, so no consumer could say which locator located a run.
+  RunMatch,
+} from './projection.js';
 export { groupLossWarnings } from './seam.js';
 export type {
   AgentEditInfo,
@@ -60,7 +90,10 @@ export type {
   TextAnchor,
 } from './seam.js';
 
-// edit-anchors §3's ladder and §4's apply path, on the body projection only (§5: engine-agnostic by construction).
+// edit-anchors §3's ladder and §4's apply path. The
+// ladder runs on the body projection and imports nothing from the bus or the
+// store; §5's "engine-agnostic by construction" is the property that keeps the
+// Lexical swap (§11) a real option rather than a claim.
 export {
   anchorLibrariesLoaded,
   bindAnchorLibraries,
@@ -86,7 +119,10 @@ export type {
   AnchorResolution,
   BitapLocator,
 } from './edit-anchors.js';
-// editor-engine §14.1–§14.2's word-granular diff, behind the same lazy edge (load-dmp.ts) as the anchor ladder.
+// editor-engine §14.1–§14.2's Path A: the word-granular text-vs-text diff the ghost
+// card, the plan card and the review view share. The library stays behind the one
+// lazy edge (load-dmp.ts) the anchor ladder already used, so importing this surface
+// costs first load nothing.
 export { diffStats, diffTexts, loadProseDiff, LARGE_TEXT_CHARACTERS } from './prose-diff.js';
 export type { ProseDiffChunk, ProseDiffOptions } from './prose-diff.js';
 export { ASK_BACK_OPTIONS, applyAnchoredEdit } from './anchored-apply.js';
