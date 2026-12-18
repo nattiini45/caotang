@@ -271,7 +271,7 @@ describe('the user guide’s reviewed claims match the code', () => {
   it('says a queued review is approved with its scope, route and bounds before it runs', () => {
     expect(guide).toContain('Before **Queue this review**, read the documents and exclusions');
     expect(read('apps/desktop/src/components/FindingsPanel.tsx')).toContain('Queue a review');
-    expect(read('apps/desktop/src/app/task-store.ts')).toContain("'completed'");
+    expect(read('apps/desktop/src/app/task-store/model.ts')).toContain("'completed'");
   });
 
   it('says a large scope asks on the status line at more than 20 documents, and Scan it anyway runs the scope that asked', () => {
