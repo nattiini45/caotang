@@ -47,7 +47,6 @@ export interface BodyCount {
  */
 export const WORD_RULE_VERSION = 2;
 
-/** Scripts written without spaces between words; `scx` for the CJK scripts so their own punctuation (`。`, `ー`) matches too. */
 /**
  * Han, kana, Thai, Lao, Khmer and Myanmar write words without spaces between
  * them. `scx` for the CJK scripts so their own punctuation (`。`, `ー`) takes the

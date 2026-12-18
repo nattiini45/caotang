@@ -31,10 +31,6 @@ import type { CodexCitation, CodexEntry, CodexIncludePolicy } from './manifest.j
 import type { ProjectState } from './state.js';
 
 /**
- * codex.md §2's `type` has no default but is required, and validate requires nothing of a `create`, so an unspecified
- * type is written as the enum's "none of the above".
- */
-/**
  * codex.md §2's `type` enum has no default, but `CodexEntry.type` is a **required**
  * field, and `validateCodexOp` requires nothing of a `create` — not a name, not a
  * type (§2's own invariant is that a validated command cannot fail mid-apply, so
@@ -222,7 +218,6 @@ export function codexApplies(clock: CommandClock): ApplyMap {
     context.undo.inverse(
       inverseCommand('codex.attach', { entryId: params.entryId, attachTo: detached, detachFrom: attached }, clock),
     );
-    // §8's `affected` is the nodes whose codex panel changed: the delta, the same one the inverse is built from.
     // §8's `affected` is the **nodes whose codex panel changed**, which is the
     // delta and not the request: an id the dispatch found already attached is not
     // affected by it, and listing it would tell a subscriber to re-render for

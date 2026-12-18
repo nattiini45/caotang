@@ -46,11 +46,6 @@ export function keyFromId(key: string): IDBValidKey {
 }
 
 /**
- * Compare keys well enough for `IDBFactory.cmp` and record ordering. A compound key is compared **component-wise**, as
- * IndexedDB specifies: a whole-key string comparison would put `["p",10]` before `["p",2]` and read a session log with eleven
- * lines out of order. A length difference settles a shared prefix, so the snapshot key sorts by revision within a document.
- */
-/**
  * Compare keys well enough for `IDBFactory.cmp` and record ordering.
  *
  * A compound key is compared **component-wise**, as IndexedDB specifies. That is

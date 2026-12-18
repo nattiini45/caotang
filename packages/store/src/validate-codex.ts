@@ -241,7 +241,6 @@ function validateEntry(entry: Record<string, unknown>, at: string, { sink, nameO
   if (typeof description !== 'string') {
     fatal(`${at}.description`, 'expected string');
   } else if ([...description].length > CODEX_DESCRIPTION_MAX) {
-    // table whose loss is not recoverable from the redundancy file's body.
     // §2's contract for description is about *assembly* ("empty description =
     // dropped from assembly"), and the bus refuses an over-long one as a hard
     // limit. Here the value is kept whole and reported: truncation would

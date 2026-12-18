@@ -49,11 +49,6 @@ export const systemCommandClock: CommandClock = { now: () => Date.now() };
 export type ApplyMap = { readonly [K in CommandName]?: ProjectApply<CommandParams[K]> };
 
 /**
- * The one cast the store's applies need: `command.ts` types a project command's state `unknown` because the bus does not
- * own it, and this is the definition site that narrows it. The caller's own `BusContext<ProjectState>` is what typechecks
- * at `execute()`.
- */
-/**
  * The one cast this file needs, and `command.ts` books it in advance: *"For the
  * fifteen project-mutating names it is `unknown` because the bus does not own
  * project state … and a store-side implementation narrows it at its own
@@ -200,10 +195,6 @@ export function nodeTitle(state: ProjectState, id: string): string {
   return nodeById(state, id)?.title ?? id;
 }
 
-/**
- * §8's `affected` list, resolved against the tree as it is at the point of knowledge. An id that does not resolve shows
- * as itself, loudly: `test/activity-log.test.ts` asserts that no shipped command produces one.
- */
 /**
  * §8's `affected` list for one dispatch, resolved against the tree **as it is
  * at the point of knowledge** — after a rename, before a delete.

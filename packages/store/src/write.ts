@@ -151,7 +151,6 @@ export interface WriteReport {
    * over the file it was opened from.
    */
   emptied?: string[];
-  /** Files removed because nothing in the state owns them any more. */
   /** `codex/<id>.md` files removed because no manifest entry owns them any more. */
   pruned: string[];
 }

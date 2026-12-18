@@ -110,12 +110,6 @@ export interface BodyApplyOptions {
 
 export function bodyApplies({ clock, sink, anchors, undoRetention }: BodyApplyOptions): ApplyMap {
   /**
-   * The body snapshot every text write captures, before the write: capture-after would restore the new body, an undo
-   * that changes nothing. The revision is recorded, never restored: `setBody` bumps the counter on the restore too, so it
-   * only rises (project-format §4). The sink cannot fail the dispatch, because the write has already landed by the time
-   * its promise could reject; losing the durable row is a retention loss, not an unrecoverable write.
-   */
-  /**
    * The body snapshot every `compensable` text write captures.
    *
    * **Captured before the write, never after.** §5 is explicit that the artifact

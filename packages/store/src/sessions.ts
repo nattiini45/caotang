@@ -157,7 +157,6 @@ function parseLine(line: string): unknown {
   }
 }
 
-/** Reads `sessions.jsonl` back. Blank lines are not skips, and both `\n` and `\r\n` separate lines. */
 /**
  * Read `sessions.jsonl` back.
  *

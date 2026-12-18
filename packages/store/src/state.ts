@@ -237,7 +237,6 @@ export function rebuildDerived(state: ProjectState, options: { now?: Date } = {}
   derived.computedAt = isoNow(options.now);
 }
 
-/** Record one document's §9 count, with no `computedAt` stamp. */
 /**
  * Record one document's §9 count. No stamp.
  *
@@ -367,7 +366,6 @@ function newNode(state: ProjectState, options: AddDocumentOptions, type: NodeTyp
   };
 }
 
-/** Add a document node plus its record. */
 /**
  * Add a document node plus its record. Order is gap-encoded at
  * `maxSiblingOrder + 10` (§2), so inserting a scene between two others does not

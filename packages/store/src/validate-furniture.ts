@@ -64,10 +64,6 @@ function isFurnitureId(prefix: 'q' | 'g', v: unknown): v is string {
 }
 
 /**
- * A criterion value the writer can write back as JSON (binder-filters §2). A number has to be finite: `JSON.stringify` writes NaN
- * and Infinity as `null`, and JSON parses `1e400` to Infinity.
- */
-/**
  * A criterion value the writer can write back as JSON (binder-filters §2's criteria).
  *
  * The bus's own check is stricter about *which* keys exist and what each one
@@ -127,10 +123,6 @@ function isResetDay(window: string, v: unknown): boolean {
 }
 
 /**
- * binder-filters §4: a filter missing a required field is dropped; an unknown criterion key or root goes on its own, and the filter
- * searches on the rest, or both roots. The key list is the bus's own export.
- */
-/**
  * Step 3's `filters[]` — [binder-filters §4](docs/architecture/binder-filters.md).
  *
  * ## The convention, and why it is this one
@@ -187,11 +179,6 @@ export function validateFilters(source: Record<string, unknown>, warn: Report): 
   });
 }
 
-/**
- * goals-progress §2.2/§3: a goal missing a required field, with an unknown comparator, metric or kind, or a recurring goal breaking
- * §9.3's invariants, is dropped. A malformed reset day, deadline or `archived` goes on its own; a recurring goal's deadline goes the
- * same way, being the one invariant an optional field can repair. A dangling nodeId is kept and flagged, never a refusal.
- */
 /**
  * Step 3's `goals[]` — [goals-progress §2.2 and §3](docs/architecture/goals-progress.md).
  *
@@ -264,14 +251,16 @@ export function validateGoals(source: Record<string, unknown>, nodeIds: Readonly
     if (goal['deadline'] === null) delete goal['deadline'];
     dropInvalid(goal, 'deadline', isCalendarDay, `${at}.deadline`, 'expected a calendar day (YYYY-MM-DD); dropped, and the goal is open-ended', warn);
     dropInvalid(goal, 'archived', isBoolean, `${at}.archived`, 'expected true or false; dropped', warn);
-    // is the author's, and the folder it named may come back.
     // --- the node it counts ----------------------------------------------
     // §2.2: a dangling nodeId is kept and flagged, never a refusal — the goal
     // is the author's, and the folder it named may come back.
     if (!nodeIds.has(goal['nodeId'])) {
       warn(`${at}.nodeId`, `the node "${goal['nodeId']}" is not in this project; kept, and the goal matches nothing`);
     }
-    // Registered only by a goal that is kept, so a later goal with the same id is not a duplicate of one that is not there.
+    // The id is registered only here, and not one check earlier: a goal dropped
+    // above never kept its id, so a later well-formed goal with the same id is
+    // not a duplicate of a goal that is not there. The message above then tells
+    // the truth — the first goal really does keep the id.
     seenIds.add(id);
     return true;
   });
@@ -323,10 +312,6 @@ export function validateMacros(source: Record<string, unknown>, warn: Report): v
   });
 }
 
-/**
- * agent-harness.md §4 and hooks.md §5. A dropped rule or hook is a restriction lost, so the warning is the only place the writer
- * learns of it. A rule scoped to a node the tree no longer holds is kept and flagged, and an unknown key on `agent` is kept.
- */
 /**
  * Step 3's `agent.rules` — [agent-harness.md §4](docs/architecture/agent-harness.md), Rules.
  *

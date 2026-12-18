@@ -256,7 +256,6 @@ function findingApplies(clock: CommandClock, restore: RestoreTable): ApplyMap {
         clock,
       ),
     );
-    // title for the whole dispatch.
     // The title is read before the write, for the same reason §8's rule is
     // "human titles": the row is about this document, and a document has one
     // title for the whole dispatch.

@@ -124,7 +124,6 @@ export function migrationTarget(format: FormatContext): number {
   return format === PRODUCTION_FORMAT ? FIRST_FORMAT_VERSION : format.current;
 }
 
-/** The manifest came from `JSON.parse`, so a JSON round-trip is a faithful deep clone. */
 /**
  * The manifest is JSON by definition — it came from `JSON.parse` — so a JSON
  * round-trip is a faithful deep clone. The one thing it does not carry is an

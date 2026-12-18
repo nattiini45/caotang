@@ -124,7 +124,6 @@ export async function appendSession(
   });
 }
 
-/** Every session line of a project, in the order they were appended: the primary key is `[projectId, index]`. */
 /**
  * Every session line of a project, in the order they were appended.
  *

@@ -48,7 +48,6 @@ export function recordEncodingIssue(issues: EncodingIssue[], path: string, kind:
   return issue;
 }
 
-/** The parenthetical a `not UTF-8` notice carries: the guess, or an honest "we cannot tell". */
 /**
  * The parenthetical a `not UTF-8` notice carries: the guess when there is one,
  * or an honest "we cannot tell" — a wrong confident name is worse than none.
@@ -59,10 +58,6 @@ export function encodingDetail(guess: EncodingGuess): string {
     : `its bytes look like ${encodingName(guess)}`;
 }
 
-/**
- * §2 step 4's name for an imported file, and the folder it lands in: under the manuscript, where the binder draws it (ui-modules
- * §2.1). §5.2 puts rebuild output "flat under a synthesized `Recovered` folder", the same place.
- */
 /**
  * Where a recovered document goes.
  *
@@ -461,13 +456,6 @@ export async function importOrphanCodex(
   return orphans;
 }
 
-/**
- * codex.md §2's two load-time referential rules, in one pass: a dangling `attachments` id is dropped with a warning, and so is a
- * `sources` citation whose `docId` dangles ("same rule as `attachments`").
- *
- * It runs after §2 step 4's imports, the first point at which "does this id resolve?" has an answer: an id that dangles before an
- * orphan is adopted may resolve after. Node ids are never reused, so one that does not resolve now never will.
- */
 /**
  * codex.md §2's two load-time referential rules, in one pass and in one place:
  *

@@ -437,6 +437,7 @@ function replaceRegistration(registry: CommandRegistry, name: 'mcp.invoke' | 'mc
 /** The store's registry: §9's closed set with every apply the options allow attached. Pass it to `execute()`. */
 export function createProjectCommandRegistry(options: ProjectCommandOptions = {}): CommandRegistry {
   const clock = options.clock ?? systemCommandClock;
+  // The paragraph-anchor port of pictures.md §2.3, injected by the composition roots; the pure default
   // keeps a host that injects nothing on true anchors too.
   const anchors = anchorPortOf(options);
   // The stamps an inverse restores, shared by every inverse this registry mints.

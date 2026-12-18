@@ -316,10 +316,6 @@ export class ProjectWriteConflictError extends Error {
 }
 
 /**
- * A `commitProject` named a document row that already exists. `createDocuments` means *create*, so the whole commit is
- * refused rather than replacing a body; the class exists so the refusal names the document, which `ConstraintError` does not.
- */
-/**
  * A `commitProject` named a document row that already exists.
  *
  * `createDocuments` means *create*. An id that is already in the store is a

@@ -394,6 +394,7 @@ async function readBody(
   notices: LoadNotice[],
   encodingIssues: EncodingIssue[],
 ): Promise<void> {
+  // The file the folder holds for this node: its kind's own name, or the `.md` a save wrote before the kind had one
   // (the dual read). validateManifest made one of the names exist, so the fallback only names the error.
   const names = bodyNamesOf(node);
   const docName = names.find((name) => docFiles.includes(name)) ?? names[0] ?? '';

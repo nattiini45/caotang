@@ -88,7 +88,6 @@ class FakeWriter {
     this.heldAt(index).resolve(result);
   }
 
-  /** Fail a held write after the fact: the only way to fail a write with an edit already waiting in the slot. */
   /**
    * Fail a held write, the way a store whose transaction aborted would.
    *

@@ -532,7 +532,6 @@ describe('§4 — the guard compares histories, and no byte already written is r
     expect(report).toMatchObject({ written: true, existingLines: 1, existingSkipped: 1 });
   });
 
-  // Two pins for the KNOWN GAPs in sessions.ts: a claim the code does not deliver, next to a guard that works.
 
   // A review — two pins for two things the own tests
   // could not see. Both are the standing species: a claim in a message or a

@@ -54,10 +54,6 @@ function agentMetaFields(status: boolean, label: boolean, keywords: boolean): st
 }
 
 /**
- * `notes.append`'s divider line — agent-harness §3 row 6 (`— agent, <date>`), the `YYYY-MM-DD` of the clock seam's
- * reading. The UI renders it as a separator (ui-modules §2); the store writes it literally.
- */
-/**
  * `notes.append`'s divider line — agent-harness §3 row 6, verbatim
  * (`— agent, <date>`), and ui-modules §2's rule that it *"renders as a visual
  * separator, not literal text"*.
@@ -342,11 +338,6 @@ export function binderApplies(clock: CommandClock, restore: RestoreTable): Apply
     return { nodeId: params.nodeId, patch, inversePatch: inverse };
   };
 
-  /**
-   * `binder.create`, whose exact inverse is `project.deleteNode` of the node this dispatch created; the delete removes
-   * the body record too when there is one. A child added later in the same group carries its own entry, and §5 undoes a
-   * group in reverse, so the child goes first.
-   */
   /**
    * `binder.create` — the other half, and the reason it was cut out.
    *

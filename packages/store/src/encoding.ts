@@ -106,11 +106,6 @@ export function strictUtf8(bytes: Uint8Array): string | undefined {
 }
 
 /**
- * A deterministic best guess at what a non-UTF-8 file's bytes are, from at most its first {@link GUESS_SAMPLE_BYTES}:
- * a BOM, then the UTF-16 parity test, then Windows-1252 when the bytes carry high bytes and nothing that cannot be text
- * (no NUL, no C0 control but tab/LF/CR, no DEL, no undefined cp1252 point). Anything else is `'unknown'`.
- */
-/**
  * A deterministic best guess at what a non-UTF-8 file's bytes are.
  *
  * Order matters: the BOMs are certain, so they are answered before the
