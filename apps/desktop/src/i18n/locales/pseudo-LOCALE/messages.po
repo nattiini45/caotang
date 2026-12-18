@@ -610,7 +610,7 @@ msgid "(page break)"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 msgid "{access} (set on {from})"
 msgstr ""
 
@@ -972,7 +972,7 @@ msgid "{count, plural, one {# iA Writer Content Block came in where the index li
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 msgid "{count, plural, one {# item} other {# items}}"
 msgstr ""
 
@@ -4195,6 +4195,7 @@ msgstr ""
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: scope, title
 #: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/components/Corkboard.tsx
 msgid "Actions for {title}"
 msgstr ""
@@ -6135,7 +6136,7 @@ msgid "Chapters at"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Chapters hold scenes. Start with one, then add scenes to it from the corkboard or here."
 msgstr ""
 
@@ -6556,7 +6557,7 @@ msgid "Clear"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Clear filter"
 msgstr ""
 
@@ -6764,7 +6765,7 @@ msgid "coherence.json in the project folder was changed by another program while
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 msgid "Collapse {title}"
 msgstr ""
 
@@ -7150,7 +7151,7 @@ msgid "Create"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Create Chapter 1"
 msgstr ""
 
@@ -7517,7 +7518,7 @@ msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: scope, title
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 #: apps/desktop/src/components/Corkboard.tsx
 msgid "Delete…"
 msgstr ""
@@ -8263,7 +8264,7 @@ msgid "Edit summary"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 msgid "Edit synopsis"
 msgstr ""
 
@@ -8346,12 +8347,12 @@ msgid "empty"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Empty manuscript"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Empty research"
 msgstr ""
 
@@ -8652,12 +8653,12 @@ msgid "Excluded context"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 msgid "Excluded from compile"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 msgid "Expand {title}"
 msgstr ""
 
@@ -11031,7 +11032,7 @@ msgid "Label filter"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 msgid "Label of {title}: {label}. Change label"
 msgstr ""
 
@@ -11201,7 +11202,7 @@ msgid "Let the agent draft entries from your manuscript"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Let the agent structure it"
 msgstr ""
 
@@ -11594,7 +11595,7 @@ msgstr ""
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/hosted-reader/reader.tsx
 #: apps/desktop/src/import-preview/splitter-source.ts
 msgid "Manuscript"
@@ -11965,18 +11966,18 @@ msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: scope, title
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 #: apps/desktop/src/components/Corkboard.tsx
 msgid "Move down"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 msgid "Move into folder above"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 msgid "Move out of folder"
 msgstr ""
 
@@ -12002,7 +12003,7 @@ msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: scope, title
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 #: apps/desktop/src/components/Corkboard.tsx
 msgid "Move up"
 msgstr ""
@@ -12195,7 +12196,7 @@ msgid "New document"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 msgid "New document here"
 msgstr ""
 
@@ -12225,7 +12226,7 @@ msgid "New folder"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 msgid "New folder here"
 msgstr ""
 
@@ -12271,7 +12272,7 @@ msgid "New project…"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "New research note"
 msgstr ""
 
@@ -12585,7 +12586,7 @@ msgid "No loose end, dead end or unknown speaker in this container."
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "No matches"
 msgstr ""
 
@@ -12779,7 +12780,7 @@ msgid "No scene splits"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "No scenes match"
 msgstr ""
 
@@ -12853,7 +12854,7 @@ msgstr ""
 #. Interpolated values: scope, title
 #. Storyboard board text and refusals. Interpolated values: sceneTitle is a scene title the writer wrote; shotId and folderId are ids; field and the quoted value come from the shot record; count is a number.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/components/Corkboard.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/components/vocabulary-menu.ts
@@ -12920,7 +12921,7 @@ msgid "Node {name}"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 msgid "none"
 msgstr ""
 
@@ -13162,7 +13163,7 @@ msgid "Nothing has changed yet"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Nothing in the binder matches this filter. Clear it to see the whole binder."
 msgstr ""
 
@@ -13541,7 +13542,7 @@ msgid "Open folder…"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 msgid "Open in editor"
 msgstr ""
 
@@ -13929,7 +13930,7 @@ msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Part"
 msgstr ""
@@ -15566,7 +15567,7 @@ msgstr ""
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. Interpolated values: scope, title
 #. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/context-menu.ts
 #: apps/desktop/src/components/Corkboard.tsx
 #: apps/desktop/src/components/Home.tsx
 #: apps/desktop/src/import-preview/preview-sections.tsx
@@ -15581,7 +15582,7 @@ msgstr ""
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. Interpolated values: scope, title
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/components/Corkboard.tsx
 #: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Rename {title}"
@@ -15687,7 +15688,7 @@ msgstr ""
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. The Scrivener import. Interpolated values: file (the file's name), title, count, value and size.
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/hosted-reader/reader.tsx
 #: apps/desktop/src/import-preview/scrivener-source.ts
 #: apps/desktop/src/import-preview/splitter-source.ts
@@ -15700,12 +15701,12 @@ msgid "Research cards grouped by background shapes"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Research holds notes that stay out of the manuscript. Start with one note, written first."
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "Research is empty"
 msgstr ""
 
@@ -17869,7 +17870,7 @@ msgid "Status filter"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 msgid "Status of {title}: {status}. Change status"
 msgstr ""
 
@@ -19672,7 +19673,7 @@ msgid "The macro would not reproduce this plan, so it was not saved. Mark fewer 
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/empty-states.tsx
 msgid "The manuscript is empty"
 msgstr ""
 
@@ -22383,7 +22384,7 @@ msgstr ""
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
 #: apps/desktop/src/app/furniture-store.ts
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/components/BinderFilters.tsx
 #: apps/desktop/src/components/Inspector.tsx
 msgid "Unknown label"
@@ -22414,7 +22415,7 @@ msgstr ""
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
 #: apps/desktop/src/app/furniture-store.ts
-#: apps/desktop/src/components/Binder.tsx
+#: apps/desktop/src/components/binder/row-view.tsx
 #: apps/desktop/src/components/BinderFilters.tsx
 #: apps/desktop/src/components/Corkboard.tsx
 #: apps/desktop/src/components/Inspector.tsx

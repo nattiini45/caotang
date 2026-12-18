@@ -145,7 +145,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     // The binder no longer refuses a folder inside a folder, and New folder goes inside a selected part.
     expect(model).not.toContain("'folder-in-folder'");
     expect(model).toContain('if (isPart(state, cursor.id)) return cursor.id;');
-    expect(read('apps/desktop/src/components/Binder.tsx')).toContain('<span className="row-role"><Trans>Part</Trans></span>');
+    expect(read('apps/desktop/src/components/binder/row-view.tsx')).toContain('<span className="row-role"><Trans>Part</Trans></span>');
     // The compile counts parts apart from chapters, and the default part label is the part's title.
     expect(read('packages/exporter/src/flatten.ts')).toContain('partCount += 1;');
     expect(read('packages/exporter/src/template.ts')).toContain("partLabel: '{partTitle}',");
@@ -186,7 +186,7 @@ describe('the user guide’s reviewed claims match the code', () => {
       // Each label is a catalogue message (t`…`) in the shell actions, or a plain string literal.
       expect(actions.includes(`t\`${label}\``) || actions.includes(`'${label}'`)).toBe(true);
     }
-    expect(read('apps/desktop/src/components/Binder.tsx')).toContain('aria-label={t`Actions for ${title}`}');
+    expect(read('apps/desktop/src/components/binder/row-view.tsx')).toContain('aria-label={t`Actions for ${title}`}');
     expect(section).toContain('**Actions for …**');
     // The views left to a desktop say "Open on desktop" and name themselves; the guide lists the same six.
     const model = read('apps/desktop/src/app/narrow-model.ts');
