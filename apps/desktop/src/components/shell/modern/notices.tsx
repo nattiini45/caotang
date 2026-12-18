@@ -54,15 +54,12 @@ export function ModernNotices({ regions }: ModernSlotProps): ReactNode {
   }, [covered, top]);
   return (
     <div ref={ref} className="modern-notices" data-testid="modern-notices" data-state={covered ? 'covered' : 'visible'} inert={covered}>
-      {regions.storageBanner === null ? null : (
-        <div className="modern-toast" data-testid="modern-toast">
-          {regions.storageBanner}
-        </div>
-      )}
-      {regions.status === null ? null : (
-        <div className="modern-toast" data-testid="modern-toast">
-          {regions.status}
-        </div>
+      {[regions.storageBanner, regions.status].map((notice, index) =>
+        notice === null ? null : (
+          <div key={index} className="modern-toast" data-testid="modern-toast">
+            {notice}
+          </div>
+        ),
       )}
     </div>
   );

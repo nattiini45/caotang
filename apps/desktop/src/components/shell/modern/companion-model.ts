@@ -11,11 +11,9 @@ export function companionWidth(viewportWidth: number): number {
 /** The gap between the window and the stage's edge, and between the window and the page. */
 export const COMPANION_GUTTER = 32;
 /** From this width down (inclusive) the window overlaps the page as a sheet with a scrim, instead of pushing it (§8.4). */
-export const COMPANION_SHEET_MAX = 1280;
+const COMPANION_SHEET_MAX = 1280;
 /** Below this width (`NARROW_QUERY`, 959 px and less) the window is a full-width sheet (§13). */
-export const COMPANION_NARROW_BELOW = 960;
-/** How far the page recedes while the window is open (§8.10); `1` under reduced motion. */
-export const PAGE_RECEDE = 0.985;
+const COMPANION_NARROW_BELOW = 960;
 
 /** How the window sits: beside the page (which moves over), over it as a sheet, or as a full-width sheet in a narrow window. */
 export type CompanionPlacement = 'beside' | 'sheet' | 'full';
@@ -65,13 +63,4 @@ export function morphFrames(from: Box, to: Box): readonly [MorphFrame, MorphFram
     { transform: [`translate(${dx}px,${dy}px)`, `scale(${sx},${sy})`].join(' '), transformOrigin: '0 0', opacity: 0.4 },
     { transform: 'none', transformOrigin: '0 0', opacity: 1 },
   ];
-}
-
-/** A CSS time token's value in ms (`'520ms'`, `'0.24s'`, `'0s'`); `0` for anything unreadable. */
-export function durationMs(value: string): number {
-  const match = /^\s*(-?[\d.]+)(ms|s)\s*$/.exec(value);
-  if (match === null) return 0;
-  const amount = Number.parseFloat(match[1] ?? '');
-  if (!Number.isFinite(amount) || amount <= 0) return 0;
-  return match[2] === 's' ? amount * 1000 : amount;
 }

@@ -4315,8 +4315,6 @@ msgid "Active-time limit (minutes)"
 msgstr "Limit für aktive Zeit (Minuten)"
 
 #. Interpolated values: source, summary
-#. Modern interface: the binder tab bar and the sidebar beside it.
-#. Modern interface: the binder tab bar and the sidebar beside it.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
@@ -4324,8 +4322,8 @@ msgstr "Limit für aktive Zeit (Minuten)"
 #: apps/desktop/src/app/native-os.ts
 #: apps/desktop/src/app/palette-model.ts
 #: apps/desktop/src/components/ActivityPanel.tsx
+#: apps/desktop/src/components/shell/center-views.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/binder-sidebar.tsx
 msgid "Activity"
 msgstr "Aktivität"
 
@@ -5433,10 +5431,8 @@ msgstr "Zur Einzelrunde"
 msgid "Back to Review Inbox"
 msgstr "Zurück zum Posteingang"
 
-#. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
-#: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/page-content.tsx
+#: apps/desktop/src/components/shell/center-views.tsx
 msgid "Back to the editor"
 msgstr "Zurück zum Editor"
 
@@ -5576,7 +5572,6 @@ msgstr "Über der Bereichsgrenze von {limit} Dokumenten. Teilen Sie den Bereich 
 #. Modern interface, the bottom ornament: the Write, Board, Timeline, Codex and Pictures views, Ask (the agent) and Search.
 #. Modern interface, the narrow layout below 960 px: the binder's button and drawer.
 #. Modern interface, the narrow layout below 960 px: the binder's button and drawer.
-#. Modern interface: the binder tab bar and the sidebar beside it.
 #. Modern interface: the binder tab bar and the sidebar beside it.
 #. Modern interface: the binder tab bar and the sidebar beside it.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
@@ -9242,8 +9237,6 @@ msgstr "Feststellungsstatus geändert"
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Interpolated values: fieldCount, fields, name, parts, times, unsaid
 #. Modern interface: the binder tab bar and the sidebar beside it.
-#. Modern interface: the binder tab bar and the sidebar beside it.
-#. Modern interface: the binder tab bar and the sidebar beside it.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
@@ -9255,6 +9248,7 @@ msgstr "Feststellungsstatus geändert"
 #: apps/desktop/src/app/palette-model.ts
 #: apps/desktop/src/components/FindingsPanel.tsx
 #: apps/desktop/src/components/InspectorDialogue.tsx
+#: apps/desktop/src/components/shell/center-views.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/binder-sidebar.tsx
 #: apps/desktop/src/media/DialogueView.tsx
@@ -9337,7 +9331,6 @@ msgstr "Fokus"
 msgid "Focus document text"
 msgstr "Dokumenttext fokussieren"
 
-#. Modern interface: the stage and the page.
 #. Modern interface: the stage and the page.
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #. The workspace toolbar and its More menu. label is the name of the step Undo would take back; shortcut is a keyboard chord.
@@ -14015,10 +14008,8 @@ msgstr "In diesem Panel ist die Panel-Art platziert."
 msgid "Panel border"
 msgstr "Panel-Rahmen"
 
-#. Modern interface: the binder tab bar and the sidebar beside it.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/binder-sidebar.tsx
 msgid "Panels"
 msgstr "Panels"
 
@@ -16873,7 +16864,9 @@ msgstr "Szenenüberschriften"
 #. Modern interface: Scene info, the inspector as a popover from the title capsule.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
+#. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/components/shell/center-views.tsx
 #: apps/desktop/src/components/shell/modern/scene-info.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 msgid "Scene info"
@@ -18847,11 +18840,10 @@ msgid "The address segment"
 msgstr "Das Adresssegment"
 
 #. Modern interface: the agent's companion window.
-#. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
-#: apps/desktop/src/components/shell/ClassicShell.tsx
+#. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
+#: apps/desktop/src/components/shell/center-views.tsx
 #: apps/desktop/src/components/shell/modern/companion.tsx
-#: apps/desktop/src/components/shell/modern/page-content.tsx
 msgid "the agent"
 msgstr "Der Agent"
 
@@ -19184,10 +19176,8 @@ msgstr "Der gewählte Ordner ist nicht mehr leer. Wähle einen anderen Ordner."
 msgid "The clock time of “{title}” sits in its notes: the timeline counts days."
 msgstr "Die Uhrzeit von „{title}“ steht in seinen Notizen: die Zeitachse zählt Tage."
 
-#. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
-#: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/page-content.tsx
+#: apps/desktop/src/components/shell/center-views.tsx
 msgid "the codex"
 msgstr "der Kodex"
 
@@ -19242,11 +19232,9 @@ msgstr "Der Inhalt ist zu groß für einen sicheren Zeilenvergleich in der Frage
 msgid "The continuity checks found {introducedCount, plural, one {# new finding} other {# new findings}} in the draft."
 msgstr "Die Kontinuitätsprüfungen haben {introducedCount, plural, one {# neueFeststellung} other {# neue Feststellungen}} im Entwurf gefunden."
 
-#. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/narrow-model.ts
-#: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/page-content.tsx
+#: apps/desktop/src/components/shell/center-views.tsx
 msgid "the corkboard"
 msgstr "die Pinnwand"
 
@@ -20191,10 +20179,8 @@ msgstr "die Bildauswahl"
 msgid "The picture's file could not be read"
 msgstr "Die Datei des Bildes konnte nicht gelesen werden"
 
-#. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
-#: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/page-content.tsx
+#: apps/desktop/src/components/shell/center-views.tsx
 msgid "the pictures"
 msgstr "Die Bilderansicht"
 
@@ -20847,10 +20833,8 @@ msgstr "das Skills-Panel"
 msgid "The snapshot “{title}” could not be read and stays out."
 msgstr "Der Schnappschuss „{title}“ konnte nicht gelesen werden und bleibt ausgelassen."
 
-#. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
-#: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/page-content.tsx
+#: apps/desktop/src/components/shell/center-views.tsx
 msgid "the sources"
 msgstr "die Quellen"
 
@@ -21016,10 +21000,8 @@ msgstr "Das TextBundle konnte nicht gelesen werden: {problem}"
 msgid "The TextBundle is too large to import."
 msgstr "Das TextBundle ist zu groß, um importiert zu werden."
 
-#. Modern interface: the stage and the page.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
-#: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/page-content.tsx
+#: apps/desktop/src/components/shell/center-views.tsx
 msgid "the timeline"
 msgstr "Die Zeitachse"
 
@@ -22265,14 +22247,12 @@ msgstr "Gesamtlaufzeit"
 msgid "Total runtime"
 msgstr "Gesamtlaufzeit"
 
-#. Modern interface: the binder tab bar and the sidebar beside it.
-#. Modern interface: the binder tab bar and the sidebar beside it.
 #. The Modern interface's search and commands palette (Ctrl+K). A group heading, an item, or the line under an item.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #: apps/desktop/src/app/palette-model.ts
+#: apps/desktop/src/components/shell/center-views.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
-#: apps/desktop/src/components/shell/modern/binder-sidebar.tsx
 msgid "Trace"
 msgstr "Ablauf"
 
