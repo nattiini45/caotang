@@ -1,9 +1,46 @@
 /**
- * §4's seam, its projection map and its banner. §4's round-trip sentence is read out of the spec, and
- * its two function names are run through whatever the package exports under them, over the whole §13
- * corpus. The controls: the map is measured against `serialize(doc)` (two sibling lists separate it
- * from §4's per-block concatenation); the carrier carries while `groupLossWarnings` groups; and the
- * interface is compiled by the real `tsc` in a conforming, a narrowed and a widened variant.
+ * §4's seam, its projection map, and its banner — and the three controls that
+ * make the claims about them mean something.
+ *
+ * ## Why so much of this file reads `editor-engine.md`
+ *
+ * The claim is §4's own sentence — `bodyOffsetFromPmPos(pmFromBodyOffset(o)) === o`
+ * over whole docs, **quoted rather than restated**. A hand-written copy of that
+ * identity would only prove the copy still matches itself — the same failure the
+ * suites refuse for §3.1 and for §9's registry. So the sentence is read out of
+ * the spec file, the two function **names** are parsed out of it, and the
+ * identity is then run through whatever the package exports under those names.
+ * Deleting the sentence fails the first test; renaming an export fails the
+ * second; and the round trip itself is measured over the whole §13 corpus rather
+ * than over a fixture.
+ *
+ * ## What the map turned out to need, and why it is three levels
+ *
+ * §4 describes a per-block map and then asserts a round trip that a per-block map
+ * cannot deliver — a selection is an offset *inside* a block. So the map also
+ * records a run per text leaf, equally long on both sides, and the conversions
+ * bisect to a run and fall back to a block. What this file pins is that the
+ * *measurements* behind it hold: every text leaf of the whole corpus is located,
+ * no block degrades, and every run is the same length on both sides.
+ *
+ * ## The three controls, in the direction each can fail
+ *
+ * 1. **The map is measured against `serialize(doc)`, not against §4's
+ *    concatenation.** Two sibling lists are the case that separates them, and
+ *    the alternation that makes it is measured: `- a\n\n- b` is *one* loose
+ *    list, `- a\n\n* b` is *two*. A map built from per-block concatenation would
+ *    measure offsets against a body this product never writes.
+ * 2. **The carrier carries, and `groupLossWarnings` groups.** Both halves are
+ *    settled; the controls are in both directions — a matched `<span>` pair
+ *    becomes one entry reporting 2 nodes, and two *different* codes on one line
+ *    stay two entries.
+ * 3. **The interface is checked in both directions.** A conforming
+ *    implementation is compiled by the real `tsc`; a **narrowed** one (a member
+ *    removed) and a **widened** interface (a member added) are compiled from the
+ *    same source text and must fail *naming that member*. The conforming file
+ *    having zero diagnostics is what makes the other two non-vacuous: three files
+ *    that all failed for an unrelated reason would otherwise pass a test that only
+ *    looks for a non-zero exit.
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -37,7 +74,12 @@ const section4 = (): string => {
   return spec.slice(from, to);
 };
 
-/** §4's fixture sentence, parsed into the two function names it names: the identity is read, never restated. */
+/**
+ * §4's fixture sentence, parsed into **the two function names it names** and
+ * nothing else. The identity itself is never written out in this file — it is
+ * read from the spec and obeyed, which is what the criterion (a) asks for and
+ * what a restatement could not do.
+ */
 const roundTripNames = (): { outer: string; inner: string } => {
   const hit = /`(\w+)\((\w+)\(o\)\) === o`/.exec(section4());
   if (!hit) throw new Error("§4 no longer states the round trip in a parseable form");
@@ -91,7 +133,9 @@ const expectRetraction = (map: ProjectionMap): void => {
 
 describe('the projection map, measured over the whole §13 corpus', () => {
   it('locates every text leaf of every corpus entry, and degrades no block', async () => {
-    // Counted first: "0 degraded" holds for a map with no blocks, and for a corpus that failed to load.
+    // The control assertion, and it is the one that makes the numbers below
+    // mean anything: "0 degraded" is satisfied by a map with no blocks at all,
+    // and "76 of 76" by a corpus that failed to load. So both are counted first.
     const maps = await corpusMaps();
     let blocks = 0;
     let runs = 0;
@@ -118,7 +162,16 @@ describe('the projection map, measured over the whole §13 corpus', () => {
   });
 
   it('records WHICH locator located each run — asserted per leaf, because a total cannot see a rescue', async () => {
-    // Asserted per leaf, with its text: a total is the shape a silent rescue by a later locator preserves.
+    // Instrumenting `locate` gives the split — most runs on the first search, a
+    // few on the second, none on the third. Without the per-run field the suite
+    // could only count totals. A total is exactly the shape a silent rescue
+    // preserves: a leaf neither of the first two searches finds gets picked up
+    // by the fallback and `runs.length` reads the same. `ProjectionRun.matched`
+    // carries it per run, and this asserts it per leaf.
+    //
+    // The expectations are written as **leaves**, with their text, not as totals.
+    // A total assertion would be satisfied by a `matched` hardcoded to
+    // `'standalone'`, so the control is the existence of the `raw` leaves.
     const expected: Record<string, { matched: RunMatch; text: string }[]> = {
       // remark escapes a space at a delimiter boundary, so a leaf ending in a
       // space is not the leaf's own serialization anywhere in the block.
@@ -142,7 +195,8 @@ describe('the projection map, measured over the whole §13 corpus', () => {
         text: map.body.slice(run.bodyStart, run.bodyEnd),
       }));
       const nonDefault = leaves.filter((leaf) => leaf.matched !== 'standalone');
-      // A fourth value would mean `locate` grew an arm the map cannot name.
+      // Every run is one of the three declared locators — a fourth value would
+      // mean `locate` grew an arm the map cannot name.
       for (const leaf of leaves) {
         expect(['standalone', 'raw', 'escaped'], `${entry.name} declared locator`).toContain(
           leaf.matched,
@@ -155,10 +209,20 @@ describe('the projection map, measured over the whole §13 corpus', () => {
     }
 
     expect(maps.length, 'corpus entries that failed to load').toBe(CORPUS.length);
-    // A cross-check on the per-leaf assertions: an escape cuts a leaf into several runs, so these
-    // count runs (75 / 5 / 0 with the source provenance).
+    // The measured split, kept as a cross-check on the per-leaf assertions above
+    // rather than as the assertion. The figures are 75 / 5 / 0 over the runs: four
+    // §13 leaves carry an escape in their body spelling and are cut at it, so they
+    // contribute more than one run each. Three of the four are `escape-bracket`,
+    // `html-raw-block` and `html-raw-inline`. (`footnote-reference` was a fifth
+    // until #270: its `[^1]` was escaped text, and it is now a marker, which is no
+    // text leaf and has no run, so its `Text` and `The note.` are one run each.)
+    // Cutting does not change **which** locator finds a leaf — `raw` is 5 and
+    // `escaped` is 0 either way — so the per-leaf assertions above are unaffected,
+    // which is the point of keeping them primary. With the source provenance
+    // (§3.5) one more leaf is found by the `raw` locator.
     expect(counts).toEqual({ standalone: 75, raw: 5, escaped: 0 });
-    // A `matched` hardcoded to 'standalone' passes the totals and fails these.
+    // And the control in the direction the field can lie: a `matched` that was
+    // always `'standalone'` passes every total above and fails these two.
     expect(counts.raw, 'leaves the first search could not find').toBeGreaterThan(0);
     expect(Object.keys(expected), 'leaves named per leaf in the test').toHaveLength(3);
   });
@@ -176,21 +240,36 @@ describe('the projection map, measured over the whole §13 corpus', () => {
   });
 
   it('adjacent lists: the spans follow the body, not §4\'s per-block concatenation', async () => {
-    // `- a\n\n* b` is two lists; their per-block concatenation would re-parse as one, so the spans follow the body.
+    // The measured alternation, and the reason the map is built from prefix
+    // serializations rather than from concatenated blocks. `perBlock` is what
+    // §4's sentence as written produces, and it is a body this product never
+    // writes — the second list's own serialization is `- b`, which re-parses as
+    // one loose list rather than two.
     const { map } = await mapOf('- a\n\n* b');
     expect(map.blocks).toHaveLength(2);
     // The two blocks' text, as the body actually spells them.
     expect(map.body.slice(map.blocks[0]!.bodyStart, map.blocks[0]!.bodyEnd)).toBe('- a\n');
     expect(map.body.slice(map.blocks[1]!.bodyStart, map.blocks[1]!.bodyEnd)).toBe('\n* b\n');
-    // The runs land on the real text of each list.
+    // And the *runs* land on the real text of each list, not on a re-serialized
+    // `- b` that exists nowhere in this document.
     expect(map.body.slice(map.runs[1]!.bodyStart, map.runs[1]!.bodyEnd)).toBe('b');
   });
 });
 
 describe('the escape-tolerant locator, which measured zero and had never run', () => {
-  // §5 escapes on the way out and the first two locators look for unescaped text, so the third is for
-  // a leaf written with escapes. It never fires over the corpus, and its first construction threw
-  // `SyntaxError: Nothing to repeat` for any escapable character; these ordinary shapes reach it.
+  // §5 escapes on the way out and the first two locators look for unescaped text,
+  // so the third exists for a leaf that is written with escapes. It fires
+  // **zero times over the whole §13 corpus**, proved by replacing its regexp with
+  // one that can never match — which left all 234 editor tests green, because the
+  // branch never fired. "Never fires" and "would work if it fired" are different
+  // claims, and the second one was false: the pattern was built with
+  // `text.replace(ESCAPABLE, '\\?$&')`, whose replacement is a regex source reading
+  // `\?` — a **literal question mark**. For any text holding an escapable character
+  // the chain emitted two quantifiers on one atom and `new RegExp` **threw
+  // `SyntaxError: Nothing to repeat` out of `buildProjectionMap`**.
+  //
+  // These shapes are the measured family that reaches it, and they are ordinary
+  // Markdown: an escaped asterisk, bracket, tilde or backtick in a marked run.
 
   /** `locate`'s three arms over one document, and how many runs the escape-tolerant one resolved. */
   const located = async (input: string) => {
@@ -198,7 +277,10 @@ describe('the escape-tolerant locator, which measured zero and had never run', (
     return { doc, map, escaped: map.runs.filter((run) => run.matched === 'escaped').length };
   };
 
-  // 2 each: a leaf with one escape is two runs with the backslash between them.
+  // **Each of these is 2, not 1**, and the number is a consequence rather than a
+  // choice: a leaf carrying one escape is **two** runs with the backslash between
+  // them, so the count follows the leaf. The `matched` value is per run, so it
+  // counts runs, not locators.
   it.each([
     ['**a\\*b** and 2. c\\*d', 2],
     ['a\\*b *2. c*', 2],
@@ -208,7 +290,8 @@ describe('the escape-tolerant locator, which measured zero and had never run', (
     ['**a\\{b\\}c** and 2. d\\*e', 2],
   ])('locates a leaf neither of the first two searches can find: %s', async (input, expected) => {
     const { map, escaped } = await located(input);
-    // The old construction degraded the block, as an exception rather than an `unlocated`.
+    // The block degraded instead of being located — which is what the old
+    // construction produced, as an exception rather than as an `unlocated`.
     expect(map.unlocated, `blocks degraded in ${input}`).toEqual([]);
     expect(escaped, `runs the escape-tolerant locator resolved in ${input}`).toBe(expected);
     // And the run it returned is a run like any other: equal length on both sides.
@@ -218,7 +301,19 @@ describe('the escape-tolerant locator, which measured zero and had never run', (
   });
 
   it('the run it returns is cut at the escape, so its body text IS its PM text — the tail is no longer short', async () => {
-    // A run cut at the escape reads the same text on both sides; the backslash is the gap, which §4's clamp covers.
+    // **This test asserted the defect.** It read: *"an escape-tolerant match
+    // cannot also give equal text: the body holds a `\` the leaf does not, so the
+    // run is placed at the leaf's first character and its span is the leaf's
+    // length — the tail is short by the escapes inside it. That is a real cost, so
+    // it is asserted here: if a future change makes the two agree, ... this
+    // fails."* It named the cost and then pinned it in place.
+    //
+    // The premise was wrong: a run can be equally long on both sides **and** carry
+    // the leaf's text, because the leaf does not need to be one run. Cut at the
+    // escape, each piece is a run and each reads the same string on both sides; the
+    // backslash is the gap, and §4's stated clamp covers it. The test is inverted
+    // rather than deleted, because the sentence it used to assert was a real
+    // (unverified) belief and its replacement is worth the same weight.
     const { doc, map } = await located('**a\\*b** and 2. c\\*d');
     const escaped = map.runs.filter((run) => run.matched === 'escaped');
     expect(escaped.length, 'escape-tolerant runs').toBe(2);
@@ -229,27 +324,45 @@ describe('the escape-tolerant locator, which measured zero and had never run', (
       );
       expect(run.bodyEnd - run.bodyStart).toBe(run.pmTo - run.pmFrom);
     }
-    // ` and 2. c`, the backslash, then `*d`: the escaped character keeps its own run.
+    // Stated as the placement it is, so a regression is legible rather than only
+    // red: ` and 2. c`, the backslash, then `*d` — the escaped character keeps its
+    // own run, which is the refinement the corpus's `#Title` forced.
     expect(escaped.map((run) => map.body.slice(run.bodyStart, run.bodyEnd))).toEqual([
       ' and 2. c',
       '*d',
     ]);
     expect(map.body.slice(escaped[0]!.bodyEnd, escaped[1]!.bodyStart)).toBe('\\');
-    // The leaf's first character is located, not clamped: body 2 is PM 1.
+    // And the leaf's own first character is located, not clamped: the old code put
+    // `a*b`'s run at body 0 — the ** — and resolved body 2 to PM 3. It is PM 1.
     const strong = map.runs.filter((run) => run.matched === 'standalone');
     expect(strong.map((run) => map.body.slice(run.bodyStart, run.bodyEnd))).toEqual(['a', '*b']);
     expect(seam.pmFromBodyOffset(map, 2), 'body 2 is the leaf text `a`').toBe(1);
 
-    // And the map on that document is still a retraction, in both directions.
+    // And the map on that document is still a retraction, in both directions —
+    // which is the property §4 actually states, and the reason a misaligned tail
+    // was a fidelity cost rather than a broken map.
     expectRetraction(map);
   });
 });
 
 /**
- * The offsets inside `run` whose character differs between the body and the document. §4's
- * retraction holds even for a consistently wrong map, so its identity is checked as a character
- * identity. It asks the run what it claims (`pmFrom + (o - bodyStart)`), not the map, or a shifted
- * run could not fail; a later test ties the two together.
+ * **Every character inside a run is the same character on both sides.**
+ *
+ * This is the assertion the escape-aware runs make possible. §4's retraction is
+ * satisfied by a map that is wrong: `pmFromBodyOffset` and `bodyOffsetFromPmPos`
+ * compose into a retraction even when a run's body text is `not \[a link` and
+ * its PM text is `not [a link]`, because both conversions are consistently wrong
+ * about the same characters. §4's own words for the guarantee it wants are *"the
+ * identity therefore holds over every offset inside a located run"* — and the
+ * identity is a **character** identity, not an offset identity. So this is
+ * checked as one.
+ *
+ * It asks the **run** what it claims, not the map: a run claims `pmFrom +
+ * (o - bodyStart)` at body offset `o`, and §4's equal lengths are what make that
+ * the mapping. Asking the map instead would make the control below unfalsifiable:
+ * `pmFromBodyOffset(map, o)` computed for a run moved one character cannot fail.
+ * The tie between the two is asserted in the next test, so the predicate cannot
+ * silently drift away from the conversion it is supposed to be checking.
  */
 const disagreements = (doc: PmNode, map: ProjectionMap, run: ProjectionRun): string[] => {
   const out: string[] = [];
@@ -264,9 +377,20 @@ const disagreements = (doc: PmNode, map: ProjectionMap, run: ProjectionRun): str
 
 describe('a leaf carrying an escape is cut at it, and every run reads the same on both sides', () => {
   /**
-   * Every character §5 may escape: the four that escape inside strong, then the rest of
-   * ESCAPABLE_SET, then two shapes whose escape sits outside strong. Six reach the third arm, whose
-   * construction is uniform over characters, so no leaf text may produce an invalid pattern.
+   * Every character §5 may escape, in the shape that reaches the third arm — **and
+   * measured 2026-10-06: 6 of these 16 reach it, and 10 do not.** The six are the
+   * escaped `*` (in two documents), `[`, `~`, the backtick and the `{b}c` case;
+   * the other ten — `-`, `.`, `_`, `?`, `(`, `|`, `{`, `}`, `!` and `+` —
+   * resolve on the first or second search, so no pattern is ever constructed for
+   * them and they cannot fail for this test's reason. **Not all sixteen are "in
+   * the shape that reaches the third arm"**: only these six reach arm 3.
+   *
+   * The claim is not "does not throw" (an unexercised branch satisfies that too):
+   * it is that each of these documents yields a **complete** map, and the first of
+   * them threw out of `buildProjectionMap` before the construction was rebuilt
+   * character by character. The six are enough to hold the construction, because
+   * it is uniform over characters rather than per-character — arm 3 made to throw
+   * fails 13 tests, and the older string-replace chain fails 13.
    */
   const FAMILY = [
     '**a\\*b** and 2. c\\*d',
@@ -301,8 +425,13 @@ describe('a leaf carrying an escape is cut at it, and every run reads the same o
     const { doc, map } = await mapOf('**a\\*b** and 2. c\\*d');
     const first = map.runs[0]!;
     expect(disagreements(doc, map, first), 'the unshifted run agrees').toEqual([]);
-    // The mutation the criterion names moves `bodyStart` by one, so the longest run is used: a
-    // one-character run would only become empty.
+    // The control, in the exact shape of the source mutation the acceptance
+    // criterion names — "a mutation moving the arm-1 start by one character". That
+    // mutation edits `at + aligned.inner`, so it moves `bodyStart` and leaves
+    // `bodyEnd`: the run gets one character *shorter*, and a one-character run gets
+    // **empty**, which is why the run chosen here is the longest in the map rather
+    // than the first. An earlier draft shifted a one-character run and could not
+    // fail, for exactly that reason — the control was measuring nothing.
     const longest = map.runs.reduce((a, b) => (b.bodyEnd - b.bodyStart > a.bodyEnd - a.bodyStart ? b : a));
     expect(longest.bodyEnd - longest.bodyStart, 'the control needs a run longer than one').toBeGreaterThan(1);
     const shifted = { ...longest, bodyStart: longest.bodyStart + 1 };
@@ -313,7 +442,11 @@ describe('a leaf carrying an escape is cut at it, and every run reads the same o
   });
 
   it('the run\'s own claim is the map\'s conversion, so the check above is about this map', async () => {
-    // Inside a run the conversion's clamp is a no-op, so it must equal the run's own claim.
+    // The tie the previous test's comment claims. `pmFromBodyOffset` finds the run
+    // and clamps; inside a run the clamp is a no-op, so the two must agree on every
+    // offset of every run. If a future change moved the conversion away from the
+    // run's linearity, this goes red before the character check can go quietly
+    // meaningless.
     for (const { name, map } of await corpusMaps()) {
       for (const [run, o] of interiorOffsets(map)) {
         expect(seam.pmFromBodyOffset(map, o), `${name} body ${o} inside a run`).toBe(run.pmFrom + (o - run.bodyStart));
@@ -332,14 +465,21 @@ describe('a leaf carrying an escape is cut at it, and every run reads the same o
         escapedLeaves += 1;
       }
     }
-    // After the cut no run's body holds a backslash.
+    // Non-vacuity over the corpus, named: these five carry a `\` in a run's body
+    // and every one of them read a **different** string on the two sides before.
+    // After the cut no run's *body* holds a backslash — that is the whole point of
+    // the change — so this counts runs, not leaves, and must be zero.
     expect(escapedLeaves, 'corpus runs whose body still holds a backslash').toBe(0);
   });
 });
 
 describe("§4's fixture sentence, read out of the spec and then obeyed", () => {
   it('§4 states the round trip this file asserts — deleting that sentence fails here', () => {
-    // As shipped: the identity holds over a located run, not over every offset of every document.
+    // The sentence as shipped, with its two measured corrections:
+    // `pmPosFromBodyOffset` was renamed to the shipped `pmFromBodyOffset`, and
+    // the identity holds over a located run rather than over every offset of every
+    // document — a body character and a PM position are not in bijection once a
+    // document holds a hard break, an image or a list marker.
     expect(section4()).toMatch(
       /`bodyOffsetFromPmPos\(pmFromBodyOffset\(o\)\) === o`/,
     );
@@ -354,7 +494,8 @@ describe("§4's fixture sentence, read out of the spec and then obeyed", () => {
   });
 
   it('obeys it: the round trip is the identity over every located offset, whole corpus', async () => {
-    // Composed from the spec's names, in the sentence's order.
+    // Composed from the names in the spec's sentence, in the order the sentence
+    // puts them — so this is the spec's claim under test, not a restatement.
     const named = roundTripNames();
     const table = seam as unknown as Record<string, (m: ProjectionMap, p: number) => number>;
     const outer = table[named.outer]!;
@@ -372,9 +513,24 @@ describe("§4's fixture sentence, read out of the spec and then obeyed", () => {
   });
 
   it('pins the retraction over the WHOLE corpus, in both directions — the property §4 A1 states', async () => {
-    // Three separate claims: the retraction holds at every body offset and PM position; the identity
-    // holds inside every located run; and the map is not the identity everywhere (a hard break, an
-    // image, a list marker or a fence breaks the bijection), which §4 does not claim.
+    // The retraction is what §4 A1 claims
+    // (`bodyOffsetFromPmPos(pmFromBodyOffset(b)) === bodyOffsetFromPmPos(
+    // pmFromBodyOffset(b))` at **every** offset); one hand-built fixture is not
+    // enough to pin it, so it is asserted over the whole corpus.
+    //
+    // Three claims, kept separate because they are separate:
+    //   (a) the **retraction** holds at every body offset and every PM position of
+    //       every corpus entry — measured: 0 failures in 1 164 body offsets and 0
+    //       in **1 073** PM positions (`0…docSize` inclusive; the spec figure of
+    //       1 014 is the same measurement over `0…docSize-1`, so this is the
+    //       stronger claim rather than a different one);
+    //   (b) the **identity** holds at every offset inside a located run — measured:
+    //       641 of those offsets, all of them holding;
+    //   (c) and the map is **not** an identity over the corpus: 443 of the 1 164
+    //       offsets fail it, because a body character and a PM position stop being
+    //       in bijection once the body holds a hard break, an image, a list marker
+    //       or a fence. Without (c) a test of (a) alone would also pass on a map
+    //       that *was* the identity everywhere, which §4 does not claim.
     let bodyOffsets = 0;
     let pmPositions = 0;
     let identityFailures = 0;
@@ -409,8 +565,17 @@ describe("§4's fixture sentence, read out of the spec and then obeyed", () => {
   });
 
   it('clamps rather than throws off either end, and the composed pair is a retraction', async () => {
-    // §4: offsets map to the nearest position, so out-of-range input clamps, and the round trip is
-    // idempotent, `(f∘g)² = f∘g`, rather than the identity: a separator position has no body counterpart.
+    // §4: "offsets map to nearest position; the anchor ladder is the verification
+    // layer above them". So out-of-range input is clamped rather than an error,
+    // and the round trip is **idempotent everywhere it is not an identity** — the
+    // property that makes a second trip through the bridge a no-op.
+    //
+    // The claim is stated as `(f∘g)² = f∘g` and not as `f∘g = id` because the two
+    // are different claims: a PM position in a block separator has no body
+    // counterpart and clamps to the nearest *text* position, which is inside the
+    // previous block. Measured on `line one  \nline two\n\n> quoted`, asserting
+    // identity over all positions is asserting that a position ProseMirror can
+    // hold and this map cannot represent round-trips to itself.
     const { map } = await mapOf('line one  \nline two\n\n> quoted');
     expect(seam.pmFromBodyOffset(map, -50)).toBeGreaterThanOrEqual(0);
     expect(seam.bodyOffsetFromPmPos(map, 10_000)).toBeLessThanOrEqual(map.body.length);
@@ -435,7 +600,10 @@ describe('§4\'s carrier carries the diagnostics half of the load, unchanged', (
   };
 
   it('a matched pair arrives as two nodes and groups as one entry', async () => {
-    // `<span>x</span>` is two `html` nodes on one line: two in the carrier, one entry in the banner.
+    // The control, direction 1: `<span>x</span>` is two `html` nodes on one
+    // line, so the carrier's array is **two** entries and the banner's is **one**
+    // reporting 2. The two numbers are the point — a carrier that grouped would
+    // make them the same, and a banner that did not would make them two.
     const { seen, reference } = await load('a <span>x</span> b\n');
     expect(reference.warnings).toHaveLength(2);
     expect(seen).toHaveLength(1);
@@ -456,7 +624,10 @@ describe('§4\'s carrier carries the diagnostics half of the load, unchanged', (
     const { seen, reference } = await load('* one\n* two\n');
     expect(seen[0]!.dialect).toEqual(reference.dialect);
     expect(reference.dialect.length).toBeGreaterThan(0);
-    // The carrier did not flatten one into the other.
+    // Not merged: a dialect entry carries the two spellings and no `code`, a
+    // warning carries a `code` and no spellings. The `dialect.test.ts` asserts
+    // the two are disjoint as *sets*; what is asserted here is that the carrier
+    // did not flatten one into the other on the way past.
     for (const notice of seen[0]!.dialect) {
       expect(notice).not.toHaveProperty('code');
     }
@@ -494,7 +665,9 @@ describe('the banner groups for display and says how many nodes it merged', () =
   });
 
   it('two different codes on one line stay two entries — the rejected over-merge', () => {
-    // Grouping by `mdastType` alone would report two codes as one event.
+    // Grouping by `mdastType` alone would make this one entry and would drop
+    // `code` from the key, so a `lossy-attribute` and an `unsupported-node` would
+    // report as the same event.
     const groups = seam.groupLossWarnings([
       warn('unsupported-node', 'html', 4),
       warn('lossy-attribute', 'html', 4),
@@ -517,8 +690,16 @@ describe('the banner groups for display and says how many nodes it merged', () =
   });
 
   it('order is the order it is handed, whatever that is, and a singleton stays a singleton', () => {
-    // Grouping keeps the order it is handed (the parse's order is pinned in `merged-runs.test.ts`);
-    // `[9, 1]` shows it does not sort.
+    // **Retitled.** This read *"order is the order the constructs were met"*, and
+    // that is a claim about the **parse**, which this test cannot make: it
+    // hand-builds the array, so it proves only that grouping preserves what it is
+    // given — true, and much weaker than the title. The parse appends the
+    // merged-run warnings after the compile, so what it is given is *not* document
+    // order (measured: `html@5` before `emphasis@1`), and a banner reading top to
+    // bottom is a product question. The parse's actual order is pinned where the
+    // parse is: `merged-runs.test.ts`, "the array is handlers-then-structural, and
+    // the banner shows it". The `[9, 1]` below is kept as the control that
+    // grouping does not sort.
     const groups = seam.groupLossWarnings([
       warn('lossy-structure', 'table', 9),
       warn('unsupported-node', 'html', 1),
@@ -529,7 +710,8 @@ describe('the banner groups for display and says how many nodes it merged', () =
   });
 
   it('a warning with no position groups under a null line rather than under line 0', () => {
-    // Inventing a line would be a claim about a location.
+    // mdast's own `position` is optional, and inventing a line would be a claim
+    // about a location rather than about a loss.
     const groups = seam.groupLossWarnings([warn('unsupported-node', 'html'), warn('unsupported-node', 'html')]);
     expect(groups).toHaveLength(1);
     expect(groups[0]!.line).toBeNull();
@@ -544,7 +726,10 @@ describe('§4 through the in-memory implementation', () => {
   };
 
   it('a new empty document mounts, because §5 says a parse cannot fail', async () => {
-    // §5's load is total; `''` once threw, since §3.1's `doc` is `block+`.
+    // Measured: `parse('')` threw `Invalid content for node doc: <>`, because
+    // §3.1's `doc` is `block+` and an empty mdast root compiles to an empty doc.
+    // §5's load is stated to be total, and this is the most common document the
+    // product will ever open.
     const instance = await mount('');
     expect(instance.getContent()).toBe('');
     instance.insertAtSelection('The first line.');
@@ -558,7 +743,9 @@ describe('§4 through the in-memory implementation', () => {
         initialBody: 'x',
       }),
     ).rejects.toThrow(/programmer error/);
-    // A body full of degrade constructs loads and reports (§4's error-modes clause).
+    // A body full of degrade constructs is not an error either: it loads and
+    // reports, which is §4's whole error-modes clause. A GFM table needs its
+    // delimiter row — `| a | b |` alone is a paragraph, and measured as one.
     const instance = await mount('| a | b |\n| - | - |\n');
     expect(instance.getContent()).toBe('a b\n');
   });
@@ -591,7 +778,9 @@ describe('§4 through the in-memory implementation', () => {
   });
 
   it('captureAnchor takes its revision from the store that owns it, and null without one', async () => {
-    // §9: the revision comes from the store, so with none there is no anchor.
+    // §9: "Revision source of truth: the bus/store, never the editor." So the
+    // anchor's `capturedRevision` is read from an injected reader, and with no
+    // store there is no honest number to put there.
     const withoutStore = await mount('hello world');
     withoutStore.revealRange({ from: 0, to: 5 });
     expect(withoutStore.captureAnchor()).toBeNull();
@@ -603,7 +792,11 @@ describe('§4 through the in-memory implementation', () => {
       to: 5,
       exact: 'hello',
       prefix: '',
-      // Read from the body projection, trailing newline included: the bytes §6's ladder re-reads.
+      // The body projection is `hello world\n`, and the suffix is the next 32
+      // characters *of that* — the trailing newline included. It is the honest
+      // context: §6's ladder re-reads the same bytes, so an anchor whose suffix
+      // stopped short of the projection's end would be quoting a different
+      // string from the one verification will run against.
       suffix: ' world\n',
       capturedRevision: 7,
     });
@@ -614,7 +807,11 @@ describe('§4 through the in-memory implementation', () => {
     const { words, chars } = instance.wordCount();
     expect(words).toBe(4);
     expect(chars).toBe(instance.getContent().length);
-    // §9 counts block text split on whitespace, and the projection's block text carries the `>` marker.
+    // §9's rule is "words = **block text** split on whitespace", and the body
+    // projection's block text carries the blockquote marker. Measured, and pinned
+    // rather than quietly fixed: a count that excluded it is a different rule, and
+    // §9 does not state one. The reading this slice implements is the sentence as
+    // written.
     const quoted = await mount('> quoted\n');
     expect(quoted.wordCount().words).toBe(2);
   });
@@ -649,15 +846,43 @@ describe('§4 through the in-memory implementation', () => {
 });
 
 /**
- * Compiles three variants of `test/memory-api.ts` with the real `tsc`: conforming, narrowed (a member
- * removed) and widened (an interface member added). Each mutation asserts its marker was found. The
- * project sits in the package's own `test/` (relative imports must reach the seam; `tsconfig.json`
- * excludes it), and the exit status and the config's own diagnostics are asserted, since a rejected
- * config once read as three clean compiles.
+ * Compile three variants of the **same** implementation text with the real `tsc`,
+ * and return the diagnostics per variant.
+ *
+ * The variants are string mutations of `test/memory-api.ts` rather than three
+ * hand-written fixtures, so the control cannot pass by being about a different
+ * implementation than the one the round-trip test drives. Every mutation asserts
+ * that its marker was found: a mutation that silently matched nothing would
+ * produce a duplicate of the conforming file and a control that passes for the
+ * wrong reason.
+ *
+ * ## Where the project lives, and why that is not a detail
+ *
+ * Inside the package's own `test/` directory, and it has to be. The variants
+ * import the seam by a **relative** specifier, so the copy has to sit at a
+ * known depth below the repo — and a temp directory under `%TEMP%` is on a
+ * different drive from `D:`, where no relative path reaches. `tsconfig.json`'s
+ * `exclude` keeps the deliberately-broken copies out of `pnpm typecheck`, so a
+ * crashed test cannot leave a red typecheck behind.
+ *
+ * ## The guard that this instrument needed
+ *
+ * The first version of this file put the project in `%TEMP%`, reached the
+ * package through `compilerOptions.paths` + `baseUrl`, and reported **zero
+ * diagnostics for all three variants** — which read as two passing controls. The
+ * compiler had in fact failed on `Option 'baseUrl' is deprecated` (TS 6.0,
+ * TS5101) and never checked a file. A config error and a clean compile are
+ * indistinguishable if you only count diagnostics, so the exit status and the
+ * absence of any `tsconfig.json` diagnostic are both asserted below.
  */
 function compileInterfaceVariants(): { diagnostics: Map<string, string[]>; status: number | null } {
   const fixture = readFileSync(join(__dirname, 'memory-api.ts'), 'utf8');
-  // The copy sits one directory deeper; both imports, value and type, are re-pointed.
+  // The copy sits one directory deeper than the fixture, so its imports reach the
+  // same module by a different relative path. No `paths`, no `baseUrl`. **Both**
+  // imports — the value one and the type one — and the count is asserted, because
+  // a `String.replace` that matched only the first left the second pointing at a
+  // `test/src/index.js` that does not exist, and the compiler said so with
+  // TS2307 on all three variants.
   const SPECIFIER = "'../src/index.js'";
   const occurrences = fixture.split(SPECIFIER).length - 1;
   if (occurrences === 0) throw new Error('the fixture no longer imports ../src/index.js');
@@ -716,7 +941,8 @@ function compileInterfaceVariants(): { diagnostics: Map<string, string[]>; statu
   try {
     output = execFileSync(process.execPath, [tsc, '-p', dir], { cwd: dir, encoding: 'utf8' });
   } catch (error) {
-    // Two of the three variants fail on purpose, so the status and the output are both read.
+    // A non-zero exit is the expected shape of two of the three variants; the
+    // diagnostics *and* the status are the subject, so both are read.
     status = (error as { status?: number }).status ?? null;
     output = String((error as { stdout?: string }).stdout ?? '') + String((error as { stderr?: string }).stderr ?? '');
   }
@@ -738,18 +964,25 @@ describe('the interface is checked in both directions — criterion (c)', () => 
   const { diagnostics, status } = compileInterfaceVariants();
 
   afterAll(() => {
-    // The broken variants must not outlive the run that made them.
+    // The variants include two deliberately broken files. Leaving them in a tree
+    // the next `pnpm typecheck` collects is the one way this guard could hurt the
+    // change that follows, so they go in the same run that made them.
     rmSync(join(__dirname, '.tsc-control'), { recursive: true, force: true });
   });
 
   it('the compiler ran, and it did not fail on its own configuration', () => {
-    // A rejected config exits non-zero with no per-file diagnostics, which would read as a clean compile.
+    // The guard the first version of this file lacked. `tsc -p` on a config it
+    // rejects exits non-zero with **no** per-file diagnostics, which reads as a
+    // clean compile and would have made the next three assertions vacuous.
     expect(diagnostics.get('tsconfig.json'), 'the harness config itself failed').toEqual([]);
     expect(status, 'tsc must have exited with its compile-error status').toBe(2);
   });
 
   it('the in-memory implementation compiles against the shipped interface', () => {
-    // What makes the next two non-vacuous; the compiler's words go in the failure message.
+    // This is what makes the next two non-vacuous: three files that all failed
+    // for an unrelated reason would satisfy "the narrowed one fails" too. The
+    // compiler's own words go in the failure message, because a control that
+    // cannot say what it saw is a control that has to be re-derived by hand.
     const errors = diagnostics.get('conforms.ts')!;
     expect(errors, `conforms.ts: ${errors.join(' | ')}`).toEqual([]);
   });
@@ -757,7 +990,8 @@ describe('the interface is checked in both directions — criterion (c)', () => 
   it('a narrowed implementation fails to compile, naming the member it dropped', () => {
     const errors = diagnostics.get('narrowed.ts')!;
     expect(errors.length, `narrowed.ts: ${errors.join(' | ')}`).toBeGreaterThan(0);
-    // The named member, not merely a non-zero exit.
+    // The *named* member, not merely a non-zero exit: an unrelated error in the
+    // file would otherwise satisfy this.
     expect(errors.join('\n')).toMatch(/destroy/);
   });
 
