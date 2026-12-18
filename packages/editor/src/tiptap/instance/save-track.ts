@@ -11,12 +11,55 @@ export interface SaveTrack {
   /** The revision the editor's body is based on. */
   revision(): number | undefined;
   status(): EditorSaveStatus;
-  /** A user edit. The body is a producer, read when the write needs it (once per window), not on every keystroke. */
+  /**
+   * A user edit: forwarded to the store's clock, or counted locally when there is no store.
+   *
+   * The body is offered as a **producer** (§9): the body belongs to the write, not to
+   * the keystroke, so the text is read when the write needs it — once per window —
+   * rather than rendered on the leading edge of every keystroke and thrown away.
+   */
   noteEdit(): void;
   /**
-   * Takes the user's unsaved text now, before a change that is not theirs lands, so the write that follows sends what the user typed
-   * and not the agent's change under the user's revision. A producer that fails to read leaves that hazard open; the store records the
-   * failure, and the next mount is refused with `UnreadablePendingBodyError`.
+   * The user's unsaved text, taken now, while the document still holds it.
+   *
+   * §9's window holds the body of the user's last edit, and the body belongs to the
+   * **write**, not to the keystroke that armed the window: the editor offers a
+   * producer, and the scheduler reads the text when the body is needed. So a change
+   * that is not the user's — an agent apply, a restore, a body that arrived from
+   * elsewhere — must not be read by that producer as if the user had typed it, and
+   * must not be written under the user's revision.
+   *
+   * Asking the store for the pending body takes the text as it is now and keeps it:
+   * the write that follows sends what the user typed, and the agent's change is the
+   * agent's own write to make. This is asked for *before* the change lands, which is
+   * the only moment the user's text is still the document's text.
+   *
+   * The store's `pendingBodyOf` is the ask: it produces a producer's body once and
+   * keeps it, so the flush that follows writes that same text without asking again.
+   *
+   * **What the ask cannot do is freeze a text it could not read.** The producer
+   * yields the editor's own text, so a read that fails is that text failing to be
+   * read: the capture leaves the store's pending source a producer still, and the
+   * change lands on top of it. The next attempt reads the text again, and what it
+   * reads then is the text the change left behind — so a producer that failed once
+   * and then succeeded stores the change's text under the user's revision. That is
+   * the hazard this capture closes, and a failed read is the one case where it
+   * stays open; the store records the failure, so the "unsaved changes" indicator
+   * is what the writer has.
+   *
+   * **A text the store could not read also refuses the next mount.** The mount
+   * shows the store's unsaved body, and a body it could not read is not a body it
+   * can show: mounting over it would replace the store's work with a body that
+   * does not have it. So the mount is refused with `UnreadablePendingBodyError`,
+   * which names the failure rather than blaming a store that has not moved. The
+   * store keeps the text, and the mount reads it again — the flush a mount makes
+   * asks a failed producer once more, so a text that can be read now is stored, and
+   * one that cannot is still the store's to keep.
+   *
+   * **The lane is the one the adapter reads everywhere.** A change that is not the
+   * user's is a transaction carrying `addToHistory: false`, and `markLane` is the
+   * only writer of that meta — so a change that arrives without it is a user
+   * change by §7's own definition, and it is counted as one.
    */
   capturePending(): void;
   /** The store moved to `revision`. Outstanding work keeps its base, so a stale body is never re-labelled (§9). */
@@ -48,7 +91,11 @@ const localSaveStatus = (dirty: boolean): EditorSaveStatus => ({
 
 /**
  * The store's track. The store is opened on the body the editor shows, at the revision that body is based on; `open` keeps any work
- * the store holds for this document, so a remount does not re-base it. Another document's save state is not this editor's to report.
+ * the store holds for this document, so a remount does not re-base it.
+ *
+ * §9's indicator: the store announces each change to a document's save state. Another document's change is not this editor's to
+ * report, so it is filtered here, and the subscription ends with the editor (`close` first, so the teardown's own writes are not
+ * reported back to the app).
  */
 export const storeTrack = (
   autosave: Autosave,

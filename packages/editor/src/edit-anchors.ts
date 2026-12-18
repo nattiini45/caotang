@@ -1,22 +1,71 @@
 
 
 /**
- * [edit-anchors.md] §3 — the resolution ladder, at apply time: where in the body as it stands now
- * does the text a plan card captured live? Five steps, first match wins; step 5 is an outcome
- * (`unresolvable`, with candidates and `revisionDrift`), never a guess. Engine-agnostic (§5): it
- * runs on the body string only.
+ * [edit-anchors.md] §3 — **the resolution ladder**, at apply time.
  *
- * - **The edit budget is enforced here.** `diff-match-patch@1.0.5`'s `match_main(text, pattern,
- *   loc)` has no edit-distance parameter; it stops on a coupled score
- *   (`errors / len + proximity / Match_Distance <= Match_Threshold`). So the locator is configured
- *   to `Match_Threshold: 1` and `Match_Distance: NEAR_OFFSET_WINDOW` (it proposes anything in the
- *   ±2000 window) and §3's `max(2, ⌈len/10⌉)` is applied with `distance()`.
- * - **The library's constructor reads no arguments**: its knobs are fields assigned after
- *   construction, so an options object would be a silent no-op ({@link LOCATOR_CONFIGURATION}).
- * - **Lazy and synchronous at once.** §4 wants the library lazy-loaded and §3's signature is
- *   synchronous, so the locator is bound by {@link preloadAnchorLibraries} (or injected by
- *   {@link bindAnchorLibraries}) and `resolveAnchor` reads whatever is bound. A ladder that needs
- *   step 3 with nothing bound refuses and says so, rather than silently skipping a rung.
+ * ## What this module is
+ *
+ * `resolveAnchor(anchor, body)` answers one question: *given the offsets a plan
+ * card captured, where in the body as it stands now does that text live?* §3 states
+ * five steps, **first match wins**, and step 5 is an outcome rather than a fallback:
+ * `{ status: 'unresolvable', reason, candidates, revisionDrift }`, feeding the
+ * structured ask-back (agent-harness §2 step 4). The sentence that governs every
+ * branch is **"never a silent fallback, never a guess"** — so there is no path here
+ * that returns a range it has not verified against the body it was handed.
+ *
+ * It is **engine-agnostic by construction** (§5): it runs on the body projection —
+ * a string — and touches no ProseMirror position, no DOM value and no store. The
+ * only import at runtime is `fastest-levenshtein`, which §4 assigns to step 3's
+ * similarity scoring and which is ~1 KB, main-bundle, eager.
+ *
+ * ## The finding: §3's edit-distance budget has no parameter in the pinned library
+ *
+ * §3 step 3 says *"Bitap-class search, max edit distance ⌈len/10⌉, floor 2"*, and
+ * §4 names `diff-match-patch`'s `match_main` as that search. **Measured on
+ * `diff-match-patch@1.0.5`, `match_main` takes three arguments — `(text, pattern,
+ * loc)` — and the edit budget is not a parameter at all.** `match_bitap_` iterates
+ * `d` from `0` to `pattern.length` (an unbounded number of error levels) and stops
+ * on a *score*, `errors / pattern.length + proximity / Match_Distance <=
+ * Match_Threshold`. So the two knobs are one coupled threshold and a proximity
+ * denominator: raising `Match_Threshold` to admit 2 edits also admits a match
+ * twice as far away, and no value of it expresses *"at most 2 edits anywhere within
+ * 2000 characters"* — which is what §3 asks for.
+ *
+ * **So the budget is enforced here rather than delegated, and the library is left
+ * doing the one thing it is good at.** The locator is configured to
+ * `Match_Threshold: 1` (proximity alone never rejects, so nothing inside the window
+ * is silently unproposed) and `Match_Distance: NEAR_OFFSET_WINDOW` (the ±2000 of
+ * §3's step 2, which is the same neighbourhood step 3 locates in), then §3's
+ * `max(2, ⌈len/10⌉)` is applied here with `distance()`. The library **proposes**;
+ * the gate **disposes**; and the gate is exact where the library's is a heuristic.
+ * Measured, in both directions: with this configuration a prefix 1 999 characters
+ * away is located and one 2 100 away is not, and a 10-character context **three**
+ * edits from the body's copy is proposed by the library and refused by the gate.
+ *
+ * ## The third finding: this library's constructor takes no options at all
+ *
+ * `diff_match_patch` is `function() { … }` — it reads **no arguments**, and its own
+ * comment says *"Redefine these in your program to override the defaults"*: the
+ * knobs are **fields assigned after construction**. So `new diff_match_patch({
+ * Match_Distance: 2000 })` succeeds, binds nothing, and leaves the search at the
+ * 1 000-character default — a silent no-op that reads like a configuration, and one
+ * this slice's own first draft contained. {@link preloadAnchorLibraries} assigns
+ * the fields, and {@link LOCATOR_CONFIGURATION} names them so a test can assert them
+ * against the instance the loader actually built.
+ *
+ * ## The lazy boundary, and why a sync function can have one
+ *
+ * §4 requires `diff-match-patch` to be **lazy-loaded at the edit-anchors module
+ * edge**, so steps 1–2 stay dependency-free, and §3's signature is **synchronous**.
+ * A dynamic `import()` is asynchronous, so those two cannot both be satisfied by
+ * one call shape. The shape that satisfies both: the library is bound to a
+ * module-level {@link BitapLocator} by {@link preloadAnchorLibraries} (the one
+ * dynamic import in the package) or injected by {@link bindAnchorLibraries}, and
+ * `resolveAnchor` reads whatever is bound. **A ladder that reaches step 3 with
+ * nothing bound refuses loudly and names the reason** — it does not skip to step 4,
+ * which would be a silent downgrade of the rung the anchor needed, and it does not
+ * guess. The apply path awaits the preload first, so in the product step 3 is always
+ * available; the refusal exists for the caller that never asked for it.
  */
 import { distance } from 'fastest-levenshtein';
 import { loadDmp } from './load-dmp.js';
