@@ -1,51 +1,29 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { MemoryIndexedDb, openRuntimeStore } from '@caotang/store';
+import { expect, it, vi } from 'vitest';
 import type { RequestContextPreview } from '@caotang/harness';
 import { AgentController } from '../src/app/agent.js';
 import { sampleProjectState } from '../src/app/demo-sample.js';
 import { ProviderService } from '../src/app/providers.js';
-import { ProjectSession } from '../src/app/session.js';
+import { deferred } from './support/async.js';
+import { setupAgentTeardown, track } from './support/agent.js';
+import { openSession } from './support/session.js';
 
-const sessions: { session: ProjectSession; controller: AgentController }[] = [];
-
-beforeEach(() => {
-  vi.stubGlobal('document', new EventTarget());
-  vi.stubGlobal('window', new EventTarget());
-});
-
-afterEach(async () => {
-  vi.restoreAllMocks();
-  for (const { session, controller } of sessions.splice(0)) {
-    controller.detach();
-    await session.close();
-  }
-  vi.unstubAllGlobals();
-});
+setupAgentTeardown('detach');
 
 async function fixture() {
-  const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
+  const { session } = await openSession(sampleProjectState());
   const providers = (await ProviderService.open({ db: null, vault: null })).service;
   await providers.addProfile({ name: 'Mock', kind: 'mock', isActive: true, defaultModel: 'mock/echo-1' });
   const controller = new AgentController(session, providers);
-  sessions.push({ session, controller });
+  track(session, controller);
   const request = await controller.previewRequest('Consider the sample.');
   if (request === null) throw new Error('The mock profile must support a local preview');
   return { controller, request };
 }
 
-function deferred() {
-  let resolve!: (value: RequestContextPreview | null) => void;
-  let reject!: (reason: Error) => void;
-  const promise = new Promise<RequestContextPreview | null>((yes, no) => { resolve = yes; reject = no; });
-  return { promise, resolve, reject };
-}
-
 it.each(['help', 'dismiss'] as const)('does not replace %s with a late preview success or failure', async (action) => {
   const { controller, request } = await fixture();
   for (const outcome of ['success', 'failure'] as const) {
-    const pending = deferred();
+    const pending = deferred<RequestContextPreview | null>();
     const spy = vi.spyOn(controller, 'previewRequest').mockReturnValueOnce(pending.promise);
     controller.sendLine('/context');
     expect(controller.snapshot().command?.title).toBe('Loading the context preview…');

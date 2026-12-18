@@ -1,6 +1,6 @@
 import { assertNever, type Machine, type MachineTable } from '@caotang/machine';
 import type { AgentSession, BudgetMeter, Decision, OfferAnswer, PendingCard, PermissionMode } from '@caotang/harness';
-import type { InterruptedRunView, OfferView, PendingNote, QueuedMessage } from './agent.js';
+import type { InterruptedRunView, OfferView, PendingNote, QueuedMessage } from './agent-types.js';
 
 export interface ControllerTurn {
   readonly owner: AbortController;

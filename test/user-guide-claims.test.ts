@@ -546,13 +546,13 @@ describe('the user guide’s reviewed claims match the code', () => {
       expect(guide).toContain(`**${label}**`);
     }
     // The queue's pause sentence is the controller's, and the guide names the choice it offers.
-    expect(read('apps/desktop/src/app/agent.ts')).toContain('t`The last turn stopped on a question. Answer it or choose Run the queue.`');
+    expect(read('apps/desktop/src/app/agent-turns.ts')).toContain('t`The last turn stopped on a question. Answer it or choose Run the queue.`');
     expect(guide).toContain('answer the question or choose **Run the queue**');
     expect(changelog).toContain('**Stop** (or **Esc**, with the Intent box empty) ends a running turn');
   });
 
   it('says in the guide what the panel says when an interrupted run’s log cannot be read', () => {
-    const controller = read('apps/desktop/src/app/agent.ts');
+    const controller = read('apps/desktop/src/app/agent-run-history.ts');
     expect(controller).toContain('Interrupted agent runs could not be checked: ');
     expect(controller).toContain('The run was not resumed. Try again, or discard the log.');
     expect(controller).toContain('so the run was not resumed. You can discard the log.');
@@ -683,7 +683,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(section).toContain('sharing the project shares no trust');
     // A mode never approves a card it would not approve for any plan, and the run is one turn.
     expect(section).toContain('a mode approves only the cards it approves for any plan');
-    expect(read('apps/desktop/src/app/agent.ts')).toContain('forcePlan: checked.value.risk !== \'read\'');
+    expect(read('apps/desktop/src/app/agent-commands.ts')).toContain('forcePlan: checked.value.risk !== \'read\'');
     expect(changelog).toContain('**Macros.** Under a plan you approved, **Save as macro…**');
     expect(readFolded('decisions')).toContain('Macros are writer-authored, parameterised plan templates');
   });

@@ -81,6 +81,21 @@ Initial: `idle`. Final: none.
 | `stopping` | `ready` | `stopping` |
 | `stopping` | `turn` | `stopping` |
 
+## agent.goal
+
+Initial: `idle`. Final: none.
+
+| State | Event | Targets |
+| --- | --- | --- |
+| `discarding` | `release` | `idle` |
+| `idle` | `discard` | `discarding` |
+| `idle` | `prepare` | `preparing` |
+| `preparing` | `ran` | `settling` |
+| `preparing` | `release` | `idle` |
+| `preparing` | `run` | `running` |
+| `running` | `ran` | `settling` |
+| `settling` | `release` | `idle` |
+
 ## agent.session-selection
 
 Initial: `unloaded`. Final: none.

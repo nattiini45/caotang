@@ -249,7 +249,11 @@ Saved statuses remain `queued`, `running`, `ready`, `failed`, `cancelled`, `inte
 
 ### `agent.controller`
 
-Owner: `apps/desktop/src/app/agent-state.ts`, interpreted by `agent.ts`; contract: [agent-harness.md §8](agent-harness.md#8-streaming--ui-integration). The foreground has eight named states: idle, starting, running, parked-on-card, approving, parked-on-offer, stopping and detached. Only a card state owns a parked decision and only an offer state owns a background choice. An approval retains its original decision until its awaited save/listing settles; stale owners cannot re-park or clear a newer turn. Queue and note events update their sub-state without changing the foreground phase. Interrupted-run reads remain latest-wins. A detached state retains the foreground resources needed for re-attachment but owns no parked choice. There is no final state because the controller can attach again. Every transition is in memory, exposed by the snapshot/panel and the trace sink; no saved format changes.
+Owner: `apps/desktop/src/app/agent-state.ts`, interpreted by the agent controller (`agent-base.ts` steps it); contract: [agent-harness.md §8](agent-harness.md#8-streaming--ui-integration). The foreground has eight named states: idle, starting, running, parked-on-card, approving, parked-on-offer, stopping and detached. Only a card state owns a parked decision and only an offer state owns a background choice. An approval retains its original decision until its awaited save/listing settles; stale owners cannot re-park or clear a newer turn. Queue and note events update their sub-state without changing the foreground phase. Interrupted-run reads remain latest-wins. A detached state retains the foreground resources needed for re-attachment but owns no parked choice. There is no final state because the controller can attach again. Every transition is in memory, exposed by the snapshot/panel and the trace sink; no saved format changes.
+
+### `agent.goal`
+
+Owner: `apps/desktop/src/app/agent-goal-state.ts`, interpreted by `agent-goals.ts`; contract: [agent-harness.md §7.2](agent-harness.md#72-goal-runs). The controller's durable-goal action: a start or a resume is `preparing` (Stop aborts it), then `running` with the one meter and write scope its iterations share, then `settling` while the goal records are read again; a discard is `discarding`. Every state but idle keeps the panel busy, so no other turn starts beside a goal. Memory only; the goal records in the runtime store are unchanged.
 
 ### `recurring.run`
 
