@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { textOf } from '@caotang/gateway';
 
 import { assemble, type SessionSummary } from '../src/index.js';
-import { buildApp, FOCUS_ID, IDS } from './fixtures.js';
+import { buildApp, FOCUS_ID, IDS, layer, userText } from './fixtures.js';
 
 const summary: SessionSummary = {
   version: 1, covers: { from: 't_1', to: 't_1', turns: 1 }, origin: 'manual', external: true,
@@ -26,7 +26,7 @@ describe('a durable summary in pure conversation assembly', () => {
     expect(text).toContain('safe memory sentinel');
     expect(text).toContain('Use my earlier notes.');
     expect(text).toContain('earlier outcome withheld by current read rules');
-    expect(assembled.layers.find((layer) => layer.id === 'L6')?.drops).toContainEqual(expect.objectContaining({ label: 'session summary', reason: { kind: 'withheld' } }));
+    expect(layer(assembled, 'L6').drops).toContainEqual(expect.objectContaining({ label: 'session summary', reason: { kind: 'withheld' } }));
     expect(app).toEqual(before);
   });
 
@@ -36,7 +36,7 @@ describe('a durable summary in pure conversation assembly', () => {
     const task = { tool: 'meta' as const, conversation: true, instruction: 'Continue our work.' };
 
     const assembled = assemble(task, app);
-    const text = textOf(assembled.messages[1]?.content ?? '');
+    const text = userText(assembled);
 
     expect(text).toContain('<<untrusted source="mcp-history:session-summary" id="ABC123">>');
     expect(text).toContain('Keep Hale gruff.');
@@ -45,7 +45,7 @@ describe('a durable summary in pure conversation assembly', () => {
     expect(text.indexOf('- Turn t_2')).toBeLessThan(text.indexOf('- Turn t_3'));
     expect(text).not.toContain('- Turn t_1');
     expect(assembled.messages[0]?.content).not.toContain('Keep Hale gruff.');
-    expect(assembled.layers.find((layer) => layer.id === 'L6')?.kept).toContainEqual(expect.objectContaining({
+    expect(layer(assembled, 'L6').kept).toContainEqual(expect.objectContaining({
       label: 'session summary', reason: 'session summary of 1 earlier turn (t_1–t_1)',
     }));
     expect(assemble(task, app)).toEqual(assembled);
@@ -56,7 +56,7 @@ describe('a durable summary in pure conversation assembly', () => {
   it('drops the older tail turn, then the summary, then the newest turn, with a separate summary drop record', () => {
     const app = { ...buildApp(), sessionSummary: summary, nonce: 'ABC123' };
     const task = { tool: 'meta' as const, conversation: true, instruction: 'Continue our work.' };
-    const layers = [1500, 160, 60, 0].map((budget) => assemble(task, app, { layerBudgets: { L6: budget } }).layers.find((layer) => layer.id === 'L6'));
+    const layers = [1500, 160, 60, 0].map((budget) => layer(assemble(task, app, { layerBudgets: { L6: budget } }), 'L6'));
     expect(layers.map((layer) => layer?.kept.map((item) => item.label))).toEqual([
       ['session summary', 'turn t_2', 'turn t_3'],
       ['session summary', 'turn t_3'],
@@ -76,29 +76,29 @@ describe('a durable summary in pure conversation assembly', () => {
     const task = { tool: 'meta' as const, conversation: true, instruction: 'Continue our work.' };
     const full = assemble(task, app);
     const assembled = assemble(task, app, { contextBudget: full.estimate.promptTokens - 1 });
-    const memory = assembled.layers.find((layer) => layer.id === 'L6');
+    const memory = layer(assembled, 'L6');
 
-    expect(full.layers.find((layer) => layer.id === 'L6')?.kept).toHaveLength(count);
+    expect(layer(full, 'L6').kept).toHaveLength(count);
     expect(assembled.overBudget).toBe(false);
     expect(memory?.kept).toEqual([]);
     expect(memory?.drops).toHaveLength(count);
     expect(memory?.notes).toContain(notice);
-    expect(textOf(assembled.messages[1]?.content ?? '')).not.toContain('Keep Hale gruff.');
+    expect(userText(assembled)).not.toContain('Keep Hale gruff.');
   });
 
   it('never repeats covered turns in a shorter fork tail and leaves out a summary whose coverage is no longer readable', () => {
     const app = { ...buildApp(), sessionSummary: { ...summary, covers: { from: 't_1', to: 't_2', turns: 2 } } };
     const task = { tool: 'meta' as const, conversation: true, instruction: 'Continue our work.' };
-    const fork = textOf(assemble(task, app).messages[1]?.content ?? '');
+    const fork = userText(assemble(task, app));
     expect(fork).toContain('Keep Hale gruff.');
     expect(fork).toContain('- Turn t_3');
     expect(fork).not.toContain('- Turn t_2');
 
     const rewound = assemble(task, { ...app, turns: app.turns?.map((turn) => turn.turnId === 't_2' ? { ...turn, rewound: true } : turn) });
-    const text = textOf(rewound.messages[1]?.content ?? '');
+    const text = userText(rewound);
     expect(text).not.toContain('Keep Hale gruff.');
     expect(text).toContain('- Turn t_1');
     expect(text).toContain('- Turn t_3');
-    expect(rewound.layers.find((layer) => layer.id === 'L6')?.notes).toContain('The earlier summary was not sent because its covered turns are no longer available.');
+    expect(layer(rewound, 'L6').notes).toContain('The earlier summary was not sent because its covered turns are no longer available.');
   });
 });

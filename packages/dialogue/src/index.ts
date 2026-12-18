@@ -25,7 +25,6 @@ export {
   INK_BODY_EXTENSION,
   isBranchingContainer,
   isDialogueNodeType,
-  isEngineTarget,
   markBranching,
   readDialogueMeta,
   type DialogueContainerMeta,
@@ -44,7 +43,6 @@ export {
   maskComments,
   nodeAtOffset,
   parseInk,
-  physicalLines,
   type ChoiceRecord,
   type DialogueGraph,
   type DialogueLine,
@@ -106,7 +104,7 @@ export {
   type YarnCsvOptions,
 } from './table.js';
 
-export { INK_JSON_FORMAT, INK_JSON_MIME, exportInkJson, type InkJsonArtifact, type InkJsonRefusal } from './export-ink.js';
+export { exportInkJson, type InkJsonArtifact, type InkJsonRefusal } from './export-ink.js';
 
 export { mintImportIds, planInkImport, type ImportedContainer, type ImportIdOptions, type ImportIdResult, type InkImportPlan } from './import-ink.js';
 
@@ -123,13 +121,10 @@ export {
   DIALOGUE_TABLE_RESULT,
   DIALOGUE_TOOL_ENTRIES,
   DIALOGUE_TOOL_NAMES,
-  asDialogueProposal,
   dialogueDraftTool,
   dialogueTableTool,
-  isDialogueToolName,
   runDialogueTool,
   type DialogueDraftCheck,
-  type DialogueProposal,
   type DialogueToolContext,
   type DialogueToolEntry,
   type DialogueToolMeta,

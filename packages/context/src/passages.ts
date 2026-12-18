@@ -11,10 +11,10 @@ import { SOURCE_LIMITS } from '@caotang/sources';
 import { dropRecord } from './drops.js';
 import { tokensForChars } from './tokens.js';
 import { spotlight, STATIC_NONCE } from './untrusted.js';
-import type { AgentTask, DropRecord, LayerItemReport, ManuscriptPassageAttachment, SourcePassageAttachment } from './types.js';
+import { isResourceAttachment, type AgentTask, type DropRecord, type LayerItemReport, type ManuscriptPassageAttachment, type SourcePassageAttachment } from './types.js';
 
 /** A record excerpt's bound in characters (sources-and-evidence.md §4.1). */
-export const RECORD_EXCERPT_CHARS = 2_000;
+const RECORD_EXCERPT_CHARS = 2_000;
 
 function locatorOf(attachment: SourcePassageAttachment): string {
   return 'page' in attachment.address ? `p. ${attachment.address.page}` : `block ${attachment.address.block}`;
@@ -25,7 +25,7 @@ function manuscriptLocator(attachment: ManuscriptPassageAttachment, titleOf: (do
   return titleOf(attachment.docId) ?? attachment.docId;
 }
 
-export interface PassagePlan {
+interface PassagePlan {
   /** The rendered section, empty when no passage or excerpt survives. */
   readonly text: string;
   /** The characters it adds to L5 whether or not the layer has other content. */
@@ -42,7 +42,7 @@ export function passageAttachments(task: AgentTask, nonce: string | undefined = 
   const sections: string[] = [];
   let count = 0;
   for (const attachment of task.attachments ?? []) {
-    if (!('kind' in attachment) || (attachment.kind !== 'source-passage' && attachment.kind !== 'manuscript-passage' && attachment.kind !== 'record-excerpt')) continue;
+    if (isResourceAttachment(attachment)) continue;
     const passage = attachment.kind === 'source-passage';
     const manuscript = attachment.kind === 'manuscript-passage';
     const label = passage || manuscript ? `the attached passage` : 'the attached record excerpt';

@@ -3,7 +3,6 @@
  * and the deterministic scan. Nothing here calls a model.
  */
 import { describe, expect, it } from 'vitest';
-import { textOf } from '@caotang/gateway';
 
 import {
   STATIC_NONCE,
@@ -19,7 +18,7 @@ import {
   spotlight,
   type AgentTask,
 } from '../src/index.js';
-import { buildApp, withInstructions } from './fixtures.js';
+import { buildApp, withInstructions, userText } from './fixtures.js';
 
 const SOURCE = { kind: 'mcp-result', serverName: 'Notion', toolName: 'search' } as const;
 const tag = (text: string): string => [...text].map((char) => String.fromCodePoint(0xe0000 + (char.codePointAt(0) as number))).join('');
@@ -148,7 +147,7 @@ describe('the envelope in layer LI', () => {
   const META: AgentTask = { tool: 'meta', instruction: 'Summarise the project.' };
   const userOf = (text: string, nonce?: string): string => {
     const app = withInstructions(buildApp(), { instructions: text });
-    return textOf(assemble(META, nonce === undefined ? app : { ...app, nonce }).messages[1]?.content ?? '');
+    return userText(assemble(META, nonce === undefined ? app : { ...app, nonce }));
   };
 
   it('uses the id the snapshot carries', () => {

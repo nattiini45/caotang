@@ -229,7 +229,7 @@ export function maskComments(body: string): string {
 }
 
 /** Splits on `\n`, dropping a `\r` before it. Offsets index the text they came from. */
-export function physicalLines(text: string): PhysicalLine[] {
+function physicalLines(text: string): PhysicalLine[] {
   const lines: PhysicalLine[] = [];
   let from = 0;
   for (let i = 0; i <= text.length; i += 1) {
@@ -241,11 +241,6 @@ export function physicalLines(text: string): PhysicalLine[] {
     }
   }
   return lines;
-}
-
-/** A tag-only line's `lineId`, waiting for the speakable line it sits above. */
-interface CarriedTag {
-  readonly value: string;
 }
 
 interface PendingChoice {
@@ -319,35 +314,33 @@ function checkedId(value: string, kind: 'line' | 'choice'): { id: string | null;
   return LINE_ID_PATTERN.test(value) && suffixOk ? { id: value, malformed: null } : { id: null, malformed: value };
 }
 
-/** Where a speakable line's id goes: `content` and `tail` are text lines, `choice` a head, `bracket` a bracketed label. */
-type Place = 'content' | 'tail' | 'choice' | 'bracket';
+/**
+ * Where a speakable line's id goes, by where the line sits and whether it diverts: `content` and `tail` are text lines,
+ * `choice` a choice head, `bracket` a bracketed choice label.
+ */
+const MINT: Readonly<Record<'content' | 'tail' | 'choice' | 'bracket', { readonly plain: MintMode; readonly diverts: MintMode }>> = {
+  content: { plain: 'inline', diverts: 'above' },
+  tail: { plain: 'inline', diverts: 'none' },
+  choice: { plain: 'inline', diverts: 'none' },
+  bracket: { plain: 'bracket', diverts: 'bracket' },
+};
 
-/** The id fields of a speakable line: its own tag first, else the tag-only line above it. */
+type Place = keyof typeof MINT;
+
+/** The id fields of a speakable line: its own tag first, else the tag-only line above it (`carried`). */
 function idFields(
   tag: string,
   kind: 'line' | 'choice',
-  carried: CarriedTag | null,
+  carried: string | null,
   hasDivert: boolean,
   place: Place,
 ): Pick<DialogueLine, 'lineId' | 'malformedId' | 'tagAbove' | 'mint'> {
-  const mint = placeOf(hasDivert, place);
-  const tagged = LINE_ID_TAG.exec(tag);
-  if (tagged) {
-    const own = checkedId(tagged[1] ?? '', kind);
-    return { lineId: own.id, malformedId: own.malformed, tagAbove: false, mint };
-  }
-  if (carried !== null) {
-    const above = checkedId(carried.value, kind);
-    return { lineId: above.id, malformedId: above.malformed, tagAbove: above.id !== null, mint };
-  }
-  return { lineId: null, malformedId: null, tagAbove: false, mint };
-}
-
-function placeOf(hasDivert: boolean, place: Place): MintMode {
-  if (place === 'bracket') return 'bracket';
-  if (place === 'choice') return hasDivert ? 'none' : 'inline';
-  if (!hasDivert) return 'inline';
-  return place === 'content' ? 'above' : 'none';
+  const mint = hasDivert ? MINT[place].diverts : MINT[place].plain;
+  const own = LINE_ID_TAG.exec(tag)?.[1];
+  const value = own ?? carried;
+  if (value === null) return { lineId: null, malformedId: null, tagAbove: false, mint };
+  const checked = checkedId(value, kind);
+  return { lineId: checked.id, malformedId: checked.malformed, tagAbove: own === undefined && checked.id !== null, mint };
 }
 
 function recordDiverts(scan: Scan, node: MutableNode, raws: readonly string[], line: number): void {
@@ -373,7 +366,7 @@ function emitContent(
   segment: string,
   line: PhysicalLine,
   indent: string,
-  carried: CarriedTag | null,
+  carried: string | null,
   place: 'content' | 'tail',
 ): void {
   const seg = readSegment(segment, true);
@@ -401,19 +394,22 @@ function closeChoicesAt(scan: Scan, depth: number): void {
   while (scan.open.length > 0 && (scan.open[scan.open.length - 1]?.depth ?? 0) >= depth) scan.open.pop();
 }
 
+/** Records a choice's or gather's `(label)` against its node, and returns the text after it. */
+function takeLabel(scan: Scan, node: MutableNode, rest: string): string {
+  const label = LABEL.exec(rest);
+  if (!label) return rest;
+  scan.labels.set(`${node.knot}|${label[1] ?? ''}`, node.id);
+  return rest.slice(label[0].length);
+}
+
 /** A choice's line: its marker, optional label, conditions, and bracket or head text. */
-function parseChoiceLine(scan: Scan, node: MutableNode, line: PhysicalLine, indent: string, carried: CarriedTag | null, match: RegExpExecArray): void {
+function parseChoiceLine(scan: Scan, node: MutableNode, line: PhysicalLine, indent: string, carried: string | null, match: RegExpExecArray): void {
   const marker = match[1] ?? '';
   const depth = [...marker].filter((ch) => ch === '*' || ch === '+').length;
   const onceOnly = marker.trimEnd().endsWith('*');
   closeChoicesAt(scan, depth);
   const text = line.text;
-  let rest = text.slice(match[0].length);
-  const label = LABEL.exec(rest);
-  if (label) {
-    scan.labels.set(`${node.knot}|${label[1] ?? ''}`, node.id);
-    rest = rest.slice(label[0].length);
-  }
+  let rest = takeLabel(scan, node, text.slice(match[0].length));
   const conditions: string[] = [];
   let cond = CONDITION.exec(rest);
   while (cond) {
@@ -422,64 +418,60 @@ function parseChoiceLine(scan: Scan, node: MutableNode, line: PhysicalLine, inde
     cond = CONDITION.exec(rest);
   }
   const condition = conditions.length > 0 ? conditions.join(' && ') : null;
-  const bracket = BRACKET.exec(rest);
-  const restStart = line.from + text.length - rest.length;
-
-  if (bracket) {
-    const inner = bracket[1] ?? '';
-    const innerStart = restStart + bracket[0].indexOf('[') + 1;
-    const bracketClose = restStart + bracket[0].length - 1;
-    const hashAt = inner.indexOf('#');
-    const pre = hashAt >= 0 ? inner.slice(0, hashAt) : inner;
-    const labelText = pre.trim();
-    const choice: PendingChoice = { label: labelText, condition, onceOnly, line: line.number, depth, rawTargets: [], node: node.id };
-    node.choices.push(choice);
-    scan.open.push({ depth, choice });
-    if (labelText !== '') {
-      const labelFrom = innerStart + (pre.length - pre.trimStart().length);
-      addLine(scan, node, {
-        kind: 'choice',
-        node: node.id,
-        line: line.number,
-        lineStart: line.from,
-        indent,
-        from: labelFrom,
-        to: labelFrom + labelText.length,
-        text: labelText,
-        speaker: null,
-        condition,
-        ...idFields(hashAt >= 0 ? inner.slice(hashAt) : '', 'choice', carried, false, 'bracket'),
-        bracketClose,
-      });
-    }
-    const afterBracket = rest.slice(bracket[0].length);
-    emitContent(scan, node, afterBracket, line, indent, labelText === '' ? carried : null, 'tail');
-    return;
-  }
-
-  const seg = readSegment(rest, false);
-  const labelText = rest.slice(seg.textStart, seg.textEnd);
-  const choice: PendingChoice = { label: labelText, condition, onceOnly, line: line.number, depth, rawTargets: [], node: node.id };
+  const head = choiceHead(rest, line.from + text.length - rest.length);
+  const choice: PendingChoice = { label: head.label, condition, onceOnly, line: line.number, depth, rawTargets: [], node: node.id };
   node.choices.push(choice);
   scan.open.push({ depth, choice });
-  if (seg.diverts.length > 0) recordDiverts(scan, node, seg.diverts, line.number);
-  if (labelText !== '') {
-    const labelFrom = restStart + seg.textStart;
+  if (head.diverts.length > 0) recordDiverts(scan, node, head.diverts, line.number);
+  if (head.label !== '') {
     addLine(scan, node, {
       kind: 'choice',
       node: node.id,
       line: line.number,
       lineStart: line.from,
       indent,
-      from: labelFrom,
-      to: labelFrom + labelText.length,
-      text: labelText,
+      from: head.from,
+      to: head.from + head.label.length,
+      text: head.label,
       speaker: null,
       condition,
-      ...idFields(seg.tag, 'choice', carried, seg.diverts.length > 0, 'choice'),
-      bracketClose: -1,
+      ...idFields(head.tag, 'choice', carried, head.diverts.length > 0, head.tail === null ? 'choice' : 'bracket'),
+      bracketClose: head.bracketClose,
     });
   }
+  if (head.tail !== null) emitContent(scan, node, head.tail, line, indent, head.label === '' ? carried : null, 'tail');
+}
+
+/** A choice's label once its marker, label and conditions are read: a plain head, or `[label]` with the spoken tail after it. */
+interface ChoiceHead {
+  readonly label: string;
+  /** Offset of the label's first character. */
+  readonly from: number;
+  readonly tag: string;
+  readonly diverts: readonly string[];
+  /** The offset of a bracketed label's `]`, or -1. */
+  readonly bracketClose: number;
+  /** The text after the brackets, or null for a plain head. */
+  readonly tail: string | null;
+}
+
+function choiceHead(rest: string, restStart: number): ChoiceHead {
+  const bracket = BRACKET.exec(rest);
+  if (bracket === null) {
+    const seg = readSegment(rest, false);
+    return { label: rest.slice(seg.textStart, seg.textEnd), from: restStart + seg.textStart, tag: seg.tag, diverts: seg.diverts, bracketClose: -1, tail: null };
+  }
+  const inner = bracket[1] ?? '';
+  const hashAt = inner.indexOf('#');
+  const pre = hashAt >= 0 ? inner.slice(0, hashAt) : inner;
+  return {
+    label: pre.trim(),
+    from: restStart + bracket[0].indexOf('[') + 1 + (pre.length - pre.trimStart().length),
+    tag: hashAt >= 0 ? inner.slice(hashAt) : '',
+    diverts: [],
+    bracketClose: restStart + bracket[0].length - 1,
+    tail: rest.slice(bracket[0].length),
+  };
 }
 
 /**
@@ -502,7 +494,7 @@ export function parseInk(body: string): ParsedInk {
   let current: MutableNode | null = root;
   let topKnot = '';
   /** A tag-only line's id, carried to the next non-blank line only. */
-  let carried: CarriedTag | null = null;
+  let carried: string | null = null;
   /** How many multi-line conditional blocks are open. A header closes them all: a block cannot span a knot. */
   let blockDepth = 0;
 
@@ -513,10 +505,13 @@ export function parseInk(body: string): ParsedInk {
     carried = null;
 
     const knot = KNOT_HEADER.exec(text);
-    if (knot) {
-      scan.headers.push({ offset: line.from, level: 1 });
+    const stitch = knot === null ? STITCH_HEADER.exec(text) : null;
+    if (knot !== null || stitch !== null) {
+      scan.headers.push({ offset: line.from, level: knot !== null ? 1 : 2 });
       scan.open.length = 0;
       blockDepth = 0;
+    }
+    if (knot !== null) {
       const name = knot[2] ?? '';
       if (knot[1] !== undefined) {
         scan.functions.push({ name, line: line.number, from: line.from });
@@ -524,20 +519,13 @@ export function parseInk(body: string): ParsedInk {
         continue;
       }
       topKnot = name;
-      if (scan.nodes.some((n) => n.id === name)) scan.warnings.push({ line: line.number, message: `knot "${name}" is declared twice` });
       current = addNode(scan, { id: name, kind: 'knot', knot: name, name, line: line.number, from: line.from });
       continue;
     }
-
-    const stitch = STITCH_HEADER.exec(text);
-    if (stitch) {
-      scan.headers.push({ offset: line.from, level: 2 });
-      scan.open.length = 0;
-      blockDepth = 0;
+    if (stitch !== null) {
       if (current === null) continue;
       const name = stitch[1] ?? '';
       const id = topKnot === '' ? name : `${topKnot}.${name}`;
-      if (scan.nodes.some((n) => n.id === id)) scan.warnings.push({ line: line.number, message: `stitch "${id}" is declared twice` });
       current = addNode(scan, { id, kind: 'stitch', knot: topKnot, name, line: line.number, from: line.from });
       continue;
     }
@@ -568,8 +556,7 @@ export function parseInk(body: string): ParsedInk {
       continue;
     }
     if (/^\s*#/.test(text)) {
-      const bare = LINE_ID_TAG.exec(text);
-      carried = bare ? { value: bare[1] ?? '' } : null;
+      carried = LINE_ID_TAG.exec(text)?.[1] ?? null;
       continue;
     }
 
@@ -578,12 +565,7 @@ export function parseInk(body: string): ParsedInk {
     const gather = GATHER_MARK.exec(text);
     if (gather) {
       closeChoicesAt(scan, (gather[1] ?? '').length);
-      let rest = text.slice(gather[0].length);
-      const label = LABEL.exec(rest);
-      if (label) {
-        scan.labels.set(`${topKnot}|${label[1] ?? ''}`, node.id);
-        rest = rest.slice(label[0].length);
-      }
+      let rest = takeLabel(scan, node, text.slice(gather[0].length));
       if (blockDepth > 0 && !rest.includes('->')) {
         // A branch of an open block: its value is logic, and the text after its colon is what speaks.
         // A bare `- else:` or `- value:` opens a branch whose text is on the lines below, so it speaks nothing.
@@ -614,7 +596,9 @@ export function parseInk(body: string): ParsedInk {
   return finish(body, physical, scan);
 }
 
+/** Opens a knot or stitch node, warning when its id is already taken. */
 function addNode(scan: Scan, spec: Pick<MutableNode, 'id' | 'kind' | 'knot' | 'name' | 'line' | 'from'>): MutableNode {
+  if (scan.nodes.some((n) => n.id === spec.id)) scan.warnings.push({ line: spec.line, message: `${spec.kind} "${spec.id}" is declared twice` });
   const node: MutableNode = { ...spec, lines: [], choices: [], rawDiverts: [] };
   scan.nodes.push(node);
   return node;

@@ -29,10 +29,10 @@ import type { CodexEntry, TreeNode } from '@caotang/store';
 
 import { newBlock, type Block, type BlockItem } from '../block.js';
 import { dropRecord } from '../drops.js';
-import { LAYER_NAMES, REQUEST_PIN_REASON, type DropRecord, type DropReason } from '../types.js';
+import { LAYER_NAMES, REQUEST_PIN_REASON, type DropRecord } from '../types.js';
 
 /** The text surfaces and the scope documents that detection scans (codex.md §4, rule 6). */
-export interface DetectionSurfaces {
+interface DetectionSurfaces {
   /** Instruction, selection and tail: uncached, small strings. */
   readonly texts: readonly DetectionDoc[];
   /** Whole scope documents, for continuity.scan. Read from the mention cache when one is given. */
@@ -68,7 +68,7 @@ function mergeDetections(parts: readonly DetectionResult[]): Map<string, Detecti
   return new Map([...merged].map(([entryId, slot]) => [entryId, { count: slot.count, where: slot.where }]));
 }
 
-export interface CodexPlanInput {
+interface CodexPlanInput {
   readonly include?: ReadonlySet<string>;
   readonly exclude?: ReadonlySet<string>;
   readonly entries: readonly CodexEntry[];
@@ -81,7 +81,7 @@ export interface CodexPlanInput {
   readonly labelOf: (where: string) => string;
 }
 
-export interface CodexPlan {
+interface CodexPlan {
   readonly block: Block;
   /** Entries that matched or applied and were removed before the budget, for the preview. */
   readonly suppressed: readonly DropRecord[];
@@ -118,11 +118,8 @@ function selectAcrossScope(input: CodexPlanInput): { candidates: Candidate[]; su
   };
 }
 
-function rankGroup(reason: CandidateReason): number {
-  if (reason.kind === 'always') return 0;
-  if (reason.kind === 'detected') return 1;
-  return 2;
-}
+/** The order the groups are ranked in: always entries first, then detected, then attached. */
+const RANK: Readonly<Record<CandidateReason['kind'], number>> = { always: 0, detected: 1, attached: 2 };
 
 function reasonText(candidate: Candidate, labelOf: (where: string) => string): string {
   const reason = candidate.reason;
@@ -136,12 +133,6 @@ function reasonText(candidate: Candidate, labelOf: (where: string) => string): s
 /** codex.md §6 step 4: `## name (type)` and the description. Aliases are detection keys, not payload. */
 function entryBody(entry: CodexEntry): string {
   return `## ${entry.name} (${entry.type})\n${(entry.description ?? '').trim()}`;
-}
-
-function suppressionReason(reason: Suppressed['reason']): DropReason {
-  if (reason === 'never') return { kind: 'never' };
-  if (reason === 'empty-description') return { kind: 'empty-description' };
-  return { kind: 'manual-unattached' };
 }
 
 export function codexBlock(input: CodexPlanInput): CodexPlan {
@@ -168,7 +159,7 @@ export function codexBlock(input: CodexPlanInput): CodexPlan {
   suppressed.sort((a, b) => compareCodex(a.entry, b.entry));
   const ordered = [...candidates].sort((a, b) => compareCodex(a.entry, b.entry));
   // Array.prototype.sort is stable, so each group keeps the codex order it was given.
-  const ranked = [...ordered].sort((a, b) => rankGroup(a.reason) - rankGroup(b.reason));
+  const ranked = [...ordered].sort((a, b) => RANK[a.reason.kind] - RANK[b.reason.kind]);
 
   const position = new Map<string, number>();
   ranked.forEach((candidate, index) => position.set(candidate.entry.id, index));
@@ -194,7 +185,7 @@ export function codexBlock(input: CodexPlanInput): CodexPlan {
   return {
     block,
     suppressed: [
-      ...suppressed.map((item) => dropRecord(item.entry.name, suppressionReason(item.reason), 'codex', { kind: 'codex', id: item.entry.id })),
+      ...suppressed.map((item) => dropRecord(item.entry.name, { kind: item.reason }, 'codex', { kind: 'codex', id: item.entry.id })),
       ...excluded,
     ],
   };

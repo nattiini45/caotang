@@ -19,6 +19,17 @@ function expectCompiles(body: string): void {
 
 const sugarcube = (...passages: string[]): string => [':: StoryData', '{"format":"SugarCube","format-version":"2.36.1"}', '', ...passages].join('\n');
 
+/** A Harlowe story of `body`, the Twee source after its StoryData passage. */
+const harlowe = (body: string): string => `:: StoryData\n{"format":"Harlowe"}\n\n${body}`;
+
+/** Reads published Twine HTML that must succeed, and returns what it read. */
+function readOk(html: string, name = 'library.html') {
+  const result = readTwineImport(html, name);
+  expect(result.ok).toBe(true);
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
 describe('a SugarCube 2 story', () => {
   const plan = planTweeImport(TWEE_SUGARCUBE);
 
@@ -167,7 +178,7 @@ describe('a Harlowe story', () => {
   });
 
   it('keeps the text of a link that stands alone on its line', () => {
-    const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\nYou stand at a fork.\n[[Go north->B]]\n[[Go south->B]]\n\n:: B\nx\n');
+    const plan = planTweeImport(harlowe(':: A\nYou stand at a fork.\n[[Go north->B]]\n[[Go south->B]]\n\n:: B\nx\n'));
     expect(plan.container?.body).toContain('+ [Go north] -> B\n+ [Go south] -> B');
     expect(plan.report.choices).toBe(2);
     expectCompiles(plan.container?.body ?? '');
@@ -184,12 +195,10 @@ describe('published Twine HTML', () => {
   const html = `<!doctype html><html><body><tw-storydata name="Library" startnode="7" creator="Twine" creator-version="2.6.2" ifid="ABC" tags="shelf archive" format="Harlowe" format-version="3.3.8" hidden><tw-tag name="mystery" color="red"></tw-tag><script title="User script" type="text/twine-script">alert(1)</script><style id="twine-user-stylesheet" type="text/twine-css">a{color:red}</style><tw-passagedata pid="7" name="Start" tags="first" position="1,2">Go to [[the cellar-&gt;Cellar]].</tw-passagedata><tw-passagedata pid="8" name="Cellar" tags="" position="3,4">Damp &amp; cold.</tw-passagedata></tw-storydata></body></html>`;
 
   it('reads one published story without executing its script or style', () => {
-    const result = readTwineImport(html, 'library.html');
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.input).toBe('html');
-    expect(result.value.stories).toHaveLength(1);
-    const story = result.value.stories[0];
+    const value = readOk(html);
+    expect(value.input).toBe('html');
+    expect(value.stories).toHaveLength(1);
+    const story = value.stories[0];
     expect(story?.title).toBe('Library');
     expect(story?.ifid).toBe('ABC');
     expect(story?.tags).toEqual(['shelf', 'archive']);
@@ -203,28 +212,22 @@ describe('published Twine HTML', () => {
 
   it('preserves unknown named entities instead of resolving inherited object properties', () => {
     const tricky = html.replace('Damp &amp; cold.', 'A &constructor; B');
-    const result = readTwineImport(tricky, 'library.html');
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.stories[0]?.plan.container?.body).toContain('A &constructor; B');
+    const value = readOk(tricky);
+    expect(value.stories[0]?.plan.container?.body).toContain('A &constructor; B');
   });
 
   it('gives colliding duplicate archive keys unique suffixes', () => {
     const one = html.replace('ifid="ABC"', 'ifid="A-2"').replace('First story', 'First');
     const two = html.replace('ifid="ABC"', 'ifid="A"').replace('First story', 'Second');
     const three = html.replace('ifid="ABC"', 'ifid="A"').replace('First story', 'Third');
-    const result = readTwineImport(one + two + three, 'library.html');
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.stories.map((story) => story.key)).toEqual(['A-2', 'A', 'A-3']);
+    const value = readOk(one + two + three);
+    expect(value.stories.map((story) => story.key)).toEqual(['A-2', 'A', 'A-3']);
   });
 
   it('does not let a story closing-tag string inside a script truncate the story', () => {
     const tricky = html.replace('alert(1)', 'const s = "</tw-storydata><tw-passagedata name=\'Phantom\'>bad</tw-passagedata>";');
-    const result = readTwineImport(tricky, 'library.html');
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    const story = result.value.stories[0];
+    const value = readOk(tricky);
+    const story = value.stories[0];
     expect(story?.plan.report.passages).toBe(2);
     expect(story?.plan.container?.body).not.toContain('Phantom');
     expect(story?.plan.container?.body).toContain('Damp & cold.');
@@ -233,38 +236,28 @@ describe('published Twine HTML', () => {
   it('reads every story in an archive for the preview to choose between', () => {
     const one = html.replace('name="Library"', 'name="One"');
     const two = html.replace('name="Library"', 'name="Two"').replace('ifid="ABC"', 'ifid="DEF"');
-    const result = readTwineImport(`${one}${two}`, 'archive.html');
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.archive).toBe(true);
-    expect(result.value.stories.map((story) => story.title)).toEqual(['One', 'Two']);
+    const value = readOk(`${one}${two}`, 'archive.html');
+    expect(value.archive).toBe(true);
+    expect(value.stories.map((story) => story.title)).toEqual(['One', 'Two']);
   });
 
   it('gives duplicate archive IFIDs distinct selection keys', () => {
     const one = html.replace('name="Library"', 'name="One"');
     const two = html.replace('name="Library"', 'name="Two"');
-    const result = readTwineImport(`${one}${two}`, 'archive.html');
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(new Set(result.value.stories.map((story) => story.key)).size).toBe(2);
+    const value = readOk(`${one}${two}`, 'archive.html');
+    expect(new Set(value.stories.map((story) => story.key)).size).toBe(2);
   });
 
   it('keeps hostile tag names inert and caps story tags at the command limit', () => {
     const hostile = html.replace('<tw-tag name="mystery" color="red"></tw-tag>', '<tw-tag name="__proto__" color="red"></tw-tag>');
-    const first = readTwineImport(hostile, 'library.html');
-    expect(first.ok).toBe(true);
-    if (first.ok) {
-      const colors = first.value.stories[0]?.tagColors ?? {};
-      expect(Object.hasOwn(colors, '__proto__')).toBe(true);
-      expect(colors['__proto__']).toBe('#ff0000');
-    }
+    const colors = readOk(hostile).stories[0]?.tagColors ?? {};
+    expect(Object.hasOwn(colors, '__proto__')).toBe(true);
+    expect(colors['__proto__']).toBe('#ff0000');
     const manyTags = Array.from({ length: 33 }, (_, i) => `tag${i}`).join(' ');
     const many = html.replace('tags="shelf archive"', `tags="${manyTags}"`);
-    const result = readTwineImport(many, 'library.html');
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.stories[0]?.tags).toHaveLength(32);
-    expect(result.value.stories[0]?.plan.report.warnings.filter((warning) => warning.includes('more than 32 tags'))).toHaveLength(1);
+    const value = readOk(many);
+    expect(value.stories[0]?.tags).toHaveLength(32);
+    expect(value.stories[0]?.plan.report.warnings.filter((warning) => warning.includes('more than 32 tags'))).toHaveLength(1);
   });
 
   it('refuses HTML with no story data and caps unreasonable archives', () => {
@@ -277,12 +270,12 @@ describe('published Twine HTML', () => {
 describe('Harlowe, Chapbook and Snowman logic', () => {
   it('keeps nested ordinary parentheses as prose', () => {
     const nested = `(outside ${'(middle '.repeat(80)}x${')'.repeat(80)})`;
-    const plan = planTweeImport(`:: StoryData\n{"format":"Harlowe"}\n\n:: A\n${nested}\n`);
+    const plan = planTweeImport(harlowe(`:: A\n${nested}\n`));
     expect(plan.container?.body).toContain(nested);
   });
 
   it('does not turn a dynamic Harlowe destination into a literal choice', () => {
-    const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\n(link-goto: "Open", $destination)[Open the door]\n\n:: B\nDone.\n');
+    const plan = planTweeImport(harlowe(':: A\n(link-goto: "Open", $destination)[Open the door]\n\n:: B\nDone.\n'));
     expect(plan.report.choices).toBe(0);
     expect(plan.report.strippedMacros).toBe(1);
     expect(plan.container?.body).toContain('Open the door');
@@ -290,20 +283,20 @@ describe('Harlowe, Chapbook and Snowman logic', () => {
   });
 
   it('uses hook prose with an apostrophe as the choice label', () => {
-    const plan = planTweeImport(`:: StoryData\n{"format":"Harlowe"}\n\n:: A\n(click-goto: "B")[Don't go]\n\n:: B\nDone.\n`);
+    const plan = planTweeImport(harlowe(`:: A\n(click-goto: "B")[Don't go]\n\n:: B\nDone.\n`));
     expect(plan.container?.body).toContain("+ [Don't go] -> B");
     expect(plan.report.choices).toBe(1);
   });
 
   it('does not mistake a shared link after a macro for a Harlowe hook', () => {
-    const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\n(set: $x to 1) [[Choose the next passage->B]]\n\n:: B\nDone.\n');
+    const plan = planTweeImport(harlowe(':: A\n(set: $x to 1) [[Choose the next passage->B]]\n\n:: B\nDone.\n'));
     expect(plan.container?.body).toContain('+ [Choose the next passage] -> B');
     expect(plan.report.choices).toBe(1);
     expect(plan.report.strippedMacros).toBe(1);
   });
 
   it('keeps the visible hook text of a click-goto choice', () => {
-    const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\n(click-goto: "B")[Open the door]\n\n:: B\nDone.\n');
+    const plan = planTweeImport(harlowe(':: A\n(click-goto: "B")[Open the door]\n\n:: B\nDone.\n'));
     expect(plan.container?.body).toContain('Open the door');
     expect(plan.container?.body).toContain('+ [Open the door] -> B');
     expect((plan.container?.body.match(/Open the door/g) ?? [])).toHaveLength(1);
@@ -311,9 +304,9 @@ describe('Harlowe, Chapbook and Snowman logic', () => {
   });
 
   it('keeps ordinary parenthetical prose that only looks like a macro', () => {
-    const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\nThe ratio (1:2) is useful.\n');
+    const plan = planTweeImport(harlowe(':: A\nThe ratio (1:2) is useful.\n'));
     expect(plan.container?.body).toContain('The ratio (1:2) is useful.');
-    expect(planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\nThe weather (today: rain) stays.\n').container?.body).toContain('(today: rain)');
+    expect(planTweeImport(harlowe(':: A\nThe weather (today: rain) stays.\n')).container?.body).toContain('(today: rain)');
     expect(plan.report.strippedMacros).toBe(0);
   });
 
@@ -340,7 +333,7 @@ describe('Harlowe, Chapbook and Snowman logic', () => {
   });
 
   it('keeps a non-SugarCube link setter as text rather than hiding its logic', () => {
-    const plan = planTweeImport(':: StoryData\n{"format":"Harlowe"}\n\n:: A\nBefore [[Walk away|B][$left to true]] after\n\n:: B\nDone.\n');
+    const plan = planTweeImport(harlowe(':: A\nBefore [[Walk away|B][$left to true]] after\n\n:: B\nDone.\n'));
     expect(plan.container?.body).toContain('Before [[Walk away\\|B][$left to true]] after');
     expect((plan.container?.body.match(/Before/g) ?? [])).toHaveLength(1);
     expect(plan.report.choices).toBe(0);

@@ -21,7 +21,7 @@ import {
   type ContextConfig,
   type LayerId,
 } from '../src/index.js';
-import { LONG_FOCUS, buildApp, FOCUS_ID, IDS, heavyAlwaysApp, longApp, scopeApp, withInstructions } from './fixtures.js';
+import { LONG_FOCUS, buildApp, FOCUS_ID, IDS, heavyAlwaysApp, longApp, scopeApp, withInstructions, layer, userText } from './fixtures.js';
 import { textOf } from '@caotang/gateway';
 
 const CONTINUE: AgentTask = {
@@ -68,12 +68,6 @@ function appFor(tool: AssemblyTool): AppSnapshot {
   return tool === 'dialogue.draft' ? dialogueApp() : buildApp();
 }
 
-function layer(assembled: AssembledPrompt, id: LayerId) {
-  const report = assembled.layers.find((candidate) => candidate.id === id);
-  if (report === undefined) throw new Error(`no ${id} report`);
-  return report;
-}
-
 function included(assembled: AssembledPrompt): LayerId[] {
   return assembled.layers.filter((report) => report.included).map((report) => report.id);
 }
@@ -84,10 +78,6 @@ describe('the layers each tool assembles (§3)', () => {
     expect(included(assemble(TASKS['scene.draft'], buildApp()))).toEqual(LAYER_IDS.filter((id) => id !== 'LI'));
   });
 
-  it('continuity.scan assembles L2 expanded, L4 expanded and the scope tails, without structure or turns', () => {
-    expect(included(assemble(TASKS['continuity.scan'], buildApp()))).toEqual(['L0', 'L1', 'L2', 'L4', 'L5', 'L7']);
-  });
-
   it('delegate assembles a fresh context: the scope tails and the layers around them, and never the recent turns', () => {
     const assembled = assemble(TASKS.delegate, buildApp());
     expect(included(assembled)).toEqual(['L0', 'L1', 'L2', 'L3', 'L4', 'L5', 'L7']);
@@ -96,12 +86,12 @@ describe('the layers each tool assembles (§3)', () => {
     expect(assembled.messages.map((message) => textOf(message.content)).join('\n')).not.toContain('Tighten the opening of chapter 3');
   });
 
-  it('synopsis.fill assembles the structure and the full document, without codex, story or turns', () => {
-    expect(included(assemble(TASKS['synopsis.fill'], buildApp()))).toEqual(['L0', 'L1', 'L3', 'L5', 'L7']);
-  });
-
-  it('the metadata tools assemble system, project and task only', () => {
-    expect(included(assemble(TASKS.meta, buildApp()))).toEqual(['L0', 'L1', 'L7']);
+  it.each([
+    ['continuity.scan assembles L2 expanded, L4 expanded and the scope tails, without structure or turns', 'continuity.scan', ['L0', 'L1', 'L2', 'L4', 'L5', 'L7']],
+    ['synopsis.fill assembles the structure and the full document, without codex, story or turns', 'synopsis.fill', ['L0', 'L1', 'L3', 'L5', 'L7']],
+    ['the metadata tools assemble system, project and task only', 'meta', ['L0', 'L1', 'L7']],
+  ] as const)('%s', (_name, tool, layers) => {
+    expect(included(assemble(TASKS[tool], buildApp()))).toEqual(layers);
   });
 
   it('gives each capped layer the base budget §2 names', () => {
@@ -274,7 +264,7 @@ describe('the scope limit (agent-harness row 10)', () => {
     expect(story.kept.map((item) => item.label)).toEqual(['Part 21', 'Part 22', 'Part 23', 'Part 24', 'Part 25']);
     expect(story.kept.every((item) => item.reason === 'scope document past the tail window; synopsis only')).toBe(true);
     expect(story.tokens).toBeLessThanOrEqual(story.budget ?? 0);
-    const text = textOf(assembled.messages[1]?.content ?? '');
+    const text = userText(assembled);
     expect(text).toContain('## Part 21 (document)\nSynopsis 21.');
     expect(text).not.toContain('Text of part 21.');
   });
@@ -325,7 +315,7 @@ describe('the codex reservation in the preview (context-assembly A3, §5)', () =
       'Elena',
       'Mara',
     ]);
-    const layerPreview = preview.layers.find((candidate) => candidate.id === 'L2');
+    const layerPreview = layer(preview, 'L2');
     expect(layerPreview?.notes).toHaveLength(1);
     expect(layerPreview?.drops.some((drop) => drop.reason.kind === 'reserve-overflow')).toBe(true);
   });
