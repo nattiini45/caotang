@@ -37,3 +37,33 @@ export function settle<T, E>(run: () => T | Promise<T>, errorOf: (error: unknown
     .then(run)
     .then((value): Reply<T, E> => ({ ok: true, value }), (error: unknown): Reply<T, E> => ({ ok: false, error: errorOf(error) }));
 }
+/**
+ * A channel set whose every handler asks `fromStudioFrame` first and gives a refused caller the set's own `refused` answer.
+ * OS and account handlers use it directly; a settled reply set below wraps it.
+ */
+export function studioChannels(
+  prefix: string,
+  entryUrl: string,
+  ipc: IpcHost = ipcMain,
+): <T>(name: string, refused: T, run: (event: IpcMainInvokeEvent, ...args: unknown[]) => T | Promise<T>) => void {
+  return <T,>(name: string, refused: T, run: (event: IpcMainInvokeEvent, ...args: unknown[]) => T | Promise<T>): void => {
+    handleGuarded(`${prefix}:${name}`, (event) => fromStudioFrame(event, entryUrl), refused, run, ipc);
+  };
+}
+
+/**
+ * The one way a settled reply channel set registers its handlers: `<prefix>:<name>` answers only the studio's own top frame,
+ * a refused caller gets `{ ok: false, error: 'invalid' }` and never reaches `run`, and a failure in `run` becomes `errorOf`'s
+ * reason. Folder, vault and provider channels share this shape.
+ */
+export function settledChannels<E extends string>(
+  prefix: string,
+  entryUrl: string,
+  errorOf: (error: unknown) => E,
+  ipc: IpcHost = ipcMain,
+): <T>(name: string, run: (event: IpcMainInvokeEvent, ...args: unknown[]) => T | Promise<T>) => void {
+  return <T,>(name: string, run: (event: IpcMainInvokeEvent, ...args: unknown[]) => T | Promise<T>): void => {
+    const refused: Reply<T, E> = { ok: false, error: 'invalid' as E };
+    handleGuarded<Reply<T, E>>(`${prefix}:${name}`, (event) => fromStudioFrame(event, entryUrl), refused, (event, ...args) => settle(() => run(event, ...args), errorOf), ipc);
+  };
+}

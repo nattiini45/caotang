@@ -25,9 +25,9 @@ import { KeyBoundElsewhere, openOsVault, VAULT_ID, type OsKeyVault } from '@caot
 import { parseVaultHeaders, parseVaultPayload } from '@caotang/gateway/keys/vault-payload';
 import { ipcMain, safeStorage } from 'electron';
 
-import { fromStudioFrame, handleGuarded, settle, type IpcHost } from './ipc-guard.mjs';
+import { settledChannels, type IpcHost } from './ipc-guard.mjs';
 import { nothing } from './util.mjs';
-import type { VaultError, VaultReply } from './vault-contract.cjs';
+import type { VaultError } from './vault-contract.cjs';
 
 export type KeyVault = OsKeyVault;
 
@@ -109,26 +109,23 @@ const originOf = (raw: unknown): string => must(typeof raw === 'string' ? keyOri
 
 /** The channels the page may call, and the answers it gets. Nothing here reads a secret back to the page. */
 export function registerVaultIpc(entryUrl: string, vault: KeyVault, ipc: VaultIpcHost = ipcMain): void {
-  const handle = <T,>(name: string, run: (...args: unknown[]) => T | Promise<T>): void => {
-    const refused: VaultReply<T> = { ok: false, error: 'invalid' };
-    handleGuarded(`vault:${name}`, (event) => fromStudioFrame(event, entryUrl), refused, (_event, ...args) => settle(() => run(...args), vaultError), ipc);
-  };
+  const handle = settledChannels<VaultError>('vault', entryUrl, vaultError, ipc);
 
   handle('available', () => vault.available());
   // The address the key was typed for is part of storing it: the vault writes the sealed secret and the address in the same turn, so
   // a key is never stored without one and never has one without its key (#864). An id already stored for another address is refused
   // here; the writer's own replacement key for an endpoint they moved goes through its own call below.
-  handle('put', (id, payload, origin) => nothing(vault.put(idOf(id), must(parseVaultPayload(payload)), originOf(origin))));
+  handle('put', (_event, id, payload, origin) => nothing(vault.put(idOf(id), must(parseVaultPayload(payload)), originOf(origin))));
   // The key a writer typed again for an endpoint they moved: the one write that may take a new address, and only because it
   // carries a secret they entered for it rather than the handle of the key already stored.
-  handle('putReplacement', (id, payload, origin) => nothing(vault.putReplacement(idOf(id), must(parseVaultPayload(payload)), originOf(origin))));
+  handle('putReplacement', (_event, id, payload, origin) => nothing(vault.putReplacement(idOf(id), must(parseVaultPayload(payload)), originOf(origin))));
   // A headers-only edit: the page read a key (and was given a handle) and changed only the extra headers. The secret stays where it
   // is, because sealing the handle over it would destroy the key the writer saved (#863).
-  handle('putHeaders', (id, headers) => nothing(vault.putHeaders(idOf(id), must(parseVaultHeaders(headers)))));
-  handle('remove', (id) => nothing(vault.remove(idOf(id))));
-  handle('has', (id) => vault.has(idOf(id)));
-  handle('revision', (id) => vault.revision(idOf(id)));
-  handle('restore', (id) => nothing(vault.restore(idOf(id))));
-  handle('keyState', (id) => vault.keyState(idOf(id)));
-  handle('headers', async (id) => (await vault.headers(idOf(id))) ?? null);
+  handle('putHeaders', (_event, id, headers) => nothing(vault.putHeaders(idOf(id), must(parseVaultHeaders(headers)))));
+  handle('remove', (_event, id) => nothing(vault.remove(idOf(id))));
+  handle('has', (_event, id) => vault.has(idOf(id)));
+  handle('revision', (_event, id) => vault.revision(idOf(id)));
+  handle('restore', (_event, id) => nothing(vault.restore(idOf(id))));
+  handle('keyState', (_event, id) => vault.keyState(idOf(id)));
+  handle('headers', async (_event, id) => (await vault.headers(idOf(id))) ?? null);
 }

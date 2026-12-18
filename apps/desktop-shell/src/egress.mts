@@ -19,10 +19,10 @@
 
 import { attachKeys, checkNativeEgress, nativeEgressTargets, pumpResponse, createSecretScrubber, redactSecrets } from '@caotang/gateway/native-egress';
 import { net } from 'electron';
-import type { IpcMainInvokeEvent, WebContents } from 'electron';
+import type { WebContents } from 'electron';
 
-import type { EgressChunk, EgressEnd, EgressError, EgressReply } from './egress-contract.cjs';
-import { fromStudioFrame, handleGuarded, settle } from './ipc-guard.mjs';
+import type { EgressChunk, EgressEnd, EgressError } from './egress-contract.cjs';
+import { settledChannels } from './ipc-guard.mjs';
 import type { KeyVault } from './vault.mjs';
 
 class EgressRefusal extends Error {
@@ -64,13 +64,7 @@ export function registerEgressIpc(entryUrl: string, vault: KeyReader): void {
   const streams = new Map<string, Stream>();
   const watched = new Set<number>();
 
-  const handle = <T,>(name: string, run: (event: IpcMainInvokeEvent, arg: unknown) => T | Promise<T>): void => {
-    const refused: EgressReply<T> = { ok: false, error: 'invalid' };
-    handleGuarded(`net:${name}`, (event) => fromStudioFrame(event, entryUrl), refused, (event, arg) => settle(
-      () => run(event, arg),
-      (error): EgressError => error instanceof EgressRefusal ? error.reason : 'unavailable',
-    ));
-  };
+  const handle = settledChannels<EgressError>('net', entryUrl, (error) => error instanceof EgressRefusal ? error.reason : 'unavailable');
 
   const send = (stream: Stream, channel: string, payload: EgressChunk | EgressEnd): void => {
     if (stream.sender.isDestroyed()) return;

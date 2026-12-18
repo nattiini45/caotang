@@ -5,6 +5,7 @@ import { accountOrigin, accountProjects, createAccountPort } from './account-por
 import type { AccountProjects } from './account-contract.cjs';
 import { fromStudioFrame, handleGuarded } from './ipc-guard.mjs';
 import { openAccountVault } from './vault.mjs';
+import { sandboxedWindow } from './window-options.mjs';
 
 export const ACCOUNT_ORIGIN = 'app://account';
 const ACCOUNT_ENTRY = `${ACCOUNT_ORIGIN}/account/index.html`;
@@ -70,11 +71,7 @@ export async function registerAccountWindow(isQuitting: () => boolean, mainOpen:
   const create = (show: boolean): BrowserWindow => {
     const next = new BrowserWindow({
       title: 'Caotang', width: 1200, height: 830, minWidth: 380, minHeight: 440, show,
-      webPreferences: {
-        preload: join(import.meta.dirname, 'account-preload.cjs'),
-        sandbox: true, contextIsolation: true, nodeIntegration: false,
-        webSecurity: true, webviewTag: false, backgroundThrottling: false,
-      },
+      webPreferences: sandboxedWindow(join(import.meta.dirname, 'account-preload.cjs')),
     });
     window = next;
     ready = false;

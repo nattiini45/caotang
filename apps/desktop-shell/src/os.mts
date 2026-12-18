@@ -7,7 +7,7 @@ import type { IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron';
 
 import type { AccountHost } from './account-window.mjs';
 import type { FolderRegistry } from './folders.mjs';
-import { fromStudioFrame, handleGuarded } from './ipc-guard.mjs';
+import { studioChannels } from './ipc-guard.mjs';
 import { errorCode } from './util.mjs';
 import { commandOf, menuTemplate, readDesktop } from './menu.mjs';
 import { describeDelivery } from './links.mjs';
@@ -166,9 +166,7 @@ export function registerOsIpc(options: OsOptions): OsIntegration {
     }
   };
 
-  const handle = <T,>(name: string, refused: T, run: (event: IpcMainInvokeEvent, ...args: unknown[]) => T | Promise<T>): void => {
-    handleGuarded(`os:${name}`, (event) => fromStudioFrame(event, options.entryUrl), refused, run);
-  };
+  const handle = studioChannels('os', options.entryUrl);
 
   const publish = (state: NativeShellState): void => {
     const trayNotice = typeof state.trayNotice === 'string' && state.trayNotice !== '' ? state.trayNotice : undefined;
