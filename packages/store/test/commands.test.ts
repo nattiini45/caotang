@@ -85,7 +85,6 @@ import {
   type CodexEntry,
   type ProjectState,
 } from '../src/index.js';
-import { storeHarness } from '../src/testing.js';
 import {
   CHAPTER_ONE,
   CHAPTER_TWO,
@@ -100,7 +99,7 @@ import {
   clock,
   cmd,
   node,
-  storyState,
+  storyHarness,
 } from './command-fixture.js';
 
 const UNKNOWN = 'n_NOSUCHNODE';
@@ -116,7 +115,7 @@ interface Harness extends TestBus<ProjectState> {
 
 /** `permission` is §4's flow facts, needed only by commands an *agent* issues at `write-confirm` or above. */
 function harness(permission?: PermissionContext): Harness {
-  const h = storeHarness({ clock, state: storyState(), ...(permission === undefined ? {} : { permission }) });
+  const h = storyHarness(permission);
   return {
     ...h,
     run: (command) => okValue(h.execute(command)),

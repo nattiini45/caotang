@@ -97,7 +97,6 @@ import {
   validateManifest,
   type ProjectState,
 } from '../src/index.js';
-import { storeHarness } from '../src/testing.js';
 import {
   CHAPTER_ONE,
   CHAPTER_TWO,
@@ -112,7 +111,7 @@ import {
   clock,
   cmd,
   node,
-  storyState,
+  storyHarness,
 } from './command-fixture.js';
 
 /** A well-formed id that no fixture node has — the `not-found` target. */
@@ -250,7 +249,7 @@ interface Harness extends TestBus<ProjectState> {
 }
 
 function harness(permission?: PermissionContext): Harness {
-  const h = storeHarness({ clock, state: storyState(), ...(permission === undefined ? {} : { permission }) });
+  const h = storyHarness(permission);
   const read = () => ({ state: structuredClone(h.state), expected: runRestoreSignature(h.state) });
   Object.assign(h.registry, runRestoreRegistrations({ read }, undefined));
   return { ...h, undoGroup: (groupId) => okValue(h.undo.undo(groupId)) };

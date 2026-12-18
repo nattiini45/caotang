@@ -4,11 +4,11 @@
  * state built from it passes the format's own validator.
  */
 
-import type { Command } from '@caotang/bus';
-import { command, type CommandOptions, fixedClock } from '@caotang/bus/testing';
+import type { Command, PermissionContext } from '@caotang/bus';
+import { command, type CommandOptions, fixedClock, type TestBus } from '@caotang/bus/testing';
 
 import { nodeById, type ProjectState } from '../src/index.js';
-import { projectWith } from '../src/testing.js';
+import { projectWith, storeHarness } from '../src/testing.js';
 
 /** A fixed clock, so an inverse's `createdAt` is an assertion and not a number. */
 export const TICK = 1_760_000_000_000;
@@ -41,6 +41,11 @@ export function children(state: ProjectState, parentId: string): string[] {
     .filter((n) => n.parentId === parentId)
     .sort((a, b) => a.order - b.order)
     .map((n) => n.id);
+}
+
+/** The store's test bus over {@link storyState}, with the fixed clock and the caller's §4 flow facts when given. */
+export function storyHarness(permission?: PermissionContext): TestBus<ProjectState> {
+  return storeHarness({ clock, state: storyState(), ...(permission === undefined ? {} : { permission }) });
 }
 
 /** Two chapters, three scenes (The Landing carrying status, label, keywords and a synopsis) and two codex entries. */
