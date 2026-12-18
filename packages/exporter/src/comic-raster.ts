@@ -20,7 +20,7 @@ import type { ComicBookSettings, ComicPage } from '@caotang/comic';
 export const COMIC_RASTER_HEIGHT_PX = 1988;
 
 /** The type a `.cbz` is served as. */
-export const CBZ_MIME = 'application/vnd.comicbook+zip';
+export { CBZ_MIME } from './format-registry.js';
 
 /** The image type of a rasterised page, and the quality it is encoded at. */
 export const COMIC_RASTER_MIME = 'image/jpeg';

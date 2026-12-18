@@ -4,12 +4,19 @@
  * added in one place. `EXPORT_FORMATS` and `MEDIA_FORMATS` stay literal tuples in `types.ts`: their order is public.
  */
 
-import { PDF_MIME } from '@caotang/screenplay';
-import { CBZ_MIME } from './comic-raster.js';
-import { DOCX_MIME } from './render-docx.js';
-import { EPUB_MIME } from './render-epub.js';
-import { XLSX_MIME } from './render-xlsx.js';
 import { EXPORT_FORMATS, isExportFormat, type ExportFormat } from './types.js';
+
+/**
+ * The MIME types the binary renderers write. They are spelled here, not imported from the renderer modules: the refusals
+ * (`errors.ts`) read this table at first load, and a static import of a renderer would pull its lazy chunk in with it. Each
+ * renderer re-exports its own constant from this module, so the value still has one home.
+ */
+export const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+export const EPUB_MIME = 'application/epub+zip';
+export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export const CBZ_MIME = 'application/vnd.comicbook+zip';
+/** The screenplay PDF's MIME type is the one `@caotang/screenplay` writes (`PDF_MIME`), which cannot be imported here without its lazy renderer. */
+const PDF_MIME = 'application/pdf';
 
 export interface FormatInfo {
   /** The extension a single-file artifact takes. A prompt pack's canonical artifact is its JSON. */
