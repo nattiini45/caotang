@@ -1,12 +1,32 @@
 // @vitest-environment jsdom
 /**
- * The live Tiptap adapter (`src/tiptap/adapter.ts`) against a real DOM: the view it mounts, the two lanes of undo, the selection it
- * reports, the anchor it captures and the autosave contract it keeps.
+ * The live Tiptap adapter (`src/tiptap/adapter.ts`) against a real DOM: the view it
+ * mounts, the two lanes of undo, the selection it reports, the anchor it captures and
+ * the autosave contract it keeps.
  *
- * Every expectation about what a body *is* comes from the headless modules or from the body string the test wrote, never from a second
- * copy of the adapter's logic. The controls: the lanes run once through the adapter and once through a raw `addToHistory: false`
- * transaction with no `closeHistory`, which must group differently; autosave is the store's own scheduler over a spy writer on fake
- * timers, so every write is counted; and every selection reads its expected offset out of the body string with `indexOf`.
+ * ## What these tests are measured against
+ *
+ * Every expectation about what a body *is* — its diagnostics, its offsets, its bytes
+ * — is taken from the headless modules (`parseWithDiagnostics`, `serialize`,
+ * `groupLossWarnings`) or from the body string the test wrote, never from a second
+ * copy of the adapter's own logic. The adapter's job is to put those same answers on
+ * a live view, so that is what is asserted.
+ *
+ * ## The controls, and the direction each one can fail
+ *
+ * - **Lanes.** The closeHistory half of §7 rule 1 is asserted by running the same
+ *   sequence twice, once through the adapter's agent path and once through a raw
+ *   `addToHistory: false` transaction with no `closeHistory`. The raw run must take
+ *   the user's keystroke *and* the one before it in a single undo, and the adapter's
+ *   run must not. A test that only checked the adapter's run could pass with the
+ *   closeHistory line deleted, if the library grouped differently in that build.
+ * - **Autosave.** The scheduler is the store's own `createAutosave`, driven by a spy
+ *   writer on fake timers, so every write is counted rather than inferred: a flush that
+ *   is not sent is a count of zero, and a second write while one is in flight is a count
+ *   of two.
+ * - **Selection.** Every case reads its expected offset out of the body string with
+ *   `indexOf`, so a wrong projection cannot be explained away by a wrong expectation
+ *   computed from the same projection.
  */
 import { NodeSelection } from '@tiptap/pm/state';
 import { describe, expect, it, vi } from 'vitest';
@@ -1054,7 +1074,8 @@ describe('autosave (§9): the store’s clock, and the editor forwards to it', (
 describe('the primitives read their text as body Markdown (§4)', () => {
   it.each([
     ['emphasis inserts as emphasis, and saves in the body dialect rather than as escaped asterisks', 'Hello.\n', 0, 5, '*Howdy*', '_Howdy_.\n'],
-    // `Hello` becomes `Ours `, and the `.` after it is untouched. CommonMark would strip the trailing space of a paragraph.
+    // `Hello` (offsets 0..5) becomes `Ours `, and the `.` after it is untouched: `Ours .`.
+    // CommonMark would strip the trailing space of a paragraph, which would give `Ours.`.
     ['a space at the end of the text survives the parse, because it separates the text from what follows', 'Hello.\n', 0, 5, 'Ours ', 'Ours .\n'],
     ['a space at the start of the text survives the parse too', 'Hello.\n', 5, 5, ' there', 'Hello there.\n'],
     ['a paragraph break in the text inserts a paragraph, and the text after the range joins the last one', 'Hello.\n', 0, 0, 'Lead.\n\nNew ', 'Lead.\n\nNew Hello.\n'],
