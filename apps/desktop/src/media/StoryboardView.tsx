@@ -14,14 +14,14 @@ import { isolate } from '@caotang/i18n';
 import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
-import { useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import type { TreeNode } from '@caotang/store';
 
 import type { ZoomLevel } from '../app/corkboard-model.js';
 import type { ProjectSession } from '../app/session.js';
-import { radioStep } from '../components/radio-keys.js';
 import { LazyBoundary, lazyView } from '../components/lazy-view.js';
+import { SegmentedRadio } from './MediaChrome.js';
 import type { MediaPorts } from './ports.js';
 import { ShotBoard } from './shot-board/ShotBoard.js';
 import type { PromptFocus } from './shot-board/ShotEditor.js';
@@ -62,14 +62,6 @@ export function StoryboardView({ session, node, ports, zoom, onZoom, onAgentInte
   useLingui();
   const [tab, setTab] = useState<Tab>('board');
   const [focus, setFocus] = useState<PromptFocus | null>(null);
-  /** The arrow keys move the choice and the focus with it, as the centre switch does (the WAI-ARIA radio pattern). */
-  const onTabKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const next = radioStep(TABS, tab, event.key);
-    if (next === null) return;
-    event.preventDefault();
-    setTab(next);
-    event.currentTarget.querySelector<HTMLElement>(`[data-tab="${next}"]`)?.focus();
-  };
   return (
     <section className="media-view sb-view" aria-label={accessibleText(t`Storyboard: ${{ title: isolate(node.title) }}`)}>
       <header className="media-head">
@@ -77,23 +69,13 @@ export function StoryboardView({ session, node, ports, zoom, onZoom, onAgentInte
           <p className="eyebrow"><Trans>Storyboard</Trans></p>
           <h2 className="media-title">{node.title}</h2>
         </div>
-        <div role="radiogroup" aria-label={t`Storyboard view`} className="segmented" onKeyDown={onTabKey}>
-          {TABS.map((item) => (
-            <button
-              key={item}
-              type="button"
-              role="radio"
-              data-tab={item}
-              aria-checked={tab === item}
-              tabIndex={tab === item ? 0 : -1}
-              title={TAB_LABEL[item]}
-              className="segmented-item"
-              onClick={() => setTab(item)}
-            >
-              {item === 'board' ? t`Board` : t`Prompt pack`}
-            </button>
-          ))}
-        </div>
+        <SegmentedRadio
+          kind="tab"
+          ariaLabel={t`Storyboard view`}
+          value={tab}
+          onChange={setTab}
+          options={TABS.map((item) => ({ value: item, label: item === 'board' ? t`Board` : t`Prompt pack`, title: TAB_LABEL[item] }))}
+        />
       </header>
       {tab === 'board' ? (
         <ShotBoard session={session} folder={node} ports={ports} focus={focus} zoom={zoom} onZoom={onZoom} onAgentIntent={onAgentIntent} />

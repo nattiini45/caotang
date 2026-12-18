@@ -15,6 +15,7 @@ import type { TreeNode } from '@caotang/store';
 
 import { deriveIntentOf } from '../storyboard-model.js';
 import type { ScreenplayModel } from '../screenplay-model.js';
+import { InspectorSection } from '../MediaChrome.js';
 
 /* lingui-set comment="The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range." */
 export interface ScreenplaySideProps {
@@ -47,8 +48,7 @@ export function ScreenplaySide({ model, node, shotsFolder, onAgentIntent, onJump
             </div>
           </dl>
 
-          <section className="inspector-section">
-            <h3 className="field-label"><Trans>Scenes in this document</Trans></h3>
+          <InspectorSection title={<Trans>Scenes in this document</Trans>}>
             {model.scenes.length === 0 ? (
               <p className="muted"><Trans>No scene heading yet. A heading starts with INT. or EXT.</Trans></p>
             ) : (
@@ -63,10 +63,9 @@ export function ScreenplaySide({ model, node, shotsFolder, onAgentIntent, onJump
                 ))}
               </ol>
             )}
-          </section>
+          </InspectorSection>
 
-          <section className="inspector-section">
-            <h3 className="field-label"><Trans>Characters</Trans></h3>
+          <InspectorSection title={<Trans>Characters</Trans>}>
             {model.cues.length === 0 ? (
               <p className="muted"><Trans>No character is cued yet.</Trans></p>
             ) : (
@@ -83,33 +82,30 @@ export function ScreenplaySide({ model, node, shotsFolder, onAgentIntent, onJump
                 {t`${{ names: listFormat(formatterLocale()).format(group.spellings.map((spelling) => `“${isolate(spelling)}”`)) }} are cued as one character. Use one spelling.`}
               </p>
             ))}
-          </section>
+          </InspectorSection>
 
           {/* The shots of this scene. Derive makes its storyboard folder, so it is offered only while the scene has none (storyboard.md §2.1). */}
           {shotsFolder !== undefined ? (
-            <section className="inspector-section" aria-label={t`Shots of this scene`}>
-              <h3 className="field-label"><Trans>Shots</Trans></h3>
+            <InspectorSection label={t`Shots of this scene`} title={<Trans>Shots</Trans>}>
               <p className="muted">{t`Its shots are in “${{ title: isolate(shotsFolder.title) }}”.`}</p>
-            </section>
+            </InspectorSection>
           ) : onAgentIntent === undefined ? null : (
-            <section className="inspector-section" aria-label={t`Shots of this scene`}>
-              <h3 className="field-label"><Trans>Shots</Trans></h3>
+            <InspectorSection label={t`Shots of this scene`} title={<Trans>Shots</Trans>}>
               <p className="muted"><Trans>The agent can draft this scene’s shots from its script. They land in a new storyboard named for the scene.</Trans></p>
               <button type="button" className="button" onClick={() => onAgentIntent(deriveIntentOf(node))}>
                 <Trans>Derive shots from this scene</Trans>
               </button>
-            </section>
+            </InspectorSection>
           )}
 
           {model.notices.length === 0 ? null : (
-            <section className="inspector-section">
-              <h3 className="field-label"><Trans>The reader kept these as written</Trans></h3>
+            <InspectorSection title={<Trans>The reader kept these as written</Trans>}>
               <ul className="findings">
                 {model.notices.map((notice) => (
                   <li key={notice}>{notice}</li>
                 ))}
               </ul>
-            </section>
+            </InspectorSection>
           )}
     </aside>
   );

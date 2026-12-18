@@ -17,13 +17,12 @@ import type { TreeNode } from '@caotang/store';
 import { isImeEnter, keyboardLayoutStore, printedKeyLabel, shortcutNames } from '../app/keymap.js';
 import type { ProjectSession } from '../app/session.js';
 import type { RevealRequest } from '../components/EditorPane.js';
-import { radioStep } from '../components/radio-keys.js';
 import { DocumentModes } from '../components/DocumentModes.js';
 import { Menu, useReport, useSession, type MenuAnchor } from '../components/shared.js';
 import { LINE_ELEMENT_TYPES, type LineConversion, type LineElementType } from './engines.js';
 import { useCodexEntries } from './hooks.js';
-import { saveLineOf, screenplayModelOf, sceneOffset, unwrittenFlushOf } from './screenplay-model.js';
-import { documentSaveState } from '../app/save-conflict.js';
+import { screenplayModelOf, sceneOffset, unwrittenFlushOf } from './screenplay-model.js';
+import { SaveFooter, SegmentedRadio } from './MediaChrome.js';
 import { shotsFolderOf } from './storyboard-model.js';
 import { useMediaDocument } from './document-session.js';
 import { SourceField } from './SourceField.js';
@@ -280,15 +279,6 @@ export function ScreenplayView({ session, node, reveal = null, onRevealHandled =
     onRevealHandled();
   }, [revealHere, mode, onRevealHandled]);
 
-  /** The arrow keys move the choice and the focus with it, as the centre switch does (the WAI-ARIA radio pattern). */
-  const onModeKey = (event: KeyboardEvent<HTMLDivElement>): void => {
-    const next = radioStep(MODES, mode, event.key);
-    if (next === null) return;
-    event.preventDefault();
-    setMode(next);
-    event.currentTarget.querySelector<HTMLElement>(`[data-mode="${next}"]`)?.focus();
-  };
-
   // The storyboard folder this scene's shots live in, when one exists (the derive action is offered only while it does not).
   const shotsFolder = shotsFolderOf(session.state, node);
 
@@ -308,23 +298,13 @@ export function ScreenplayView({ session, node, reveal = null, onRevealHandled =
             {t`${{ pages: pagesLabel(readout.pages) }} · about ${{ minutes: readout.minutes }} min`}
           </p>
           <DocumentModes>
-            <div role="radiogroup" aria-label={t`View of the scene`} className="segmented" onKeyDown={onModeKey}>
-              {MODES.map((item) => (
-                <button
-                  key={item}
-                  type="button"
-                  role="radio"
-                  data-mode={item}
-                  aria-checked={mode === item}
-                  tabIndex={mode === item ? 0 : -1}
-                  title={MODE_LABEL[item]}
-                  className="segmented-item"
-                  onClick={() => setMode(item)}
-                >
-                  {MODE_NAME[item]}
-                </button>
-              ))}
-            </div>
+            <SegmentedRadio
+              kind="mode"
+              ariaLabel={t`View of the scene`}
+              value={mode}
+              onChange={setMode}
+              options={MODES.map((item) => ({ value: item, label: MODE_NAME[item], title: MODE_LABEL[item] }))}
+            />
           </DocumentModes>
         </div>
       </header>
@@ -414,11 +394,7 @@ export function ScreenplayView({ session, node, reveal = null, onRevealHandled =
         />
       </div>
 
-      <footer className="editor-status" aria-label={t`Scene status`}>
-        <span className={`editor-save${documentSaveState(save) === 'conflict' ? ' load-banner' : ''}`} aria-live="polite" data-testid="document-save-state" data-state={documentSaveState(save)}>
-          {saveLineOf(save)}
-        </span>
-      </footer>
+      <SaveFooter label={t`Scene status`} save={save} />
     </section>
   );
 }

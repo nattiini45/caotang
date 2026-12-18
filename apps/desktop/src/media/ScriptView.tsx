@@ -16,7 +16,6 @@ import { AUTOSAVE_DEBOUNCE_MS, type TreeNode } from '@caotang/store';
 import { isolate } from '@caotang/i18n';
 
 import type { ProjectSession } from '../app/session.js';
-import { documentSaveState } from '../app/save-conflict.js';
 import type { RevealRequest } from '../components/EditorPane.js';
 import { DocumentModes } from '../components/DocumentModes.js';
 import { useSession } from '../components/shared.js';
@@ -28,7 +27,7 @@ import { avScriptSegments } from './source-decor.js';
 import { useCodexEntries } from './hooks.js';
 import { avCoverageByLineOf } from './coverage-model.js';
 import { useMediaDocument } from './document-session.js';
-import { saveLineOf } from './screenplay-model.js';
+import { InspectorSection, SaveFooter } from './MediaChrome.js';
 
 import './script-view.css';
 import { episodeHasEstimate, caretAfterMint, episodeTextOnSave, scriptClock, segmentStartEstimates, unwrittenEpisodeFlushOf } from './script-view-model.js';
@@ -225,21 +224,16 @@ export function ScriptView({ session, node, reveal = null, onRevealHandled = NOO
           </dl>
           {parsed.totals.untimed.length === 0 ? null : <p className="field-note">{untimedSentence(parsed.totals.untimed.length)}</p>}
           {notices.length === 0 ? null : (
-            <section className="inspector-section">
-              <h3 className="field-label"><Trans>The reader kept these as written</Trans></h3>
+            <InspectorSection title={<Trans>The reader kept these as written</Trans>}>
               <ul className="findings">
                 {notices.map((notice, index) => <li key={`${index}-${notice}`}>{notice}</li>)}
               </ul>
-            </section>
+            </InspectorSection>
           )}
         </aside>
       </div>
 
-      <footer className="editor-status" aria-label={t`Episode status`}>
-        <span className={`editor-save${documentSaveState(save) === 'conflict' ? ' load-banner' : ''}`} aria-live="polite" data-testid="document-save-state" data-state={documentSaveState(save)}>
-          {saveLineOf(save)}
-        </span>
-      </footer>
+      <SaveFooter label={t`Episode status`} save={save} />
     </section>
   );
 }

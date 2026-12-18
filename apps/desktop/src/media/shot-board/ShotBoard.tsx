@@ -20,6 +20,7 @@ import type { TreeNode } from '@caotang/store';
 import { animaticLineOf } from '../board-model.js';
 import { commitShotCommand } from '../commit.js';
 import { ShotLightbox } from '../ShotLightbox.js';
+import { StatusNote } from '../MediaChrome.js';
 import { useAssetListing } from '../hooks.js';
 import { dropReportOf, planPictureDrop, type DropCommit } from '../shot-image-model.js';
 import { derivableSceneOf, deriveIntentOf, emptyBoardCopyOf, moveShotCommand, newShotParams, shotCardsOf, type ShotCard } from '../storyboard-model.js';
@@ -231,11 +232,7 @@ export function ShotBoard({ session, folder, ports, focus = null, zoom: zoomProp
         >
           {copy.body}
         </EmptyState>
-        {message === null ? null : (
-          <p className="drop-note" role="status" aria-live="polite">
-            {message}
-          </p>
-        )}
+        <StatusNote message={message} />
       </div>
     );
   }
@@ -359,11 +356,7 @@ export function ShotBoard({ session, folder, ports, focus = null, zoom: zoomProp
           />
         ) : null}
       </div>
-      {message === null ? null : (
-        <p className="drop-note" role="status" aria-live="polite">
-          {message}
-        </p>
-      )}
+      <StatusNote message={message} />
       {lightbox === null ? null : (
         <ShotLightbox url={lightbox.url} title={lightbox.title} returnFocusTo={lightbox.opener} onClose={() => setLightbox(null)} />
       )}

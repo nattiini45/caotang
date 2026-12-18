@@ -19,7 +19,6 @@ import type { RevealRequest } from '../components/EditorPane.js';
 import { useReport, useSession } from '../components/shared.js';
 import { SegmentedControl, SegmentedControlIndicator, SegmentedControlItem } from '@ui-sdk/react/segmented-control';
 import { DocumentModes, useSeparateDocumentModes } from '../components/DocumentModes.js';
-import { radioStep } from '../components/radio-keys.js';
 import { readDialogueMeta } from './engines.js';
 import { caretOfNode, dialogueModelOf } from './dialogue-model.js';
 import { Graph, countLabel } from './dialogue/DialogueGraph.js';
@@ -37,6 +36,7 @@ import {
 import { knotCompletion } from './ink-keys.js';
 import { LineEditor } from './LineEditor.js';
 import { inkLineEditSections, replaceInkLineText } from './line-edit-model.js';
+import { InspectorSection, SegmentedRadio } from './MediaChrome.js';
 import { SourceField } from './SourceField.js';
 import { inkSegments } from './source-decor.js';
 import { caretAfterEdit } from './rebase-model.js';
@@ -56,6 +56,9 @@ export interface DialogueViewProps {
 }
 
 const NOOP = (): void => undefined;
+
+/** The two views of a dialogue container, in the order the radio group has them. */
+const DIALOGUE_MODES = ['graph', 'ink'] as const;
 
 export function DialogueView({ session, node, reveal = null, onRevealHandled = NOOP }: DialogueViewProps): ReactNode {
   useLingui();
@@ -236,19 +239,13 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
 
       {separateModes ? (
         <DocumentModes>
-          <div role="radiogroup" aria-label={t`View of the dialogue`} className="segmented" onKeyDown={(event) => {
-            const next = radioStep(['graph', 'ink'] as const, mode, event.key);
-            if (next === null) return;
-            event.preventDefault();
-            setMode(next);
-            event.currentTarget.querySelector<HTMLElement>(`[data-mode="${next}"]`)?.focus();
-          }}>
-            {(['graph', 'ink'] as const).map((item) => (
-              <button key={item} type="button" role="radio" data-mode={item} aria-checked={mode === item} tabIndex={mode === item ? 0 : -1} className="segmented-item" onClick={() => setMode(item)}>
-                {item === 'graph' ? t`Graph` : t`Ink`}
-              </button>
-            ))}
-          </div>
+          <SegmentedRadio
+            kind="mode"
+            ariaLabel={t`View of the dialogue`}
+            value={mode}
+            onChange={setMode}
+            options={DIALOGUE_MODES.map((item) => ({ value: item, label: item === 'graph' ? t`Graph` : t`Ink` }))}
+          />
         </DocumentModes>
       ) : null}
 
@@ -273,8 +270,7 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
             {model.findings.length === 0 ? (
               <p className="muted"><Trans>No loose end, dead end or unknown speaker in this container.</Trans></p>
             ) : (
-              <section className="inspector-section" aria-label={t`Findings`}>
-                <h3 className="field-label"><Trans>Findings</Trans></h3>
+              <InspectorSection label={t`Findings`} title={<Trans>Findings</Trans>}>
                 <ul className="dlg-findings">
                   {flagged.flatMap((item) =>
                     item.findings.map((finding, index) => (
@@ -287,13 +283,13 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
                     )),
                   )}
                 </ul>
-              </section>
+              </InspectorSection>
             )}
 
             {selected === null ? null : <NodeDetail item={selected} />}
 
             {model.notes.length === 0 && model.parseWarnings.length === 0 && model.variables.length === 0 ? null : (
-              <section className="inspector-section" aria-label={t`Declarations and notes`}>
+              <InspectorSection label={t`Declarations and notes`}>
                 {model.variables.length === 0 ? null : (
                   <>
                     <h3 className="field-label"><Trans>Variables</Trans></h3>
@@ -311,11 +307,11 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
                     {note}
                   </p>
                 ))}
-              </section>
+              </InspectorSection>
             )}
 
           </div>
-          <section className="inspector-section dlg-source-edit" aria-label={t`The Ink text`} hidden={separateModes && mode !== 'ink'}>
+          <InspectorSection extraClass="dlg-source-edit" label={t`The Ink text`} hidden={separateModes && mode !== 'ink'}>
             <div className="dlg-source-head">
               <h3 className="field-label"><Trans>The Ink text</Trans></h3>
               {missing === 0 || confirming ? null : (
@@ -368,7 +364,7 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
             <p className={`counter editor-save${documentSaveState(save) === 'conflict' ? ' load-banner' : ''}`} role="status" data-testid="document-save-state" data-state={documentSaveState(save)}>
               {saveLineOf(save)}
             </p>
-          </section>
+          </InspectorSection>
         </aside>
       </div>
     </section>

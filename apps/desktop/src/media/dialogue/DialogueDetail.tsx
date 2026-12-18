@@ -13,6 +13,7 @@ import type { ReactNode } from 'react';
 
 import type { DialogueFinding } from '../engines.js';
 import type { OutlineNode } from '../dialogue-model.js';
+import { InspectorSection } from '../MediaChrome.js';
 
 /* lingui-set comment="The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers." */
 /** The node's own content, read from the parse: its lines, its choices and its diverts. */
@@ -21,7 +22,7 @@ export function NodeDetail({ item }: { readonly item: OutlineNode }): ReactNode 
   const line = item.line;
   const where = item.kind === 'root' ? t`The first lines of the container.` : t`Line ${line}`;
   return (
-    <section className="inspector-section dlg-detail" aria-label={accessibleText(t`Node ${{ name: isolate(item.name) }}`)}>
+    <InspectorSection extraClass="dlg-detail" label={accessibleText(t`Node ${{ name: isolate(item.name) }}`)}>
       <p className="eyebrow">{item.kind === 'stitch' ? t`Stitch` : item.kind === 'knot' ? t`Knot` : t`Top of the body`}</p>
       <h3 className="inspector-title">{item.name}</h3>
       <p className="inspector-meta">
@@ -57,7 +58,7 @@ export function NodeDetail({ item }: { readonly item: OutlineNode }): ReactNode 
           {finding.expected === undefined ? '' : ` ${t`Expected: ${{ expected: finding.expected }}.`}`}
         </p>
       ))}
-    </section>
+    </InspectorSection>
   );
 }
 

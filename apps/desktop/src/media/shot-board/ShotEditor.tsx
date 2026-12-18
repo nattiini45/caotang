@@ -13,6 +13,7 @@ import { useState, type ReactNode } from 'react';
 import type { ProjectSession } from '../../app/session.js';
 import { useComposingEnter } from '../../components/shared.js';
 import { commitShotCommand } from '../commit.js';
+import { StatusNote } from '../MediaChrome.js';
 import { ShotCoverage } from '../ShotCoverage.js';
 import { ShotPromptEditor } from '../ShotPromptEditor.js';
 import { ACTION_MAX_CHARS, SHOT_ENUMS, enumLabelOf, type AssetRecord } from '../engines.js';
@@ -162,11 +163,7 @@ function ShotFields({ session, card, ports, message, onMessage }: ShotFieldsProp
             <Trans>Save shot</Trans>
           </button>
         </div>
-        {message === null ? null : (
-          <p className="drop-note" role="status" aria-live="polite">
-            {message}
-          </p>
-        )}
+        <StatusNote message={message} />
       </form>
     </>
   );
@@ -238,11 +235,7 @@ function ShotImage({ session, card, ports, assets, pictures, onPicture }: ShotIm
           </label>
         </>
       ) : null}
-      {message === null ? null : (
-        <p className="drop-note" role="status" aria-live="polite">
-          {message}
-        </p>
-      )}
+      <StatusNote message={message} />
     </section>
   );
 }
