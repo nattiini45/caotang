@@ -20855,7 +20855,7 @@ msgid "the token is empty — enter the token the server gave you"
 msgstr "das Token ist leer — geben Sie das Token ein, das der Server Ihnen gegeben hat"
 
 #. Interpolated values: caps, total
-#: apps/desktop/src/app/settings.ts
+#: apps/desktop/src/app/settings/context.ts
 msgid "The total ({total} tokens) is below the layer caps together ({caps} tokens), so a layer can be cut before it reaches its own cap."
 msgstr "Die Gesamtsumme ({total} Tokens) liegt unter den gemeinsamen Layer-Obergrenzen ({caps} Tokens), daher kann ein Layer gekürzt werden, bevor er seine eigene Obergrenze erreicht."
 
