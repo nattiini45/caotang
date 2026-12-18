@@ -18,11 +18,11 @@
  */
 
 import { attachKeys, checkNativeEgress, nativeEgressTargets, pumpResponse, createSecretScrubber, redactSecrets } from '@caotang/gateway/native-egress';
-import { net, ipcMain } from 'electron';
-import type { WebContents } from 'electron';
+import { net } from 'electron';
+import type { IpcMainInvokeEvent, WebContents } from 'electron';
 
-import type { EgressChunk, EgressEnd, EgressError, EgressHead, EgressReply } from './egress-contract.cjs';
-import { fromStudioFrame } from './ipc-guard.mjs';
+import type { EgressChunk, EgressEnd, EgressError, EgressReply } from './egress-contract.cjs';
+import { fromStudioFrame, handleGuarded, settle } from './ipc-guard.mjs';
 import type { KeyVault } from './vault.mjs';
 
 class EgressRefusal extends Error {
@@ -58,25 +58,19 @@ function headersOf(headers: Headers, secrets: readonly string[]): Record<string,
   return out;
 }
 
-/**
- * Answers with the shell's refusal shape, for the same reason the folder calls do: a page that cannot reach the main
- * process gets a value it can show, and an internal failure never becomes an unhandled rejection in the renderer.
- */
-function reply<T>(run: () => T | Promise<T>): Promise<EgressReply<T>> {
-  return Promise.resolve()
-    .then(run)
-    .then((value): EgressReply<T> => ({ ok: true, value }), (error: unknown): EgressReply<T> => ({
-      ok: false,
-      error: error instanceof EgressRefusal ? error.reason : 'unavailable',
-    }));
-}
-
 export function registerEgressIpc(entryUrl: string, vault: KeyReader): void {
-  let targets: ReturnType<typeof nativeEgressTargets> = new Map();
   /** The addresses the page is configured for, and the two facts about each the page may state: `local` marks a server on this machine. */
   let allowed: { origin: string; local: boolean }[] = [];
   const streams = new Map<string, Stream>();
   const watched = new Set<number>();
+
+  const handle = <T,>(name: string, run: (event: IpcMainInvokeEvent, arg: unknown) => T | Promise<T>): void => {
+    const refused: EgressReply<T> = { ok: false, error: 'invalid' };
+    handleGuarded(`net:${name}`, (event) => fromStudioFrame(event, entryUrl), refused, (event, arg) => settle(
+      () => run(event, arg),
+      (error): EgressError => error instanceof EgressRefusal ? error.reason : 'unavailable',
+    ));
+  };
 
   const send = (stream: Stream, channel: string, payload: EgressChunk | EgressEnd): void => {
     if (stream.sender.isDestroyed()) return;
@@ -95,15 +89,14 @@ export function registerEgressIpc(entryUrl: string, vault: KeyReader): void {
     const alive = (): boolean => streams.get(id) === stream;
     const scrubber = createSecretScrubber(secrets, (bytes) => { if (alive()) send(stream, 'net:chunk', { id, bytes }); });
     const outcome = await pumpResponse(response, (bytes) => scrubber.write(bytes));
-    if (outcome !== 'unavailable' || !stream.controller.signal.aborted) scrubber.end();
-    // A call the page stopped ends through `abort`, which has already said so; a page that went hears nothing at all. Sending an end
-    // for either would be a message about a request nobody is listening for.
+    // A body that broke because the page stopped the call is not one to finish: `abort` has already said how it ended.
+    const finished = outcome !== 'unavailable' || !stream.controller.signal.aborted;
+    if (finished) scrubber.end();
+    // A page that went, or a call it stopped, is told nothing more: nobody is listening for that request.
     if (!alive()) return;
     streams.delete(id);
     if (outcome === 'too-large') stream.controller.abort();
-    if (outcome === 'ended') send(stream, 'net:end', { id });
-    else if (outcome === 'too-large') send(stream, 'net:end', { id, error: 'too-large' });
-    else if (!stream.controller.signal.aborted) send(stream, 'net:end', { id, error: 'unavailable' });
+    if (finished) send(stream, 'net:end', outcome === 'ended' ? { id } : { id, error: outcome });
   }
 
   /** Stops every call one page started: its sinks are gone, so nothing here keeps reading for a document that no longer exists. */
@@ -134,11 +127,6 @@ export function registerEgressIpc(entryUrl: string, vault: KeyReader): void {
     sender.on('render-process-gone', () => { stopAll(sender); });
   }
 
-  /** The allowlist as the rule reads it: what the page may reach, and the ids the vault has stored for each address. */
-  function withKeys(): ReturnType<typeof nativeEgressTargets> {
-    return nativeEgressTargets(allowed.map((entry) => ({ ...entry, keys: vault.keysFor(entry.origin) })));
-  }
-
   /**
    * The request with its handles swapped for the secrets they name, and the secrets in that order for scrubbing. The secrets
    * are read where a write cannot move them: the vault answers only for ids it stored for this address, and a key and its
@@ -155,11 +143,10 @@ export function registerEgressIpc(entryUrl: string, vault: KeyReader): void {
     return { url: attached.url, headers: attached.headers, secrets: attached.values };
   }
 
-  ipcMain.handle('net:configure', (event, entries: unknown): Promise<EgressReply<null>> => reply(() => {
-    if (!fromStudioFrame(event, entryUrl)) throw new EgressRefusal('invalid');
-    // The page says which addresses the app is configured for, and nothing about keys: which key a request may carry is read
-    // from the address the vault stored with it when the writer entered it (#864). A page that named a key here could point a
-    // saved key at an address of its own choosing, which is the thing the handle exists to prevent.
+  // The page says which addresses the app is configured for, and nothing about keys: which key a request may carry is read from the
+  // address the vault stored with it when the writer entered it (#864). A page that named a key here could point a saved key at an
+  // address of its own choosing, which is the thing the handle exists to prevent.
+  handle('configure', (_event, entries) => {
     allowed = [];
     for (const entry of Array.isArray(entries) ? entries : []) {
       if (entry === null || typeof entry !== 'object') continue;
@@ -167,23 +154,19 @@ export function registerEgressIpc(entryUrl: string, vault: KeyReader): void {
       if (typeof candidate.origin !== 'string') continue;
       allowed.push({ origin: candidate.origin, local: candidate.local === true });
     }
-    targets = withKeys();
     return null;
-  }));
+  });
 
-  ipcMain.handle('net:start', (event, spec: unknown): Promise<EgressReply<EgressHead>> => reply(async () => {
-    if (!fromStudioFrame(event, entryUrl)) throw new EgressRefusal('invalid');
+  handle('start', async (event, spec) => {
     const id = spec !== null && typeof spec === 'object' ? (spec as { id?: unknown }).id : undefined;
-    if (typeof id !== 'string' || !/^[A-Za-z0-9-]{8,64}$/u.test(id)) throw new EgressRefusal('invalid');
-    if (streams.has(id)) throw new EgressRefusal('invalid');
-    // Rebuilt per call, so a key stored a moment ago can be used on its first request and a removed one is gone at once.
-    targets = withKeys();
-    const checked = checkNativeEgress(targets, spec);
+    if (typeof id !== 'string' || !/^[A-Za-z0-9-]{8,64}$/u.test(id) || streams.has(id)) throw new EgressRefusal('invalid');
+    // The allowlist is rebuilt per call with the ids the vault holds for each address, so a key stored a moment ago can be used on its
+    // first request and a removed one is gone at once.
+    const checked = checkNativeEgress(nativeEgressTargets(allowed.map((entry) => ({ ...entry, keys: vault.keysFor(entry.origin) }))), spec);
     if (!checked.ok) throw new EgressRefusal(checked.refusal);
     // The call is claimed before its key is opened, not after. Opening one is asynchronous, and a page that cancels during that
-    // wait has to find a stream to stop: claimed afterwards there was nothing to find, so the cancel was answered as though the
-    // call had never been made, and the request went out for a caller that had already stopped it (#869). A reload takes the
-    // same path, through `stopAll`.
+    // wait has to find a stream to stop; otherwise the request went out for a caller that had already stopped it (#869). A reload
+    // takes the same path, through `stopAll`.
     const controller = new AbortController();
     const stream: Stream = { controller, sender: event.sender };
     streams.set(id, stream);
@@ -200,7 +183,6 @@ export function registerEgressIpc(entryUrl: string, vault: KeyReader): void {
     let response: Response;
     try {
       keyed = await attach(checked.request);
-      // A key that arrived for a call the page has stopped is not a reason to send it: the cancellation is the answer.
       if (stopped()) throw new EgressRefusal('aborted');
       response = await net.fetch(keyed.url, {
         method: checked.request.method,
@@ -225,10 +207,9 @@ export function registerEgressIpc(entryUrl: string, vault: KeyReader): void {
       statusText: redactSecrets(response.statusText, keyed.secrets),
       headers: headersOf(response.headers, keyed.secrets),
     };
-  }));
+  });
 
-  ipcMain.handle('net:abort', (event, id: unknown): Promise<EgressReply<null>> => reply(() => {
-    if (!fromStudioFrame(event, entryUrl)) throw new EgressRefusal('invalid');
+  handle('abort', (_event, id) => {
     if (typeof id !== 'string') throw new EgressRefusal('invalid');
     const stream = streams.get(id);
     if (stream === undefined) return null;
@@ -236,5 +217,5 @@ export function registerEgressIpc(entryUrl: string, vault: KeyReader): void {
     stream.controller.abort();
     send(stream, 'net:end', { id, error: 'aborted' });
     return null;
-  }));
+  });
 }

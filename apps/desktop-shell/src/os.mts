@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto';
 import { rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 
-import { app, BrowserWindow, dialog, ipcMain, Menu } from 'electron';
+import { app, BrowserWindow, dialog, Menu } from 'electron';
 import type { IpcMainInvokeEvent, MenuItemConstructorOptions } from 'electron';
 
 import type { AccountHost } from './account-window.mjs';
 import type { FolderRegistry } from './folders.mjs';
-import { fromStudioFrame } from './ipc-guard.mjs';
-import { commandOf, desktopCommandOf, menuTemplate, readDesktop } from './menu.mjs';
+import { fromStudioFrame, handleGuarded } from './ipc-guard.mjs';
+import { errorCode } from './util.mjs';
+import { commandOf, menuTemplate, readDesktop } from './menu.mjs';
 import { describeDelivery } from './links.mjs';
 import type { AccountProjects, NativeCommand, NativeShellState, NativeWindowState, SaveReply, SaveRequest } from './os-contract.cjs';
 import { installTray, type TrayHandle } from './tray.mjs';
@@ -61,8 +62,7 @@ async function writeOnce(target: string, bytes: Uint8Array): Promise<void> {
     await rename(temporary, target);
     return;
   } catch (error) {
-    const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
-    if (process.platform !== 'win32' || !['EEXIST', 'EPERM', 'EACCES'].includes(String(code))) {
+    if (process.platform !== 'win32' || !['EEXIST', 'EPERM', 'EACCES'].includes(String(errorCode(error)))) {
       await rm(temporary, { force: true });
       throw error;
     }
@@ -161,19 +161,14 @@ export function registerOsIpc(options: OsOptions): OsIntegration {
   const hang = (items: readonly MenuItemConstructorOptions[]): void => {
     for (const item of items) {
       const command = commandOf(item);
-      const desktopCommand = desktopCommandOf(item);
-      if (command !== null) item.click = () => send({ kind: command });
-      else if (desktopCommand !== null) item.click = () => send(desktopCommand);
+      if (command !== null) item.click = () => send(command);
       if (Array.isArray(item.submenu)) hang(item.submenu);
     }
   };
 
-  function handle<T>(channel: string, refusal: T, run: (event: IpcMainInvokeEvent, ...args: unknown[]) => T | Promise<T>): void {
-    ipcMain.handle(`os:${channel}`, async (event, ...args: unknown[]): Promise<T> => {
-      if (!fromStudioFrame(event, options.entryUrl)) return refusal;
-      return run(event, ...args);
-    });
-  }
+  const handle = <T,>(name: string, refused: T, run: (event: IpcMainInvokeEvent, ...args: unknown[]) => T | Promise<T>): void => {
+    handleGuarded(`os:${name}`, (event) => fromStudioFrame(event, options.entryUrl), refused, run);
+  };
 
   const publish = (state: NativeShellState): void => {
     const trayNotice = typeof state.trayNotice === 'string' && state.trayNotice !== '' ? state.trayNotice : undefined;
@@ -230,20 +225,15 @@ export function registerOsIpc(options: OsOptions): OsIntegration {
   return {
     async deliver(argument: string): Promise<void> {
       const delivery = describeDelivery(argument, options.own);
-      if (delivery === null) return;
-      if (delivery.kind === 'link') {
-        if (delivery.decision.kind === 'refused') {
-          send({ kind: 'refused', reason: 'link-route' });
-          return;
-        }
-        const folder = options.folders.find(delivery.decision.id);
+      if (delivery?.kind === 'refused') send({ kind: 'refused', reason: 'link-route' });
+      if (delivery?.kind === 'project') {
+        const folder = options.folders.find(delivery.id);
         send(folder === null ? { kind: 'refused', reason: 'link-unknown' } : { kind: 'open-project', folder });
-        return;
       }
-      const granted = await options.folders.grantPath(delivery.path);
-      send(granted.ok
-        ? { kind: 'open-project', folder: granted.value }
-        : { kind: 'refused', reason: granted.error === 'not-a-project' ? 'folder-not-a-project' : 'folder-unreadable' });
+      if (delivery?.kind === 'folder') {
+        const granted = await options.folders.grantPath(delivery.path);
+        send(granted.ok ? { kind: 'open-project', folder: granted.value } : { kind: 'refused', reason: `folder-${granted.error}` });
+      }
     },
     publish,
     setWindowState(state: NativeWindowState): void {

@@ -15,20 +15,36 @@ const ORIGIN = 'app://caotang';
 const ENTRY = `${ORIGIN}/`;
 const BUILD = resolve(import.meta.dirname, '../../desktop/dist');
 const ACCOUNT_BUILD = resolve(import.meta.dirname, '../../desktop/dist-account');
-const CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self'",
-  "img-src 'self' data: blob:",
-  "font-src 'self' data:",
-  "connect-src 'self' https: wss: http: ws:",
-  "worker-src 'self'",
-  "frame-src 'none'",
-  "frame-ancestors 'none'",
-  "object-src 'none'",
-  "base-uri 'none'",
-  "form-action 'none'",
-].join('; ');
+/** The studio's policy, directive by directive, in the order the header lists them. */
+const CSP = {
+  'default-src': "'self'",
+  'script-src': "'self'",
+  'style-src': "'self'",
+  'img-src': "'self' data: blob:",
+  'font-src': "'self' data:",
+  'connect-src': "'self' https: wss: http: ws:",
+  'worker-src': "'self'",
+  'frame-src': "'none'",
+  'frame-ancestors': "'none'",
+  'object-src': "'none'",
+  'base-uri': "'none'",
+  'form-action': "'none'",
+};
+
+/**
+ * The policy a served file carries. The account documents reach only their own origin; the account page may frame the studio it
+ * hosts, which may be framed only by it, and the key-derivation worker may compile its WebAssembly.
+ */
+function policyFor(account: boolean, path: string): string {
+  const directives: Record<string, string> = account ? {
+    ...CSP,
+    'connect-src': "'self'",
+    ...(path === 'account/index.html' ? { 'frame-src': "'self'" } : {}),
+    ...(path === 'account/studio.html' ? { 'frame-ancestors': ACCOUNT_ORIGIN } : {}),
+    ...(/^assets\/kdf-worker-[A-Za-z0-9_-]+\.js$/.test(path) ? { 'script-src': "'self' 'wasm-unsafe-eval'" } : {}),
+  } : CSP;
+  return Object.entries(directives).map(([name, value]) => `${name} ${value}`).join('; ');
+}
 
 protocol.registerSchemesAsPrivileged([{
   scheme: 'app',
@@ -67,15 +83,7 @@ async function serveBuild(): Promise<void> {
       }
       const response = await net.fetch(pathToFileURL(file).href);
       const headers = new Headers(response.headers);
-      let policy = account
-        ? CSP.replace("connect-src 'self' https: wss: http: ws:", "connect-src 'self'")
-          .replace("frame-src 'none'", path === 'account/index.html' ? "frame-src 'self'" : "frame-src 'none'")
-          .replace("frame-ancestors 'none'", path === 'account/studio.html' ? `frame-ancestors ${ACCOUNT_ORIGIN}` : "frame-ancestors 'none'")
-        : CSP;
-      if (account && /^assets\/kdf-worker-[A-Za-z0-9_-]+\.js$/.test(path)) {
-        policy = policy.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
-      }
-      headers.set('Content-Security-Policy', policy);
+      headers.set('Content-Security-Policy', policyFor(account, path));
       headers.set('X-Content-Type-Options', 'nosniff');
       return new Response(response.body, { status: response.status, headers });
     } catch {
@@ -227,16 +235,13 @@ function fail(error: unknown): void {
 }
 
 // Heard before the app is ready, which is when macOS delivers them: the window may not exist yet, and a command waits for the page.
-app.on('open-url', (event, url) => {
+const handedOn = (event: Electron.Event, argument: string): void => {
   event.preventDefault();
   showWindow();
-  deliverAll([url]);
-});
-app.on('open-file', (event, path) => {
-  event.preventDefault();
-  showWindow();
-  deliverAll([path]);
-});
+  deliverAll([argument]);
+};
+app.on('open-url', handedOn);
+app.on('open-file', handedOn);
 
 if (app.commandLine.hasSwitch('no-sandbox')) {
   console.error('Caotang for desktop requires the Chromium sandbox.');

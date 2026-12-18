@@ -88,24 +88,24 @@ function handler(channel: string): (event: unknown, ...args: unknown[]) => Promi
 }
 
 /**
- * A vault holding one key for the configured address, whose read is the case's own: this is the decryption the cancellation
- * has to survive. The port asks it which ids it stored for an address and then reads them for that same address (#864), so
- * the fake answers both and the page never names a key.
+ * A port over a vault holding one key for the configured address, whose read the case settles by hand: this is the decryption the
+ * cancellation has to survive. The port asks it which ids it stored for an address and then reads them for that same address (#864),
+ * so the fake answers both and the page never names a key. A fresh page has configured the address already.
  */
-function port(reading: () => Promise<{ apiKey: string }>): void {
+async function portWhileOpening(): Promise<{ opening: ReturnType<typeof deferred<{ apiKey: string }>>; studio: Page }> {
+  const opening = deferred<{ apiKey: string }>();
   shell.handlers.clear();
   shell.fetched.length = 0;
   registerEgressIpc(ENTRY, {
     keysFor: (origin) => origin === ORIGIN ? [KEY] : [],
     readFor: async (origin, ids) => {
       if (origin !== ORIGIN || ids.length !== 1 || ids[0] !== KEY) return undefined;
-      return new Map([[KEY, await reading()]]);
+      return new Map([[KEY, await opening.promise]]);
     },
   });
-}
-
-async function configure(studio: Page): Promise<void> {
+  const studio = page();
   expect(await handler('net:configure')(studio.event, [{ origin: ORIGIN }])).toEqual({ ok: true, value: null });
+  return { opening, studio };
 }
 
 const start = (studio: Page, id: string): Promise<unknown> => handler('net:start')(studio.event, {
@@ -120,10 +120,7 @@ const abort = (studio: Page, id: string): Promise<unknown> => handler('net:abort
 
 describe('the port while a key is being opened', () => {
   it('sends nothing once the page has cancelled the call', async () => {
-    const opening = deferred<{ apiKey: string }>();
-    port(() => opening.promise);
-    const studio = page();
-    await configure(studio);
+    const { opening, studio } = await portWhileOpening();
 
     const started = start(studio, 'cancel-during-the-read');
     await settleTurn();
@@ -136,10 +133,7 @@ describe('the port while a key is being opened', () => {
   });
 
   it('answers with the cancellation when the key cannot be opened after it', async () => {
-    const opening = deferred<{ apiKey: string }>();
-    port(() => opening.promise);
-    const studio = page();
-    await configure(studio);
+    const { opening, studio } = await portWhileOpening();
 
     const unhandled: unknown[] = [];
     const collect = (reason: unknown): void => { unhandled.push(reason); };
@@ -161,10 +155,7 @@ describe('the port while a key is being opened', () => {
   });
 
   it('sends nothing when the document that asked is replaced while the key is being opened', async () => {
-    const opening = deferred<{ apiKey: string }>();
-    port(() => opening.promise);
-    const studio = page();
-    await configure(studio);
+    const { opening, studio } = await portWhileOpening();
 
     const started = start(studio, 'reload-during-the-read');
     await settleTurn();

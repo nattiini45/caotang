@@ -1,5 +1,4 @@
 import { Menu, nativeImage, Tray } from 'electron';
-import type { MenuItemConstructorOptions } from 'electron';
 
 import type { NativeLabels } from './os-contract.cjs';
 import { TRAY_ICON_PNG } from './tray-icon.mjs';
@@ -12,21 +11,10 @@ import { TRAY_ICON_PNG } from './tray-icon.mjs';
  * The menu is rebuilt whenever the page publishes a new state, and only when its words change: a status line that updated every
  * keystroke would recreate the menu under the writer's cursor.
  */
-export interface TrayFacts {
+interface TrayFacts {
   readonly labels: Pick<NativeLabels, 'trayOpen' | 'trayQuit'>;
   /** The page's sentence about scheduled task runs, already translated. */
   readonly status: string;
-}
-
-export function trayTemplate({ labels, status }: TrayFacts): MenuItemConstructorOptions[] {
-  return [
-    { id: 'tray:open', label: labels.trayOpen },
-    { type: 'separator' },
-    // Disabled, so it reads as the tray's one line of fact rather than something to click.
-    { id: 'tray:status', label: status, enabled: false },
-    { type: 'separator' },
-    { id: 'tray:quit', label: labels.trayQuit },
-  ];
 }
 
 export interface TrayActions {
@@ -56,17 +44,18 @@ export function installTray(actions: TrayActions): TrayHandle | null {
     return null;
   }
   let shown: TrayFacts | null = null;
-  const apply = (facts: TrayFacts): void => {
-    if (shown !== null && shown.status === facts.status && shown.labels.trayOpen === facts.labels.trayOpen
-      && shown.labels.trayQuit === facts.labels.trayQuit) return;
-    shown = facts;
-    tray.setToolTip(facts.labels.trayOpen);
-    const template = trayTemplate(facts);
-    for (const item of template) {
-      if (item.id === 'tray:open') item.click = actions.open;
-      if (item.id === 'tray:quit') item.click = actions.quit;
-    }
-    tray.setContextMenu(Menu.buildFromTemplate(template));
+  const apply = ({ labels, status }: TrayFacts): void => {
+    if (shown !== null && shown.status === status && shown.labels.trayOpen === labels.trayOpen && shown.labels.trayQuit === labels.trayQuit) return;
+    shown = { labels, status };
+    tray.setToolTip(labels.trayOpen);
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { id: 'tray:open', label: labels.trayOpen, click: actions.open },
+      { type: 'separator' },
+      // Disabled, so it reads as the tray's one line of fact rather than something to click.
+      { id: 'tray:status', label: status, enabled: false },
+      { type: 'separator' },
+      { id: 'tray:quit', label: labels.trayQuit, click: actions.quit },
+    ]));
   };
   // A left click brings the window back where the platform reports one; the menu's own first item does it everywhere.
   tray.on('click', actions.open);

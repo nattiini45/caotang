@@ -5,32 +5,13 @@
  * preload bridge and across IPC.
  */
 
-import { mkdir } from 'node:fs/promises';
-import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { expect, test } from '@playwright/test';
 
-import { _electron, expect, test } from '@playwright/test';
-import type { ElectronApplication } from '@playwright/test';
-
-import type {} from '../src/folder-contract.cjs';
-import { dismissDialogs } from './dialogs.js';
-import { closeShell } from './teardown.js';
-
-const executablePath = createRequire(import.meta.url)('electron') as string;
-const shell = fileURLToPath(new URL('..', import.meta.url));
-
-async function launch(profile: string): Promise<ElectronApplication> {
-  await mkdir(profile, { recursive: true });
-  const electron = await _electron.launch({ executablePath, args: [shell, `--user-data-dir=${profile}`], chromiumSandbox: true });
-  dismissDialogs(electron);
-  return electron;
-}
+import { studio, withShell } from './shell.js';
 
 test('the page reaches an address the app configured, and nothing else', async () => {
-  const electron = await launch(test.info().outputPath('profile'));
-  try {
-    const page = await electron.firstWindow();
-    await expect(page.getByRole('textbox', { name: 'Project name' })).toBeVisible();
+  await withShell(test.info().outputPath('profile'), async (electron) => {
+    const page = await studio(electron);
 
     const surface = await page.evaluate(() => ({
       version: window.caotangDesktop?.version,
@@ -72,7 +53,5 @@ test('the page reaches an address the app configured, and nothing else', async (
 
     // A refused call leaves no stream behind, and aborting an id that never started is not an error.
     expect(await page.evaluate(() => window.caotangDesktop!.net.abort('never-started'))).toEqual({ ok: true, value: null });
-  } finally {
-    await closeShell(electron);
-  }
+  });
 });
