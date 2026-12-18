@@ -1,41 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { ProjectState } from '@caotang/store';
-import type { ReadingProjection } from '@caotang/sources';
-import type { ContextOverrides } from '@caotang/context';
-
 import { createObservationTable, covers, observationsFromMessages } from '../../src/tools/source-observations.js';
 import { createSourceReadPorts } from '../../src/tools/source-reads-port.js';
 import { createCitationStore, createSourceCitePort } from '../../src/tools/source-cite-port.js';
-
-function stateWithSource(): ProjectState {
-  return {
-    manifest: { tree: [] },
-    sources: {
-      sources: [
-        {
-          id: 's_AAAAAAAAAA',
-          kind: 'pdf',
-          title: 'A Study',
-          file: 'sources/s_AAAAAAAAAA.pdf',
-          sha256: 'a'.repeat(64),
-          bytes: 1000,
-          origin: { importedAt: '2026-01-01T00:00:00.000Z', via: 'file' },
-          addedAt: '2026-01-01T00:00:00.000Z',
-          updatedAt: '2026-01-01T00:00:00.000Z',
-        },
-      ],
-      annotations: [],
-    },
-  } as unknown as ProjectState;
-}
-
-function projection(pages: readonly (readonly string[])[]): ReadingProjection {
-  return {
-    version: 1,
-    extractor: 'test',
-    pages: pages.map((lines) => ({ width: 100, height: 100, lines })),
-  };
-}
+import { hostOf, pinned, projection, stateWithSource } from '../sources-fixture.js';
 
 // Page 1 carries the repeated sentence twice, page 2 is plain, page 3 carries a line-break hyphen.
 const PROJECTION = projection([
@@ -43,14 +10,6 @@ const PROJECTION = projection([
   ['A second page, quieter.', 'Nothing moved.'],
   ['Die Entschei-', 'dung fiel im Herbst.'],
 ]);
-
-function hostOf(map: Readonly<Record<string, ReadingProjection | undefined>>) {
-  return { readProjection: async (sourceId: string) => map[sourceId] };
-}
-
-function pinned(ids: readonly string[]): ContextOverrides {
-  return { include: ids.map((id) => ({ kind: 'source' as const, id })) };
-}
 
 function rig() {
   const observations = createObservationTable();

@@ -18,7 +18,7 @@ import type { MockScript } from '@caotang/gateway/mock';
 import { createAgentSession, createContextPort, createAgentPorts, CHECKPOINT_LABEL, type AgentEvent, type ContextPort, type Decision, type StatusCard } from '../../src/index.js';
 import { evaluate, type Scenario, type ScenarioRun } from '../../src/agent/eval.js';
 import { CRITIC_SYSTEM_PREFIX } from '../../src/agent/roles.js';
-import { CHAPTER_TWO, checkedHarness, FRIEND, LANDING, LANDING_BODY, makeState, OPENED, STORM } from '../fixtures.js';
+import { CHAPTER_TWO, checkedHarness, FRIEND, LANDING, LANDING_BODY, makeState, OPENED, STORM, withScenes } from '../fixtures.js';
 import { mockGateway } from './gateway.js';
 import { answer, prose, steps, transcript } from './scripts.js';
 import { textOf } from '@caotang/gateway';
@@ -43,15 +43,6 @@ async function checked(subject: Scenario): Promise<ScenarioRun> {
 /** The status-card states a call moved through, in order, as the event stream reported them. */
 function lifecycleOf(events: readonly AgentEvent[], callId: string): string[] {
   return events.flatMap((event) => (event.type === 'card' && event.card.id === callId ? [event.card.status] : []));
-}
-
-/** A project with `count` more documents in Chapter 2, titled "Scene 1" onward, each with a short body. */
-function withScenes(count: number, body = 'A short scene.'): () => ProjectState {
-  return () => {
-    const state = makeState();
-    for (let index = 1; index <= count; index += 1) addDocument(state, { parentId: CHAPTER_TWO, title: `Scene ${index}`, body, now: OPENED });
-    return state;
-  };
 }
 
 /** The titles of the fixture's three documents and `count` scenes, in the order a synopsis plan names them. */

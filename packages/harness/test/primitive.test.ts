@@ -20,7 +20,7 @@ import { emptyCoherenceState } from '@caotang/store';
 import { createAgentPorts, plannerToolDefs, TOOL_METADATA, type ToolMetadata } from '../src/index.js';
 import { NEVER_EXPOSED, primitiveTool, type ExposablePrimitive, type NeverExposed, type PrimitiveToolSpec } from '../src/tools/primitive.js';
 import { PRIMITIVE_TOOLS } from '../src/tools/primitive-tools.js';
-import { CHAPTER_ONE, LANDING, STORM, makeHarness, makeState, refusalOf, run, snapshotOf, valueOf } from './fixtures.js';
+import { CHAPTER_ONE, LANDING, STORM, makeHarness, makeState, nodeOf, refusalOf, run, snapshotOf, valueOf } from './fixtures.js';
 
 const FIRST_WAVE = ['notes.replace', 'synopsis.set', 'vocabulary.upsert', 'filter.save', 'goal.save'];
 /** The two rows issue #71 names (context-assembly.md §2, layer LI). */
@@ -35,11 +35,6 @@ const rowFor = (name: string): ToolMetadata => {
   return row;
 };
 
-function nodeOf(state: ReturnType<typeof makeState>, id: string) {
-  const node = state.manifest.tree.find((candidate) => candidate.id === id);
-  if (node === undefined) throw new Error(`no node ${id}`);
-  return node;
-}
 
 describe('the allowlist', () => {
   it('is exactly the five tools the owner approved on #56, the two #71 names and timeline.edit, each a deferred extension row outside the always-loaded set', () => {

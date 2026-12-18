@@ -5,7 +5,6 @@
  * prefix an earlier call of the batch already sent at the model's read multiplier.
  */
 
-import { textOf } from '@caotang/gateway';
 import { describe, expect, it } from 'vitest';
 
 import type { ChatChunk, ChatRequest, Gateway, Usage } from '@caotang/gateway';
@@ -15,7 +14,6 @@ import type { PromptPreview } from '@caotang/context';
 import {
   CACHE_MISS_CAUSES,
   CacheWatch,
-  PLANNER_SYSTEM_PREFIX,
   createAgentPorts,
   createAgentSession,
   createContextPort,
@@ -25,15 +23,11 @@ import {
   type Harness,
 } from '../../src/index.js';
 import { makeHarness } from '../fixtures.js';
-import { mockGateway } from './gateway.js';
+import { isNativePlanner, mockGateway } from './gateway.js';
 
 const COHERENCE_SCAN = { scope: { mode: 'full' } };
 const INTENT = 'Scan the manuscript for continuity problems.';
 
-const isNativePlanner = (req: ChatRequest): boolean => {
-  const first = req.messages[0];
-  return (req.tools?.length ?? 0) > 0 && first?.role === 'system' && textOf(first.content).startsWith(PLANNER_SYSTEM_PREFIX);
-};
 const namesOf = (request: ChatRequest | undefined): string[] => (request?.tools ?? []).map((tool) => tool.name);
 
 /** A native planner that searches, calls what it loaded, and answers. */

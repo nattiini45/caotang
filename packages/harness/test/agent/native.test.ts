@@ -27,7 +27,7 @@ import {
   type PendingCard,
   type PermissionMode,
 } from '../../src/index.js';
-import { mockGateway } from './gateway.js';
+import { isNativePlanner, mockGateway } from './gateway.js';
 import { prose } from './scripts.js';
 import { CHAPTER_ONE, FRIEND, makeHarness, makeState } from '../fixtures.js';
 import type { ProjectState } from '@caotang/store';
@@ -51,12 +51,6 @@ interface NativeReply {
   readonly reasoning?: string;
   /** `length` scripts a reply the provider cut at its output limit (issue #97). */
   readonly finish?: 'length';
-}
-
-/** Whether a request is the planner's on the native wire: the agent's system message, with tools declared. */
-function isNativePlanner(req: ChatRequest): boolean {
-  const first = req.messages[0];
-  return (req.tools?.length ?? 0) > 0 && first?.role === 'system' && textOf(first.content).startsWith(PLANNER_SYSTEM_PREFIX);
 }
 
 /** How many planner replies a request already carries. */

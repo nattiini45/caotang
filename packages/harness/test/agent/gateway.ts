@@ -14,6 +14,7 @@ import {
   createManualClock,
   createMemoryVaultPort,
   createProfileStore,
+  textOf,
   type ChatRequest,
   type FetchLike,
   type Gateway,
@@ -23,6 +24,7 @@ import {
   type RoleTarget,
 } from '@caotang/gateway';
 import type { GatewayHooks } from '../../src/agent/eval.js';
+import { PLANNER_SYSTEM_PREFIX } from '../../src/index.js';
 import { createMockProvider, type MockScript } from '@caotang/gateway/mock';
 import { textReply } from './http.js';
 
@@ -69,9 +71,10 @@ export function recorded<G extends Pick<Gateway, 'complete'>>(gateway: G, seen: 
   };
 }
 
-/** A native planner request: the one that declares tools, which is how the wire tells itself apart from JSON mode. */
+/** A request on the native wire: the planner's system message, with tools declared (which is how the wire tells itself apart from JSON mode). */
 export function isNativePlanner(req: ChatRequest): boolean {
-  return (req.tools?.length ?? 0) > 0;
+  const first = req.messages[0];
+  return (req.tools?.length ?? 0) > 0 && first?.role === 'system' && textOf(first.content).startsWith(PLANNER_SYSTEM_PREFIX);
 }
 
 /** No retry: a failed attempt moves on (or fails) at once, so a test's queue of replies is read in order. */

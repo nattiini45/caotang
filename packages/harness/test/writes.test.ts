@@ -6,13 +6,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { TICK, LANDING, STORM, CHAPTER_ONE, makeHarness, makeState, refusalOf, run, snapshotOf, valueOf } from './fixtures.js';
-
-function nodeOf(state: ReturnType<typeof makeState>, id: string) {
-  const node = state.manifest.tree.find((candidate) => candidate.id === id);
-  if (node === undefined) throw new Error(`no node ${id}`);
-  return node;
-}
+import { TICK, LANDING, STORM, CHAPTER_ONE, makeHarness, makeState, nodeOf, refusalOf, run, snapshotOf, valueOf } from './fixtures.js';
 
 describe('meta.set', () => {
   it('sets status, label and keywords on each target, and reports every node it changed', () => {
