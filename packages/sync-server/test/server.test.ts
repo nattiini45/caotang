@@ -1,13 +1,10 @@
-import { createHmac } from 'node:crypto';
 import { once } from 'node:events';
 import { Miniflare, Response } from 'miniflare';
 import type { Request as RuntimeRequest, RequestInit as RuntimeRequestInit } from 'miniflare';
 import WebSocketClient from 'ws';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { workerModules } from './worker-modules.js';
+import { ORIGIN, SESSION_COOKIE, signed, workerOptions } from './worker-fixture.js';
 
-const ORIGIN = 'https://studio.example.invalid';
-const TEST_SECRET = 'test-only-session-secret-not-a-real-credential';
 let runtime: Miniflare;
 const challenges = new Map<string, string>();
 const exchanges: URLSearchParams[] = [];
@@ -17,20 +14,27 @@ function dispatch(url: string, init: RuntimeRequestInit = {}) {
 }
 
 function signedTestCookie(purpose: 'session' | 'oauth', expires: number, origin = ORIGIN): string {
-  const payload = Buffer.from(JSON.stringify({ purpose, origin, expires, identity: { id: 'github:101', login: 'reader-one' }, state: 'mock-state', verifier: 'mock-verifier' })).toString('base64url');
-  const signed = `${payload}.${createHmac('sha256', TEST_SECRET).update(payload).digest('base64url')}`;
-  return `${purpose === 'session' ? '__Host-caotang-session' : '__Host-caotang-oauth'}=${signed}`;
+  const payload = { purpose, origin, expires, identity: { id: 'github:101', login: 'reader-one' }, state: 'mock-state', verifier: 'mock-verifier' };
+  return signed(payload, purpose === 'session' ? SESSION_COOKIE : '__Host-caotang-oauth');
+}
+
+/** Sign-in's first step: where GitHub is asked, and the one-time OAuth cookie it set. */
+async function beginLogin(): Promise<{ location: URL; pending: string }> {
+  const start = await dispatch(`${ORIGIN}/v1/auth/github`);
+  return { location: new URL(start.headers.get('Location')!), pending: start.headers.getSetCookie()[0]!.split(';')[0]! };
+}
+
+function callback(code: string, state: string, cookie: string) {
+  return dispatch(`${ORIGIN}/v1/auth/github/callback?${new URLSearchParams({ code, state })}`, { headers: { Cookie: cookie } });
 }
 
 async function login(code = 'reader-one'): Promise<string> {
-  const start = await dispatch(`${ORIGIN}/v1/auth/github`);
-  const location = new URL(start.headers.get('Location')!);
+  const { location, pending } = await beginLogin();
   expect(location.origin).toBe('https://github.com');
   expect(location.searchParams.get('code_challenge_method')).toBe('S256');
   expect(location.searchParams.get('scope')).toBe('');
   challenges.set(code, location.searchParams.get('code_challenge')!);
-  const pending = start.headers.getSetCookie()[0]!.split(';')[0]!;
-  const finish = await dispatch(`${ORIGIN}/v1/auth/github/callback?${new URLSearchParams({ code, state: location.searchParams.get('state')! })}`, { headers: { Cookie: pending } });
+  const finish = await callback(code, location.searchParams.get('state')!, pending);
   expect(exchanges.some((body) => body.get('code') === code), 'The token exchange uses the local mock.').toBe(true);
   expect(finish.status).toBe(302);
   expect(finish.headers.get('Location')).toBe(`${ORIGIN}/`);
@@ -46,14 +50,9 @@ async function login(code = 'reader-one'): Promise<string> {
 }
 
 function createRuntime(bindings: Record<string, string> = {}, upstream?: string) {
-  return new Miniflare({
-    ...(upstream ? { upstream } : {}),
-    modules: workerModules(),
-    compatibilityDate: '2026-07-30',
-    bindings: { PUBLIC_ORIGIN: ORIGIN, ALLOWED_GITHUB_LOGINS: 'reader-one,reader-two', GITHUB_CLIENT_ID: 'mock-client', GITHUB_CLIENT_SECRET: 'mock-secret', SESSION_SECRET: TEST_SECRET, ...bindings },
-    durableObjects: { ACCOUNT_HUBS: { className: 'AccountHub', useSQLite: true } },
-    serviceBindings: { ASSETS: () => new Response('static shell') },
-    outboundService: async (request: RuntimeRequest) => {
+  return new Miniflare(workerOptions({
+    allowlist: 'reader-one,reader-two', bindings, upstream: upstream ?? null,
+    outbound: async (request: RuntimeRequest) => {
       const url = new URL(request.url);
       if (url.href === 'https://github.com/login/oauth/access_token') {
         const body = new URLSearchParams(await request.text());
@@ -73,7 +72,7 @@ function createRuntime(bindings: Record<string, string> = {}, upstream?: string)
       }
       throw new Error('Unexpected outbound request in the local test.');
     },
-  });
+  }));
 }
 
 beforeAll(async () => {
@@ -102,12 +101,10 @@ describe('the standalone Worker', () => {
   });
 
   it('refuses missing, swapped and tampered OAuth state without exchanging a code', async () => {
-    const start = await dispatch(`${ORIGIN}/v1/auth/github`);
-    const location = new URL(start.headers.get('Location')!);
-    const pending = start.headers.getSetCookie()[0]!.split(';')[0]!;
+    const { location, pending } = await beginLogin();
     const before = exchanges.length;
     for (const [state, cookie] of [[location.searchParams.get('state')!, ''], ['other-state', pending], [location.searchParams.get('state')!, `${pending}tampered`]]) {
-      const result = await dispatch(`${ORIGIN}/v1/auth/github/callback?${new URLSearchParams({ code: 'reader-one', state: state! })}`, { headers: { Cookie: cookie! } });
+      const result = await callback('reader-one', state!, cookie!);
       expect(result.status).toBe(400);
       expect(result.headers.get('Cache-Control')).toBe('no-store');
       expect(result.headers.getSetCookie().some((value) => value.includes('Max-Age=0'))).toBe(true);
@@ -117,11 +114,9 @@ describe('the standalone Worker', () => {
 
   it('refuses uninvited logins and sanitizes upstream errors', async () => {
     for (const [code, status] of [['uninvited-reader', 403], ['provider-error', 502], ['provider-redirect', 502], ['provider-oversized', 502], ['provider-invalid-json', 502]] as const) {
-      const start = await dispatch(`${ORIGIN}/v1/auth/github`);
-      const location = new URL(start.headers.get('Location')!);
+      const { location, pending } = await beginLogin();
       challenges.set(code, location.searchParams.get('code_challenge')!);
-      const pending = start.headers.getSetCookie()[0]!.split(';')[0]!;
-      const result = await dispatch(`${ORIGIN}/v1/auth/github/callback?${new URLSearchParams({ code, state: location.searchParams.get('state')! })}`, { headers: { Cookie: pending } });
+      const result = await callback(code, location.searchParams.get('state')!, pending);
       expect(result.status).toBe(status);
       expect(result.headers.getSetCookie().some((value) => value.startsWith('__Host-caotang-session='))).toBe(false);
       expect(await result.text()).not.toContain('mock-private-provider-response');
@@ -130,8 +125,7 @@ describe('the standalone Worker', () => {
 
   it('refuses forged, duplicated and purpose-swapped session cookies', async () => {
     const session = await login();
-    const start = await dispatch(`${ORIGIN}/v1/auth/github`);
-    const pending = start.headers.getSetCookie()[0]!.split(';')[0]!.replace('__Host-caotang-oauth=', '__Host-caotang-session=');
+    const pending = (await beginLogin()).pending.replace('__Host-caotang-oauth=', '__Host-caotang-session=');
     for (const cookie of [`${session}tampered`, `${session}; ${session}`, pending]) {
       expect((await dispatch(`${ORIGIN}/v1/session`, { headers: { Cookie: cookie } })).status).toBe(401);
     }
@@ -224,17 +218,13 @@ describe('the standalone Worker', () => {
       expect(result.headers.get('Cache-Control')).toBe('no-store');
       const socket = result.webSocket!;
       socket.accept();
-      return socket;
+      const messages: string[] = [];
+      socket.addEventListener('message', (event) => messages.push(String(event.data)));
+      return [socket, messages] as const;
     };
-    const one = await connect(first);
-    const anotherOne = await connect(first);
-    const two = await connect(second);
-    const firstMessages: string[] = [];
-    const otherFirstMessages: string[] = [];
-    const secondMessages: string[] = [];
-    one.addEventListener('message', (event) => firstMessages.push(String(event.data)));
-    anotherOne.addEventListener('message', (event) => otherFirstMessages.push(String(event.data)));
-    two.addEventListener('message', (event) => secondMessages.push(String(event.data)));
+    const [one, firstMessages] = await connect(first);
+    const [anotherOne, otherFirstMessages] = await connect(first);
+    const [two, secondMessages] = await connect(second);
     one.send('ping');
     await expect.poll(() => firstMessages).toContain('pong');
     const ping = await dispatch(`${ORIGIN}/v1/live/ping`, { method: 'POST', headers: { Cookie: first, Origin: ORIGIN } });

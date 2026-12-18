@@ -133,23 +133,22 @@ export type ProjectKeySource = SecretKey | CryptoKey;
  */
 export async function importProjectKey(project: SecretKey): Promise<CryptoKey> {
   requireRole(project, 'project');
-  return globalThis.crypto.subtle.importKey('raw', buf(project.export()), 'HKDF', false, ['deriveBits']);
+  return hkdfKey(project.export());
 }
 
-async function hkdfBase(project: ProjectKeySource): Promise<CryptoKey> {
-  if (project instanceof SecretKey) {
-    requireRole(project, 'project');
-    return globalThis.crypto.subtle.importKey('raw', buf(project.export()), 'HKDF', false, ['deriveBits']);
-  }
-  return project;
+function hkdfKey(bytes: Uint8Array): Promise<CryptoKey> {
+  return globalThis.crypto.subtle.importKey('raw', buf(bytes), 'HKDF', false, ['deriveBits']);
+}
+
+/** `KEY_BYTES` of HKDF-SHA-256 under `base`, with an empty salt and `info` naming what the key is for. */
+async function hkdf(base: CryptoKey, info: Uint8Array): Promise<Uint8Array> {
+  return new Uint8Array(await globalThis.crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: buf(info) }, base, KEY_BYTES * 8));
 }
 
 /** HKDF-SHA-256 over the project key. `context` (the path hash, for a file) makes each file's key its own. */
 export async function deriveSubkey(project: ProjectKeySource, purpose: SubkeyPurpose, context = ''): Promise<Uint8Array> {
-  const base = await hkdfBase(project);
-  const info = context === '' ? utf8(INFO_LABELS[purpose]) : concat(utf8(INFO_LABELS[purpose]), Uint8Array.of(0), utf8(context));
-  const bits = await globalThis.crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: buf(info) }, base, KEY_BYTES * 8);
-  return new Uint8Array(bits);
+  const base = project instanceof SecretKey ? await importProjectKey(project) : project;
+  return hkdf(base, context === '' ? utf8(INFO_LABELS[purpose]) : concat(utf8(INFO_LABELS[purpose]), Uint8Array.of(0), utf8(context)));
 }
 
 /** The label for the provider-key vault key (P9). The vault sync is its own slice; this is the seam it derives from. */
@@ -161,7 +160,5 @@ export const VAULT_INFO_LABEL = 'caotang/v1/vault-key';
  */
 export async function deriveVaultKey(master: SecretKey): Promise<Uint8Array> {
   requireRole(master, 'master');
-  const base = await globalThis.crypto.subtle.importKey('raw', buf(master.export()), 'HKDF', false, ['deriveBits']);
-  const bits = await globalThis.crypto.subtle.deriveBits({ name: 'HKDF', hash: 'SHA-256', salt: new Uint8Array(0), info: buf(utf8(VAULT_INFO_LABEL)) }, base, KEY_BYTES * 8);
-  return new Uint8Array(bits);
+  return hkdf(await hkdfKey(master.export()), utf8(VAULT_INFO_LABEL));
 }

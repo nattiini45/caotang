@@ -4,18 +4,9 @@ import {
   HighWaterMarks,
   RollbackError,
   generateProjectKey,
-  type SecretKey,
 } from '@caotang/crypto';
-import {
-  ArtifactNotFoundError,
-  MemoryArtifactFs,
-  addDocument,
-  addFolder,
-  createEmptyManifest,
-  createProjectState,
-  readProject,
-  writeProject,
-} from '@caotang/store';
+import { ArtifactNotFoundError, MemoryArtifactFs, readProject, writeProject } from '@caotang/store';
+import { projectWith } from '@caotang/store/testing';
 import {
   EncryptedRemoteArtifactFs,
   RemoteConflictError,
@@ -23,13 +14,8 @@ import {
   RemoteUnavailableError,
 } from '../src/index.js';
 import { artifactFsContract } from './artifact-fs-contract.js';
+import { device } from './devices.js';
 import { FakeBlobServer } from './fake-blob-server.js';
-
-const PROJECT_ID = 'p_LIGHTHOUSE';
-
-async function device(server: FakeBlobServer, key: SecretKey, highWater?: HighWaterMarks): Promise<EncryptedRemoteArtifactFs> {
-  return EncryptedRemoteArtifactFs.open({ store: server.client(), projectId: PROJECT_ID, projectKey: key, ...(highWater ? { highWater } : {}) });
-}
 
 artifactFsContract('MemoryArtifactFs', async () => new MemoryArtifactFs());
 artifactFsContract('EncryptedRemoteArtifactFs', () => device(new FakeBlobServer(), generateProjectKey()));
@@ -319,38 +305,32 @@ describe('what the server holds', () => {
 /** A project with real shape, the one the store's own round-trip test builds. */
 function buildProject() {
   const opened = new Date('2026-09-28T01:00:00.000Z');
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', opened));
-  const chapter = addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: opened, id: 'n_CHAPTRS01A' });
-  addDocument(state, {
-    parentId: chapter.id,
-    title: 'The Landing',
-    body: 'The ferry was late, as always.\n\nElena counted the seconds between the horn and the swell.',
-    status: 'draft',
-    keywords: ['sea', 'grief'],
-    synopsis: 'Elena returns to the island after nine years.',
-    notes: 'Fix pacing in the last three paragraphs.',
+  return projectWith({
     now: opened,
-    id: 'n_3W8RN2TQ6C',
-  });
-  state.manifest.codex = [
-    {
+    nodes: [
+      { type: 'folder', title: 'Chapter 1', id: 'n_CHAPTRS01A' },
+      {
+        parentId: 'n_CHAPTRS01A',
+        title: 'The Landing',
+        body: 'The ferry was late, as always.\n\nElena counted the seconds between the horn and the swell.',
+        status: 'draft',
+        keywords: ['sea', 'grief'],
+        synopsis: 'Elena returns to the island after nine years.',
+        notes: 'Fix pacing in the last three paragraphs.',
+        id: 'n_3W8RN2TQ6C',
+      },
+    ],
+    codex: [{
       id: 'c_5H8QK2M9RT',
       name: 'Elena Voss',
       aliases: ['Lena'],
-      type: 'character',
       description: "The lighthouse keeper's daughter; returns after nine years abroad.",
-      includePolicy: 'detected',
-      caseSensitive: false,
-      exclude: [],
       attachments: ['n_3W8RN2TQ6C'],
       keywords: ['protagonist'],
-      origin: 'manual',
-      sources: [],
       createdAt: opened.toISOString(),
       updatedAt: opened.toISOString(),
-    },
-  ];
-  return state;
+    }],
+  });
 }
 
 describe('a real project over the encrypted store', () => {

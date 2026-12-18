@@ -1,44 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { generateProjectKey, type SecretKey } from '@caotang/crypto';
 import {
-  EncryptedRemoteArtifactFs,
+  type EncryptedRemoteArtifactFs,
   PendingEdits,
   RemoteConflictError,
   RemoteUnavailableError,
   replayPending,
   saveOrQueue,
-  type RemoteBlobStore,
 } from '../src/index.js';
 import { FakeBlobServer } from './fake-blob-server.js';
-
-const PROJECT_ID = 'p_LIGHTHOUSE';
-
-async function device(server: FakeBlobServer, key: SecretKey): Promise<EncryptedRemoteArtifactFs> {
-  return EncryptedRemoteArtifactFs.open({ store: server.client(), projectId: PROJECT_ID, projectKey: key });
-}
-
-/** The server as this device sees it, with every write name kept so a test can count the index swaps. */
-function watched(server: FakeBlobServer): { store: RemoteBlobStore; writes: string[] } {
-  const client = server.client();
-  const writes: string[] = [];
-  return {
-    writes,
-    store: {
-      get: (name) => client.get(name),
-      delete: (name) => client.delete(name),
-      list: () => client.list(),
-      put: async (name, bytes, precondition) => {
-        const result = await client.put(name, bytes, precondition);
-        writes.push(name);
-        return result;
-      },
-    },
-  };
-}
+import { device, openOver, watched } from './devices.js';
 
 async function watchedDevice(server: FakeBlobServer, key: SecretKey): Promise<{ fs: EncryptedRemoteArtifactFs; writes: string[] }> {
   const { store, writes } = watched(server);
-  const fs = await EncryptedRemoteArtifactFs.open({ store, projectId: PROJECT_ID, projectKey: key });
+  const fs = await openOver(store, key);
   return { fs, writes };
 }
 
@@ -281,7 +256,7 @@ describe('the offline queue', () => {
         return client.put(name, bytes, precondition);
       },
     };
-    const slowFs = await EncryptedRemoteArtifactFs.open({ store: slow, projectId: PROJECT_ID, projectKey: key });
+    const slowFs = await openOver(slow, key);
     edits.stage('docs/a.md', 'before the flush');
 
     const replay = replayPending(slowFs, edits);

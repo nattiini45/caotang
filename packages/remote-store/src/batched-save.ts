@@ -9,7 +9,8 @@
  * costs nothing, and a read sees what this save has staged before it asks the server. A commit that loses a race
  * throws with the overlay still in place, so the writer's answer (keep mine, or take theirs) is one call away.
  */
-import { ArtifactNotFoundError, assertContained, joinPath, type ArtifactFs } from '@caotang/store';
+import { ArtifactNotFoundError, assertContained, type ArtifactFs } from '@caotang/store';
+import { dirsOf, parentOf } from './paths.js';
 import type { EncryptedRemoteArtifactFs, RemoteChange } from './encrypted-remote-fs.js';
 
 export class BatchedSave implements ArtifactFs {
@@ -62,11 +63,7 @@ export class BatchedSave implements ArtifactFs {
   async ensureDir(dir: string): Promise<void> {
     this.#open();
     assertContained(dir);
-    let cursor = '';
-    for (const segment of dir.split('/').filter(Boolean)) {
-      cursor = joinPath(cursor, segment);
-      this.#dirs.add(cursor);
-    }
+    for (const known of dirsOf(dir)) this.#dirs.add(known);
   }
 
   async listFiles(dir: string): Promise<string[]> {
@@ -144,21 +141,18 @@ export class BatchedSave implements ArtifactFs {
   async commit(): Promise<void> {
     this.#open();
     await this.#inner.commitChanges(this.changes(), { dirs: this.directories });
-    this.#closed = true;
-    this.#files.clear();
-    this.#dirs.clear();
+    this.#close();
   }
 
   /** Throws this save away. Nothing reached the server, so there is nothing to undo. */
   discard(): void {
     this.#open();
+    this.#close();
+  }
+
+  #close(): void {
     this.#closed = true;
     this.#files.clear();
     this.#dirs.clear();
   }
-}
-
-function parentOf(path: string): string {
-  const slash = path.lastIndexOf('/');
-  return slash < 0 ? '' : path.slice(0, slash);
 }

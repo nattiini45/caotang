@@ -6,7 +6,8 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { generateProjectKey, type SecretKey } from '@caotang/crypto';
-import { addDocument, addFolder, createEmptyManifest, createProjectState, readProject, writeProject } from '@caotang/store';
+import { readProject, writeProject } from '@caotang/store';
+import { projectWith } from '@caotang/store/testing';
 import { EncryptedRemoteArtifactFs, RemoteConflictError, RemoteIntegrityError } from '../src/index.js';
 import { createHttpBlobStore } from '../src/http-blob-store.js';
 import { HttpFake, TEST_ORIGIN } from './http-fake.js';
@@ -33,21 +34,23 @@ function device(address: string, key: SecretKey): Promise<EncryptedRemoteArtifac
 afterEach(async () => { await Promise.all(opened.splice(0).map((server) => server.stop())); });
 
 function buildProject() {
-  const openedAt = new Date('2026-10-01T09:00:00.000Z');
-  const state = createProjectState(createEmptyManifest('The Salt Road', openedAt));
-  const chapter = addFolder(state, { parentId: 'manuscript', title: 'Chapter 1', now: openedAt, id: 'n_CHAPTRS01A' });
-  addDocument(state, {
-    parentId: chapter.id,
-    title: 'The Crossing',
-    body: 'The road ran white to the horizon.\n\nMara walked it anyway, counting the milestones she could not read.',
-    status: 'draft',
-    keywords: ['journey'],
-    synopsis: 'Mara leaves the coast for the interior.',
-    notes: 'Tighten the second paragraph.',
-    now: openedAt,
-    id: 'n_3W8RN2TQ6C',
+  return projectWith({
+    title: 'The Salt Road',
+    now: new Date('2026-10-01T09:00:00.000Z'),
+    nodes: [
+      { type: 'folder', title: 'Chapter 1', id: 'n_CHAPTRS01A' },
+      {
+        parentId: 'n_CHAPTRS01A',
+        title: 'The Crossing',
+        body: 'The road ran white to the horizon.\n\nMara walked it anyway, counting the milestones she could not read.',
+        status: 'draft',
+        keywords: ['journey'],
+        synopsis: 'Mara leaves the coast for the interior.',
+        notes: 'Tighten the second paragraph.',
+        id: 'n_3W8RN2TQ6C',
+      },
+    ],
   });
-  return state;
 }
 
 describe('sealed objects over the HTTP blob client', () => {
