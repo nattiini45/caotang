@@ -982,7 +982,7 @@ msgid "{count, plural, one {# later change was already taken back.} other {# lat
 msgstr "{count, plural, one {# spätere Änderung wurde bereits zurückgenommen.} other {# spätere Änderungen wurden bereits zurückgenommen.}}"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotCard.tsx
 msgid "{count, plural, one {# line covered} other {# lines covered}}"
 msgstr "{count, plural, one {# Zeile abgedeckt} other {# Zeilen abgedeckt}}"
 
@@ -1117,7 +1117,7 @@ msgid "{count, plural, one {alignment or indentation marker that kept its text b
 msgstr "{count, plural, one {Ausrichtungs- oder Einzugsmarke behielt ihren Text, aber nicht ihre Platzierung} other {Ausrichtungs- und Einzugsmarken behielten ihren Text, aber nicht ihre Platzierung}}"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotBoard.tsx
 msgid "{count, plural, one {An image was dropped when the project opened, because its file is not in the project.} other {# images were dropped when the project opened, because their files are not in the project.}}"
 msgstr "{count, plural, one {Ein Bild wurde beim Öffnen des Projekts verworfen, weil seine Datei nicht im Projekt ist.} other {# Bilder wurden beim Öffnen des Projekts verworfen, weil ihre Dateien nicht im Projekt sind.}}"
 
@@ -2674,12 +2674,12 @@ msgid "{shot} has no prompt for {vendor} yet, so the pack leaves it out. Write i
 msgstr "{shot} hat noch keinen Prompt für {vendor}, daher lässt das Pack sie aus. Schreiben Sie den Prompt in die Felder der Einstellung im Storyboard."
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotBoard.tsx
 msgid "{shotCount, plural, one {# shot} other {# shots}}, {animatic}. The numbers follow the order of the cards, so a move renumbers them. Drag a card, or use Earlier and Later, to move it."
 msgstr "{shotCount, plural, one {# Einstellung} other {# Einstellungen}}, {animatic}. Die Nummern folgen der Reihenfolge der Karten, daher nummeriert eine Verschiebung sie neu. Ziehen Sie eine Karte oder verwenden Sie „Früher“ und „Später“, um sie zu verschieben."
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotBoard.tsx
 msgid "{shotCount, plural, one {# shot} other {# shots}}, {animatic}. The numbers follow the order of the cards, so a move renumbers them. The fields are read only in this build."
 msgstr "{shotCount, plural, one {# Einstellung} other {# Einstellungen}}, {animatic}. Die Nummern folgen der Reihenfolge der Karten, daher nummeriert eine Verschiebung sie neu. Die Felder sind in diesem Build schreibgeschützt."
 
@@ -3128,12 +3128,12 @@ msgid "{used} of {limit}"
 msgstr "{used} von {limit}"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "{used} of {limit} characters"
 msgstr "{used} von {limit} Zeichen"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "{value} (not in the list)"
 msgstr "{value} (nicht in der Liste)"
 
@@ -4186,7 +4186,7 @@ msgstr "Kontoprojekte"
 #. Screenplay element chords. Interpolated values: label is a modifier key combination; last is the number of the last element.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/element-menu.ts
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Action"
 msgstr "Handlung"
 
@@ -5646,12 +5646,12 @@ msgid "Calls no model"
 msgstr "Ruft kein Modell auf"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Camera angle"
 msgstr "Kamerawinkel"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Camera movement"
 msgstr "Kamerabewegung"
 
@@ -5931,7 +5931,7 @@ msgid "caption styling (bold, italic, colour) left out: a script line holds word
 msgstr "Untertitel-Formatierung (fett, kursiv, Farbe) außen vor: eine Skriptzeile hält Wörter, keine Formatierung. Zuerst: {sample}"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Caption when there is no image"
 msgstr "Bildunterschrift, wenn es kein Bild gibt"
 
@@ -6411,12 +6411,12 @@ msgid "Choose an existing Caotang project folder or an empty folder for a new co
 msgstr "Wähle einen vorhandenen Caotang-Projektordner oder einen leeren Ordner für eine neue Kopie."
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Choose an image file"
 msgstr "Eine Bilddatei wählen"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Choose an image file for shot {number}"
 msgstr "Eine Bilddatei für Einstellung {number} wählen"
 
@@ -7559,7 +7559,7 @@ msgid "harness.progress.shotsDerive.content"
 msgstr "Einstellungen ableiten"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotBoard.tsx
 msgid "Derive shots from “{title}”"
 msgstr "Einstellungen aus „{title}“ ableiten"
 
@@ -7790,7 +7790,7 @@ msgstr "Auswahl besprechen"
 #: apps/desktop/src/components/PictureNotices.tsx
 #: apps/desktop/src/components/workspace-status.tsx
 #: apps/desktop/src/media/picture-hooks.tsx
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotBoard.tsx
 msgid "Dismiss"
 msgstr "Zurückweisen"
 
@@ -8114,7 +8114,7 @@ msgid "Duration in days"
 msgstr "Dauer in Tagen"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Duration, seconds"
 msgstr "Dauer, Sekunden"
 
@@ -8171,7 +8171,7 @@ msgid "Each time the project opens"
 msgstr "Jedes Mal, wenn das Projekt geöffnet wird"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotCard.tsx
 msgid "Earlier"
 msgstr "Früher"
 
@@ -8276,7 +8276,7 @@ msgid "Edit the fact {fact}"
 msgstr "Den Fakt {fact} bearbeiten"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotCard.tsx
 msgid "Edit the fields of shot {number}"
 msgstr "Die Felder der Einstellung {number} bearbeiten"
 
@@ -8969,12 +8969,12 @@ msgstr "Feldbezeichnung"
 #. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/import-preview/preview-sections.tsx
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotCard.tsx
 msgid "Fields"
 msgstr "Felder"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Fields of shot {number}"
 msgstr "Felder der Einstellung {number}"
 
@@ -9699,7 +9699,7 @@ msgstr "Im Bild unleserlich"
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #. Words the editor shows or announces. Interpolated values: reason is a failure message; name is a picture's file name; label is a footnote's label (a number or a name)
 #: apps/desktop/src/components/editor-labels.ts
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Image"
 msgstr "Bild"
 
@@ -9719,7 +9719,7 @@ msgid "Image imported"
 msgstr "Bild importiert"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotBoard.tsx
 msgid "Image notices"
 msgstr "Bildhinweise"
 
@@ -9729,7 +9729,7 @@ msgid "Image of {title}"
 msgstr "Bild von {title}"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Image of shot {number}"
 msgstr "Bild der Einstellung {number}"
 
@@ -11048,7 +11048,7 @@ msgid "Labels"
 msgstr "Labels"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotBoard.tsx
 msgid "Large cards, the medium card with the action, status and label"
 msgstr "Große Karten, die mittlere Karte mit Aktion, Status und Label"
 
@@ -11067,7 +11067,7 @@ msgid "Largest pictures"
 msgstr "Größte Bilder"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotCard.tsx
 msgid "Later"
 msgstr "Später"
 
@@ -11188,7 +11188,7 @@ msgid "Left out: {drop}"
 msgstr "Weggelassen: {drop}"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Lens"
 msgstr "Objektiv"
 
@@ -11455,7 +11455,7 @@ msgid "Longform draft"
 msgstr "Longform-Entwurf"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotCard.tsx
 msgid "Look at the image of shot {number} larger"
 msgstr "Das Bild der Einstellung {number} größer ansehen"
 
@@ -11725,7 +11725,7 @@ msgid "Medium"
 msgstr "Mittel"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotBoard.tsx
 msgid "Medium cards, number, picture, title, spec row and coverage"
 msgstr "Mittlere Karten, Nummer, Bild, Titel, Spezifikationszeile und Abdeckung"
 
@@ -11978,12 +11978,12 @@ msgid "Move out of folder"
 msgstr "Aus dem Ordner verschieben"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotCard.tsx
 msgid "Move shot {number} earlier"
 msgstr "Einstellung {number} nach vorn verschieben"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotCard.tsx
 msgid "Move shot {number} later"
 msgstr "Einstellung {number} nach hinten verschieben"
 
@@ -12291,7 +12291,7 @@ msgid "New session"
 msgstr "Neue Sitzung"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotBoard.tsx
 msgid "New shot"
 msgstr "Neue Einstellung"
 
@@ -12527,17 +12527,17 @@ msgid "No goals on the manuscript yet."
 msgstr "Noch keine Ziele für das Manuskript."
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "No image"
 msgstr "Kein Bild"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotCard.tsx
 msgid "No image yet"
 msgstr "Noch kein Bild"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "No image yet."
 msgstr "Noch kein Bild."
 
@@ -13045,8 +13045,8 @@ msgstr "Nicht gespeichert: {parts}. Ihre Änderungen bleiben in diesem Tab. Vers
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/components/CodexDetails.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 #: apps/desktop/src/media/ShotPromptEditor.tsx
-#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Not set"
 msgstr "Nicht gesetzt"
 
@@ -13131,7 +13131,7 @@ msgid "Notes for this scene. Plain text, kept out of the manuscript."
 msgstr "Notizen zu dieser Szene. Reiner Text, der nicht ins Manuskript übernommen wird."
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotCard.tsx
 msgid "Notes on shot {number}"
 msgstr "Notizen zu Einstellung {number}"
 
@@ -13715,12 +13715,12 @@ msgid "Options"
 msgstr "Optionen"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Or use an image already in the project"
 msgstr "Oder ein bereits im Projekt vorhandenes Bild verwenden"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Or use an image already in the project for shot {number}"
 msgstr "Oder ein bereits im Projekt vorhandenes Bild für Einstellung {number} verwenden"
 
@@ -14127,12 +14127,12 @@ msgstr "Bilder werden nur in diesem Browser gespeichert. Safari löscht Website-
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotBoard.tsx
 msgid "Pictures cannot be added to a shot in this build."
 msgstr "In diesem Build können keine Bilder zu einer Einstellung hinzugefügt werden."
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotBoard.tsx
 msgid "Pictures dropped on the board"
 msgstr "Auf dem Board abgelegte Bilder"
 
@@ -16308,7 +16308,7 @@ msgid "Save relation"
 msgstr "Verknüpfung speichern"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Save shot"
 msgstr "Einstellung speichern"
 
@@ -16475,7 +16475,7 @@ msgid "Saved totals for the whole goal"
 msgstr "Gespeicherte Summen für das ganze Ziel"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Saved."
 msgstr "Gespeichert."
 
@@ -17226,7 +17226,7 @@ msgstr "Kürzen Sie die Datei oder erhöhen Sie das Limit in Einstellungen › K
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/prompt-pack-model.ts
 #: apps/desktop/src/media/ScriptView.tsx
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Shot {number}"
 msgstr "Einstellung {number}"
 
@@ -17236,7 +17236,7 @@ msgid "shot {number}, {title}"
 msgstr "Einstellung {number}, {title}"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotCard.tsx
 msgid "Shot {number}: {title}"
 msgstr "Einstellung {number}: {title}"
 
@@ -17258,12 +17258,12 @@ msgstr "Details der Einstellung geändert"
 #. The prompt pack panel. Interpolated values: label names a pack file; fileName is a file name; vendor is a video model's name; number is a shot number; seconds and the counts are numbers.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/PromptPackPanel.tsx
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotCard.tsx
 msgid "Shot number {number}"
 msgstr "Einstellungsnummer {number}"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Shot size"
 msgstr "Größe der Einstellung"
 
@@ -17288,7 +17288,7 @@ msgid "Shots are made by the storyboard tools, which this build does not registe
 msgstr "Einstellungen erstellt die Storyboard-Werkzeuge, die dieser Build noch nicht registriert. Die Karten erscheinen hier, sobald der Ordner Einstellungen enthält."
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotBoard.tsx
 msgid "Shots in {title}"
 msgstr "Einstellungen in {title}"
 
@@ -17507,7 +17507,7 @@ msgid "Slug"
 msgstr "Slug"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotBoard.tsx
 msgid "Small cards, number and picture only"
 msgstr "Kleine Karten, nur Nummer und Bild"
 
@@ -17843,7 +17843,7 @@ msgstr "Startet diesen Hintergrundplan und sendet den freigegebenen Text an sein
 #: apps/desktop/src/components/Corkboard.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/import-preview/preview-panes.tsx
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotCard.tsx
 msgid "Status"
 msgstr "Status"
 
@@ -19528,7 +19528,7 @@ msgid "The image file {value} in row {line} is named in the entry's research pag
 msgstr "Die Bilddatei {value} in Zeile {line} wird auf der Recherche-Seite des Eintrags genannt; ein eigenständiger Tabellenimport kann ihre Bildbytes nicht lesen."
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "The image was removed from this shot."
 msgstr "Das Bild wurde aus dieser Einstellung entfernt."
 
@@ -20623,7 +20623,7 @@ msgid "The shot has no prompt text for {vendor}. Its camera, subject, action or 
 msgstr "Die Einstellung hat keinen Prompt-Text für {vendor}. Kamera, Motiv, Aktion oder Kontext brauchen Text, den die Felder der Einstellung auf dem Brett aufnehmen."
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "The shot now uses that image."
 msgstr "Die Einstellung verwendet jetzt dieses Bild."
 
@@ -21752,7 +21752,7 @@ msgid "This shot covers no script text yet."
 msgstr "Diese Einstellung deckt noch keinen Skripttext ab."
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "This shot has an image."
 msgstr "Diese Einstellung hat ein Bild."
 
@@ -22129,7 +22129,7 @@ msgid "Transition"
 msgstr "Übergang"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Transition out"
 msgstr "Übergang hinaus"
 
@@ -22411,7 +22411,7 @@ msgid "Unknown status"
 msgstr "Unbekannter Status"
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/StoryboardView.tsx
+#: apps/desktop/src/media/shot-board/ShotCard.tsx
 msgid "Unknown value"
 msgstr "Unbekannter Wert"
 

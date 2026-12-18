@@ -78,7 +78,7 @@ describe('the user guide matches what the app does', () => {
   });
 
   it('names the shot board’s card sizes and the empty board’s derive offer in the words the board shows', () => {
-    const view = read('apps/desktop/src/media/StoryboardView.tsx');
+    const view = read('apps/desktop/src/media/shot-board/ShotBoard.tsx');
     expect(view).toMatch(/ariaLabel="Shot card size"/);
     expect(view).toMatch(/Derive shots from “/);
     const storyboard = guide.slice(guide.indexOf('## Planning a storyboard'), guide.indexOf('## The codex'));
