@@ -48,6 +48,12 @@ describe('validating one link', () => {
     expect(validateAssetLink(link('l_0000000008', { role: 'card', target: { kind: 'paragraph', nodeId: 'n_1', anchor } })).ok).toBe(false);
   });
 
+  it.each(['constructor', 'toString', '__proto__', 'hasOwnProperty', 'valueOf'])('refuses a target kind named like an Object.prototype member (%s) with the base wording', (kind) => {
+    const result = validateAssetLink({ id: 'l_0000000009', assetId: A1, target: { kind }, role: 'reference', order: 10 });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.issues[0]?.message).toBe('target kind is not a field of this record');
+  });
+
   it('refuses on a new write what a read would keep', () => {
     expect(validateAssetLink({ ...link('l_0000000009'), role: 'moodboard' }).ok).toBe(false);
     expect(validateAssetLink({ ...link('l_000000000A'), target: { kind: 'timeline-lane', lane: 2 } }).ok).toBe(false);
