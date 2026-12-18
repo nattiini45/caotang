@@ -30,6 +30,8 @@ export interface WorkerRpcOptions {
   readonly abandon?: 'fail-all' | 'drop';
   /** Checks a reply before it settles its call; a refused reply breaks the Worker. A pending check is dropped if the call or the Worker went meanwhile. */
   readonly accept?: (reply: Record<string, unknown>) => boolean | Promise<boolean>;
+  /** Called when the Worker goes, so a host can forget what the Worker held (its cached input, its index). */
+  readonly terminated?: () => void;
 }
 
 interface Waiting {
@@ -106,6 +108,7 @@ export class WorkerRpc<Request, Reply> {
     worker.onmessageerror = null;
     worker.terminate();
     this.worker = undefined;
+    this.options.terminated?.();
   }
 
   private receive(worker: Worker, data: unknown): void {
