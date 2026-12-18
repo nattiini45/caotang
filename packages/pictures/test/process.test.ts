@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { PictureRefusal, checkHeic, checkOutput, finishPassthrough, fitLongEdge, planPicture, readHeicSize, validateProfile } from '../src/index.js';
 import type { PicturePlan, PictureProfile } from '../src/index.js';
 import { SECRETS, buildJpeg, buildPng, buildTiff, containsBytes } from './byte-fixtures.js';
+import { webp } from './fixtures.js';
 
 const profile = (patch: Partial<PictureProfile> = {}): PictureProfile => ({
   maxEdge: 1600,
@@ -102,6 +103,19 @@ describe('finishPassthrough', () => {
     if (planned.kind !== 'passthrough') throw new Error('expected a passthrough');
     return planned;
   };
+
+  it('refuses a WebP whose chunk length runs past the file as malformed metadata', () => {
+    const input = webp({ xmpGps: true });
+    const marker = Array.from('XMP ', (c) => c.charCodeAt(0));
+    const at = input.findIndex((_, index) => marker.every((byte, offset) => input[index + offset] === byte));
+    const bad = input.slice();
+    bad[at + 7] = (bad[at + 7] ?? 0) | 0x80;
+    const preserve = profile({ output: 'preserve', flattenAlpha: false });
+    // The header read refuses the file before planning; the strip's own throw still becomes a refusal.
+    expect(refusalOf(() => planPicture(bad, preserve)).code).toBe('unreadable');
+    const planned: Extract<PicturePlan, { kind: 'passthrough' }> = { kind: 'passthrough', width: 100, height: 50, mime: 'image/webp' };
+    expect(refusalOf(() => finishPassthrough(bad, planned, preserve)).code).toBe('malformed-metadata');
+  });
 
   it('returns the same bytes when the profile keeps metadata', () => {
     const jpeg = buildJpeg({ tiff: buildTiff({ orientation: 6 }), width: 30, height: 20 });
