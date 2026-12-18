@@ -17,6 +17,7 @@ import { systemClock, type Clock, type TimerId, type Usage } from '@caotang/gate
 import { assertNever, type MachineTable } from '@caotang/machine';
 
 import type { BudgetDimension, TurnBudget } from './mode.js';
+import { defined } from '../util.js';
 
 /** The limits a run may carry, named as `TurnBudget`'s fields are. Absent means unlimited; `deadline` is epoch milliseconds. */
 export interface RunLimits extends Partial<Pick<TurnBudget, 'maxModelCalls' | 'maxTokens' | 'maxCostUsd' | 'maxSteps'>> {
@@ -304,7 +305,7 @@ export function createBudgetMeter(limits: RunLimits = {}, options: BudgetMeterOp
       promptTokens,
       completionTokens,
       estimatedTokens,
-      ...(costUsd === undefined ? {} : { costUsd }),
+      ...defined({ costUsd }),
       steps,
       activeMs: activeMs(),
     }),

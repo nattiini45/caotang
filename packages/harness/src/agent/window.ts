@@ -1,4 +1,5 @@
 import { contentTokens, promptTokensOf, type ChatMessage } from '@caotang/gateway';
+import { defined } from '../util.js';
 
 export interface WindowBudget {
   readonly windowTokens?: number;
@@ -32,7 +33,7 @@ export function fitToWindow(
     const replacement = { ...message, content: placeholder };
     delete replacement.parts;
     fitted[index] = replacement;
-    cleared.push({ tool, ...(message.toolCallId === undefined ? {} : { toolCallId: message.toolCallId }), tokens });
+    cleared.push({ tool, ...defined({ toolCallId: message.toolCallId }), tokens });
     if (fits()) return { messages: fitted, cleared, fits: true };
   }
   return { messages: fitted, cleared, fits: false };

@@ -30,7 +30,7 @@ import { descendantsOf } from '../resolve.js';
 import { projectScanInput } from '../scan-worker.js';
 import { countIn, excludedBy, heldFile } from '../tools/coherence.js';
 import { wordsOfDocument } from '../tools/common.js';
-import { canonicalJson } from '../util.js';
+import { canonicalJson, defined } from '../util.js';
 
 export { checks, producedOutputs, runChecks, sharedEnds, type Check, type CheckContext, type CheckVerdict, type TreeRow } from './run-checks.js';
 
@@ -274,7 +274,7 @@ export function agentScan(
         checks,
         now,
         detector: countIn,
-        ...(dialogue === undefined ? {} : { dialogue }),
+        ...defined({ dialogue }),
         ...exclusionOf(withheld),
       }),
   };
@@ -335,7 +335,7 @@ function coherenceClean(spec: Extract<CheckSpec, { kind: 'coherence.clean' }>, s
       }
       const docId = finding.evidence[0]?.docId;
       return {
-        ...(docId === undefined ? {} : { docId }),
+        ...defined({ docId }),
         title: docId === undefined ? 'Codex' : (titles.get(docId) ?? docId),
         detail: finding.message,
         weight: SEVERITY_RANK[finding.severity],

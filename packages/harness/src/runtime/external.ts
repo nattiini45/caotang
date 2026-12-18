@@ -19,7 +19,7 @@ import { notFound } from '../errors.js';
 import { ruleRefusal } from '../rules.js';
 import { skillToolRefusal, type SkillLoads } from '../tools/skills.js';
 import type { CallParams, ToolCall, ToolOutcome, TurnContext } from '../types.js';
-import { canonicalJson } from '../util.js';
+import { canonicalJson, defined } from '../util.js';
 import { confirmedOnly, externalToolRefusal, identityRefusal } from './gate.js';
 import { notesOf, withNotes, type HookBridge } from './hook-bridge.js';
 import type { RulesView } from './rules-view.js';
@@ -82,7 +82,7 @@ export function createExternalCall(deps: ExternalCallDeps): (call: ToolCall, tur
     // called under a description this turn never read (extensibility §4 rule 3, §6 expectedPins).
     const shown = loaded.hashOf(call.name);
     // Stop reaches the call in flight, a write included: the server is told, and it may already have acted (the step says so).
-    deps.setInFlight({ ...(turn.signal === undefined ? {} : { signal: turn.signal }), ...(turn.onProgress === undefined ? {} : { onProgress: turn.onProgress }) });
+    deps.setInFlight({ ...defined({ signal: turn.signal }), ...defined({ onProgress: turn.onProgress }) });
     // Whether the call reached the bus's apply is read from the log, which the apply's row grows: a call the bus refused before the
     // apply (not loaded, pin changed, a schema violation, a gate) wrote no row, and is not recorded.
     const before = log.length;
@@ -109,7 +109,7 @@ function answerOf(dispatched: Result<ExecutionOutcome, CommandError>, summary: s
       source: result.source,
       isError: result.isError,
       content: result.content,
-      ...(result.staged === undefined ? {} : { staged: result.staged }),
+      ...defined({ staged: result.staged }),
     },
     summary,
     affected: [],

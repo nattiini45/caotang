@@ -11,6 +11,7 @@ import type { ProjectState } from '@caotang/store';
 import { createContextPort } from './context.js';
 import { sceneRole } from './drafting.js';
 import { sceneTask } from './scene-task.js';
+import { defined } from '../util.js';
 
 /** The brief a preview is drafted with, and the budgets it is assembled under. */
 export interface ScenePreviewOptions {
@@ -30,7 +31,7 @@ export interface ScenePreviewOptions {
 export function scenePromptPreview(state: ProjectState, docId: string, options: ScenePreviewOptions): PromptPreview | undefined {
   const node = state.manifest.tree.find((candidate) => candidate.id === docId);
   if (node === undefined || node.type !== 'document') return undefined;
-  const port = createContextPort({ state, ...(options.config === undefined ? {} : { config: options.config }) });
+  const port = createContextPort({ state, ...defined({ config: options.config }) });
   const call = port.assemble({
     task: sceneTask(node.title, node.id, options.mode, options.instruction, undefined, options.targetWords, false),
     role: sceneRole(options.targetWords, node.kind, options.mode),

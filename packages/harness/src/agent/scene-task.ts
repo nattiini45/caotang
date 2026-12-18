@@ -6,7 +6,7 @@
 
 import type { AgentTask, SelectionSpan } from '@caotang/context';
 
-import { isRecord } from '../util.js';
+import { defined, isRecord } from '../util.js';
 
 /**
  * A selection the editor captured, read from a step's params: its body offsets and the text found there.
@@ -35,7 +35,7 @@ export function sceneTask(
   return {
     tool: 'scene.draft',
     instruction: `Document "${title}":\nMode: ${mode}\nBrief: ${instruction}`,
-    params: { mode, ...(targetWords === undefined ? {} : { target_words: targetWords }) },
+    params: { mode, ...defined({ target_words: targetWords }) },
     focus: docId,
     mode,
     // The per-call opt-in (context-assembly §4): off unless the step asked for it, so a later scene's synopsis is withheld by default.

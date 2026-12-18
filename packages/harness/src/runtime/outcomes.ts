@@ -11,6 +11,7 @@ import type { ToolMetadata } from '../metadata.js';
 import type { PlanOutcome } from '../plan.js';
 import { fitsCap } from '../tokens.js';
 import type { CommandDone, MacroEntry, ToolOutcome } from '../types.js';
+import { defined } from '../util.js';
 
 /** A call's answer, and whether it reached an effect (which is when the replay cache records it). */
 export interface Ran {
@@ -89,7 +90,7 @@ export function annotate(error: CommandError, name: string, earlier: Earlier): C
     details: {
       ...(error.details ?? {}),
       ...(done.length === 0 ? {} : { completedCommands: done.map((entry) => entry.name) }),
-      ...(group === undefined ? {} : { undoGroupId: group }),
+      ...defined({ undoGroupId: group }),
     },
   };
 }
@@ -117,7 +118,7 @@ export function portThrew(name: string, tally: PortTally, thrown: unknown): Ran 
 /** A port's answer, settled as every port's is: a refusal names the effects before it, and a read is measured against its cap. */
 export function portSettled(name: string, meta: ToolMetadata, tally: PortTally, outcome: ToolOutcome): Ran {
   if (!outcome.ok) {
-    const earlier: Earlier = { done: tally.done, ...(tally.group === undefined ? {} : { group: tally.group }) };
+    const earlier: Earlier = { done: tally.done, ...defined({ group: tally.group }) };
     return { outcome: err(annotate(outcome.error, name, earlier)), applied: tally.effect };
   }
   return { outcome: meta.risk === 'read' && !tally.effect ? withinCap(meta, outcome) : outcome, applied: tally.effect };
@@ -149,7 +150,7 @@ export function settleMacro(callName: string, entry: MacroEntry, outcome: PlanOu
           ? `The macro “${name}” ran: its step applied.`
           : `The macro “${name}” ran: its ${outcome.steps.length} steps applied.`,
       affected: outcome.steps.flatMap((step) => step.value.affected),
-      ...(outcome.undoGroupId === undefined ? {} : { undoGroupId: outcome.undoGroupId }),
+      ...defined({ undoGroupId: outcome.undoGroupId }),
     });
     return { outcome: entry.meta.risk === 'read' && !applied ? withinCap(entry.meta, value) : value, applied };
   }

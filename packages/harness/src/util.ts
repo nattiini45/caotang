@@ -16,6 +16,11 @@ export function describe(value: unknown): string {
   return `a ${typeof value}`;
 }
 
+/** A title or name in the curly quotes the cards, the model and the checks all read it in. */
+export function quote(text: string): string {
+  return `“${text}”`;
+}
+
 /** Length in code points, the unit every limit in the specs is written in. */
 export function codePointLength(text: string): number {
   return [...text].length;

@@ -39,6 +39,7 @@ import { CODEX_TYPES, type CodexEntry, type CodexIncludePolicy, type ProjectStat
 
 import { scanImport, type ImportHit } from './agent/untrusted.js';
 import { locatePassage, nfcProblem } from './tools/codex-import.js';
+import { codePointLength, defined, firstCodePoints } from './util.js';
 
 /** The writer's answer to a collision, made in the preview. */
 export type CodexImportCollisionChoice = 'skip' | 'rename' | 'page-only';
@@ -121,12 +122,10 @@ function heldTerms(state: ProjectState): Map<string, string> {
   return terms;
 }
 
-const codePoints = (text: string): number => [...text].length;
-
 /** A description within the limit: whole when it fits, else cut at the last paragraph boundary that fits, else at the limit. */
 export function fitDescription(text: string): { readonly value: string; readonly cut: boolean } {
-  if (codePoints(text) <= CODEX_DESCRIPTION_MAX) return { value: text, cut: false };
-  const head = [...text].slice(0, CODEX_DESCRIPTION_MAX).join('');
+  if (codePointLength(text) <= CODEX_DESCRIPTION_MAX) return { value: text, cut: false };
+  const head = firstCodePoints(text, CODEX_DESCRIPTION_MAX);
   const boundary = head.lastIndexOf('\n\n');
   return { value: (boundary > 0 ? head.slice(0, boundary) : head).trimEnd(), cut: true };
 }
@@ -138,7 +137,7 @@ function fitAliases(name: string, raws: readonly string[], notes: string[]): str
   for (const raw of raws) {
     const alias = raw.trim();
     if (alias === '' || seen.has(alias.toLowerCase())) continue;
-    if (codePoints(alias) > CODEX_ALIAS_CHARS_MAX) {
+    if (codePointLength(alias) > CODEX_ALIAS_CHARS_MAX) {
       notes.push(`the alias "${alias}" is over ${CODEX_ALIAS_CHARS_MAX} characters and is left out`);
       continue;
     }
@@ -157,8 +156,8 @@ function fitKeywords(raws: readonly string[], notes: string[]): string[] {
   for (const raw of raws) {
     let keyword = raw.trim();
     if (keyword === '') continue;
-    if (codePoints(keyword) > KEYWORD_CHARS_MAX) {
-      keyword = [...keyword].slice(0, KEYWORD_CHARS_MAX).join('');
+    if (codePointLength(keyword) > KEYWORD_CHARS_MAX) {
+      keyword = firstCodePoints(keyword, KEYWORD_CHARS_MAX);
       notes.push(`the keyword "${raw.trim()}" is cut to ${KEYWORD_CHARS_MAX} characters`);
     }
     if (seen.has(keyword.toLowerCase())) continue;
@@ -223,7 +222,7 @@ export function planCodexImportBatch(state: ProjectState, rows: readonly CodexIm
     const keywords = fitKeywords(row.keywords ?? [], notes);
     const rawDescription = row.description ?? '';
     const fitted = fitDescription(rawDescription);
-    if (fitted.cut) notes.push(`the description is cut to ${codePoints(fitted.value)} characters at a paragraph boundary; the full text stays on the page`);
+    if (fitted.cut) notes.push(`the description is cut to ${codePointLength(fitted.value)} characters at a paragraph boundary; the full text stays on the page`);
 
     // Collisions: never a merge. Only the writer's answer moves a colliding row on.
     const collidingTerm = (terms: readonly string[]): string | undefined => {
@@ -238,7 +237,7 @@ export function planCodexImportBatch(state: ProjectState, rows: readonly CodexIm
     };
     const collision = collidingTerm([name, ...aliases]);
     /** The collision as a plan field, when the row met one. */
-    const met = collision === undefined ? {} : { collision };
+    const met = defined({ collision });
     let finalName = name;
     let outcome: CodexImportRowOutcome = 'create';
     if (collision !== undefined) {
@@ -323,13 +322,15 @@ export function planCodexImportBatch(state: ProjectState, rows: readonly CodexIm
     }
     entries.push({
       name: finalName,
-      ...(aliases.length === 0 ? {} : { aliases }),
+      ...defined({ aliases: aliases.length === 0 ? undefined : aliases }),
       type,
-      ...(fitted.value === '' ? {} : { description: fitted.value }),
+      ...defined({ description: fitted.value === '' ? undefined : fitted.value }),
       includePolicy,
-      ...(row.caseSensitive === undefined ? {} : { caseSensitive: row.caseSensitive }),
-      ...(row.exclude === undefined || row.exclude.length === 0 ? {} : { exclude: [...row.exclude] }),
-      ...(keywords.length === 0 ? {} : { keywords }),
+      ...defined({
+        caseSensitive: row.caseSensitive,
+        exclude: row.exclude === undefined || row.exclude.length === 0 ? undefined : [...row.exclude],
+        keywords: keywords.length === 0 ? undefined : keywords,
+      }),
       ...target,
       cite: { from: passage.from, to: passage.to, quote: passage.quote },
     });
@@ -342,8 +343,7 @@ export function planCodexImportBatch(state: ProjectState, rows: readonly CodexIm
   if (!plans.some((plan) => plan.outcome === 'refused') && (entries.length > 0 || pages.length > 0)) {
     const candidate: CodexImportBatchParams = {
       entries,
-      ...(pages.length === 0 ? {} : { pages }),
-      ...(options.parentId === undefined ? {} : { parentId: options.parentId }),
+      ...defined({ pages: pages.length === 0 ? undefined : pages, parentId: options.parentId }),
     };
     // The bus's own validate, before the preview offers Import: what it would refuse is listed now, against the row it came from.
     const checked = COMMAND_REGISTRY['codex.importBatch'].descriptor.validate(candidate, state);
@@ -368,7 +368,7 @@ export function planCodexImportBatch(state: ProjectState, rows: readonly CodexIm
     rows: plans,
     refused: plans.filter((plan) => plan.outcome === 'refused').map((plan) => ({ index: plan.index, name: plan.name, reasons: plan.reasons })),
     batch,
-    ...(params === undefined ? {} : { params }),
+    ...defined({ params }),
     counts: { create: count('create'), rename: count('rename'), skip: count('skip'), pageOnly: count('page-only'), refused: count('refused'), pages: params?.pages?.length ?? 0 },
     scan: { total: hitTotal, hits },
   };

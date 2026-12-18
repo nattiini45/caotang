@@ -26,7 +26,7 @@ import { modelResult, spotlight, STATIC_NONCE, UNTRUSTED_RULE, type OutsideOf } 
 import { PLAN_STEPS_MAX, planParams, type AskBack, type Plan, type PlanPreflight } from '../plan.js';
 import type { CallParams } from '../types.js';
 import type { ToolListing } from '../runtime.js';
-import { describe, isRecord } from '../util.js';
+import { defined, describe, isRecord } from '../util.js';
 
 /** The first words of the planner's system message. The demo mock scripts match on it (gateway mock). */
 export const PLANNER_SYSTEM_PREFIX = "You are Caotang's agent.";
@@ -198,7 +198,7 @@ export function plannerToolDefs(
   nonce: string = STATIC_NONCE,
 ): ToolDef[] {
   return [
-    ...plannerTools(tools, { loaded: loadedNative, all, ...(only === undefined ? {} : { only }) }).map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.schema })),
+    ...plannerTools(tools, { loaded: loadedNative, all, ...defined({ only }) }).map((tool) => ({ name: tool.name, description: tool.description, parameters: tool.schema })),
     ...(only === undefined ? externals : []).map((tool) => ({ name: tool.qualifiedName, description: enveloped(tool, nonce), parameters: tool.inputSchema })),
   ];
 }

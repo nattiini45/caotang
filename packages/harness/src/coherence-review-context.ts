@@ -20,6 +20,7 @@ import { getBody, type ProjectState, type TreeNode } from '@caotang/store';
 import { newId } from '@caotang/ids';
 import type { ContextOverrides } from '@caotang/context';
 import { appendLanguageLine, type LanguagePolicy } from './agent/context.js';
+import { defined } from './util.js';
 
 /** The manuscript's documents in binder order, the order the story-so-far layer reads them in. */
 function manuscriptDocuments(state: ProjectState): TreeNode[] {
@@ -106,7 +107,7 @@ function requestParts(request: ModelRequest, defaults: ReviewDefaults | undefine
     temperature: 0,
     ...(defaults?.model === undefined ? {} : { model: defaults.model }),
     ...(defaults?.thinking === undefined ? {} : { thinking: defaults.thinking }),
-    ...(request.maxOutputTokens !== undefined ? { maxOutputTokens: request.maxOutputTokens } : {}),
+    ...defined({ maxOutputTokens: request.maxOutputTokens }),
   };
 }
 
@@ -168,7 +169,7 @@ export function gatewayCoherenceModel(
         {
           profileId: profile.id,
           ...(request.turnId === undefined ? { usageTurnId: reviewId } : { turnId: request.turnId }),
-          ...(request.sessionId === undefined ? {} : { sessionId: request.sessionId }),
+          ...defined({ sessionId: request.sessionId }),
           // The review is a 'chat'-role task (provider-gateway §6): the role rides the ledger row, while the
           // profile stays pinned to the one the caller resolved.
           role: 'chat',

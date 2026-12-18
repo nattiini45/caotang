@@ -16,7 +16,7 @@ import { refusal, type CommandError } from '@caotang/bus';
 import { entryWithheld } from '@caotang/context';
 import { sha256HexOfText } from '@caotang/skills';
 import type { PermissionRule, ProjectState, RuleScope, TreeNode } from '@caotang/store';
-import { canonicalJson } from './util.js';
+import { canonicalJson, defined } from './util.js';
 
 export type { PermissionRule, RuleEffect, RuleScope } from '@caotang/store';
 
@@ -288,7 +288,7 @@ const SOURCE_WORDS: Readonly<Record<RuleSource, string>> = { app: 'your app sett
 const noteOf = (rule: SourcedRule): string => (rule.note === undefined ? '' : ` (${rule.note})`);
 
 /** The rule a refusal names, for the card. */
-const ruleDetails = (rule: SourcedRule) => ({ rule: { effect: rule.effect, tool: rule.tool, source: rule.source, ...(rule.note === undefined ? {} : { note: rule.note }) } });
+const ruleDetails = (rule: SourcedRule) => ({ rule: { effect: rule.effect, tool: rule.tool, source: rule.source, ...defined({ note: rule.note }) } });
 
 const WRITER_HINT =
   'do not retry it, and do not look for another tool that would do the same: tell the writer what you wanted to do, and leave the rule to them (Settings › Agent, or the folder’s Agent menu in the binder)';

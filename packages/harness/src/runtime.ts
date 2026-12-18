@@ -93,7 +93,7 @@ import { withoutWithheld } from './resolve.js';
 import { buildEntries } from './tools/table.js';
 import { checkParams } from './validate.js';
 import type { AsyncToolPort, CallParams, CommandDone, MacroEntry, PortToolName, ToolCall, ToolEntry, ToolOutcome, ToolPort, TurnContext } from './types.js';
-import { canonicalJson } from './util.js';
+import { canonicalJson, defined } from './util.js';
 import { createAwaitedCalls } from './runtime/awaited.js';
 import { createExternalCall } from './runtime/external.js';
 import {
@@ -204,7 +204,7 @@ export function createHarness(options: HarnessOptions): Harness {
       state,
       view,
       read: () => state,
-      ...(permission === undefined ? {} : { permission }),
+      ...defined({ permission }),
       undo,
       log: source === 'native' ? log : taggedLog(log, source),
       idempotency,
@@ -233,7 +233,7 @@ export function createHarness(options: HarnessOptions): Harness {
       callId,
       createdAt: clock(),
       // The tool's own provenance, when it prepared one (codex.import). Never a caller's param.
-      ...(provenance === undefined ? {} : { provenance }),
+      ...defined({ provenance }),
     };
   }
 
@@ -295,11 +295,9 @@ export function createHarness(options: HarnessOptions): Harness {
       state,
       registry,
       clock,
-      ...(options.session === undefined ? {} : { session: options.session }),
       writes,
-      ...(proposal === undefined || proposal === null ? {} : { proposal }),
       withheld,
-      ...(options.hallName === undefined ? {} : { hallName: options.hallName }),
+      ...defined({ session: options.session, proposal: proposal === undefined || proposal === null ? undefined : proposal, hallName: options.hallName }),
     });
     // A reference that matches several nodes lists them; the ones a read rule withholds are not named (the plan's preflight comes through here too).
     if (!prepared.ok) return err(withoutWithheld(prepared.error, withheld));
@@ -357,9 +355,9 @@ export function createHarness(options: HarnessOptions): Harness {
     if (!expanded.ok) return unapplied(expanded.error);
     const outcome = runPlan(
       expanded.value,
-      { turnId: turn.turnId, callId: `${call.callId}:plan`, ...(turn.source === undefined ? {} : { source: turn.source }) },
+      { turnId: turn.turnId, callId: `${call.callId}:plan`, ...defined({ source: turn.source }) },
       host,
-      { ...(turn.signal === undefined ? {} : { signal: turn.signal }) },
+      defined({ signal: turn.signal }),
     );
     return settleMacro(call.name, entry, outcome);
   }
@@ -454,13 +452,15 @@ export function createHarness(options: HarnessOptions): Harness {
       const refused = rules.denial(prep.value.entry.meta, prep.value.params, tool) ?? portStateRefusal(prep.value, proposal);
       if (refused !== undefined) return err(refused);
       // Last, after the rules and the port's own check: a hook narrows a step the gate would let through, and never widens one.
-      const hooked = hooks.before({ name: tool, params: prep.value.params, ...(proposal === undefined ? {} : { proposal }) }, prep.value.entry.meta, turnId, 'preflight');
+      const hooked = hooks.before({ name: tool, params: prep.value.params, ...defined({ proposal }) }, prep.value.entry.meta, turnId, 'preflight');
       if (hooked.error !== undefined) return err(hooked.error);
       const spoke = hooked.runs.filter((run) => run.decision.action !== 'allow');
-      return ok({
-        ...(prep.value.prepared === undefined ? {} : { preview: prep.value.prepared.preview }),
-        ...(spoke.length === 0 ? {} : { hooks: spoke }),
-      });
+      return ok(
+        defined({
+          preview: prep.value.prepared === undefined ? undefined : prep.value.prepared.preview,
+          hooks: spoke.length === 0 ? undefined : spoke,
+        }),
+      );
     },
     run: (call, turn) => callTool(call, turn),
   };
@@ -614,7 +614,7 @@ export function createHarness(options: HarnessOptions): Harness {
       rules: () => {
         const base = rules.current();
         const extra = additional();
-        return { rules: [...base.rules, ...extra.rules], ...((base.unreadable === true || extra.unreadable === true) ? { unreadable: true } : {}) };
+        return { rules: [...base.rules, ...extra.rules], ...defined({ unreadable: base.unreadable === true || extra.unreadable === true ? (true as const) : undefined }) };
       },
     }),
     lifecycleHooks: hooks.lifecycle,

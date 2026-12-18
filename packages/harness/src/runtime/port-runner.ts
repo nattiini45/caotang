@@ -18,6 +18,7 @@ import type { ProjectState } from '@caotang/store';
 import type { AsyncToolPort, CallParams, PortContext, PortEntry, ToolCall, ToolOutcome, ToolPort, TurnContext } from '../types.js';
 import { grantedBy } from './gate.js';
 import { newPortTally, portSettled, portThrew, undoGroupOf, type PortTally, type Ran } from './outcomes.js';
+import { defined } from '../util.js';
 
 type Dispatched = Result<ExecutionOutcome, CommandError>;
 
@@ -55,8 +56,8 @@ export function createPortRunner({ state, log, clock, readPolicy, withheldFor, d
     return {
       state,
       turnId: turn.turnId,
-      ...(policy === undefined ? {} : { readPolicy: policy }),
-      ...(turn.sessionId === undefined ? {} : { sessionId: turn.sessionId }),
+      ...defined({ readPolicy: policy }),
+      ...defined({ sessionId: turn.sessionId }),
       ...(!history || turn.source === 'mcp' || turn.agentPath !== undefined || turn.sessionHistory === undefined ? {} : { sessionHistory: turn.sessionHistory }),
       dispatch: (name, command) => run(name, command),
       // A compound tool's own grant, inherited by the primitive it composes (command-bus §4).
@@ -65,12 +66,12 @@ export function createPortRunner({ state, log, clock, readPolicy, withheldFor, d
         const callId = nextId();
         return settle(name, await dispatchAsync(name, command, turn, callId));
       },
-      ...(call.proposal === undefined ? {} : { proposal: call.proposal }),
+      ...defined({ proposal: call.proposal }),
       // The writer's approvals reach the port the way they reach the gate: none for an external caller.
-      ...(permission === undefined ? {} : { permission }),
-      ...(turn.signal === undefined ? {} : { signal: turn.signal }),
+      ...defined({ permission }),
+      ...defined({ signal: turn.signal }),
       withheld: withheldFor(call.name),
-      ...(turn.contextOverrides === undefined ? {} : { contextOverrides: turn.contextOverrides }),
+      ...defined({ contextOverrides: turn.contextOverrides }),
       // A change to held state outside the bus counts as an effect, so the answer is cached by callId and a replay is not run again
       // (command-bus §6). The port says so; the runtime cannot see the change.
       recordEffect: () => {
