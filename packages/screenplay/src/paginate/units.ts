@@ -7,9 +7,12 @@
 import type { Direction } from '@caotang/pdf-fonts/bidi';
 
 import { printedText, sceneNumberOf, stripSceneNumber } from '../classify.js';
-import type { LocatedElement, ScreenplayElement, TextRange } from '../types.js';
+import type { LocatedElement, ScreenplayElement, ScreenplayElementType, TextRange } from '../types.js';
 import { joinLines, makePara } from './measure.js';
 import { LAYOUT, type DualSide, type OpenCue, type Para, type Unit } from './model.js';
+
+/** Elements that print nothing and do not interrupt a block: the title page, sections, synopses and annotations. */
+const SILENT_TYPES: ReadonlySet<ScreenplayElementType> = new Set(['title_page', 'section', 'synopsis', 'note', 'boneyard']);
 
 function closeCue(open: OpenCue): Unit {
   if (open.items.length === 0) return { kind: 'paras', paras: [...open.lead, open.cue, ...open.parens] };
@@ -83,15 +86,7 @@ export function buildUnits(elements: readonly ScreenplayElement[], neutral: Dire
 
   for (const el of elements) {
     source = (el as Partial<LocatedElement>).range ?? null;
-    if (
-      el.type === 'title_page' ||
-      el.type === 'section' ||
-      el.type === 'synopsis' ||
-      el.type === 'note' ||
-      el.type === 'boneyard'
-    ) {
-      continue;
-    }
+    if (SILENT_TYPES.has(el.type)) continue;
 
     // A dual pair (`NAME ^`) is the block before the marked cue and the marked block, side by side. A marked cue with
     // no block straight before it has no partner, so it is an ordinary cue.

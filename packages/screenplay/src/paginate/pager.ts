@@ -27,6 +27,14 @@ function breakIn(rows: readonly BlockRow[], at: number, room: number): { readonl
   return null;
 }
 
+/** The sides a scene number prints on, by placement (screenplay.md §5.3). */
+const SCENE_NUMBER_SIDES: Readonly<Record<SceneNumberPlacement, readonly ('left' | 'right')[]>> = {
+  off: [],
+  left: ['left'],
+  right: ['right'],
+  both: ['left', 'right'],
+};
+
 /** Places units on pages. The one stateful part of the pass; every rule is applied here. */
 export class Pager {
   private readonly done: LayoutLine[][] = [];
@@ -123,16 +131,13 @@ export class Pager {
     const y = rowY(row);
     this.current.push({ kind, text, x: LAYOUT.marginLeft + col * LAYOUT.charWidth, y, row, scene, ...(rtl ? { rtl: true as const } : {}), source });
     if (sceneNumber !== null) {
-      const width = textColumns(sceneNumber) * LAYOUT.charWidth;
       if (!SCENE_NUMBER_PLACEMENTS.includes(this.sceneNumbers)) {
         // A placement the bus gains must be handled here, not printed as off.
         throw new Error(`Unknown scene-number placement: ${String(this.sceneNumbers)}`);
       }
-      if (this.sceneNumbers === 'left' || this.sceneNumbers === 'both') {
-        this.current.push({ kind: 'sceneNumber', text: sceneNumber, x: LAYOUT.sceneNumberLeftX, y, row: null, scene, source: null });
-      }
-      if (this.sceneNumbers === 'right' || this.sceneNumbers === 'both') {
-        const x = LAYOUT.textRight + LAYOUT.sceneNumberRightGap - width;
+      const width = textColumns(sceneNumber) * LAYOUT.charWidth;
+      for (const side of SCENE_NUMBER_SIDES[this.sceneNumbers]) {
+        const x = side === 'left' ? LAYOUT.sceneNumberLeftX : LAYOUT.textRight + LAYOUT.sceneNumberRightGap - width;
         this.current.push({ kind: 'sceneNumber', text: sceneNumber, x, y, row: null, scene, source: null });
       }
     }
