@@ -33,7 +33,7 @@ import { isolate } from '@caotang/i18n';
 
 import { accessibleText } from '../i18n/accessible-text.js';
 import { selectNode } from './actions.js';
-import { formatCount, useSession } from './shared.js';
+import { FormMessage, formatCount, useSession } from './shared.js';
 import { UnsentWords } from './UnsentWords.js';
 import { WritingHistory } from './WritingHistory.js';
 
@@ -114,11 +114,7 @@ export function BinderFooter({
           {notice}
         </p>
       ))}
-      {furniture.failure !== null ? (
-        <p className="form-message is-error" role="alert">
-          {furniture.failure}
-        </p>
-      ) : null}
+      <FormMessage message={furniture.failure === null ? null : { text: furniture.failure, tone: 'error' }} />
     </footer>
   );
 }
@@ -267,7 +263,7 @@ function GoalSummary({
 }
 
 /** The sprint timer (sprint.ts): a countdown the writer starts, with the words typed while it runs. View state, not saved. */
-export function SprintTimer({ session }: { session: ProjectSession }): ReactNode {
+function SprintTimer({ session }: { session: ProjectSession }): ReactNode {
   useSession(session);
   const store = furnitureFor(session);
   const furniture = useSyncExternalStore(store.subscribe, store.snapshot);
@@ -288,48 +284,52 @@ export function SprintTimer({ session }: { session: ProjectSession }): ReactNode
   const reading: SprintView = sprintView(furniture.sprint, now);
   const minutes = Math.round(furniture.sprint.durationMs / 60_000);
   const wordsGained = reading.wordsGained;
+  const status = furniture.sprint.status;
+  const ended = reading.status === 'finished' ? (reading.endReason === 'time-up' ? t`Time is up.` : t`Stopped.`) : null;
+  /** A sprint event that reads the clock and the sitting's words now. */
+  const timed = (type: 'start' | 'pause' | 'resume' | 'stop') => (): void => store.sprintEvent({ type, at: Date.now(), words: store.sittingWords() });
   return (
     <section className="footer-section sprint" aria-label={t`Sprint timer`} data-testid="sprint">
       <h3 className="footer-title"><Trans>Sprint</Trans></h3>
       <p className="sprint-reading" data-testid="sprint-reading">
-        {reading.status === 'finished' ? (reading.endReason === 'time-up' ? t`Time is up.` : t`Stopped.`) : formatRemaining(reading.remainingMs)}
+        {ended ?? formatRemaining(reading.remainingMs)}
         {reading.wordsGained > 0 ? ` · ${t`${plural(wordsGained, { one: '# word', other: '# words' })}`}` : ''}
         {reading.wpm !== null ? ` · ${t`${{ wpm: Math.round(reading.wpm) }} wpm`}` : ''}
       </p>
       {/* The sprint's end is said once, here: the reading above moves every second, and a live region on it would talk all the time. */}
       <p className="visually-hidden" role="status">
-        {reading.status === 'finished' ? (reading.endReason === 'time-up' ? t`Time is up.` : t`Stopped.`) : ''}
+        {ended ?? ''}
       </p>
       <div className="sprint-actions">
-        {furniture.sprint.status === 'idle' || furniture.sprint.status === 'finished' ? (
+        {status === 'idle' || status === 'finished' ? (
           <button
             type="button"
             className="button is-primary"
             onClick={() => {
               // A finished sprint takes only a reset (sprint.ts), so the next one is started from a reset.
-              if (furniture.sprint.status === 'finished') store.sprintEvent({ type: 'reset' });
-              store.sprintEvent({ type: 'start', at: Date.now(), words: store.sittingWords() });
+              if (status === 'finished') store.sprintEvent({ type: 'reset' });
+              timed('start')();
             }}
           >
             <Trans>Start sprint</Trans>
           </button>
         ) : null}
-        {furniture.sprint.status === 'running' ? (
-          <button type="button" className="button" onClick={() => store.sprintEvent({ type: 'pause', at: Date.now(), words: store.sittingWords() })}>
+        {status === 'running' ? (
+          <button type="button" className="button" onClick={timed('pause')}>
             <Trans>Pause</Trans>
           </button>
         ) : null}
-        {furniture.sprint.status === 'paused' ? (
-          <button type="button" className="button is-primary" onClick={() => store.sprintEvent({ type: 'resume', at: Date.now(), words: store.sittingWords() })}>
+        {status === 'paused' ? (
+          <button type="button" className="button is-primary" onClick={timed('resume')}>
             <Trans>Resume</Trans>
           </button>
         ) : null}
-        {furniture.sprint.status === 'running' || furniture.sprint.status === 'paused' ? (
-          <button type="button" className="button is-quiet" onClick={() => store.sprintEvent({ type: 'stop', at: Date.now(), words: store.sittingWords() })}>
+        {status === 'running' || status === 'paused' ? (
+          <button type="button" className="button is-quiet" onClick={timed('stop')}>
             <Trans>Stop</Trans>
           </button>
         ) : null}
-        {furniture.sprint.status !== 'idle' ? (
+        {status !== 'idle' ? (
           <button type="button" className="button is-quiet" onClick={() => store.sprintEvent({ type: 'reset' })}>
             <Trans>Reset</Trans>
           </button>
@@ -339,9 +339,9 @@ export function SprintTimer({ session }: { session: ProjectSession }): ReactNode
           <select
             aria-label={t`Sprint length in minutes`}
             value={String(minutes)}
-            disabled={furniture.sprint.status !== 'idle' && furniture.sprint.status !== 'finished'}
+            disabled={status !== 'idle' && status !== 'finished'}
             onChange={(event) => {
-              if (furniture.sprint.status === 'finished') store.sprintEvent({ type: 'reset' });
+              if (status === 'finished') store.sprintEvent({ type: 'reset' });
               store.sprintEvent({ type: 'setDuration', minutes: Number(event.target.value) });
             }}
           >

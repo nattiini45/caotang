@@ -473,7 +473,7 @@ msgid "“{title}” is longer than one scene can hold; the text after one milli
 msgstr "“{title}” is longer than one scene can hold; the text after one million characters is left out."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-routes.ts
 msgid "\"{title}\" is no longer in the binder."
 msgstr "\"{title}\" is no longer in the binder."
 
@@ -1821,7 +1821,7 @@ msgid "{file}: {change, select, changed {changed} removed {removed} added {added
 msgstr "{file}: {change, select, changed {changed} removed {removed} added {added} other {changed}}"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "{file}: {kind, select, changed {changed} removed {removed} added {added} other {changed}}"
 msgstr "{file}: {kind, select, changed {changed} removed {removed} added {added} other {changed}}"
 
@@ -1863,7 +1863,7 @@ msgid "{hidden, plural, one {# older run retained} other {# older runs retained}
 msgstr "{hidden, plural, one {# older run retained} other {# older runs retained}}"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "{hiddenLabels, plural, one {# more changed file label is not shown.} other {# more changed file labels are not shown.}}"
 msgstr "{hiddenLabels, plural, one {# more changed file label is not shown.} other {# more changed file labels are not shown.}}"
 
@@ -2268,7 +2268,7 @@ msgid "{omittedFolderLines} folder and {omittedTabLines} tab diff lines omitted;
 msgstr "{omittedFolderLines} folder and {omittedTabLines} tab diff lines omitted; if you choose to replace the file, the full folder version is kept in .caotang-backup."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "{omittedPreviews, plural, one {Detailed comparisons for # more file are not shown to keep the question manageable.} other {Detailed comparisons for # more files are not shown to keep the question manageable.}}"
 msgstr "{omittedPreviews, plural, one {Detailed comparisons for # more file are not shown to keep the question manageable.} other {Detailed comparisons for # more files are not shown to keep the question manageable.}}"
 
@@ -3316,17 +3316,11 @@ msgstr "### {intent}"
 msgid "← All entries"
 msgstr "← All entries"
 
-#. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
-#: apps/desktop/src/components/Binder.tsx
-#: apps/desktop/src/components/Inspector.tsx
+#: apps/desktop/src/components/vocabulary-menu.ts
 msgid "+ Add label…"
 msgstr "+ Add label…"
 
-#. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
-#: apps/desktop/src/components/Binder.tsx
-#: apps/desktop/src/components/Inspector.tsx
+#: apps/desktop/src/components/vocabulary-menu.ts
 msgid "+ Add status…"
 msgstr "+ Add status…"
 
@@ -3361,12 +3355,12 @@ msgid "<0><1/></0> is paid off in <2/>: <3/>"
 msgstr "<0><1/></0> is paid off in <2/>: <3/>"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "<0>caotang.json</0> in this folder was changed by another program after Caotang last loaded or saved it, so nothing was written."
 msgstr "<0>caotang.json</0> in this folder was changed by another program after Caotang last loaded or saved it, so nothing was written."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "<0>caotang.json</0> in this folder was changed by another program while Caotang was saving it, so the folder now holds that program’s version."
 msgstr "<0>caotang.json</0> in this folder was changed by another program while Caotang was saving it, so the folder now holds that program’s version."
 
@@ -3381,7 +3375,7 @@ msgid "| # | Time | Command | Summary | Issued by | Source | Undo group |"
 msgstr "| # | Time | Command | Summary | Issued by | Source | Undo group |"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "− In the folder · + In this tab"
 msgstr "− In the folder · + In this tab"
 
@@ -3767,12 +3761,12 @@ msgid "A linked comment or footnote in “{title}” could not be read; its anch
 msgstr "A linked comment or footnote in “{title}” could not be read; its anchor stays as text."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "A lock file appeared in this folder while Caotang was saving, so another program, such as the Caotang MCP server, may have read the folder part way through the save. The save was written. Saving again now can overwrite what that program writes. Save again anyway?"
 msgstr "A lock file appeared in this folder while Caotang was saving, so another program, such as the Caotang MCP server, may have read the folder part way through the save. The save was written. Saving again now can overwrite what that program writes. Save again anyway?"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "A lock file in this folder says that another program, such as the Caotang MCP server, may be using it, or that server could not be paused for this save. Saving now can overwrite what that program has written. If no such program is running, the lock was left behind when one closed. Save anyway?"
 msgstr "A lock file in this folder says that another program, such as the Caotang MCP server, may be using it, or that server could not be paused for this save. Saving now can overwrite what that program has written. If no such program is running, the lock was left behind when one closed. Save anyway?"
 
@@ -4257,7 +4251,7 @@ msgid "About the tasks file"
 msgstr "About the tasks file"
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "About this document's format"
 msgstr "About this document's format"
 
@@ -4917,12 +4911,12 @@ msgid "Another program changed a file in this folder after Caotang read the fold
 msgstr "Another program changed a file in this folder after Caotang read the folder, so nothing was written. Close this, then open the folder again to see its current copy."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Another program changed these files in the folder while Caotang was saving, so the save stopped part way. The files before them were saved, and these were not:"
 msgstr "Another program changed these files in the folder while Caotang was saving, so the save stopped part way. The files before them were saved, and these were not:"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Another program changed these files in the folder while Caotang was saving. The save was written, and the folder now holds that program’s version of them:"
 msgstr "Another program changed these files in the folder while Caotang was saving. The save was written, and the folder now holds that program’s version of them:"
 
@@ -4932,7 +4926,7 @@ msgid "Another program changed this folder after Caotang read it, so nothing was
 msgstr "Another program changed this folder after Caotang read it, so nothing was written: {files}. Close this, then open the folder again to see its current copy."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Another program may be using this folder"
 msgstr "Another program may be using this folder"
 
@@ -4942,7 +4936,7 @@ msgid "Another program may be using this folder: a lock file in it says so, and 
 msgstr "Another program may be using this folder: a lock file in it says so, and the Caotang MCP server may be writing this project too. Going ahead replaces caotang.json, so anything that program wrote could be lost. Go ahead anyway?"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Another program removed <0>caotang.json</0> from this folder after Caotang last loaded or saved it, so nothing was written."
 msgstr "Another program removed <0>caotang.json</0> from this folder after Caotang last loaded or saved it, so nothing was written."
 
@@ -5055,12 +5049,12 @@ msgstr "Applied a hall"
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
 #. Words the editor shows or announces. Interpolated values: reason is a failure message; name is a picture's file name; label is a footnote's label (a number or a name)
 #: apps/desktop/src/components/editor-labels.ts
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Apply"
 msgstr "Apply"
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Apply writes it into the scene. Retry drafts it again. Discard leaves the scene as it is."
 msgstr "Apply writes it into the scene. Retry drafts it again. Discard leaves the scene as it is."
 
@@ -5693,7 +5687,7 @@ msgstr "British spelling. Past tense, close third person on Mara. No semicolons 
 #. Interpolated values: storageSentence.
 #: apps/desktop/src/components/BrowserStorageBanner.tsx
 #: apps/desktop/src/components/PictureNotices.tsx
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "Browser storage"
 msgstr "Browser storage"
 
@@ -5971,7 +5965,7 @@ msgid "Caotang could not tell which encoding to read it with"
 msgstr "Caotang could not tell which encoding to read it with"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Caotang has no record of what this folder held when this project was last saved there, so it can’t tell which documents changed since. Saving writes this tab’s version over the folder’s documents. The folder’s version of each one it replaces is kept in <0>.caotang-backup</0> in the folder, and an older <1>caotang.json</1> is kept as a backup of its own, so if you need anything from it, copy it from there."
 msgstr "Caotang has no record of what this folder held when this project was last saved there, so it can’t tell which documents changed since. Saving writes this tab’s version over the folder’s documents. The folder’s version of each one it replaces is kept in <0>.caotang-backup</0> in the folder, and an older <1>caotang.json</1> is kept as a backup of its own, so if you need anything from it, copy it from there."
 
@@ -6178,12 +6172,12 @@ msgid "changes"
 msgstr "changes"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Changes for {file}"
 msgstr "Changes for {file}"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Changes for {file}, file {position} of {count}"
 msgstr "Changes for {file}, file {position} of {count}"
 
@@ -6542,7 +6536,7 @@ msgid "Choose another file, or export the picture again from the program that ma
 msgstr "Choose another file, or export the picture again from the program that made it."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Choose another folder…"
 msgstr "Choose another folder…"
 
@@ -7508,7 +7502,6 @@ msgid "Day/month/year"
 msgstr "Day/month/year"
 
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
-#. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
 #: apps/desktop/src/components/BinderFilters.tsx
 msgid "days"
 msgstr "days"
@@ -7606,7 +7599,7 @@ msgid "Delete session {title}"
 msgstr "Delete session {title}"
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Delete the note"
 msgstr "Delete the note"
 
@@ -7642,7 +7635,7 @@ msgid "Deleted"
 msgstr "Deleted"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-delete.ts
 msgid "Deleted “{title}”. Ctrl+Z restores it right after."
 msgstr "Deleted “{title}”. Ctrl+Z restores it right after."
 
@@ -7823,7 +7816,7 @@ msgid "Diff against the approved text of {file}:"
 msgstr "Diff against the approved text of {file}:"
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Discard"
 msgstr "Discard"
 
@@ -7850,7 +7843,7 @@ msgid "Discard run from {at}"
 msgstr "Discard run from {at}"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/use-workspace-center.tsx
 msgid "Discard the changes and leave"
 msgstr "Discard the changes and leave"
 
@@ -7904,10 +7897,10 @@ msgstr "Discuss selection"
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/components/BackgroundTasks.tsx
 #: apps/desktop/src/components/BrowserStorageBanner.tsx
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 #: apps/desktop/src/components/Home.tsx
 #: apps/desktop/src/components/PictureNotices.tsx
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 #: apps/desktop/src/media/picture-hooks.tsx
 #: apps/desktop/src/media/StoryboardView.tsx
 msgid "Dismiss"
@@ -7992,7 +7985,6 @@ msgstr "do not retry it as a direct call — either call the compound tool that 
 
 #. Interpolated values: commandCount (how many commands match what is typed), shown (displayed context matches), total (all readable context matches)
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/CommandComposer.tsx
 #: apps/desktop/src/components/Inspector.tsx
 msgid "Document"
@@ -8004,7 +7996,7 @@ msgid "Document status"
 msgstr "Document status"
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Document text"
 msgstr "Document text"
 
@@ -8091,17 +8083,17 @@ msgid "harness.progress.dialogueDraft.content"
 msgstr "Draft dialogue in “{doc}”"
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Draft for “{title}”: {words}, cut off at the model’s output limit."
 msgstr "Draft for “{title}”: {words}, cut off at the model’s output limit."
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Draft for “{title}”: {words}."
 msgstr "Draft for “{title}”: {words}."
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Draft preview"
 msgstr "Draft preview"
 
@@ -8835,7 +8827,7 @@ msgstr "Export {name} as a bundle"
 #: apps/desktop/src/components/FolderChangeStatus.tsx
 #: apps/desktop/src/components/shell/modern/scene-info.tsx
 #: apps/desktop/src/components/StaleTabNotice.tsx
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Export a backup"
 msgstr "Export a backup"
 
@@ -8952,7 +8944,7 @@ msgid "Exported {at}."
 msgstr "Exported {at}."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-export.tsx
 msgid "Exported {file}."
 msgstr "Exported {file}."
 
@@ -8964,7 +8956,7 @@ msgid "Exported files and folder copies are not deleted."
 msgstr "Exported files and folder copies are not deleted."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-export.tsx
 msgid "Exported the activity log as {file}."
 msgstr "Exported the activity log as {file}."
 
@@ -9109,7 +9101,7 @@ msgid "File"
 msgstr "File"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "File {position} of {count} · − In the folder · + In this tab"
 msgstr "File {position} of {count} · − In the folder · + In this tab"
 
@@ -9366,7 +9358,6 @@ msgid "Focus mode is on. The binder and inspector stay open, as set in "
 msgstr "Focus mode is on. The binder and inspector stay open, as set in "
 
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 msgid "Folder"
 msgstr "Folder"
@@ -9394,7 +9385,7 @@ msgid "Footnote {label}"
 msgstr "Footnote {label}"
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Footnote without a marker"
 msgstr "Footnote without a marker"
 
@@ -10800,7 +10791,6 @@ msgid "It was on iteration {iteration} when the tab closed, and it has not conti
 msgstr "It was on iteration {iteration} when the tab closed, and it has not continued on its own."
 
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 msgid "Item"
 msgstr "Item"
@@ -10973,7 +10963,7 @@ msgid "Keep the dismissal note to {limit} characters or fewer."
 msgstr "Keep the dismissal note to {limit} characters or fewer."
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Keep the note"
 msgstr "Keep the note"
 
@@ -11275,7 +11265,7 @@ msgid "Leave out optional context"
 msgstr "Leave out optional context"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/use-workspace-center.tsx
 msgid "Leave with proposed timeline changes?"
 msgstr "Leave with proposed timeline changes?"
 
@@ -12067,7 +12057,7 @@ msgstr "Monthly"
 #. Review bar copy. Interpolated values: removed and added are the suggestion's old and new text.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
 #. The workspace shell: its toolbar, panels and centre views. count is a number of open findings.
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 #: apps/desktop/src/components/ReviewBar.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
@@ -12677,11 +12667,9 @@ msgstr "No image yet."
 msgid "No interface catalogue is shipped for \"{tag}\"."
 msgstr "No interface catalogue is shipped for \"{tag}\"."
 
-#. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
-#: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/Inspector.tsx
+#: apps/desktop/src/components/vocabulary-menu.ts
 msgid "No label"
 msgstr "No label"
 
@@ -12981,14 +12969,13 @@ msgid "No spoken line in this node."
 msgstr "No spoken line in this node."
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: scope, title
 #. Storyboard board text and refusals. Interpolated values: sceneTitle is a scene title the writer wrote; shotId and folderId are ids; field and the quoted value come from the shot record; count is a number.
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/Corkboard.tsx
 #: apps/desktop/src/components/Inspector.tsx
+#: apps/desktop/src/components/vocabulary-menu.ts
 #: apps/desktop/src/media/storyboard-model.ts
 msgid "No status"
 msgstr "No status"
@@ -15984,7 +15971,7 @@ msgid "Resuming…"
 msgstr "Resuming…"
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Retry"
 msgstr "Retry"
 
@@ -16385,7 +16372,7 @@ msgstr "Saturday"
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 #: apps/desktop/src/components/SkillsPanel.tsx
 #: apps/desktop/src/components/VocabularyEditor.tsx
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Save"
 msgstr "Save"
 
@@ -16400,12 +16387,12 @@ msgid "harness.progress.memoryWrite.bare.content"
 msgstr "Save a memory note"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Save anyway"
 msgstr "Save anyway"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Save as a new folder…"
 msgstr "Save as a new folder…"
 
@@ -16468,12 +16455,12 @@ msgstr "Save macro"
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Save over it"
 msgstr "Save over it"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Save over them"
 msgstr "Save over them"
 
@@ -16543,7 +16530,7 @@ msgstr "Save to folder"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Save to the folder?"
 msgstr "Save to the folder?"
 
@@ -16683,12 +16670,12 @@ msgid "harness.progress.memoryWrite.bare.active"
 msgstr "Saving a memory note"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Saving here replaces that project’s <0>caotang.json</0> and any of its documents that share an id with this one. Caotang keeps a backup of that <1>caotang.json</1>, and copies each document it replaces to <2>.caotang-backup</2> in the folder."
 msgstr "Saving here replaces that project’s <0>caotang.json</0> and any of its documents that share an id with this one. Caotang keeps a backup of that <1>caotang.json</1>, and copies each document it replaces to <2>.caotang-backup</2> in the folder."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Saving here writes <0>caotang.json</0> back into the folder from this tab, with the project as this tab holds it."
 msgstr "Saving here writes <0>caotang.json</0> back into the folder from this tab, with the project as this tab holds it."
 
@@ -16710,12 +16697,12 @@ msgid "harness.progress.memoryWrite.active"
 msgstr "Saving the memory note “{title}”"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "Saving to the folder…"
 msgstr "Saving to the folder…"
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "Saving will not keep these constructs exactly:"
 msgstr "Saving will not keep these constructs exactly:"
 
@@ -16725,7 +16712,7 @@ msgid "Saving will re-style {count} {blocks, plural, one {block} other {blocks}}
 msgstr "Saving will re-style {count} {blocks, plural, one {block} other {blocks}} to Caotang’s Markdown spelling. The words stay the same."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Saving writes this tab’s version over them. The folder’s version is kept first, in <0>.caotang-backup</0> in the folder, so if you need anything from it, copy it from there."
 msgstr "Saving writes this tab’s version over them. The folder’s version is kept first, in <0>.caotang-backup</0> in the folder, so if you need anything from it, copy it from there."
 
@@ -17522,7 +17509,7 @@ msgid "Show on timeline"
 msgstr "Show on timeline"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "Show review"
 msgstr "Show review"
 
@@ -17729,12 +17716,12 @@ msgid "Some call outcomes were not saved before the interruption. Their allowanc
 msgstr "Some call outcomes were not saved before the interruption. Their allowance stays reserved; it is not reported as actual usage."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/use-workspace-center.tsx
 msgid "Some changes have not reached browser storage yet, so the project stays open. Export a bundle to keep a copy, then leave."
 msgstr "Some changes have not reached browser storage yet, so the project stays open. Export a bundle to keep a copy, then leave."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/use-workspace-center.tsx
 msgid "Some changes have not reached the project folder, so the project stays open. Export a bundle to keep a copy."
 msgstr "Some changes have not reached the project folder, so the project stays open. Export a bundle to keep a copy."
 
@@ -17744,7 +17731,7 @@ msgid "Some changes were taken back in this tab, but they could not be saved. Ke
 msgstr "Some changes were taken back in this tab, but they could not be saved. Keep this tab open and retry the failed save before restoring again."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Some documents in this folder changed since Caotang last saved them"
 msgstr "Some documents in this folder changed since Caotang last saved them"
 
@@ -18036,7 +18023,6 @@ msgid "Status “{value}”"
 msgstr "Status “{value}”"
 
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 msgid "Status and label"
 msgstr "Status and label"
@@ -18186,7 +18172,7 @@ msgstr "Stop following {title}"
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
 #: apps/desktop/src/components/FindingsPanel.tsx
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "Stop the review"
 msgstr "Stop the review"
 
@@ -18210,7 +18196,6 @@ msgstr "Stopped when the project was closed: {done} of {total} done. Resume to f
 msgid "Stopped when the project was closed. Resume to finish the review"
 msgstr "Stopped when the project was closed. Resume to finish the review"
 
-#. Interpolated values: current, met, name, stateKey, target, totalWords, wordsGained, wpm
 #. Interpolated values: current, met, name, stateKey, target, totalWords, wordsGained, wpm
 #: apps/desktop/src/components/BinderFooter.tsx
 msgid "Stopped."
@@ -18388,7 +18373,6 @@ msgid "synopsis"
 msgstr "synopsis"
 
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/components/SynopsisField.tsx
@@ -18712,7 +18696,7 @@ msgid "That folder does not hold a Caotang project, so nothing was opened."
 msgstr "That folder does not hold a Caotang project, so nothing was opened."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "That folder is not empty"
 msgstr "That folder is not empty"
 
@@ -18887,7 +18871,7 @@ msgid "The agent has kept no notes yet."
 msgstr "The agent has kept no notes yet."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-views.tsx
 msgid "the agent instructions"
 msgstr "the agent instructions"
 
@@ -19060,7 +19044,7 @@ msgid "the binder"
 msgstr "the binder"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-routes.ts
 msgid "The binder filter hides \"{title}\". Clear the filter to see it."
 msgstr "The binder filter hides \"{title}\". Clear the filter to see it."
 
@@ -19132,7 +19116,7 @@ msgid "The browser would not let the canvas be read."
 msgstr "The browser would not let the canvas be read."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-export.tsx
 msgid "The bundle could not be made: {error}"
 msgstr "The bundle could not be made: {error}"
 
@@ -19614,7 +19598,7 @@ msgid "coherence.branch.looseEnd"
 msgstr "The flow in {where} runs out at line {line}: add a divert, a choice, or -> END."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "The folder “{folderName}” already has files in it, so nothing was saved there. A new folder for this project must be empty. Choose another folder, or make an empty one in the folder picker."
 msgstr "The folder “{folderName}” already has files in it, so nothing was saved there. A new folder for this project must be empty. Choose another folder, or make an empty one in the folder picker."
 
@@ -19807,7 +19791,7 @@ msgid "The interface language could not be loaded, so nothing changed. Check you
 msgstr "The interface language could not be loaded, so nothing changed. Check your connection and choose the language again."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-delete.ts
 msgid "the item"
 msgstr "the item"
 
@@ -19924,7 +19908,7 @@ msgid "The model review is partial."
 msgstr "The model review is partial."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "The model review is running."
 msgstr "The model review is running."
 
@@ -19979,12 +19963,12 @@ msgid "The next request would send about {tokens} tokens"
 msgstr "The next request would send about {tokens} tokens"
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "The note was kept: a marker refers to it again."
 msgstr "The note was kept: a marker refers to it again."
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "The note was kept: it was changed or is no longer there."
 msgstr "The note was kept: it was changed or is no longer there."
 
@@ -20332,7 +20316,7 @@ msgid "The project no longer has this term, so this filter matches nothing."
 msgstr "The project no longer has this term, so this filter matches nothing."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-views.tsx
 msgid "the project panel"
 msgstr "the project panel"
 
@@ -20449,7 +20433,7 @@ msgid "The replay’s prompt did not match the recording, so there is no recorde
 msgstr "The replay’s prompt did not match the recording, so there is no recorded answer to compare. {detail}"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/use-panel-requests.ts
 msgid "The report’s read marker could not be saved. It may appear unread after reload."
 msgstr "The report’s read marker could not be saved. It may appear unread after reload."
 
@@ -20649,7 +20633,7 @@ msgid "the scene heading “{name}”"
 msgstr "the scene heading “{name}”"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-routes.ts
 msgid "The scene’s synopsis is not showing, so the chord could not open it."
 msgstr "The scene’s synopsis is not showing, so the chord could not open it."
 
@@ -20854,7 +20838,7 @@ msgid "The skill could not be read: {reason}"
 msgstr "The skill could not be read: {reason}"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-views.tsx
 msgid "the Skills panel"
 msgstr "the Skills panel"
 
@@ -21040,7 +21024,7 @@ msgid "the timeline"
 msgstr "the timeline"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/use-workspace-center.tsx
 msgid "The timeline has proposed changes that are not applied. Nothing has been written to the project. Cancel keeps them in the tray; leaving discards them."
 msgstr "The timeline has proposed changes that are not applied. Nothing has been written to the project. Cancel keeps them in the tray; leaving discards them."
 
@@ -21090,7 +21074,7 @@ msgid "The unreadable caotang.json is kept in the folder, under a name with the 
 msgstr "The unreadable caotang.json is kept in the folder, under a name with the date, so nothing is lost."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "The unsaved text is too large to keep a spare copy in this browser, so a reload in the next moment could lose it."
 msgstr "The unsaved text is too large to keep a spare copy in this browser, so a reload in the next moment could lose it."
 
@@ -21132,7 +21116,7 @@ msgid "The visible text is the same; only the file bytes or line endings differ.
 msgstr "The visible text is the same; only the file bytes or line endings differ."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-views.tsx
 msgid "the vocabulary editor"
 msgstr "the vocabulary editor"
 
@@ -21377,7 +21361,7 @@ msgid "This browser will not keep the allowance on this machine, so the task sta
 msgstr "This browser will not keep the allowance on this machine, so the task stays offered when it is due."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "This browser would not keep a spare copy of the unsaved text, so a reload in the next moment could lose it."
 msgstr "This browser would not keep a spare copy of the unsaved text, so a reload in the next moment could lose it."
 
@@ -21500,17 +21484,17 @@ msgid "This finding quotes no passage, so there is no text to fix. Fix it in the
 msgstr "This finding quotes no passage, so there is no text to fix. Fix it in the codex or the scene notes."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "This folder already holds another project"
 msgstr "This folder already holds another project"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "This folder changed since Caotang last saved it"
 msgstr "This folder changed since Caotang last saved it"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "This folder holds an earlier save of this project"
 msgstr "This folder holds an earlier save of this project"
 
@@ -21527,7 +21511,7 @@ msgid "This folder or zip does not hold a Scrivener project. Choose the .scriv f
 msgstr "This folder or zip does not hold a Scrivener project. Choose the .scriv folder, or a zip of it."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "This folder’s caotang.json was removed"
 msgstr "This folder’s caotang.json was removed"
 
@@ -21790,17 +21774,17 @@ msgid "This recording holds no model call kept whole, so there is no single requ
 msgstr "This recording holds no model call kept whole, so there is no single request to re-send."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "This removes the item and its {words, plural, one {# word} other {# words}} from the project. You can undo it right after with Ctrl+Z."
 msgstr "This removes the item and its {words, plural, one {# word} other {# words}} from the project. You can undo it right after with Ctrl+Z."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "This removes the item, the {descendants, plural, one {# item} other {# items}} inside it, and {words, plural, one {# word} other {# words}} across {documents, plural, one {# document} other {# documents}}. You can undo it right after with Ctrl+Z."
 msgstr "This removes the item, the {descendants, plural, one {# item} other {# items}} inside it, and {words, plural, one {# word} other {# words}} across {documents, plural, one {# document} other {# documents}}. You can undo it right after with Ctrl+Z."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "This removes the item, the {descendants, plural, one {# item} other {# items}} inside it. You can undo it right after with Ctrl+Z."
 msgstr "This removes the item, the {descendants, plural, one {# item} other {# items}} inside it. You can undo it right after with Ctrl+Z."
 
@@ -21889,7 +21873,7 @@ msgid "This scene is empty. Switch to Source and write its heading, which starts
 msgstr "This scene is empty. Switch to Source and write its heading, which starts with INT. or EXT."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-routes.ts
 msgid "This scene is in no folder, so it has no section. Make a folder in the binder and move the scene into it."
 msgstr "This scene is in no folder, so it has no section. Make a folder in the binder and move the scene into it."
 
@@ -21986,7 +21970,7 @@ msgid "This summary is not sent to the model because the read rules changed. Sta
 msgstr "This summary is not sent to the model because the read rules changed. Start a new session to continue without this earlier memory."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/use-workspace-center.tsx
 msgid "This tab cannot save: another tab has newer text for this project. Export a backup to keep the words in this tab."
 msgstr "This tab cannot save: another tab has newer text for this project. Export a backup to keep the words in this tab."
 
@@ -22139,7 +22123,6 @@ msgid "Tier over two"
 msgstr "Tier over two"
 
 #. Interpolated values: current, met, name, stateKey, target, totalWords, wordsGained, wpm
-#. Interpolated values: current, met, name, stateKey, target, totalWords, wordsGained, wpm
 #: apps/desktop/src/components/BinderFooter.tsx
 msgid "Time is up."
 msgstr "Time is up."
@@ -22228,7 +22211,7 @@ msgid "To attach a picture to one paragraph, select the paragraph’s text in it
 msgstr "To attach a picture to one paragraph, select the paragraph’s text in its document, then use Attach to this paragraph in the Pictures section of the Inspector."
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "To see the folder’s newer copy, go to Projects and open the folder again: it opens as a separate project. Saving here writes <0>caotang.json</0> from this tab, and an older one that is there is kept as a backup."
 msgstr "To see the folder’s newer copy, go to Projects and open the folder again: it opens as a separate project. Saving here writes <0>caotang.json</0> from this tab, and an older one that is there is kept as a backup."
 
@@ -22238,7 +22221,7 @@ msgid "Today"
 msgstr "Today"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-status.tsx
 msgid "Today’s target is met."
 msgstr "Today’s target is met."
 
@@ -23502,7 +23485,7 @@ msgid "harness.progress.codexWrite.none.content"
 msgstr "Write codex entries"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace-folder-questions.tsx
 msgid "Write it back"
 msgstr "Write it back"
 
@@ -23613,12 +23596,12 @@ msgid "You"
 msgstr "You"
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "You deleted the marker of footnote {label} (“{text}”). Its note is still at the end of the scene. Delete the note too?"
 msgstr "You deleted the marker of footnote {label} (“{text}”). Its note is still at the end of the scene. Delete the note too?"
 
 #. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-parts.tsx
 msgid "You deleted the marker of footnote {label}. Its note is still at the end of the scene. Delete the note too?"
 msgstr "You deleted the marker of footnote {label}. Its note is still at the end of the scene. Delete the note too?"
 

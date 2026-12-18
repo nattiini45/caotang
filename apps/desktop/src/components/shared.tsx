@@ -17,12 +17,15 @@ import {
   type ReactNode,
 } from 'react';
 
+import { messageOf } from '@caotang/ids';
+
 import { currentInterface } from '../app/interface.js';
 import { panelState, type PanelState } from '../app/panel-state.js';
 import { isImeEnter, layoutLetter } from '../app/keymap.js';
 import type { ProjectSession } from '../app/session.js';
 import { accessibleText } from '../i18n/accessible-text.js';
-import { Modal, useModalDialog } from './modal.js';
+import { DialogShell } from './modal.js';
+import type { Report, StatusMessage } from './report.js';
 
 /** Re-renders the caller whenever the session commits, saves or undoes anything. */
 export function useSession(session: ProjectSession): number {
@@ -68,17 +71,7 @@ export function useDisclosureDismissal(): void {
  * that went wrong or was worth saying.
  * ------------------------------------------------------------------ */
 
-export interface StatusMessage {
-  readonly text: string;
-  readonly tone: 'info' | 'error';
-  /**
-   * A place the sentence names and the writer can go to, drawn as a link-looking button straight after `text`, with `after` (its closing
-   * punctuation) following it. The button's visible words are its accessible name.
-   */
-  readonly link?: { readonly label: string; readonly after: string; readonly onClick: () => void };
-}
-
-export type Report = (message: StatusMessage) => void;
+export type { Report, StatusMessage } from './report.js';
 
 export class ReportChannel {
   private held: 'error' | 'action' | null = null;
@@ -108,6 +101,81 @@ export const ReportContext = createContext<Report>(() => {});
 
 export function useReport(): Report {
   return useContext(ReportContext);
+}
+
+/** A sentence a form says under its fields: a refusal, or what happened. */
+export interface FormFeedback {
+  readonly text: string;
+  readonly tone: 'info' | 'error';
+}
+
+/**
+ * A form's message: an error is an alert, anything else a status. With `persistentStatus`, an empty status region stays in place so a
+ * screen reader hears the next message without the region being added first.
+ */
+export function FormMessage({ message, id, persistentStatus = false }: { message: FormFeedback | null; id?: string; persistentStatus?: boolean }): ReactNode {
+  if (message === null) return persistentStatus ? <p id={id} className="visually-hidden" role="status" /> : null;
+  return (
+    <p id={id} className={`form-message is-${message.tone}`} role={message.tone === 'error' ? 'alert' : 'status'}>
+      {message.text}
+    </p>
+  );
+}
+
+export interface BusyAction {
+  readonly busy: boolean;
+  readonly message: FormFeedback | null;
+  readonly setMessage: (message: FormFeedback | null) => void;
+  /**
+   * Runs one action at a time: a second call while one runs does nothing. A throw becomes an error message; `describe` turns the
+   * result into the message, else `done` is said as information. `after` runs once the action has settled, either way.
+   */
+  readonly run: (
+    action: () => Promise<unknown> | unknown,
+    options?: { readonly done?: string; readonly describe?: (result: unknown) => FormFeedback | null; readonly after?: () => void },
+  ) => Promise<void>;
+}
+
+/** The busy flag and the message of a form whose buttons start one slow action at a time. */
+export function useBusyAction(): BusyAction {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<FormFeedback | null>(null);
+  const running = useRef(false);
+  const run: BusyAction['run'] = async (action, options = {}) => {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await action();
+      setMessage(options.describe !== undefined ? options.describe(result) : options.done === undefined ? null : { text: options.done, tone: 'info' });
+    } catch (error) {
+      setMessage({ text: messageOf(error), tone: 'error' });
+    } finally {
+      running.current = false;
+      setBusy(false);
+      options.after?.();
+    }
+  };
+  return { busy, message, setMessage, run };
+}
+
+/**
+ * A request a view answers once per press: each request carries a serial one higher than the one before, so asking for the same
+ * thing twice is two requests. `null` withdraws it.
+ */
+export function useSerialRequest<T extends object>(): [(T & { readonly serial: number }) | null, (value: T | null) => void] {
+  const [request, setRequest] = useState<(T & { readonly serial: number }) | null>(null);
+  const serial = useRef(0);
+  const ask = useCallback((value: T | null): void => {
+    if (value === null) {
+      setRequest(null);
+      return;
+    }
+    serial.current += 1;
+    setRequest({ ...value, serial: serial.current });
+  }, []);
+  return [request, ask];
 }
 
 /* ------------------------------------------------------------------ *
@@ -301,19 +369,16 @@ export function Menu({
       keyed.onSelect();
       return;
     }
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      onClose();
-    } else if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      move(target, 1);
-    } else if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      move(target, -1);
-    } else if (event.key === 'Tab') {
-      event.preventDefault();
-      onClose();
-    }
+    const keys: Partial<Record<string, () => void>> = {
+      Escape: onClose,
+      ArrowDown: () => move(target, 1),
+      ArrowUp: () => move(target, -1),
+      Tab: onClose,
+    };
+    const handler = keys[event.key];
+    if (handler === undefined) return;
+    event.preventDefault();
+    handler();
   };
 
   return (
@@ -387,26 +452,17 @@ export function ConfirmDialog({
   alternate?: { readonly label: string; readonly onSelect: () => void };
   children: ReactNode;
 }): ReactNode {
-  const ref = useRef<HTMLDialogElement>(null);
-
-  useModalDialog(ref, open, 'confirm');
-
   return (
-    <Modal
-      ref={ref}
-      className="confirm"
+    <DialogShell
+      open={open}
+      priority="confirm"
+      title={title}
       // The visible title may isolate writer text; the accessible name is the same words without the
       // invisible marks, so a role-name lookup matches what the writer reads.
       aria-label={accessibleText(title)}
-      onCancel={(event) => {
-        event.preventDefault();
-        onCancel();
-      }}
-    >
-      <form method="dialog" className="confirm-body">
-        <h2>{title}</h2>
-        <div className="confirm-text">{children}</div>
-        <div className="confirm-actions">
+      onCancel={onCancel}
+      actions={
+        <>
           <button type="button" className="button" autoFocus onClick={onCancel}>
             <Trans>Cancel</Trans>
           </button>
@@ -418,9 +474,11 @@ export function ConfirmDialog({
           <button type="button" className="button is-danger" onClick={onConfirm}>
             {confirmLabel}
           </button>
-        </div>
-      </form>
-    </Modal>
+        </>
+      }
+    >
+      {children}
+    </DialogShell>
   );
 }
 
@@ -448,25 +506,19 @@ export function ChoiceDialog({
   onCancel: () => void;
   children: ReactNode;
 }): ReactNode {
-  const ref = useRef<HTMLDialogElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
-
-  useModalDialog(ref, open, 'confirm', cancel);
-
+  // One primary (#362): the first answer that writes over nothing; an answer that does stays danger.
+  const primary = choices.findIndex((other) => other.danger !== true);
   return (
-    <Modal
-      ref={ref}
-      className="confirm"
+    <DialogShell
+      open={open}
+      priority="confirm"
+      focus={cancel}
+      title={title}
       aria-label={accessibleText(title)}
-      onCancel={(event) => {
-        event.preventDefault();
-        onCancel();
-      }}
-    >
-      <form method="dialog" className="confirm-body">
-        <h2>{title}</h2>
-        <div className="confirm-text">{children}</div>
-        <div className="confirm-actions">
+      onCancel={onCancel}
+      actions={
+        <>
           <button ref={cancel} type="button" className="button" autoFocus onClick={onCancel}>
             <Trans>Cancel</Trans>
           </button>
@@ -474,16 +526,17 @@ export function ChoiceDialog({
             <button
               key={choice.label}
               type="button"
-              // One primary (#362): the first answer that writes over nothing; an answer that does stays danger.
-              className={choice.danger === true ? 'button is-danger' : index === choices.findIndex((other) => other.danger !== true) ? 'button is-primary' : 'button'}
+              className={choice.danger === true ? 'button is-danger' : index === primary ? 'button is-primary' : 'button'}
               onClick={choice.onChoose}
             >
               {choice.label}
             </button>
           ))}
-        </div>
-      </form>
-    </Modal>
+        </>
+      }
+    >
+      {children}
+    </DialogShell>
   );
 }
 

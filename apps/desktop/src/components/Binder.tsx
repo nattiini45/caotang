@@ -30,12 +30,10 @@ import {
   dropRefusalText,
   isContainer,
   isMovable,
-  newDocumentRefusalText,
   newFolderParent,
   newItemParent,
   nodeById,
   planDrop,
-  planKeyboardMove,
   type KeyboardStep,
   resolveZone,
   synopsisPreview,
@@ -57,24 +55,27 @@ import { BinderFilterBar } from './BinderFilters.js';
 import { accessLabel, accessMarker, accessOf, effectiveAccess } from '../app/agent-rules-model.js';
 import { mediaCreateItems, type MediaCreateSpec } from '../media/create-menu.js';
 import { newGroups, type NewKind } from '../app/new-menu.js';
-import { openDialog } from './dialog-requests.js';
 import { useNarrow } from './narrow.js';
 import { EmptyState, InlineText, Menu, useReport, useSession, wordsLabel, type MenuAnchor, type MenuItem } from './shared.js';
 import { ManuscriptImportActions } from './ManuscriptImport.js';
 import { PanelGlyph as Icon } from './panel-glyph.js';
 import { ScriptImportActions } from './ScriptImport.js';
 import {
-  createNode,
-  createdNodeId,
-  explain,
+  commitTitle,
+  createFromSpec,
+  createdId,
+  dropMove,
+  keyboardMove as moveByKey,
   liveSelection,
-  moveNode,
-  renameNode,
+  newNode,
   selectNode,
   setExpanded,
   setLabel,
   setStatus,
+  succeeded,
 } from './actions.js';
+import { useDropHover } from './use-drop-hover.js';
+import { vocabularyItems } from './vocabulary-menu.js';
 
 
 /* lingui-set comment="Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title." */
@@ -103,9 +104,6 @@ interface Hover {
   readonly refusal: DropRefusal | null;
 }
 
-/** A drop plan the pre-checks accepted: the only shape a move may be dispatched from. */
-type AcceptedDrop = Extract<DropPlan, { readonly ok: true }>;
-
 type Picker =
   | { readonly kind: 'context'; readonly nodeId: string; readonly anchor: MenuAnchor }
   | { readonly kind: 'status'; readonly nodeId: string; readonly anchor: MenuAnchor }
@@ -131,8 +129,8 @@ export function Binder(props: BinderProps): ReactNode {
           filteredIds.has(row.node.id),
         );
   const selected = liveSelection(state, view.selection);
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [hover, setHover] = useState<Hover | null>(null);
+  const drag = useDropHover<Hover>();
+  const { dragging, hover } = drag;
   const [picker, setPicker] = useState<Picker | null>(null);
   const [newMenu, setNewMenu] = useState<MenuAnchor | null>(null);
   const treeRef = useRef<HTMLDivElement>(null);
@@ -160,17 +158,7 @@ export function Binder(props: BinderProps): ReactNode {
    */
   const create = (parentId: string, type: 'folder' | 'document', named?: string): void => {
     const title = named ?? defaultTitleOf('document', session.state.manifest.project.language);
-    const refused = type === 'document' ? newDocumentRefusalText(parentId) : undefined;
-    if (refused !== undefined) {
-      report({ text: refused, tone: 'error' });
-      return;
-    }
-    const outcome = createNode(session, parentId, type, title);
-    const id = createdNodeId(outcome);
-    if (!outcome.ok) {
-      report({ text: explain(outcome.error), tone: 'error' });
-      return;
-    }
+    const id = newNode(session, report, parentId, type, title);
     if (id === undefined) return;
     choose(id);
     if (named === undefined) onRename(id);
@@ -178,21 +166,7 @@ export function Binder(props: BinderProps): ReactNode {
 
   /** A media node (screenplay, dialogue and storyboard; media-track.md): the bus checks the kind and the parent, and the new node is renamed like any other. */
   const createMedia = (parentId: string, spec: MediaCreateSpec): void => {
-    // A comic book is made with its first page, so the page view has something to show (comics.md §3.2).
-    const outcome =
-      spec.kind === 'comic'
-        ? session.dispatch('comic.createBook', { parentId, title: spec.title, pages: 1 })
-        : session.dispatch('binder.create', {
-            parentId,
-            type: spec.type,
-            title: spec.title,
-            ...(spec.kind === undefined ? {} : { kind: spec.kind }),
-          });
-    if (!outcome.ok) {
-      report({ text: explain(outcome.error), tone: 'error' });
-      return;
-    }
-    const id = createdNodeId(outcome);
+    const id = createdId(createFromSpec(session, parentId, spec), report);
     if (id === undefined) return;
     choose(id);
     onRename(id);
@@ -200,16 +174,10 @@ export function Binder(props: BinderProps): ReactNode {
 
   const commitRename = (nodeId: string, text: string): void => {
     onRename(null);
-    const node = nodeById(state, nodeId);
-    // An empty or unchanged title is not a rename, and the command would refuse the empty one.
-    if (!node || text.length === 0 || text === node.title) return;
-    const outcome = renameNode(session, nodeId, text);
-    if (!outcome.ok) report({ text: explain(outcome.error), tone: 'error' });
+    commitTitle(session, report, nodeId, text);
   };
 
-  /* ------------------------------------------------------------------ *
-   * Drag and drop
-   * ------------------------------------------------------------------ */
+  // Drag and drop
 
   const dropAt = (event: DragEvent<HTMLElement>, node: TreeNode): { zone: DropZone; plan: DropPlan } | null => {
     if (dragging === null) return null;
@@ -228,36 +196,18 @@ export function Binder(props: BinderProps): ReactNode {
       event.preventDefault();
       event.dataTransfer.dropEffect = 'move';
     }
-    const next: Hover = {
-      nodeId: node.id,
-      zone: hit.zone,
-      refusal: hit.plan.ok ? null : hit.plan.reason,
-    };
-    setHover((previous) => (sameHover(previous, next) ? previous : next));
+    drag.offer({ nodeId: node.id, zone: hit.zone, refusal: hit.plan.ok ? null : hit.plan.reason });
   };
 
-  /**
-   * Puts one drop plan through the bus and leaves the moved node selected, so the next keystroke acts on what was dragged.
-   * The row's own drop and the tree's recovery of a drop the browser hands to the ancestor above the row both come here, so
-   * a move is dispatched exactly once.
-   */
-  const applyDrop = (moving: string, plan: AcceptedDrop, event: DragEvent<HTMLElement>): void => {
-    event.preventDefault();
-    const outcome = moveNode(session, moving, plan);
-    if (!outcome.ok) {
-      report({ text: explain(outcome.error), tone: 'error' });
-      return;
-    }
-    session.dispatch('view.setSelection', { nodeIds: [moving] });
-  };
-
+  // The row's own drop and the tree's recovery of a drop the browser hands to the ancestor above the row both end in one
+  // `dropMove`, so a move is dispatched exactly once, and the moved node stays selected.
   const onDrop = (event: DragEvent<HTMLElement>, node: TreeNode): void => {
     const hit = dropAt(event, node);
     const moving = dragging;
-    setHover(null);
-    setDragging(null);
+    drag.end();
     if (!hit || moving === null || !hit.plan.ok) return;
-    applyDrop(moving, hit.plan, event);
+    event.preventDefault();
+    dropMove(session, report, moving, hit.plan);
   };
 
   /**
@@ -271,17 +221,15 @@ export function Binder(props: BinderProps): ReactNode {
     if (event.target instanceof Element && event.target.closest('.row') !== null) return;
     const accepted = hover;
     const moving = dragging;
-    setHover(null);
-    setDragging(null);
+    drag.end();
     if (accepted === null || accepted.refusal !== null || moving === null) return;
     const plan = planDrop(state, moving, { nodeId: accepted.nodeId, zone: accepted.zone });
     if (!plan.ok) return;
-    applyDrop(moving, plan, event);
+    event.preventDefault();
+    dropMove(session, report, moving, plan);
   };
 
-  /* ------------------------------------------------------------------ *
-   * Keyboard inside the tree (ui-modules §2.5). Chords belong to the shell.
-   * ------------------------------------------------------------------ */
+  // Keyboard inside the tree (ui-modules §2.5). Chords belong to the shell.
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     if (event.target instanceof HTMLInputElement) return; // a rename field owns its keys
@@ -296,92 +244,51 @@ export function Binder(props: BinderProps): ReactNode {
     const current = index === -1 ? undefined : rows[index];
     event.preventDefault();
 
-    const step = (delta: number): void => {
-      const next = rows[index + delta];
-      if (index === -1) {
-        const first = rows[0];
-        if (first) {
-          session.dispatch('view.setSelection', { nodeIds: [first.node.id] });
-          focusRow(first.node.id);
-        }
-        return;
-      }
-      if (!next) return;
-      session.dispatch('view.setSelection', { nodeIds: [next.node.id] });
-      focusRow(next.node.id);
+    const focusOn = (nodeId: string): void => {
+      session.dispatch('view.setSelection', { nodeIds: [nodeId] });
+      focusRow(nodeId);
     };
-
-    switch (action) {
-      case 'move-down':
-        step(1);
-        return;
-      case 'move-up':
-        step(-1);
-        return;
-      case 'move-left': {
+    const step = (delta: number): void => {
+      const next = index === -1 ? rows[0] : rows[index + delta];
+      if (next) focusOn(next.node.id);
+    };
+    const movable = current !== undefined && isMovable(current.node);
+    const reorder = REORDER_STEPS[action];
+    const keys: Partial<Record<string, () => void>> = {
+      'move-down': () => step(1),
+      'move-up': () => step(-1),
+      'move-left': () => {
         if (!current) return;
         if (current.kind === 'node' && current.container && current.expanded) {
           setExpanded(session, current.node.id, false);
           return;
         }
         const parent = current.node.parentId === null ? undefined : nodeById(state, current.node.parentId);
-        if (parent && parent.type !== 'root') {
-          session.dispatch('view.setSelection', { nodeIds: [parent.id] });
-          focusRow(parent.id);
-        }
-        return;
-      }
-      case 'move-right': {
+        if (parent && parent.type !== 'root') focusOn(parent.id);
+      },
+      'move-right': () => {
         if (!current || current.kind !== 'node' || !current.container) return;
         if (!current.expanded) {
           setExpanded(session, current.node.id, true);
           return;
         }
         const first = childrenOf(state, current.node.id)[0];
-        if (first) {
-          session.dispatch('view.setSelection', { nodeIds: [first.id] });
-          focusRow(first.id);
-        }
-        return;
-      }
-      case 'rename':
-        if (current && isMovable(current.node)) onRename(current.node.id);
-        return;
-      case 'delete':
-        if (current && isMovable(current.node)) onAskDelete(current.node.id);
-        return;
-      case 'reorder-up':
-        if (current) keyboardMove(current.node.id, 'up');
-        return;
-      case 'reorder-down':
-        if (current) keyboardMove(current.node.id, 'down');
-        return;
-      case 'reparent-out':
-        if (current) keyboardMove(current.node.id, 'out');
-        return;
-      case 'reparent-in':
-        if (current) keyboardMove(current.node.id, 'in');
-        return;
-      default:
-        return;
-    }
+        if (first) focusOn(first.id);
+      },
+      rename: () => {
+        if (movable) onRename(current.node.id);
+      },
+      delete: () => {
+        if (movable) onAskDelete(current.node.id);
+      },
+    };
+    if (reorder === undefined) keys[action]?.();
+    else if (current) keyboardMove(current.node.id, reorder);
   };
 
-  /**
-   * A keyboard or menu move (ui-modules §2.5): the same plan a drop makes, dispatched as `binder.move`, with the moved row
-   * kept in focus. A move with nowhere to go says why in the status line, and changes nothing.
-   */
+  /** A keyboard or menu move, with the moved row kept in focus. */
   const keyboardMove = (nodeId: string, step: KeyboardStep): void => {
-    const plan = planKeyboardMove(state, nodeId, step);
-    if (!plan.ok) {
-      report({ text: dropRefusalText(plan.reason), tone: 'info' });
-      return;
-    }
-    const outcome = session.dispatch('binder.move', { nodeId, newParentId: plan.newParentId, index: plan.index });
-    if (!outcome.ok) {
-      report({ text: explain(outcome.error), tone: 'error' });
-      return;
-    }
+    if (!moveByKey(session, report, nodeId, step)) return;
     // The row is re-rendered in its new place after this handler returns, so the focus moves once it is there. The row is
     // found in the document rather than through the tree's ref, which a menu item built during render must not read.
     setTimeout(() => {
@@ -389,64 +296,15 @@ export function Binder(props: BinderProps): ReactNode {
     }, 0);
   };
 
-  /* ------------------------------------------------------------------ *
-   * Pickers and the context menu
-   * ------------------------------------------------------------------ */
+  // Pickers and the context menu
 
   const pickerItems = (open: Picker): MenuItem[] => {
     const node = nodeById(state, open.nodeId);
     if (!node) return [];
-    if (open.kind === 'status') {
-      return [
-        ...state.manifest.vocabulary.statuses.map((status) => ({
-          key: `status-${status.id}`,
-          label: status.name,
-          checked: node.status === status.id,
-          onSelect: () => apply(setStatus(session, node.id, status.id)),
-        })),
-        {
-          key: 'status-none',
-          label: t`No status`,
-          checked: node.status === null,
-          separatorBefore: true,
-          onSelect: () => apply(setStatus(session, node.id, null)),
-        },
-        // "+ Add" opens the vocabulary editor (ui-modules §2.2).
-        { key: 'status-add', label: t`+ Add status…`, separatorBefore: true, onSelect: () => openDialog({ kind: 'vocabulary', term: 'status' }) },
-      ];
-    }
-    if (open.kind === 'label') {
-      const labels = state.manifest.vocabulary.labels;
-      // "+ Add" opens the vocabulary editor (ui-modules §2.2). With no label yet, it is the only entry.
-      const addLabel: MenuItem = {
-        key: 'label-add',
-        label: t`+ Add label…`,
-        separatorBefore: labels.length > 0,
-        onSelect: () => openDialog({ kind: 'vocabulary', term: 'label' }),
-      };
-      if (labels.length === 0) return [addLabel];
-      return [
-        ...labels.map((label) => ({
-          key: `label-${label.id}`,
-          label: label.name,
-          checked: node.label === label.id,
-          onSelect: () => apply(setLabel(session, node.id, label.id)),
-        })),
-        {
-          key: 'label-none',
-          label: t`No label`,
-          checked: node.label === null,
-          separatorBefore: true,
-          onSelect: () => apply(setLabel(session, node.id, null)),
-        },
-        addLabel,
-      ];
-    }
+    const { statuses, labels } = state.manifest.vocabulary;
+    if (open.kind === 'status') return vocabularyItems('status', statuses, node.status, (id) => succeeded(setStatus(session, node.id, id), report), true);
+    if (open.kind === 'label') return vocabularyItems('label', labels, node.label, (id) => succeeded(setLabel(session, node.id, id), report));
     return contextItems(node);
-  };
-
-  const apply = (outcome: ReturnType<typeof setStatus>): void => {
-    if (!outcome.ok) report({ text: explain(outcome.error), tone: 'error' });
   };
 
   const contextItems = (node: TreeNode): MenuItem[] => {
@@ -553,10 +411,6 @@ export function Binder(props: BinderProps): ReactNode {
     setPicker({ kind: 'context', nodeId, anchor: { x: event.clientX, y: event.clientY } });
   };
 
-  /* ------------------------------------------------------------------ *
-   * Rendering
-   * ------------------------------------------------------------------ */
-
   const agentRules = session.agentRules();
   const agentAccessOf = (nodeId: string): 'read-only' | 'none' | null => {
     const access = accessOf(agentRules, nodeId);
@@ -624,9 +478,7 @@ export function Binder(props: BinderProps): ReactNode {
         aria-label={t`Binder`}
         className="binder-tree"
         onKeyDown={onKeyDown}
-        onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setHover(null);
-        }}
+        onDragLeave={drag.leave}
         onDrop={onTreeDrop}
       >
         {rows.map((row) => {
@@ -658,12 +510,9 @@ export function Binder(props: BinderProps): ReactNode {
               onDragStart={(event) => {
                 event.dataTransfer.effectAllowed = 'move';
                 event.dataTransfer.setData('text/plain', row.node.id);
-                setDragging(row.node.id);
+                drag.start(row.node.id);
               }}
-              onDragEnd={() => {
-                setDragging(null);
-                setHover(null);
-              }}
+              onDragEnd={drag.end}
               onDragOver={(event) => onDragOver(event, row.node)}
               onDrop={(event) => onDrop(event, row.node)}
             />
@@ -737,9 +586,13 @@ export function Binder(props: BinderProps): ReactNode {
   );
 }
 
-function sameHover(a: Hover | null, b: Hover): boolean {
-  return a !== null && a.nodeId === b.nodeId && a.zone === b.zone && a.refusal === b.refusal;
-}
+/** The tree's reorder keys, as the step each one moves the row by. */
+const REORDER_STEPS: Partial<Record<string, KeyboardStep>> = {
+  'reorder-up': 'up',
+  'reorder-down': 'down',
+  'reparent-out': 'out',
+  'reparent-in': 'in',
+};
 
 /** "1 item" or "3 items" — the count a folder or section shows beside its name. */
 function itemsLabel(count: number): string {
@@ -811,11 +664,7 @@ function BinderRowView(props: RowViewProps): ReactNode {
           {title}
         </span>
         <span className="row-meta">
-          {props.agentAccess === null ? null : (
-            <span className="row-agent" data-agent-access={props.agentAccess}>
-              <span aria-hidden="true">{props.agentAccess === 'none' ? '◌' : '▭'}</span> {accessMarker(props.agentAccess)}
-            </span>
-          )}
+          <AgentMarker access={props.agentAccess} />
           {itemsLabel(childrenOf(state, node.id).length)}
         </span>
         <RowActions title={title} onActions={props.onActions} />
@@ -912,11 +761,7 @@ function BinderRowView(props: RowViewProps): ReactNode {
             {vocabLabel?.name ?? t`Unknown label`}
           </button>
         ) : null}
-        {props.agentAccess === null ? null : (
-          <span className="row-agent" data-agent-access={props.agentAccess}>
-            <span aria-hidden="true">{props.agentAccess === 'none' ? '◌' : '▭'}</span> {accessMarker(props.agentAccess)}
-          </span>
-        )}
+        <AgentMarker access={props.agentAccess} />
         {/* A part's role is in words, inside the row's name, so a screen reader hears "Part One, Part" and not only its level. */}
         {row.role === 'part' ? <span className="row-role"><Trans>Part</Trans></span> : null}
         {node.excludeFromCompile === true ? <span className="row-role"><Trans>Excluded from compile</Trans></span> : null}
@@ -925,6 +770,16 @@ function BinderRowView(props: RowViewProps): ReactNode {
       </span>
       <RowActions title={node.title} onActions={props.onActions} />
     </div>
+  );
+}
+
+/** How far the agent may go here, when a rule limits it. */
+function AgentMarker({ access }: { access: 'read-only' | 'none' | null }): ReactNode {
+  if (access === null) return null;
+  return (
+    <span className="row-agent" data-agent-access={access}>
+      <span aria-hidden="true">{access === 'none' ? '◌' : '▭'}</span> {accessMarker(access)}
+    </span>
   );
 }
 

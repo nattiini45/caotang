@@ -1,9 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { I18nProvider } from '@lingui/react';
-import { i18n } from '@lingui/core';
 import { RestoreResult } from '../src/components/RestoreResult.js';
 import { activateCatalogue, activateEnglish } from '../src/i18n/runtime.js';
+import { renderMarkup } from './support/dom.js';
 
 afterEach(activateEnglish);
 
@@ -13,7 +11,7 @@ for (const locale of ['en', 'de'] as const) {
       it(`${locale} keeps the original summary and separates ${restoration ?? 'confirmation'} copy from its punctuation: ${summary}`, async () => {
         if (locale === 'en') activateEnglish();
         else await activateCatalogue(locale);
-        const html = renderToStaticMarkup(<I18nProvider i18n={i18n}><RestoreResult summary={summary} restoration={restoration} /></I18nProvider>);
+        const html = renderMarkup(<RestoreResult summary={summary} restoration={restoration} />);
         expect(html).toContain(`${locale === 'de' ? 'Ursprüngliches Ergebnis' : 'Original result'}: <bdi dir="auto">${summary}</bdi>`);
         expect(html.endsWith('</bdi>')).toBe(true);
         expect(html).not.toContain('..');

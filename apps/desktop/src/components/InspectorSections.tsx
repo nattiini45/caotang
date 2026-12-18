@@ -5,7 +5,7 @@ import { Trans } from '@lingui/react/macro';
 import { DAY_OFFSET_LIMIT, SCENE_STYLES, STORY_PARTS, THREAD_ID_LIMIT, THREAD_NOTE_LIMIT, TIMELINE_MODES, isDayOffset, type DeclaredStoryPart, type KnowledgeLinkRecord, type ScenePatch, type SceneThread } from '@caotang/bus';
 import { isolate } from '@caotang/i18n';
 import type { CodexEntry, TreeNode } from '@caotang/store';
-import { attachEntry, explain, setPublish, setSceneStyle } from './actions.js';
+import { attachEntry, setPublish, setSceneStyle, succeeded } from './actions.js';
 import { afterCandidates, dayLabel, dialogueContainerChoices, inheritedStoryPart, inheritedStoryPartOf, modeLabel, povCandidates, sceneMetaOf, storyPartLabel } from '../app/findings-model.js';
 import { characterCandidates, pairWords } from '../app/knowledge-model.js';
 import { accessibleText } from '../i18n/accessible-text.js';
@@ -28,10 +28,7 @@ export function SceneStyleSection({ session, node }: { session: ProjectSession; 
     <section className="inspector-section" aria-label={t`Export style`} data-testid="scene-style">
       <label className="scene-field">
         <span className="field-label"><Trans>Export style</Trans></span>
-        <select aria-label={t`Export style`} value={stored} onChange={(event) => {
-          const outcome = setSceneStyle(session, node.id, event.target.value);
-          if (!outcome.ok) report({ text: explain(outcome.error), tone: 'error' });
-        }}>
+        <select aria-label={t`Export style`} value={stored} onChange={(event) => succeeded(setSceneStyle(session, node.id, event.target.value), report)}>
           {known ? null : <option value={stored} disabled>{t`${{ style: isolate(stored) }} (unknown, exported as Normal)`}</option>}
           {SCENE_STYLES.map((style) => <option key={style} value={style}>{style === 'normal' ? t`Normal` : t`Section`}</option>)}
         </select>
@@ -54,14 +51,8 @@ export function CodexSection({ session, node, onOpenCodex }: {
   const available = entries.filter((entry) => !entry.attachments.includes(node.id)).sort(byNameOf(session.state.manifest.project.language));
   const mentions = node.type === 'document' ? entries.map((entry) => ({ entry, count: session.mentions.countsIn(session.state, node.id, entries).get(entry.id) ?? 0 })).filter((row) => row.count > 0) : [];
   const lang = session.state.manifest.project.language;
-  const attach = (entry: CodexEntry): void => {
-    const outcome = attachEntry(session, entry.id, [node.id], []);
-    if (!outcome.ok) report({ text: explain(outcome.error), tone: 'error' });
-  };
-  const detach = (entry: CodexEntry): void => {
-    const outcome = attachEntry(session, entry.id, [], [node.id]);
-    if (!outcome.ok) report({ text: explain(outcome.error), tone: 'error' });
-  };
+  const attach = (entry: CodexEntry): void => void succeeded(attachEntry(session, entry.id, [node.id], []), report);
+  const detach = (entry: CodexEntry): void => void succeeded(attachEntry(session, entry.id, [], [node.id]), report);
   const kind = node.type;
   return (
     <section className="inspector-section codex-section" aria-labelledby="inspector-codex-label" data-testid="inspector-codex">
@@ -122,10 +113,7 @@ export function SceneMetaSection({ session, node }: { session: ProjectSession; n
   const afterTitles = (meta.after ?? []).map((id) => ({ id, title: documents.find((doc) => doc.id === id)?.title ?? t`a document that is gone` }));
   const expected = (meta.expectedPresent ?? []).map((id) => ({ id, name: entries.find((entry) => entry.id === id)?.name ?? t`an entry that is gone` }));
   const dialogue = dialogueContainerChoices(session.state, meta.dialogueContainer);
-  const apply = (patch: ScenePatch): void => {
-    const outcome = session.dispatch('coherence.setSceneMeta', { docId: node.id, patch });
-    if (!outcome.ok) report({ text: explain(outcome.error), tone: 'error' });
-  };
+  const apply = (patch: ScenePatch): void => void succeeded(session.dispatch('coherence.setSceneMeta', { docId: node.id, patch }), report);
   return (
     <details className="inspector-section scene-meta" data-testid="scene-meta">
       <summary className="field-label"><Trans>Scene declarations</Trans></summary>
@@ -292,10 +280,6 @@ function ThreadsEditor({ threads, documents, apply }: {
   );
 }
 
-/**
- * A whole-number field. A day may be negative, within the one limit the patch and the file share (coherence.md §5.2.2); a
- * duration is zero or more. An entry the rule would refuse is put back, never sent.
- */
 /** The line under the day field (coherence.md §8): what day 0 is while none is declared, else the day as the writer reads it. */
 function dayOffsetNote(day: number | undefined): string {
   if (day === undefined) return t`Day 0 is the story’s reference day. Use a minus sign for days before it, such as a prologue.`;
@@ -305,6 +289,10 @@ function dayOffsetNote(day: number | undefined): string {
     : t({ message: `${reading}.`, comment: 'The value is a day reading such as “Day 3”.' });
 }
 
+/**
+ * A whole-number field. A day may be negative, within the one limit the patch and the file share (coherence.md §5.2.2); a
+ * duration is zero or more. An entry the rule would refuse is put back, never sent.
+ */
 function NumberField({ label, value, signed = false, onCommit }: {
   label: string;
   value: number | undefined;
@@ -336,7 +324,7 @@ function NumberField({ label, value, signed = false, onCommit }: {
  * The Story part select (coherence.md §5.2.2). "Inherit" writes `null` and names the part it returns to; "Main story" is a
  * declaration of its own, so it overrides a prologue or epilogue folder above without moving the node.
  */
-export function StoryPartSelect({ session, node }: { session: ProjectSession; node: TreeNode }): ReactNode {
+function StoryPartSelect({ session, node }: { session: ProjectSession; node: TreeNode }): ReactNode {
   useSession(session);
   useLingui();
   const report = useReport();
@@ -352,8 +340,7 @@ export function StoryPartSelect({ session, node }: { session: ProjectSession; no
         : value === 'main'
           ? { storyPart: null, mainStory: true }
           : { storyPart: value as DeclaredStoryPart, mainStory: null };
-    const outcome = session.dispatch('coherence.setSceneMeta', { docId: node.id, patch });
-    if (!outcome.ok) report({ text: explain(outcome.error), tone: 'error' });
+    succeeded(session.dispatch('coherence.setSceneMeta', { docId: node.id, patch }), report);
   };
   const coveredBy = declared === undefined ? inheritedStoryPart(session.state, file, node.id) : undefined;
   return (
@@ -446,66 +433,46 @@ export function PublishSection({ session, node }: { session: ProjectSession; nod
       <h3 className="field-label">
         <Trans>Publishing</Trans>
       </h3>
-      <PublishField
-        session={session}
-        node={node}
-        field="slug"
-        label={t`Slug`}
-        placeholder={t`The address segment`}
-        stored={typeof publish['slug'] === 'string' ? (publish['slug'] as string) : ''}
-      />
-      <PublishField
-        session={session}
-        node={node}
-        field="publishedAt"
-        label={t`Publish date`}
-        placeholder={t`2026-11-15T12:00:00Z`}
-        stored={typeof publish['publishedAt'] === 'string' ? (publish['publishedAt'] as string) : ''}
-      />
-      <PublishField
-        session={session}
-        node={node}
-        field="tags"
-        label={t`Tags`}
-        placeholder={t`A comma-separated list`}
-        stored={publishTagsOf(publish).join(', ')}
-        commit={(text) => {
-          const tags = text
-            .split(',')
-            .map((tag) => tag.trim())
-            .filter((tag) => tag !== '');
-          return tags.length > 0 ? tags : null;
-        }}
-      />
-      <PublishField
-        session={session}
-        node={node}
-        field="canonical"
-        label={t`Canonical address`}
-        placeholder={t`https://example.com/post`}
-        stored={typeof publish['canonical'] === 'string' ? (publish['canonical'] as string) : ''}
-      />
-      <PublishField
-        session={session}
-        node={node}
-        field="description"
-        label={t`Description`}
-        placeholder={t`The summary a feed item shows`}
-        stored={typeof publish['description'] === 'string' ? (publish['description'] as string) : ''}
-      />
-      <PublishField
-        session={session}
-        node={node}
-        field="layout"
-        label={t`Layout`}
-        placeholder={t`A template name, passed through`}
-        stored={typeof publish['layout'] === 'string' ? (publish['layout'] as string) : ''}
-      />
+      {publishFields().map(({ field, label, placeholder }) => (
+        <PublishField
+          key={field}
+          session={session}
+          node={node}
+          field={field}
+          label={label}
+          placeholder={placeholder}
+          stored={field === 'tags' ? publishTagsOf(publish).join(', ') : typeof publish[field] === 'string' ? (publish[field] as string) : ''}
+          {...(field === 'tags' ? { commit: tagsOf } : {})}
+        />
+      ))}
       <p className="field-note">
         <Trans>A document with no publish date is a draft: it compiles into a preview but stays out of a feed.</Trans>
       </p>
     </section>
   );
+}
+
+type PublishFieldName = 'slug' | 'publishedAt' | 'tags' | 'canonical' | 'description' | 'layout';
+
+/** The publish fields in the order the section shows them, read when it renders so the words follow the interface language. */
+function publishFields(): readonly { readonly field: PublishFieldName; readonly label: string; readonly placeholder: string }[] {
+  return [
+    { field: 'slug', label: t`Slug`, placeholder: t`The address segment` },
+    { field: 'publishedAt', label: t`Publish date`, placeholder: t`2026-11-15T12:00:00Z` },
+    { field: 'tags', label: t`Tags`, placeholder: t`A comma-separated list` },
+    { field: 'canonical', label: t`Canonical address`, placeholder: t`https://example.com/post` },
+    { field: 'description', label: t`Description`, placeholder: t`The summary a feed item shows` },
+    { field: 'layout', label: t`Layout`, placeholder: t`A template name, passed through` },
+  ];
+}
+
+/** The tags input takes a comma list; an empty one clears the field. */
+function tagsOf(text: string): string[] | null {
+  const tags = text
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter((tag) => tag !== '');
+  return tags.length > 0 ? tags : null;
 }
 
 /** The tags a publish record carries, as the input shows them — any non-string entries are left for the store to carry. */
@@ -525,7 +492,7 @@ function PublishField({
 }: {
   session: ProjectSession;
   node: TreeNode;
-  field: 'slug' | 'publishedAt' | 'tags' | 'canonical' | 'description' | 'layout';
+  field: PublishFieldName;
   label: string;
   placeholder: string;
   stored: string;
@@ -534,12 +501,7 @@ function PublishField({
   const report = useReport();
   const draft = useDebouncedText(stored, (text) => {
     const value = commit !== undefined ? commit(text) : text.trim() === '' ? null : text;
-    const outcome = setPublish(session, node.id, field, value);
-    if (!outcome.ok) {
-      report({ text: explain(outcome.error), tone: 'error' });
-      return false;
-    }
-    return true;
+    return succeeded(setPublish(session, node.id, field, value), report);
   });
   return (
     <label className="scene-field">
