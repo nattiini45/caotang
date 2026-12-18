@@ -64,20 +64,21 @@ The two system prefixes (`PLANNER_SYSTEM_PREFIX`, `DRAFT_SYSTEM_PREFIX`) are dup
 |---|---|
 | `src/runtime.ts` | `createHarness`: the call path, the tool gate, the port path, plan execution, external callers |
 | `src/plan.ts` | Plans: preflight, execution from a step (`from`), the shared `AskBack` envelope (six codes) |
-| `src/hooks.ts` | Hooks (hooks.md): `createHookRunner`, the four pure checks, the literal whole-word matching, and the decisions. The runtime asks it at the plan's preflight, as a call runs, and after it returns |
+| `src/hooks.ts` | Hooks (hooks.md): `createHookRunner`, the decisions, and the warnings and dead-name check for a hook's matcher. The runtime asks it at the plan's preflight, as a call runs, and after it returns |
+| `src/hooks/` | The hook's parts: `types.ts` (the hook contract, `HOOK_TEXT_CAP` and one run's record), `checks.ts` (the four pure checks and the `deny` handler, dispatched by `runCheck`), `words.ts` (`foldText`, `countWholeWord`), `prose.ts` (`WRITTEN_TEXT`, `STAGED_PROSE`, `proseOf`) |
 | `src/macro.ts` | Macros (extensibility.md §10): `checkMacro` against the registry, `expandMacro` into a `Plan`, the derived risk. A macro is the writer's, not a registry row |
 | `src/agent/preload.ts` | `PRELOAD_BY_CONTEXT`: the deferred rows a turn starts with when a dialogue container or a storyboard is open |
 | `src/agent/protocol.ts` | The two wire protocols, the reply shapes, the tool declarations, the planner's system messages, the model-facing messages |
 | `src/agent/context.ts` | `ContextPort` and the product's port over `@caotang/context`: the layers it assembles (L1–L7), the harness's own L0 role text, the turns before this one as L6, the drop reasons, the layer budgets and the prompt preview (`buildPreview`) |
 | `src/agent/drafting.ts` | Generation for the three model-backed tools and the planner's reply, streamed through the gateway, with each finish reason (and the reported completion tokens) read |
-| `src/agent/ports.ts` | `codex.read` (via `@caotang/codex`), `scene.draft`, `synopsis.fill`, `continuity.scan`, and previews |
-| `src/agent/cards.ts` | Status cards (their lifecycle), grouping, plan cards, edits, the dependency badge, the steps that have run |
+| `src/agent/ports.ts` | The port tools, as a facade over `src/agent/ports/`: `createAgentPorts` and the re-exported reads (`read-ports.ts`) and model-backed writes (`write-ports.ts`), the state checks and draft placement (`preflights.ts`), the card previews (`previews.ts`) and the shared helpers (`common.ts`) |
+| `src/agent/cards.ts` | The cards the agent panel shows, as values, as a facade over `src/agent/cards/`: the status cards' lifecycle and grouping (`status.ts`), the plan card's shapes, edits and rendered card (`plan-model.ts`, `plan-edit.ts`, `plan-card.ts`), the cost estimates (`cost.ts`) and the staged proposal's view (`staged.ts`) |
 | `src/agent/loop.ts` | `createAgentSession`: links the phase modules under `src/agent/loop/` in order and owns the trace sink |
-| `src/agent/loop/` | The loop's phases: `context.ts` (shared session state), `run.ts` (a turn, its hook continuation and resume), `turn.ts` (turn construction and the report), `converse.ts` (the planner exchange), `cards.ts` and `writes.ts` (decisions and the verify ladder), `staging.ts`, `reads.ts`, `card-run.ts`, `awaited.ts`, `plan-run.ts`, `model-call.ts`, `budget.ts`, `routing.ts`, `delegation.ts`, `status-cards.ts`, `events.ts`, `persistence.ts`, `compaction.ts`, `previews.ts`, `tools.ts`, `wire.ts`, `session.ts` (`AgentSession`) |
+| `src/agent/loop/` | The loop's phases: `context.ts` (shared session state), `run.ts` (a turn, its hook continuation and resume), `turn.ts` (turn construction and the report), `converse.ts` (the planner exchange), `cards.ts` and `writes.ts` (decisions and the verify ladder), `staging.ts`, `reads.ts`, `card-run.ts`, `awaited.ts`, `plan-run.ts`, `model-call.ts`, `budget.ts`, `routing.ts`, `delegation.ts`, `status-cards.ts`, `events.ts`, `persistence.ts`, `compaction.ts`, `previews.ts`, `tools.ts`, `wire.ts`, `session.ts` (`AgentSession`), `stop.ts` (the stop, refusal and ask-back types), `wording.ts` (the words the loop says to the writer and the model, and the checks over them), `types.ts` (the loop's public types and turn-internal shapes) |
 | `src/agent/events.ts` | The event stream (§8), the report, the trace, the checkpoint label |
-| `src/agent/trace.ts` | The agent trace (§5.2): the `caotang.trace/1` records and their schema, the in-tab store, the gateway observer and `parseTrace` |
+| `src/agent/trace.ts` | The agent trace (§5.2), as a facade over `src/agent/trace/`: the `caotang.trace/1` records and format constants (`records.ts`), the pruning caps (`cap.ts`), one row per record kind (`kinds.ts`), the `omitText` stubs (`omit.ts`), the in-tab store (`store.ts`), the gateway observer (`gateway.ts`) and `parseTrace` (`parse.ts`) |
 | `src/commands/` | Slash commands (§2): `parseSlash`, `expandTemplate` and `resolveSlash` (`slash.ts`), the nine built-ins and the plans they build (`builtins.ts`), and the document resolver (`resolver.ts`); pure, no model |
-| `src/agent/eval.ts` | The scenario format, the runner, the matchers, the undo-replay check |
+| `src/agent/eval.ts` | The eval scenario and runner, as a facade over `src/agent/eval/`: the scenario and run shapes (`scenario.ts`), the runner (`runner.ts`), the matchers (`match.ts`) and the run's checks including the undo-replay check (`expect.ts`) |
 
 ## How a turn runs
 
