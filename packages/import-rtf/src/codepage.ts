@@ -115,12 +115,6 @@ function decoderFor(label: string): Decoder | null {
   return decoder;
 }
 
-/** Whether this host can decode the code page (a Node without full ICU lacks the CJK ones). */
-export function canDecode(codePage: number): boolean {
-  const label = CODE_PAGES[codePage];
-  return label !== undefined && decoderFor(label) !== null;
-}
-
 /**
  * Bytes in a code page → text. A code page the host cannot decode is read as windows-1252, and `known` is false so the caller
  * can report it.

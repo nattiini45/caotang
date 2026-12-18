@@ -98,6 +98,9 @@ export interface ArchiveEntry {
 
 export type ArchiveResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: ImportArchiveError };
 
+const refuse = (code: ArchiveErrorCode, message: string, path?: string): ArchiveResult<never> => ({ ok: false, error: new ImportArchiveError(code, message, path) });
+const messageOf = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause));
+
 /**
  * A zip or a folder, opened. The entry list is known at once; bytes are read on demand. Nothing here throws for anything about
  * the input: a refusal is `{ ok: false, error }`.
@@ -194,12 +197,11 @@ function latin1(bytes: Uint8Array): string {
  * is the `i`-th entry its filter sees. Reads only headers; inflates nothing.
  */
 function readCentralDirectory(d: Uint8Array, maxEntries: number): ArchiveResult<CentralRecord[]> {
-  const bad = (message: string): ArchiveResult<CentralRecord[]> => ({ ok: false, error: new ImportArchiveError('not-a-zip', message) });
-  if (d.length < 22) return bad('The file is too short to be a zip');
+  if (d.length < 22) return refuse('not-a-zip', 'The file is too short to be a zip');
   let e = d.length - 22;
   while (u32(d, e) !== 0x06054b50) {
     e -= 1;
-    if (e < 0 || d.length - e > 65558) return bad('The file has no zip directory');
+    if (e < 0 || d.length - e > 65558) return refuse('not-a-zip', 'The file has no zip directory');
   }
   let count = u16(d, e + 10);
   let offset = u32(d, e + 16);
@@ -213,13 +215,13 @@ function readCentralDirectory(d: Uint8Array, maxEntries: number): ArchiveResult<
     }
   }
   if (count > maxEntries) {
-    return { ok: false, error: new ImportArchiveError('too-many-entries', `The zip holds ${count} entries, more than the ${maxEntries} this import takes`) };
+    return refuse('too-many-entries', `The zip holds ${count} entries, more than the ${maxEntries} this import takes`);
   }
   const records: CentralRecord[] = [];
   let at = offset;
   for (let i = 0; i < count; i += 1) {
     if (at + 46 > d.length || u32(d, at) !== 0x02014b50) {
-      return { ok: false, error: new ImportArchiveError('corrupt-directory', 'The zip directory is damaged: the file may be cut short') };
+      return refuse('corrupt-directory', 'The zip directory is damaged: the file may be cut short');
     }
     const flags = u16(d, at + 8);
     const method = u16(d, at + 10);
@@ -274,33 +276,43 @@ interface Kept {
   readonly index: number;
 }
 
+interface Admitted {
+  readonly kept: readonly Kept[];
+  readonly ignored: string[];
+  readonly byPath: ReadonlyMap<string, Kept>;
+}
+
 /** Applies the path, residue, duplicate and size rules to a list of candidates. Shared by the zip and the folder. */
-function admit(candidates: readonly Candidate[], limits: ArchiveLimits, checkRatio: boolean): ArchiveResult<{ kept: Kept[]; ignored: string[] }> {
-  const fail = (code: ArchiveErrorCode, message: string, path?: string): ArchiveResult<never> => ({ ok: false, error: new ImportArchiveError(code, message, path) });
-  if (candidates.length > limits.maxEntries) return fail('too-many-entries', `It holds ${candidates.length} entries, more than the ${limits.maxEntries} this import takes`);
+function admit(candidates: readonly Candidate[], limits: ArchiveLimits, checkRatio: boolean): ArchiveResult<Admitted> {
+  if (candidates.length > limits.maxEntries) return refuse('too-many-entries', `It holds ${candidates.length} entries, more than the ${limits.maxEntries} this import takes`);
   const kept: Kept[] = [];
   const ignored: string[] = [];
   const seen = new Set<string>();
   let total = 0;
   for (const [index, c] of candidates.entries()) {
     const normal = normaliseArchivePath(c.raw);
-    if ('problem' in normal) return fail('path-traversal', `It was not opened: the path ${normal.problem}`, c.raw);
+    if ('problem' in normal) return refuse('path-traversal', `It was not opened: the path ${normal.problem}`, c.raw);
     const path = normal.path;
     if (c.isDirectory || path === '' || isArchiveResidue(path)) {
       ignored.push(path === '' ? c.raw : path);
       continue;
     }
-    if (seen.has(path)) return fail('duplicate-entry', `It holds ${path} twice`, path);
+    if (seen.has(path)) return refuse('duplicate-entry', `It holds ${path} twice`, path);
     seen.add(path);
-    if (c.size > limits.maxEntryBytes) return fail('entry-too-large', `${path} is ${c.size} bytes, more than the ${limits.maxEntryBytes} one file may be`, path);
+    if (c.size > limits.maxEntryBytes) return refuse('entry-too-large', `${path} is ${c.size} bytes, more than the ${limits.maxEntryBytes} one file may be`, path);
     if (checkRatio && c.size > limits.ratioFloorBytes && c.size > c.compressedSize * limits.maxRatio) {
-      return fail('zip-bomb', `${path} would grow from ${c.compressedSize} to ${c.size} bytes, which is how a zip bomb is built`, path);
+      return refuse('zip-bomb', `${path} would grow from ${c.compressedSize} to ${c.size} bytes, which is how a zip bomb is built`, path);
     }
     total += c.size;
-    if (total > limits.maxTotalBytes) return fail('total-too-large', `Its files add up to more than ${limits.maxTotalBytes} bytes`, path);
+    if (total > limits.maxTotalBytes) return refuse('total-too-large', `Its files add up to more than ${limits.maxTotalBytes} bytes`, path);
     kept.push({ entry: { path, size: c.size, compressedSize: c.compressedSize }, index: c.archiveIndex ?? index });
   }
-  return { ok: true, value: { kept, ignored } };
+  return { ok: true, value: { kept, ignored, byPath: new Map(kept.map((k) => [k.entry.path, k])) } };
+}
+
+/** The archive over the admitted entries, read by `reader`. */
+function archiveOf(kind: ImportArchive['kind'], { kept, ignored, byPath }: Admitted, reader: Pick<ImportArchive, 'read' | 'readMany'>): ImportArchive {
+  return { kind, entries: kept.map((k) => k.entry), ignored, entry: (path) => byPath.get(path)?.entry, ...reader };
 }
 
 /**
@@ -342,7 +354,7 @@ async function loadUnzipSync(): Promise<typeof UnzipSync> {
 export async function openZip(bytes: Uint8Array, overrides?: Partial<ArchiveLimits>, include?: (path: string, size: number) => boolean): Promise<ArchiveResult<ImportArchive>> {
   const limits = limitsOf(overrides);
   if (bytes.length > limits.maxArchiveBytes) {
-    return { ok: false, error: new ImportArchiveError('archive-too-large', `The zip is ${bytes.length} bytes, more than the ${limits.maxArchiveBytes} this import takes`) };
+    return refuse('archive-too-large', `The zip is ${bytes.length} bytes, more than the ${limits.maxArchiveBytes} this import takes`);
   }
   const directory = readCentralDirectory(bytes, limits.maxEntries);
   if (!directory.ok) return directory;
@@ -360,20 +372,19 @@ export async function openZip(bytes: Uint8Array, overrides?: Partial<ArchiveLimi
     unzipSync = await loadUnzipSync();
   } catch (cause) {
     // A chunk that 404s after a redeploy, or one a policy refuses, is about the app, not the file: say so by name.
-    return { ok: false, error: new ImportArchiveError('reader-unavailable', `The unzip reader could not be loaded: ${cause instanceof Error ? cause.message : String(cause)}`) };
+    return refuse('reader-unavailable', `The unzip reader could not be loaded: ${messageOf(cause)}`);
   }
-  const byPath = new Map<string, Kept>(admitted.value.kept.map((k) => [k.entry.path, k]));
+  const { byPath } = admitted.value;
 
   const readMany = async (paths: readonly string[]): Promise<ArchiveResult<ReadonlyMap<string, Uint8Array>>> => {
     const wanted = new Map<number, string>();
     for (const path of paths) {
       const kept = byPath.get(path);
-      if (kept === undefined) return { ok: false, error: new ImportArchiveError('not-found', `The archive holds no ${path}`, path) };
-      const record = records[kept.index];
-      if (record === undefined) return { ok: false, error: new ImportArchiveError('not-found', `The archive holds no ${path}`, path) };
-      if ((record.flags & 0x1) !== 0) return { ok: false, error: new ImportArchiveError('encrypted', `${path} is encrypted`, path) };
+      const record = kept === undefined ? undefined : records[kept.index];
+      if (kept === undefined || record === undefined) return refuse('not-found', `The archive holds no ${path}`, path);
+      if ((record.flags & 0x1) !== 0) return refuse('encrypted', `${path} is encrypted`, path);
       if (record.method !== 0 && record.method !== 8) {
-        return { ok: false, error: new ImportArchiveError('unsupported-compression', `${path} is compressed with method ${record.method}, which this reader does not know`, path) };
+        return refuse('unsupported-compression', `${path} is compressed with method ${record.method}, which this reader does not know`, path);
       }
       wanted.set(kept.index, path);
     }
@@ -399,31 +410,24 @@ export async function openZip(bytes: Uint8Array, overrides?: Partial<ArchiveLimi
         },
       });
     } catch (cause) {
-      return { ok: false, error: new ImportArchiveError('corrupt-entry', `The zip could not be unpacked: ${cause instanceof Error ? cause.message : String(cause)}`) };
+      return refuse('corrupt-entry', `The zip could not be unpacked: ${messageOf(cause)}`);
     }
-    if (mismatch !== undefined) return { ok: false, error: new ImportArchiveError('corrupt-entry', `The zip directory does not match its entries at ${mismatch}`, mismatch) };
+    if (mismatch !== undefined) return refuse('corrupt-entry', `The zip directory does not match its entries at ${mismatch}`, mismatch);
     for (const path of wanted.values()) {
       const data = files[keyOf.get(path) ?? ''];
-      if (data === undefined) return { ok: false, error: new ImportArchiveError('corrupt-entry', `${path} could not be unpacked`, path) };
+      if (data === undefined) return refuse('corrupt-entry', `${path} could not be unpacked`, path);
       out.set(path, data);
     }
     return { ok: true, value: out };
   };
 
-  const archive: ImportArchive = {
-    kind: 'zip',
-    entries: admitted.value.kept.map((k) => k.entry),
-    ignored: admitted.value.ignored,
-    entry: (path) => byPath.get(path)?.entry,
-    read: async (path) => {
-      const many = await readMany([path]);
-      if (!many.ok) return many;
-      const data = many.value.get(path);
-      return data === undefined ? { ok: false, error: new ImportArchiveError('not-found', `The archive holds no ${path}`, path) } : { ok: true, value: data };
-    },
-    readMany,
+  const read = async (path: string): Promise<ArchiveResult<Uint8Array>> => {
+    const many = await readMany([path]);
+    if (!many.ok) return many;
+    const data = many.value.get(path);
+    return data === undefined ? refuse('not-found', `The archive holds no ${path}`, path) : { ok: true, value: data };
   };
-  return { ok: true, value: archive };
+  return { ok: true, value: archiveOf('zip', admitted.value, { read, readMany }) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -450,41 +454,31 @@ export function openFolder(files: readonly FolderFile[], overrides?: Partial<Arc
     false,
   );
   if (!admitted.ok) return admitted;
-  const byPath = new Map<string, Kept>(admitted.value.kept.map((k) => [k.entry.path, k]));
 
   const read = async (path: string): Promise<ArchiveResult<Uint8Array>> => {
-    const kept = byPath.get(path);
+    const kept = admitted.value.byPath.get(path);
     const file = kept === undefined ? undefined : files[kept.index];
-    if (kept === undefined || file === undefined) return { ok: false, error: new ImportArchiveError('not-found', `The folder holds no ${path}`, path) };
+    if (kept === undefined || file === undefined) return refuse('not-found', `The folder holds no ${path}`, path);
     let data: Uint8Array;
     try {
       data = await file.read();
     } catch (cause) {
-      return { ok: false, error: new ImportArchiveError('unreadable', `${path} could not be read: ${cause instanceof Error ? cause.message : String(cause)}`, path) };
+      return refuse('unreadable', `${path} could not be read: ${messageOf(cause)}`, path);
     }
     if (data.length > limits.maxEntryBytes || data.length > kept.entry.size) {
-      return { ok: false, error: new ImportArchiveError('entry-too-large', `${path} read back larger than it said it was`, path) };
+      return refuse('entry-too-large', `${path} read back larger than it said it was`, path);
     }
     return { ok: true, value: data };
   };
 
-  return {
-    ok: true,
-    value: {
-      kind: 'folder',
-      entries: admitted.value.kept.map((k) => k.entry),
-      ignored: admitted.value.ignored,
-      entry: (path) => byPath.get(path)?.entry,
-      read,
-      readMany: async (paths) => {
-        const out = new Map<string, Uint8Array>();
-        for (const path of paths) {
-          const one = await read(path);
-          if (!one.ok) return one;
-          out.set(path, one.value);
-        }
-        return { ok: true, value: out };
-      },
-    },
+  const readMany = async (paths: readonly string[]): Promise<ArchiveResult<ReadonlyMap<string, Uint8Array>>> => {
+    const out = new Map<string, Uint8Array>();
+    for (const path of paths) {
+      const one = await read(path);
+      if (!one.ok) return one;
+      out.set(path, one.value);
+    }
+    return { ok: true, value: out };
   };
+  return { ok: true, value: archiveOf('folder', admitted.value, { read, readMany }) };
 }

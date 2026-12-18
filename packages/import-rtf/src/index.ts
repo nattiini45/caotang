@@ -8,6 +8,4 @@ export { RTF_LIMITS, RtfReadError, readRtf } from './rtf.js';
 export type { RtfdReadResult } from './rtfd.js';
 export { readRtfd, rtfdTextPath } from './rtfd.js';
 export { scanPartsOf } from './scan.js';
-export { canDecode, decodeCodePage } from './codepage.js';
-export { isSafeLinkTarget } from './markdown.js';
 export type * from './model.js';

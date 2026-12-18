@@ -148,7 +148,13 @@ const KO_CHAPTER_RE = /^제\s*([0-9]+)\s*장/u;
 const KO_PART_RE = /^제\s*([0-9]+)\s*부/u;
 const NUMBER_ONLY_RE = /^[\s—–-]*([0-9]{1,3}|[IVXLCDM]{1,7})[.)]?[\s—–-]*$/u;
 const SPECIAL_RE = new RegExp(`^(${SPECIAL_WORDS})`, 'iu');
-const CJK_SPECIAL_RE = /^(序章|序幕|楔子|引子|尾声|尾聲|终章|終章|间章|間章)/u;
+/** The CJK words that name a story part, and the part each names. */
+const CJK_SPECIAL: ReadonlyMap<string, SpecialKind> = new Map([
+  ...['序章', '序幕', '楔子', '引子'].map((w): [string, SpecialKind] => [w, 'prologue']),
+  ...['尾声', '尾聲', '终章', '終章'].map((w): [string, SpecialKind] => [w, 'epilogue']),
+  ...['间章', '間章'].map((w): [string, SpecialKind] => [w, 'interlude']),
+]);
+const CJK_SPECIAL_RE = new RegExp(`^(${[...CJK_SPECIAL.keys()].join('|')})`, 'u');
 
 /** Characters between a chapter number and its title. */
 const TAIL_SEPARATORS = new Set([...' \t\n\r\u00a0\u3000.:–—-)：、·']);
@@ -186,15 +192,27 @@ export interface PatternMatch {
   rest: string;
 }
 
+/** Families whose word may stand alone or before its number ("Chapter", "Part II"). */
+const WORD_FAMILIES: readonly (readonly [PatternFamily, RegExp])[] = [
+  ['chapter-word', CHAPTER_RE],
+  ['part-word', PART_RE],
+];
+
+/** Families that always carry a number ("1. Kapitel", "第一章", "제 1 장"). */
+const NUMBERED_FAMILIES: readonly (readonly [PatternFamily, RegExp])[] = [
+  ['chapter-word', DE_CHAPTER_RE],
+  ['part-word', DE_PART_RE],
+  ['cjk-chapter', CJK_CHAPTER_RE],
+  ['cjk-part', CJK_PART_RE],
+  ['korean-chapter', KO_CHAPTER_RE],
+  ['korean-part', KO_PART_RE],
+];
+
 /** The chapter-pattern family a line belongs to, or null. Prologue/epilogue/interlude lines are `specialOf`, not a family. */
 export function matchFamily(text: string): PatternMatch | null {
   const t = text.trim();
   if (!t) return null;
-  const words: [PatternFamily, RegExp][] = [
-    ['chapter-word', CHAPTER_RE],
-    ['part-word', PART_RE],
-  ];
-  for (const [family, re] of words) {
+  for (const [family, re] of WORD_FAMILIES) {
     const m = re.exec(t);
     if (!m) continue;
     const after = t.slice(m[0].length);
@@ -202,15 +220,7 @@ export function matchFamily(text: string): PatternMatch | null {
     const rest = tailOf(after);
     if (rest !== null) return { family, rest };
   }
-  const numbered: [PatternFamily, RegExp][] = [
-    ['chapter-word', DE_CHAPTER_RE],
-    ['part-word', DE_PART_RE],
-    ['cjk-chapter', CJK_CHAPTER_RE],
-    ['cjk-part', CJK_PART_RE],
-    ['korean-chapter', KO_CHAPTER_RE],
-    ['korean-part', KO_PART_RE],
-  ];
-  for (const [family, re] of numbered) {
+  for (const [family, re] of NUMBERED_FAMILIES) {
     const m = re.exec(t);
     if (m) return { family, num: m[1] ?? '', rest: restAfter(t.slice(m[0].length)) };
   }
@@ -233,13 +243,7 @@ export function specialOf(text: string): SpecialKind | null {
     return 'interlude';
   }
   const c = CJK_SPECIAL_RE.exec(t);
-  if (c) {
-    const w = c[1] ?? '';
-    if (w === '序章' || w === '序幕' || w === '楔子' || w === '引子') return 'prologue';
-    if (w === '间章' || w === '間章') return 'interlude';
-    return 'epilogue';
-  }
-  return null;
+  return c ? (CJK_SPECIAL.get(c[1] ?? '') ?? null) : null;
 }
 
 /** §3 Step E: "Chapter 3: The Landing" → "The Landing"; returns the title unchanged when nothing would be left. */
