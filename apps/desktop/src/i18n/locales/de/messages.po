@@ -403,22 +403,22 @@ msgid "“{summary}” could not be undone in full. The rest of its group is kep
 msgstr "„{summary}“ konnte nicht vollständig rückgängig gemacht werden. Der Rest seiner Gruppe bleibt für einen weiteren Versuch erhalten."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "“{text}” comes at {count} page breaks. It may be a running header; it stays in the text."
 msgstr "„{text}“ steht an {count} Seitenumbrüchen. Es kann eine Kopfzeile sein; es bleibt im Text."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "“{title}” ({words} words) is back matter and goes into the manuscript."
 msgstr "„{title}“ ({words} Wörter) ist Anhang und kommt ins Manuskript."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "“{title}” ({words} words) is back matter and goes to Research."
 msgstr "„{title}“ ({words} Wörter) ist Anhang und kommt in die Recherche."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "“{title}” ({words} words) is back matter and is left out."
 msgstr "„{title}“ ({words} Wörter) ist Anhang und wird weggelassen."
 
@@ -443,7 +443,7 @@ msgid "“{title}” has no usable @tag, so it is a Research document instead of
 msgstr "„{title}“ hat keine nutzbare @tag-Angabe, daher wird es statt eines Kodex-Eintrags ein Recherche-Dokument."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "“{title}” is {words} words long. Check that no chapter heading was missed."
 msgstr "„{title}“ ist {words} Wörter lang. Prüfen Sie, ob keine Kapitelüberschrift übersehen wurde."
 
@@ -488,7 +488,7 @@ msgid "“{title}” is read only for the agent{tools}"
 msgstr "„{title}“ ist für den Agenten nur lesbar{tools}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "“{title}” is short: {words} words."
 msgstr "„{title}“ ist kurz: {words} Wörter."
 
@@ -516,7 +516,7 @@ msgid "“{title}” names no readable UTF-8 document file, so it is empty."
 msgstr "„{title}“ nennt keine lesbare UTF-8-Dokumentdatei und ist daher leer."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "“{title}” reads as the book’s title, so it starts no chapter."
 msgstr "„{title}“ wird als Titel des Buchs gelesen und beginnt daher kein Kapitel."
 
@@ -569,7 +569,7 @@ msgid "“Ask the AI” sends the previewed excerpt of that one file to {profile
 msgstr "„KI fragen“ sendet den in der Vorschau gezeigten Auszug genau dieser Datei an {profile}. Es wird nichts anderes gesendet, und es wird nichts geschrieben, es sei denn, Sie wählen „Konvertieren“."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "“Chapter” lines ({count})"
 msgstr "„Kapitel“-Zeilen ({count})"
 
@@ -730,7 +730,7 @@ msgid "{changed, plural, one {Tagged # picture.} other {Tagged # pictures.}}"
 msgstr "{changed, plural, one {# Bild mit Tag versehen.} other {# Bilder mit Tag versehen.}}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{chapter} · {number}"
 msgstr "{chapter} · {number}"
 
@@ -952,7 +952,7 @@ msgid "{count, plural, one {# finding} other {# findings}}"
 msgstr "{count, plural, one {# Feststellung} other {# Feststellungen}}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{count, plural, one {# footnote, comment or deletion has no place in the text and cannot be kept.} other {# footnotes, comments and deletions have no place in the text and cannot be kept.}}"
 msgstr "{count, plural, one {# Fußnote, Kommentar oder Löschung hat keinen Platz im Text und kann nicht übernommen werden.} other {# Fußnoten, Kommentare und Löschungen haben keinen Platz im Text und können nicht übernommen werden.}}"
 
@@ -1042,7 +1042,7 @@ msgid "{count, plural, one {# row has} other {# rows have}} a different number o
 msgstr "{count, plural, one {# Zeile hat} other {# Zeilen haben}} eine andere Zellenzahl als die erste Zeile."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{count, plural, one {# run of empty lines may mark a scene break: Scenes at offers it.} other {# runs of empty lines may mark scene breaks: Scenes at offers them.}}"
 msgstr "{count, plural, one {# Folge leerer Zeilen kann einen Szenenwechsel markieren: „Szenen bei“ bietet sie an.} other {# Folgen leerer Zeilen können Szenenwechsel markieren: „Szenen bei“ bietet sie an.}}"
 
@@ -1067,12 +1067,12 @@ msgid "{count, plural, one {# suggestion} other {# suggestions}}"
 msgstr "{count, plural, one {# Vorschlag} other {# Vorschläge}}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{count, plural, one {# table was kept as prose.} other {# tables were kept as prose.}}"
 msgstr "{count, plural, one {# Tabelle wurde als Fließtext übernommen.} other {# Tabellen wurden als Fließtext übernommen.}}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{count, plural, one {# task-list item was kept as prose.} other {# task-list items were kept as prose.}}"
 msgstr "{count, plural, one {# Aufgabenlisteneintrag wurde als Fließtext übernommen.} other {# Aufgabenlisteneinträge wurden als Fließtext übernommen.}}"
 
@@ -1949,17 +1949,17 @@ msgid "{label}+{first} to {last}"
 msgstr "{label}+{first} bis {last}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{lines, plural, one {# empty line} other {# empty lines}}"
 msgstr "{lines, plural, one {# leere Zeile} other {# leere Zeilen}}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{lines, plural, one {A table of contents (# line) is left out.} other {A table of contents (# lines) is left out.}}"
 msgstr "{lines, plural, one {Ein Inhaltsverzeichnis (# Zeile) wird weggelassen.} other {Ein Inhaltsverzeichnis (# Zeilen) wird weggelassen.}}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{lines, plural, one {Leave it out (# line)} other {Leave it out (# lines)}}"
 msgstr "{lines, plural, one {Weglassen (# Zeile)} other {Weglassen (# Zeilen)}}"
 
@@ -2322,7 +2322,7 @@ msgid "{partCount, plural, one {# part} other {# parts}}"
 msgstr "{partCount, plural, one {# Teil} other {# Teile}}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{parts, plural, one {# part has no folder: each of its chapters keeps it in its keywords.} other {# parts have no folder: each chapter keeps its part in its keywords.}}"
 msgstr "{parts, plural, one {# Teil hat keinen Ordner: Jedes seiner Kapitel behält ihn in seinen Stichwörtern.} other {# Teile haben keinen Ordner: Jedes Kapitel behält seinen Teil in seinen Stichwörtern.}}"
 
@@ -2513,7 +2513,7 @@ msgid "{researchCount, plural, one {# plot, timeline or other note became a Rese
 msgstr "{researchCount, plural, one {# Plot-, Zeitstrahl- oder andere Notiz wurde ein Recherche-Dokument} other {# Plot-, Zeitstrahl- und andere Notizen wurden Recherche-Dokumente}}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{rest, plural, one {one other picture} other {# more pictures}}"
 msgstr "{rest, plural, one {ein weiteres Bild} other {# weitere Bilder}}"
 
@@ -2853,42 +2853,42 @@ msgid "{targetCount, plural, one {# document word target stays out in this versi
 msgstr "{targetCount, plural, one {# Dokument-Wortziel bleibt in dieser Version ausgelassen} other {# Dokument-Wortziele bleiben in dieser Version ausgelassen}}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{targets} are larger than a picture may be (16 MB and 50 megapixels), so they are not imported; the words beside each picture are kept."
 msgstr "{targets} überschreiten die Grenzen für Bilder (16 MB und 50 Megapixel) und werden daher nicht importiert; die Wörter neben den Bildern bleiben erhalten."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{targets} are not PNG, JPEG or WebP pictures, so they are not imported; the words beside each picture are kept."
 msgstr "{targets} sind keine PNG-, JPEG- oder WebP-Bilder und werden daher nicht importiert; die Wörter neben den Bildern bleiben erhalten."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{targets} are on the internet and are not downloaded; the words beside each picture are kept."
 msgstr "{targets} liegen im Internet und werden nicht heruntergeladen; die Wörter neben den Bildern bleiben erhalten."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{targets} could not be read from the file; the words beside each picture are kept."
 msgstr "{targets} konnten aus der Datei nicht gelesen werden; die Wörter neben den Bildern bleiben erhalten."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{targets} could not be read from the file; the words beside the picture are kept."
 msgstr "{targets} konnte aus der Datei nicht gelesen werden; die Wörter neben dem Bild bleiben erhalten."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{targets} is larger than a picture may be (16 MB and 50 megapixels), so it is not imported; the words beside the picture are kept."
 msgstr "{targets} überschreitet die Grenzen für ein Bild (16 MB und 50 Megapixel) und wird daher nicht importiert; die Wörter neben dem Bild bleiben erhalten."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{targets} is not a PNG, JPEG or WebP picture, so it is not imported; the words beside the picture are kept."
 msgstr "{targets} ist kein PNG-, JPEG- oder WebP-Bild und wird daher nicht importiert; die Wörter neben dem Bild bleiben erhalten."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "{targets} is on the internet and is not downloaded; the words beside the picture are kept."
 msgstr "{targets} liegt im Internet und wird nicht heruntergeladen; die Wörter neben dem Bild bleiben erhalten."
 
@@ -3212,7 +3212,7 @@ msgid "{wpm} wpm"
 msgstr "{wpm} wpm"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "**Deleted:** {text}"
 msgstr "**Gelöscht:** {text}"
 
@@ -3340,32 +3340,32 @@ msgid "2026-11-15T12:00:00Z"
 msgstr "2026-11-15T12:00:00Z"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "a “Chapter” line"
 msgstr "eine „Kapitel“-Zeile"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "a “Part” line"
 msgstr "eine „Teil“-Zeile"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "a “제 N 부” line"
 msgstr "eine „제 N 부“-Zeile"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "a “제 N 장” line"
 msgstr "eine „제 N 장“-Zeile"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "a “第…部” line"
 msgstr "eine „第…部“-Zeile"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "a “第…章” line"
 msgstr "eine „第…章“-Zeile"
 
@@ -3482,7 +3482,7 @@ msgid "A comment is text that a formatted view would hide. It is shown below as 
 msgstr "Ein Kommentar ist Text, den eine formatierte Ansicht ausblenden würde. Er wird unten so angezeigt, wie er geschrieben wurde."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "A comment was not kept."
 msgstr "Ein Kommentar wurde nicht behalten."
 
@@ -3585,7 +3585,7 @@ msgid "A field of “{title}” is too long; text after {value} characters is le
 msgstr "Ein Feld von „{title}“ ist zu lang; Text nach {value} Zeichen wird ausgelassen."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "A field was kept as its text."
 msgstr "Ein Feld wurde als sein Text behalten."
 
@@ -3595,7 +3595,7 @@ msgid "A Final Draft file becomes screenplay scenes under its sections, with its
 msgstr "Aus einer Final-Draft-Datei werden Drehbuchszenen unter ihren Abschnitten; ihre Figuren und Orte werden als optionale Kodexeinträge angeboten."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "A folder for each part"
 msgstr "Ein Ordner je Teil"
 
@@ -3619,7 +3619,7 @@ msgid "A footnote can’t be added here. Put the caret in the text, outside a no
 msgstr "Hier kann keine Fußnote eingefügt werden. Setzen Sie die Einfügemarke in den Text, außerhalb einer Anmerkung, und versuchen Sie es erneut."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "A footnote was not kept."
 msgstr "Eine Fußnote wurde nicht behalten."
 
@@ -3750,7 +3750,7 @@ msgid "A new comic script is made from the panels and balloons on this book's pa
 msgstr "Ein neues Comic-Skript wird aus den Panels und Sprechblasen auf den Seiten dieses Buches erstellt und mit dem Buch verknüpft. Bilder werden nie in es hineinkopiert."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "a new file “{unit}”"
 msgstr "eine neue Datei „{unit}“"
 
@@ -3779,7 +3779,7 @@ msgid "A number could not be read in row {line}: {value}."
 msgstr "Eine Zahl in Zeile {line} konnte nicht gelesen werden: {value}."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "a number line"
 msgstr "eine Zahlenzeile"
 
@@ -3799,7 +3799,7 @@ msgid "a period before the milliseconds, which WebVTT writes and SRT does not; r
 msgstr "ein Punkt vor den Millisekunden, wie WebVTT ihn schreibt und SRT nicht; wird trotzdem gelesen. Zuerst: {sample}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "A picture could not be read."
 msgstr "Ein Bild konnte nicht gelesen werden."
 
@@ -3843,7 +3843,7 @@ msgid "A project keeps at most {TASKS_LIMIT} tasks."
 msgstr "Ein Projekt behält höchstens {TASKS_LIMIT} Aufgaben."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "a prologue or epilogue line"
 msgstr "eine Prolog- oder Epilogzeile"
 
@@ -4015,7 +4015,7 @@ msgid "A tab stopped because another tab saved newer text for this project."
 msgstr "Ein Tab wurde gestoppt, weil ein anderer Tab neueren Text für dieses Projekt gespeichert hat."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "A table became paragraphs."
 msgstr "Eine Tabelle wurde zu Absätzen."
 
@@ -4030,7 +4030,7 @@ msgid "A template name, passed through"
 msgstr "Ein Vorlagenname, unverändert übernommen"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "A text box was kept as text."
 msgstr "Ein Textfeld wurde als Text behalten."
 
@@ -4055,7 +4055,7 @@ msgid "A title with spaces goes in quotes. Start a request with // to send a sla
 msgstr "Ein Titel mit Leerzeichen gehört in Anführungszeichen. Beginnen Sie eine Anfrage mit //, um einen Schrägstrich als Text zu senden."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "A tracked change was not kept."
 msgstr "Eine nachverfolgte Änderung wurde nicht behalten."
 
@@ -4735,17 +4735,17 @@ msgid "An AV speaker matches no codex entry"
 msgstr "Ein AV-Sprecher passt zu keinem Kodex-Eintrag"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "An embedded object was not kept."
 msgstr "Ein eingebettetes Objekt wurde nicht behalten."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "an embedded picture"
 msgstr "ein eingebettetes Bild"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "An embedded picture"
 msgstr "Ein eingebettetes Bild"
 
@@ -4760,7 +4760,7 @@ msgid "an entry that is gone"
 msgstr "ein Eintrag, der entfernt wurde"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "An equation was kept as text."
 msgstr "Eine Formel wurde als Text behalten."
 
@@ -5251,38 +5251,38 @@ msgstr "Autorität"
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/components/AgentMemory.tsx
 #: apps/desktop/src/components/CompactionActivity.tsx
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Automatic"
 msgstr "Automatisch"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Automatic: “Chapter” lines"
 msgstr "Automatisch: „Kapitel“-Zeilen"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Automatic: each file"
 msgstr "Automatisch: jede Datei"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Automatic: Heading {level}"
 msgstr "Automatisch: Überschrift {level}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Automatic: none found"
 msgstr "Automatisch: keine gefunden"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Automatic: page breaks"
 msgstr "Automatisch: Seitenumbrüche"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Automatic: style “{name}”"
 msgstr "Automatisch: Formatvorlage „{name}“"
 
@@ -5307,12 +5307,12 @@ msgstr "Zurück"
 #. Interpolated values: file is the imported file name; reason is the import failure message
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/preview-panes.tsx
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "back matter"
 msgstr "Anhang"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Back matter"
 msgstr "Anhang"
 
@@ -5409,7 +5409,7 @@ msgid "Bear tags"
 msgstr "Bear-Stichwörter"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Before chapter 1"
 msgstr "Vor Kapitel 1"
 
@@ -5549,17 +5549,17 @@ msgid "Branching, with a graph"
 msgstr "Verzweigt, mit Graph"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Break lines and Heading {level} ({count})"
 msgstr "Trennzeilen und Überschrift {level} ({count})"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Break lines and two or more empty lines ({count})"
 msgstr "Trennzeilen und zwei oder mehr leere Zeilen ({count})"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Break lines only ({count})"
 msgstr "Nur Trennzeilen ({count})"
 
@@ -6112,22 +6112,22 @@ msgid "Chapter"
 msgstr "Kapitel"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Chapter {expected} was expected at “{title}”, which says {found}."
 msgstr "Bei „{title}“ wurde Kapitel {expected} erwartet, dort steht aber {found}."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Chapter {number}"
 msgstr "Kapitel {number}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Chapters are found by more than one kind of line: {families}."
 msgstr "Kapitel werden an mehr als einer Art von Zeile erkannt: {families}."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Chapters at"
 msgstr "Kapitel bei"
 
@@ -8134,7 +8134,7 @@ msgid "Each choice and divert gets a stable id, so a later import can find the s
 msgstr "Jede Wahl und jede Verzweigung erhält eine stabile ID, damit ein späterer Import dieselbe Zeile wiederfindet."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Each file ({count})"
 msgstr "Jede Datei ({count})"
 
@@ -9248,7 +9248,7 @@ msgid "Follows these scenes"
 msgstr "Folgt diesen Szenen"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Footnote {label}"
 msgstr "Fußnote {label}"
 
@@ -9270,7 +9270,7 @@ msgid "Footnote without a marker"
 msgstr "Fußnote ohne Zeichen"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Footnotes, comments and deletions with no place in the text ({count}) are kept under “Unreferenced notes” in the notes of “{title}”."
 msgstr "Fußnoten, Kommentare und Löschungen ohne Platz im Text ({count}) werden unter „Nicht verknüpfte Anmerkungen“ in den Notizen von „{title}“ aufbewahrt."
 
@@ -9355,7 +9355,7 @@ msgid "Formatted script"
 msgstr "Formatiertes Drehbuch"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Formatting was not kept."
 msgstr "Formatierung wurde nicht behalten."
 
@@ -9592,12 +9592,12 @@ msgid "Has any of these keywords"
 msgstr "Hat eines dieser Stichwörter"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Heading {level}"
 msgstr "Überschrift {level}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Heading {level} ({count})"
 msgstr "Überschrift {level} ({count})"
 
@@ -10762,7 +10762,7 @@ msgid "Its text encoding could not be recognised. Save it as UTF-8 and import it
 msgstr "Seine Textkodierung konnte nicht erkannt werden. Speichern Sie es als UTF-8 und importieren Sie es erneut."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Join it to the chapter before"
 msgstr "Mit dem vorigen Kapitel zusammenführen"
 
@@ -10808,7 +10808,7 @@ msgid "Keep each one to {itemLimit} characters."
 msgstr "Halten Sie jeden Eintrag bei höchstens {itemLimit} Zeichen."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Keep it with the text before chapter 1"
 msgstr "Beim Text vor Kapitel 1 behalten"
 
@@ -11126,7 +11126,7 @@ msgstr "Vorerst so lassen"
 #. The captions import. Interpolated values: file (the file's name), limit, count, cues, lines, segments and seconds (numbers), sample (text from the file), encoding (an encoding's name)
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/import-preview/captions-source.ts
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Leave it out"
 msgstr "Weglassen"
 
@@ -11593,7 +11593,7 @@ msgstr "Manuell"
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/hosted-reader/reader.tsx
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Manuscript"
 msgstr "Manuskript"
 
@@ -12391,7 +12391,7 @@ msgid "No changes"
 msgstr "Keine Änderungen"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "No chapters were found, so the text is one chapter. Choose a rule under Chapters at to split it."
 msgstr "Es wurden keine Kapitel gefunden, daher ist der Text ein Kapitel. Wählen Sie unter „Kapitel bei“ eine Regel, um ihn aufzuteilen."
 
@@ -12627,7 +12627,7 @@ msgid "No other pictures"
 msgstr "Keine anderen Bilder"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "No part folders (the part in each chapter’s keywords)"
 msgstr "Keine Teil-Ordner (der Teil in den Stichwörtern jedes Kapitels)"
 
@@ -12771,7 +12771,7 @@ msgid "No scene heading yet. A heading starts with INT. or EXT."
 msgstr "Noch keine Szenenüberschrift. Eine Überschrift beginnt mit INT. oder EXT."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "No scene splits"
 msgstr "Keine Szenentrennung"
 
@@ -12954,7 +12954,7 @@ msgid "None yet. Set the filter bar, then choose Save current."
 msgstr "Noch keine. Stellen Sie die Filterleiste ein und wählen Sie dann Aktuelle speichern."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "None: one chapter"
 msgstr "Keine: ein Kapitel"
 
@@ -13295,7 +13295,7 @@ msgid "Number"
 msgstr "Zahl"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Numbered"
 msgstr "Nummeriert"
 
@@ -13819,7 +13819,7 @@ msgid "Page {number} of {count}"
 msgstr "Seite {number} von {count}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "page break"
 msgstr "Seitenumbruch"
 
@@ -13831,7 +13831,7 @@ msgid "Page break"
 msgstr "Seitenumbruch"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Page breaks ({count})"
 msgstr "Seitenumbrüche ({count})"
 
@@ -13965,7 +13965,7 @@ msgid "Participants"
 msgstr "Teilnehmende"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Parts"
 msgstr "Teile"
 
@@ -14015,7 +14015,7 @@ msgstr "Fotografien in diesem Stapel"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Picture"
 msgstr "Bild"
 
@@ -14085,7 +14085,7 @@ msgid "Picture taken off"
 msgstr "Bild abgenommen"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Picture: {text}"
 msgstr "Bild: {text}"
 
@@ -14111,7 +14111,7 @@ msgid "Pictures"
 msgstr "Bilder"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Pictures are left out: Import pictures is off."
 msgstr "Bilder werden weggelassen: „Bilder importieren“ ist aus."
 
@@ -15685,7 +15685,7 @@ msgstr "Für den Abschluss erforderlich. Ein negatives Prüfurteil kann zu einem
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/hosted-reader/reader.tsx
 #: apps/desktop/src/import-preview/scrivener-source.ts
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Research"
 msgstr "Recherche"
 
@@ -16673,7 +16673,7 @@ msgid "Scene"
 msgstr "Szene"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "scene break “{marker}”"
 msgstr "Szenenwechsel „{marker}“"
 
@@ -16725,7 +16725,7 @@ msgid "Scenes and folders"
 msgstr "Szenen und Ordner"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Scenes at"
 msgstr "Szenen bei"
 
@@ -17625,7 +17625,7 @@ msgid "Some text did not fit the budget and is left out of the prompt: the longe
 msgstr "Ein Teil des Textes passte nicht ins Budget und fehlt im Prompt: Die längsten Passagen werden gekürzt, und die am wenigsten wichtigen Kodex-Einträge und früheren Szenen werden zuerst ausgelassen."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Something the import cannot read was left out."
 msgstr "Etwas, das der Import nicht lesen kann, wurde weggelassen."
 
@@ -18123,12 +18123,12 @@ msgid "Style"
 msgstr "Stil"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "style “{name}”"
 msgstr "Formatvorlage „{name}“"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Style “{name}” ({count})"
 msgstr "Formatvorlage „{name}“ ({count})"
 
@@ -18237,7 +18237,7 @@ msgid "Table"
 msgstr "Tabelle"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Table of contents"
 msgstr "Inhaltsverzeichnis"
 
@@ -18419,7 +18419,7 @@ msgid "Text"
 msgstr "Text"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Text before chapter 1"
 msgstr "Text vor Kapitel 1"
 
@@ -18968,7 +18968,7 @@ msgid "the carried extensions"
 msgstr "die mitgelieferten Erweiterungen"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "The chapter number {found} comes more than once (“{title}”)."
 msgstr "Die Kapitelnummer {found} kommt mehr als einmal vor („{title}“)."
 
@@ -20437,7 +20437,7 @@ msgid "The scan was cancelled. Your findings are unchanged."
 msgstr "Der Scan wurde abgebrochen. Deine Befunde sind unverändert."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "The scene “{title}” is {words} words long. Check that no scene break was missed."
 msgstr "Die Szene „{title}“ ist {words} Wörter lang. Prüfen Sie, ob kein Szenenwechsel übersehen wurde."
 
@@ -20762,17 +20762,17 @@ msgid "The tasks file could not be read from this browser: {reason}. Tasks are s
 msgstr "Die Aufgabendatei konnte aus diesem Browser nicht gelesen werden: {reason}. Aufgaben werden leer gezeigt, und nichts wird über die gespeicherte Datei geschrieben, bis das Projekt erneut geöffnet wird."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "The text before chapter 1 ({words} words) goes into the manuscript."
 msgstr "Der Text vor Kapitel 1 ({words} Wörter) kommt ins Manuskript."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "The text before chapter 1 ({words} words) goes to Research."
 msgstr "Der Text vor Kapitel 1 ({words} Wörter) kommt in die Recherche."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "The text before chapter 1 ({words} words) is left out."
 msgstr "Der Text vor Kapitel 1 ({words} Wörter) wird weggelassen."
 
@@ -21012,7 +21012,7 @@ msgid "The writing session could not be recorded: {error}"
 msgstr "Die Schreibsitzung konnte nicht aufgezeichnet werden: {error}"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Their first words"
 msgstr "Ihre ersten Wörter"
 
@@ -21147,7 +21147,7 @@ msgstr "Dieses Buch ist durch DRM geschützt ({file}), daher kann Caotang es nic
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
 #: apps/desktop/src/app/picture-transcoder.ts
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "This browser cannot open HEIC photos."
 msgstr "Dieser Browser kann keine HEIC-Fotos öffnen."
 
@@ -22450,7 +22450,7 @@ msgid "Unreadable"
 msgstr "Unleserlich"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Unreferenced notes"
 msgstr "Nicht verknüpfte Anmerkungen"
 
@@ -22497,7 +22497,7 @@ msgid "Untitled reference"
 msgstr "Referenz ohne Titel"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "Untitled scenes"
 msgstr "Szenen ohne Titel"
 
@@ -23017,7 +23017,7 @@ msgid "What the replay would change"
 msgstr "Was die Wiederholung ändern würde"
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "What the splitter noticed"
 msgstr "Was beim Aufteilen auffiel"
 
@@ -23475,7 +23475,7 @@ msgid "Your selection stays explicit when Settings change. Checks marked as off 
 msgstr "Ihre Auswahl bleibt bei geänderten Einstellungen ausdrücklich erhalten. Ausgeschaltete Prüfungen müssen dort eingeschaltet oder hier abgewählt werden."
 
 #. The import preview for a manuscript file (plain text, RTF): its rule chips, the reason each split is shown with, its checks and its notices. Interpolated values: count, level, name, unit, marker, title, words, expected, found, families, text, lines, file, label, chapter, number, targets, rest
-#: apps/desktop/src/import-preview/splitter-source.ts
+#: apps/desktop/src/import-preview/splitter-plan.ts
 msgid "your split"
 msgstr "Ihre Trennung"
 
