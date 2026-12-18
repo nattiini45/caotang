@@ -11,7 +11,7 @@ import { activityMarkdown } from '../../apps/desktop/src/app/activity-model.js';
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
 
 import { expect, scriptedProviders, sessionOver, sleep, test, until as untilWithin } from './fixtures.js';
-import { demoProviders, idOfTitle, planner, planOf, plannerReply, recordingGhost, showGhost, standInDomEvents, type Track } from './agent-rig.js';
+import { agentOn, demoProviders, idOfTitle, planner, planOf, plannerReply, recordingGhost, showGhost, standInDomEvents, type Track } from './agent-rig.js';
 
 /**
  * The agent controller and the session under it, run headless on the demo provider: the demo intents through the real loop,
@@ -31,8 +31,9 @@ const until = (predicate: () => boolean, label: string): Promise<void> => untilW
 /** The sample project in a session on `store` that `track` closes, with a controller on the demo provider. */
 async function sample(store: RuntimeStore, track: Track) {
   const state = sampleProjectState();
-  const session = track(await sessionOver(state, store));
-  return { state, session, controller: new AgentController(session, await demoProviders()), friend: idOfTitle(state, FRIEND_TITLE) };
+  const { session, controller } = agentOn(state, store, await demoProviders());
+  track(session);
+  return { state, session, controller, friend: idOfTitle(state, FRIEND_TITLE) };
 }
 
 const draftCard = (controller: AgentController): Promise<void> => until(() => controller.snapshot().pending !== null, 'the draft to wait for a decision');

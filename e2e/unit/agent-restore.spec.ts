@@ -1,13 +1,12 @@
-import { addDocument, getBody, getRevision, MemoryIndexedDb, openRuntimeStore, type ProjectState, type RuntimeStore } from '../../packages/store/src/index.js';
+import { getBody, getRevision, MemoryIndexedDb, openRuntimeStore, type ProjectState, type RuntimeStore } from '../../packages/store/src/index.js';
 import { isDraftCall, userTextOf, type MockScript } from '../../packages/gateway/src/mock/index.js';
 import type { Command } from '../../packages/bus/src/index.js';
 
 import type { ProjectSession } from '../../apps/desktop/src/app/session.js';
-import { AgentController } from '../../apps/desktop/src/app/agent.js';
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
 
-import { expect, scriptedProviders, sessionOver, test } from './fixtures.js';
-import { autoApprover, idOfTitle, planOf, plannerReply, standInDomEvents } from './agent-rig.js';
+import { expect, scriptedProviders, test } from './fixtures.js';
+import { addScreenplayScene, agentOn, autoApprover, idOfTitle, planOf, plannerReply, standInDomEvents } from './agent-rig.js';
 
 /**
  * The two axes of a checkpoint in the controller the panel drives (agent-harness §5): the project is restored, the conversation is
@@ -39,11 +38,11 @@ const STATUSES = 'Set three statuses.';
 
 async function fixture(store: RuntimeStore) {
   const state: ProjectState = sampleProjectState();
-  for (const title of SCENES) addDocument(state, { parentId: 'manuscript', title, kind: 'screenplay', body: '', now: new Date() });
-  const session = await sessionOver(state, store);
+  for (const title of SCENES) addScreenplayScene(state, title);
   const seen: string[] = [];
-  const controller = new AgentController(
-    session,
+  const { session, controller } = agentOn(
+    state,
+    store,
     await scriptedProviders([
       ...SCENES.map((scene, index) => plansASceneDraft(scene, INTENTS[index]!)),
       plansThreeStatuses(STATUSES),

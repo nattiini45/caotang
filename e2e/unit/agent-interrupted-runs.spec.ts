@@ -3,11 +3,11 @@ import type { ChatChunk } from '../../packages/gateway/src/index.js';
 import type { MockScript } from '../../packages/gateway/src/mock/index.js';
 import { RUN_LOG_VERSION, structureDigest } from '../../packages/harness/src/index.js';
 
-import { AgentController } from '../../apps/desktop/src/app/agent.js';
+import type { AgentController } from '../../apps/desktop/src/app/agent.js';
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
 
-import { expect, scriptedProviders, sessionOver, test, until } from './fixtures.js';
-import { gate, idOfTitle, planner, standInDomEvents } from './agent-rig.js';
+import { expect, scriptedProviders, test, until } from './fixtures.js';
+import { agentOn, gate, idOfTitle, planner, standInDomEvents } from './agent-rig.js';
 
 /**
  * The interrupted runs the agent controller offers back (agent-harness §5.1, "Durable runs and resume"). The runs are seeded into a real
@@ -20,8 +20,7 @@ standInDomEvents();
 /** The sample project, its session over `store` and a controller on `scripts`; closing it closes the session. */
 async function open(store: RuntimeStore, scripts: readonly MockScript[] = []) {
   const state = sampleProjectState();
-  const session = await sessionOver(state, store);
-  const controller = new AgentController(session, await scriptedProviders(scripts));
+  const { session, controller } = agentOn(state, store, await scriptedProviders(scripts));
   const landing = idOfTitle(state, 'The Landing');
   const revision = state.documents.get(landing)?.revision ?? 0;
   /** The log of a run on "Label the scenes." that applied the first step of its plan to The Landing as it stands. */

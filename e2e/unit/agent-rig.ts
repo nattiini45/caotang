@@ -1,21 +1,23 @@
 /**
- * What the agent, task and media model specs share beyond fixtures.ts: the stand-ins for the page's `document` and `window`, the demo
- * provider service, planner scripts, a recording ghost region and a gate a test opens. Not a spec file: it is imported. It lives in
- * e2e/unit because it imports app modules, which only this folder's Lingui transform can load (playwright.config.ts).
+ * What the agent, task and media model specs share beyond fixtures.ts: the stand-ins for the page's `document` and `window`, the session
+ * and controller the sample project runs in, the demo provider service, planner scripts, a recording ghost region and a gate a test
+ * opens. Not a spec file: it is imported. It lives in e2e/unit because it imports app modules, which only this folder's Lingui
+ * transform can load (playwright.config.ts).
  */
 
-import type { ProjectState } from '../../packages/store/src/index.js';
+import { addDocument, type ProjectState, type RuntimeStore } from '../../packages/store/src/index.js';
 import { isPlannerCall, userTextOf, type MockScript } from '../../packages/gateway/src/mock/index.js';
 import type { GhostPreview } from '../../packages/editor/src/tiptap/index.js';
-import type { AgentController } from '../../apps/desktop/src/app/agent.js';
+import type { McpClient } from '../../packages/mcp-client/src/index.js';
+import { AgentController } from '../../apps/desktop/src/app/agent.js';
 import { ProviderService } from '../../apps/desktop/src/app/providers.js';
+import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 
-import { test, type Closable } from './fixtures.js';
+import { test } from './fixtures.js';
+
+export type { Track } from './fixtures.js';
 
 export const globals = globalThis as unknown as Record<string, unknown>;
-
-/** The fixtures' `track`: closes what it is given when the test ends. */
-export type Track = <T extends Closable>(value: T) => T;
 
 /**
  * Stands an EventTarget in for `document` and `window` around the calling file's tests: a session registers its flush signals on both,
@@ -36,6 +38,34 @@ export function standInDomEvents(restore: readonly string[] = []): void {
 /** The provider services on the demo profile, with no network: the demo provider answers from its scripts. */
 export async function demoProviders(): Promise<ProviderService> {
   return (await ProviderService.open({ db: null, vault: null })).service;
+}
+
+/**
+ * The session and controller a spec's project runs in: a session over `state` in `store`, with no shadow copy, and a controller on
+ * `providers`. `mcp` connects an MCP client to the session, as the app does for a project that has one.
+ */
+export function agentOn(
+  state: ProjectState,
+  store: RuntimeStore,
+  providers: ProviderService,
+  options: { readonly mcp?: McpClient } = {},
+): { readonly session: ProjectSession; readonly controller: AgentController } {
+  const session = new ProjectSession({
+    store,
+    projectId: state.manifest.project.id,
+    state,
+    shadow: null,
+    ...(options.mcp === undefined ? {} : { mcp: { client: options.mcp } }),
+  });
+  return { session, controller: new AgentController(session, providers) };
+}
+
+/**
+ * A screenplay scene in the manuscript, whose draft needs no preview before its card is approved (agent-model §5.2), so a test that
+ * drafts it does not have to stand an editor in for it.
+ */
+export function addScreenplayScene(state: ProjectState, title: string): void {
+  addDocument(state, { parentId: 'manuscript', title, kind: 'screenplay', body: '', now: new Date() });
 }
 
 export function idOfTitle(state: ProjectState, title: string): string {

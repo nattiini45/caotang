@@ -84,6 +84,9 @@ export interface Closable {
   close(): unknown;
 }
 
+/** The fixtures' `track`: closes what it is given when the test ends. */
+export type Track = <T extends Closable>(value: T) => T;
+
 /**
  * The model tests' `test`. `store` is a runtime store over an in-memory IndexedDB, new for each test (it is not closed: a session the
  * test leaves open may still be writing to it). `track(x)` returns `x` and closes it when the test ends, the last tracked first; a
