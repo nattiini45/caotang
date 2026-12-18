@@ -10,8 +10,9 @@
  */
 
 import type { ObjectSpec, ParamSpec } from './tool-schema.js';
-import { invalidError, limitExceededError, isRecord } from './params.js';
+import { codePoints, invalid, isRecord, limitExceededError } from './params.js';
 import { err, ok, type CommandError, type Result } from './result.js';
+import { FORBIDDEN_KEYS, isCrockfordId, isPlainObject, unknownKeyOf } from './rule-shape.js';
 
 /** Steps in one macro: the same ceiling as a plan (`PLAN_STEPS_MAX`, held equal by a harness test) and `binder.restructure`. */
 export const MACRO_STEPS_MAX = 30;
@@ -67,10 +68,7 @@ export interface ProjectMacro {
 /** A macro as `macro.save` takes it: the store mints the id when there is none. */
 export type MacroDraft = Omit<ProjectMacro, 'id'> & { readonly id?: string };
 
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const MACRO_KEYS = ['id', 'slug', 'name', 'description', 'params', 'steps'] as const;
-/** A key that would reach an object's prototype if it were ever copied by assignment. Refused wherever a key can appear. */
-const FORBIDDEN_KEYS: readonly string[] = ['__proto__', 'constructor', 'prototype'];
 const PARAM_KINDS: readonly string[] = ['string', 'integer', 'boolean', 'enum'];
 // Room for the longest choice list a tool field offers, so a macro value can stand in for it: export.compile's format has 25.
 const ENUM_VALUES_MAX = 40;
@@ -80,9 +78,7 @@ const STRING_LENGTH_MAX = 2_000;
 
 /** Whether `value` is a macro id: `m_` and ten Crockford characters. Scanned, not matched by a pattern. */
 export function isMacroId(value: unknown): value is string {
-  if (typeof value !== 'string' || value.length !== 12 || !value.startsWith('m_')) return false;
-  for (let i = 2; i < value.length; i += 1) if (!CROCKFORD.includes(value.charAt(i))) return false;
-  return true;
+  return isCrockfordId(value, 'm_');
 }
 
 /** Whether `value` is a slug: 1 to 40 lower-case letters, digits and hyphens. */
@@ -117,29 +113,9 @@ export function macroToolProblem(tool: string): string | undefined {
   return undefined;
 }
 
-const codePoints = (text: string): number => [...text].length;
-
-function invalid(message: string, hint: string, target: string): Result<never, CommandError> {
-  return err(invalidError(message, hint, target));
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  if (!isRecord(value)) return false;
-  const proto = Object.getPrototypeOf(value) as unknown;
-  return proto === Object.prototype || proto === null;
-}
-
-/** A closed key set: the first key outside `allowed` is the refusal. */
-function unknownKey(value: Record<string, unknown>, allowed: readonly string[], at: string): Result<never, CommandError> | undefined {
-  for (const key of Object.keys(value)) {
-    if (FORBIDDEN_KEYS.includes(key)) return invalid(`${at} has a "${key}" key, which a macro never holds`, `remove the "${key}" key`, `${at}.${key}`);
-    if (!allowed.includes(key)) {
-      const hint = key === 'script' ? 'script macros are not supported in this build' : `${at} carries only: ${allowed.join(', ')}`;
-      return invalid(`${at}.${key} is not a macro field`, hint, `${at}.${key}`);
-    }
-  }
-  return undefined;
-}
+/** A closed key set: the first key outside `allowed` is the refusal, with the macro's own hint for `script`. */
+const unknownKey = (value: Record<string, unknown>, allowed: readonly string[], at: string): Result<never, CommandError> | undefined =>
+  unknownKeyOf(value, allowed, at, 'macro', (key) => (key === 'script' ? 'script macros are not supported in this build' : undefined));
 
 /* ------------------------------------------------------------------ *
  * The macro's own params

@@ -12,8 +12,8 @@
 
 import { SKILL_FILE, SKILL_LIMITS, isSkillName, sizeInWords, skillPathProblem } from '@caotang/skills';
 
-import type { CommandDescriptor, SkillDeleteParams, SkillImportParams, SkillSetEnabledParams, SkillWriteParams } from './command.js';
-import { invalid, limitExceeded, notFound, changesNothing, requireDeclaredParams, requireNonBlankString, showValue } from './params.js';
+import type { SkillDeleteParams, SkillImportParams, SkillSetEnabledParams, SkillWriteParams } from './command.js';
+import { defineCommand, invalid, limitExceeded, notFound, changesNothing, requireNonBlankString, showValue } from './params.js';
 import { ok } from './result.js';
 
 const encoder = new TextEncoder();
@@ -30,33 +30,31 @@ function nameOf(params: Record<string, unknown>) {
   return ok(name);
 }
 
-export const skillImport: CommandDescriptor<SkillImportParams> = {
+export const skillImport = defineCommand<SkillImportParams>('skill.import', {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'compensable',
-  validate: (params) => {
-    const p = requireDeclaredParams('skill.import', params);
-    if (!p.ok) return p;
-    const stagingId = requireNonBlankString(p.value, 'stagingId', { maxChars: 64 });
+  params: ['stagingId'],
+  validate: (p) => {
+    const stagingId = requireNonBlankString(p, 'stagingId', { maxChars: 64 });
     if (!stagingId.ok) return stagingId;
     return ok({ stagingId: stagingId.value });
   },
-};
+});
 
-export const skillWrite: CommandDescriptor<SkillWriteParams> = {
+export const skillWrite = defineCommand<SkillWriteParams>('skill.write', {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('skill.write', params);
-    if (!p.ok) return p;
-    const name = nameOf(p.value);
+  params: ['name', 'path', 'text'],
+  validate: (p, snapshot) => {
+    const name = nameOf(p);
     if (!name.ok) return name;
-    const path = p.value['path'];
+    const path = p['path'];
     if (typeof path !== 'string') return invalid(`params.path must be a string, got ${showValue(path)}`, undefined, 'path');
     const bad = skillPathProblem(path);
     if (bad !== undefined) return invalid(`“${path.slice(0, 80)}” is not a path inside a skill: ${bad}`, 'name a file inside the skill folder, such as SKILL.md or references/style.md', 'path');
-    const text = p.value['text'];
+    const text = p['text'];
     if (typeof text !== 'string') return invalid(`params.text must be a string, got ${showValue(text)}`, undefined, 'text');
     const size = encoder.encode(text).length;
     if (size > SKILL_LIMITS.maxFileBytes) {
@@ -84,34 +82,32 @@ export const skillWrite: CommandDescriptor<SkillWriteParams> = {
     }
     return ok({ name: name.value, path, text });
   },
-};
+});
 
-export const skillDelete: CommandDescriptor<SkillDeleteParams> = {
+export const skillDelete = defineCommand<SkillDeleteParams>('skill.delete', {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'compensable',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('skill.delete', params);
-    if (!p.ok) return p;
-    const name = nameOf(p.value);
+  params: ['name'],
+  validate: (p, snapshot) => {
+    const name = nameOf(p);
     if (!name.ok) return name;
     if (snapshot.skills?.get(name.value) === undefined) {
       return notFound(`the project has no skill “${name.value}”`, 'the skills are listed in the Skills panel', 'name');
     }
     return ok({ name: name.value });
   },
-};
+});
 
-export const skillSetEnabled: CommandDescriptor<SkillSetEnabledParams> = {
+export const skillSetEnabled = defineCommand<SkillSetEnabledParams>('skill.setEnabled', {
   mutates: 'project',
   agentRisk: 'never',
   undo: 'inverse',
-  validate: (params, snapshot) => {
-    const p = requireDeclaredParams('skill.setEnabled', params);
-    if (!p.ok) return p;
-    const name = nameOf(p.value);
+  params: ['name', 'enabled'],
+  validate: (p, snapshot) => {
+    const name = nameOf(p);
     if (!name.ok) return name;
-    const enabled = p.value['enabled'];
+    const enabled = p['enabled'];
     if (typeof enabled !== 'boolean') return invalid(`params.enabled must be true or false, got ${showValue(enabled)}`, undefined, 'enabled');
     if (snapshot.skills?.get(name.value) === undefined) {
       return notFound(`the project has no skill “${name.value}”`, 'the skills are listed in the Skills panel', 'name');
@@ -122,7 +118,7 @@ export const skillSetEnabled: CommandDescriptor<SkillSetEnabledParams> = {
     }
     return ok({ name: name.value, enabled });
   },
-};
+});
 
 /** The skill descriptors by name, for the registry and for a test that reads them as a set. */
 export const SKILL_DESCRIPTORS = {

@@ -442,7 +442,7 @@ export interface CommandDescriptor<P = Record<string, unknown>> {
   validate: (params: unknown, snapshot: ValidationSnapshot) => Result<P, CommandError>;
   /**
    * §9's closed top-level key set, which `validate` refuses any other key against (`defineCommand`). `DECLARED_PARAMS` is derived from
-   * it; a descriptor without it still has its row in declared-rows.ts.
+   * it; a descriptor built the registry's way always carries one.
    */
   params?: readonly string[];
   /** The nodes the command touches, for §5's independence rule (restore-plan.ts). Absent is a global touch. */

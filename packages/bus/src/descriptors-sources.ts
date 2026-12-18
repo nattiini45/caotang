@@ -1,9 +1,7 @@
 /** The source shelf's metadata commands — sources-and-evidence.md §2.4. Bytes and projections never travel in params. */
 
-import type { CommandDescriptor } from './command.js';
-import { requireDeclaredParams } from './params.js';
-import type { CommandError, Result } from './result.js';
-
+import { defineCommand } from './params.js';
+import { ok } from './result.js';
 
 export type SourceAnchorParams = {
   readonly address: { readonly page: number } | { readonly block: string };
@@ -61,52 +59,60 @@ export type SourceImportBatchParams = { readonly items: readonly SourceImportIte
 // refusal, so a malformed operation still cannot mutate the shelf; keeping the second half out of this module keeps it lazy.
 const shared = { mutates: 'project', agentRisk: 'write-confirm', undo: 'compensable', asyncApply: true } as const;
 
-const sourceImport: CommandDescriptor<SourceImportParams> = {
+const sourceImport = defineCommand<SourceImportParams>('source.import', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
   asyncApply: true,
-  validate: (params) => requireDeclaredParams('source.import', params) as Result<SourceImportParams, CommandError>,
-};
+  params: ['stagingId', 'fileName', 'via'],
+  validate: (params) => ok(params as unknown as SourceImportParams),
+});
 
-const sourceImportBatch: CommandDescriptor<SourceImportBatchParams> = {
+const sourceImportBatch = defineCommand<SourceImportBatchParams>('source.importBatch', {
   mutates: 'project',
   agentRisk: 'write-auto',
   undo: 'compensable',
   asyncApply: true,
-  validate: (params) => requireDeclaredParams('source.importBatch', params) as Result<SourceImportBatchParams, CommandError>,
-};
+  params: ['items'],
+  validate: (params) => ok(params as unknown as SourceImportBatchParams),
+});
 
-const sourceAnnotate: CommandDescriptor<SourceAnnotateParams> = {
+const sourceAnnotate = defineCommand<SourceAnnotateParams>('source.annotate', {
   ...shared,
-  validate: (params) => requireDeclaredParams('source.annotate', params) as Result<SourceAnnotateParams, CommandError>,
-};
+  params: ['ops'],
+  validate: (params) => ok(params as unknown as SourceAnnotateParams),
+});
 
-const sourceRename: CommandDescriptor<SourceRenameParams> = {
-  ...shared,
-  agentRisk: 'write-auto',
-  validate: (params) => requireDeclaredParams('source.rename', params) as Result<SourceRenameParams, CommandError>,
-};
-
-const sourceSetMeta: CommandDescriptor<SourceSetMetaParams> = {
+const sourceRename = defineCommand<SourceRenameParams>('source.rename', {
   ...shared,
   agentRisk: 'write-auto',
-  validate: (params) => requireDeclaredParams('source.setMeta', params) as Result<SourceSetMetaParams, CommandError>,
-};
+  params: ['sourceId', 'title'],
+  validate: (params) => ok(params as unknown as SourceRenameParams),
+});
 
-const sourceDelete: CommandDescriptor<SourceDeleteParams> = {
+const sourceSetMeta = defineCommand<SourceSetMetaParams>('source.setMeta', {
   ...shared,
-  validate: (params) => requireDeclaredParams('source.delete', params) as Result<SourceDeleteParams, CommandError>,
-};
+  agentRisk: 'write-auto',
+  params: ['sourceId', 'patch'],
+  validate: (params) => ok(params as unknown as SourceSetMetaParams),
+});
 
-const sourceRetext: CommandDescriptor<SourceRetextParams> = {
+const sourceDelete = defineCommand<SourceDeleteParams>('source.delete', {
   ...shared,
-  validate: (params) => requireDeclaredParams('source.retext', params) as Result<SourceRetextParams, CommandError>,
-};
+  params: ['sourceId', 'deleteCitations'],
+  validate: (params) => ok(params as unknown as SourceDeleteParams),
+});
 
-const sourceReanchor: CommandDescriptor<SourceReanchorParams> = {
+const sourceRetext = defineCommand<SourceRetextParams>('source.retext', {
   ...shared,
-  validate: (params) => requireDeclaredParams('source.reanchor', params) as Result<SourceReanchorParams, CommandError>,
-};
+  params: ['sourceId', 'stagingId'],
+  validate: (params) => ok(params as unknown as SourceRetextParams),
+});
+
+const sourceReanchor = defineCommand<SourceReanchorParams>('source.reanchor', {
+  ...shared,
+  params: ['annotationId', 'anchor'],
+  validate: (params) => ok(params as unknown as SourceReanchorParams),
+});
 
 export const sourceCommands = { sourceImport, sourceImportBatch, sourceAnnotate, sourceRename, sourceSetMeta, sourceDelete, sourceRetext, sourceReanchor } as const;

@@ -1,4 +1,4 @@
-import { isCodexDetailObject, matchesCodexDetail } from './codex-details.js';
+import { codexDetailId, isCodexDetailObject, matchesCodexDetail, readCodexEdit } from './codex-details.js';
 
 export const CODEX_REFERENCE_MAX = 24;
 export const CODEX_REFERENCE_TITLE_MAX = 160;
@@ -16,8 +16,7 @@ export type CodexReferenceEdit =
   | { action: 'remove'; id: string };
 
 export function codexReferenceId(value: unknown): string | undefined {
-  const id = isCodexDetailObject(value) ? value['id'] : undefined;
-  return typeof id === 'string' && /^ref_[0-9A-HJKMNP-TV-Z]{10}$/.test(id) ? id : undefined;
+  return codexDetailId(value, 'ref');
 }
 
 export function externalReferenceUrl(value: string): string | undefined {
@@ -59,26 +58,20 @@ export function readCodexReference(value: unknown): CodexReference | undefined {
 }
 
 export function referenceEditProblem(value: unknown, liveIds: string[], remaining: number): string | undefined {
-  if (!isCodexDetailObject(value)) return 'must be an operation object';
-  const { action, id } = value;
-  if (action !== 'create' && action !== 'update' && action !== 'remove') return 'action must be create, update or remove';
-  for (const key of Object.keys(value)) {
-    if (key === 'action') continue;
-    if (key === 'id' && action !== 'create') continue;
-    if (action !== 'remove' && CODEX_REFERENCE_FIELDS.some((field) => field === key)) continue;
-    return `unexpected field "${key}" for ${action}`;
-  }
+  const edit = readCodexEdit(value, CODEX_REFERENCE_FIELDS, []);
+  if (!edit.ok) return edit.error;
+  const { action, id, record } = edit;
   if (action === 'create') {
     if (remaining <= 0) return `an entry can hold at most ${CODEX_REFERENCE_MAX} references`;
   } else if (typeof id !== 'string' || liveIds.filter((candidate) => candidate === id).length !== 1) {
     return 'id must name one existing reference on this entry';
   }
   if (action !== 'remove') {
-    const fields = CODEX_REFERENCE_FIELDS.filter((key) => Object.hasOwn(value, key));
+    const fields = CODEX_REFERENCE_FIELDS.filter((key) => Object.hasOwn(record, key));
     if (action === 'create' && !fields.includes('title')) return 'title is required';
     if (fields.length === 0) return 'provide at least one field to update';
     for (const key of fields) {
-      const problem = referenceFieldProblem(key, value[key]);
+      const problem = referenceFieldProblem(key, record[key]);
       if (problem !== undefined) return `${key} ${problem}`;
     }
   }
