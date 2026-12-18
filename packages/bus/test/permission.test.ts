@@ -1,17 +1,7 @@
 /**
- * The permission gate — [command-bus.md §4](docs/architecture/command-bus.md).
- *
- * §10 names this slice's exit criterion in one clause: *"permission-matrix
- * assertions (each `never` command refused for agent, allowed/destructive-confirmed
- * for user)"*, and §4 adds the one that is not a matrix at all — a hard-deny class
- * is *"non-approvable by any flow"*. A matrix is a truth table over the closed set;
- * "no flow reaches it" is a statement about the gate's **control flow**, and it is
- * the kind of property a truth table never catches, because every row of the matrix
- * can look correct while the ordering underneath them is wrong.
- *
- * So the file is in three parts: the matrix itself, the flow test, and the
- * read-through that stops the gate's two hard-coded lists (§4's four classes, and
- * which name performs one) from being compared only with themselves.
+ * The permission gate — [command-bus.md §4](docs/architecture/command-bus.md), §10's permission matrix. Three parts: the
+ * matrix, the flow test (no flow reaches a hard-denied class), and the read-through that holds the gate's hard-coded
+ * lists to the spec.
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -32,22 +22,7 @@ import {
 
 const specPath = resolve(__dirname, '../../../docs/architecture/command-bus.md');
 
-/**
- * Every context a caller can hand the gate, so "no flow" is testable.
- *
- * **The space is 2³, and all eight are here.** The gate reads exactly three things
- * about a context — whether `inheritedGrant` is *present*, whether `approvedPlan`
- * is *true*, whether `confirmed` is *true* — and nothing reads the inherited grant's
- * **value**, so eight boolean triples are the whole set of distinguishable inputs.
- *
- * Six were listed first, and the three that combine an inherited grant with a plan
- * and/or a card were missing: not because they behave differently (they do not, and
- * a test asserting that they did would be asserting an accident), but because "under
- * every flow the gate knows about" was true of the flows this file happened to know.
- * A case first added when a mutation needs it is a case written after the fact — the
- * standing species this file already guards against in `HARD_DENIED`, in the one
- * place the enumeration is the guard.
- */
+/** Every context a caller can hand the gate, so "no flow" is testable. */
 const ALL_FLOWS: ReadonlyArray<readonly [string, PermissionContext]> = [
   ['no plan, no card', {}],
   ['approved plan', { approvedPlan: true }],
@@ -96,15 +71,7 @@ function refused(name: CommandName, issuedBy: 'user' | 'agent', context: Permiss
 const NEVER_CLASS = COMMAND_NAMES.filter((n) => COMMAND_REGISTRY[n].descriptor.agentRisk === 'never');
 
 describe('§4 the hard-deny list is not approvable by any flow', () => {
-  // The test the build row names, and it pins one thing well: an approved plan
-  // cannot rescue a hard-denied class, which `agentRisk: 'never'` would otherwise
-  // carry to `ok` on the strength of §4's *other* bullet.
-  //
-  // **It does not pin the ordering.** Re-derived in both directions: removing the
-  // hard-deny check fails **3** tests, and
-  // moving it below the inherited-grant branch fails **exactly 1** — the flow sweep
-  // below, not this one. A plan is not an inherited grant, so the ordering mutant
-  // leaves this test green.
+  // An approved plan cannot rescue a hard-denied class.
   it('refuses project.deleteNode for an agent even inside an approved plan', () => {
     const error = refused('project.deleteNode', 'agent', { approvedPlan: true, confirmed: true });
     expect(error.code).toBe('hard-denied');
@@ -116,11 +83,7 @@ describe('§4 the hard-deny list is not approvable by any flow', () => {
   });
 
   it('refuses it under every flow the gate knows about, not just the approved one', () => {
-    // **This is the test that pins the ordering.** The mutant is moving hard-deny
-    // below the inherited-grant branch, and only the inherited flows reach it —
-    // the approved-plan flow is unchanged by it, which is why the test above cannot
-    // see it. Re-derivation: this one fails under that mutant and the test
-    // above stays green.
+    // Pins the ordering: hard-deny comes before the inherited-grant branch, which only the inherited flows reach.
     for (const [flow, context] of ALL_FLOWS) {
       const error = refused('project.deleteNode', 'agent', context);
       expect(error.code, `flow: ${flow}`).toBe('hard-denied');
@@ -131,13 +94,10 @@ describe('§4 the hard-deny list is not approvable by any flow', () => {
     const error = refused('project.deleteNode', 'agent');
     expect(error.message).toContain('project.deleteNode');
     expect(error.message).toContain('deletion');
-    // §4's example, in the gate's own words: deletion is UI-only and gets proposed
-    // in the report. A refusal that only said "denied" would leave the model with
-    // nothing to do but retry.
+    // §4's example, in the gate's own words: deletion is UI-only and gets proposed in the report.
     expect(error.correctiveHint).toContain('propose it in your report');
     expect(error.correctiveHint).toContain('deletion is UI-only');
-    // And it says the class is unreachable rather than merely unapproved, so the
-    // model does not try to find a flow that would work.
+    // Unreachable rather than merely unapproved, so the model does not look for a flow that would work.
     expect(error.correctiveHint).toContain('no plan, card or mode approves it');
   });
 
@@ -162,9 +122,7 @@ describe('§4 issuedBy: \'user\' — a gesture is its own confirmation', () => {
   });
 
   it('flags the destructive gesture for a confirm dialog and leaves the other 17 unflagged', () => {
-    // §4: "only destructive commands (project.deleteNode) add an explicit confirm
-    // dialog (UI responsibility)". Flagging it is the gate's whole contribution —
-    // the UI cannot tell a destructive command from a rename by looking at it.
+    // §4: "only destructive commands (project.deleteNode) add an explicit confirm dialog (UI responsibility)".
     expect(granted('project.deleteNode', 'user').requiresUserConfirm).toBe(true);
     const flagged = COMMAND_NAMES.filter((n) => granted(n, 'user').requiresUserConfirm);
     expect(flagged).toEqual(['project.deleteNode', 'project.restoreRun', 'memory.forget']);
@@ -179,8 +137,7 @@ describe('§4 issuedBy: \'user\' — a gesture is its own confirmation', () => {
 
 describe('§4 issuedBy: \'agent\' — the risk matrix', () => {
   it('refuses every never-class command for an agent (§10\'s first clause)', () => {
-    // Not a hand-written list: the names are read from the registry, so a command
-    // promoted to `never` later cannot slip past this matrix unasserted.
+    // Read from the registry, so a command promoted to `never` later cannot slip past.
     expect(NEVER_CLASS.length).toBeGreaterThan(0);
     for (const name of NEVER_CLASS) {
       const error = refused(name, 'agent');
@@ -199,9 +156,8 @@ describe('§4 issuedBy: \'agent\' — the risk matrix', () => {
   });
 
   it('lets that same primitive run when it inherits a compound tool\'s grant', () => {
-    // §4's grant inheritance: "internal primitives (editor.replaceRange inside
-    // scene.draft) inherit the compound tool's granted permission and are never
-    // individually gated". Without this the `never` rows would be unrunnable code.
+    // §4's grant inheritance: "internal primitives (editor.replaceRange inside scene.draft) inherit the compound tool's
+    // granted permission and are never individually gated".
     const inherited = granted('editor.replaceRange', 'agent', { inheritedGrant: 'write-confirm' });
     expect(inherited.via).toBe('inherited');
     expect(inherited.risk).toBe('never');
@@ -218,10 +174,8 @@ describe('§4 issuedBy: \'agent\' — the risk matrix', () => {
   });
 
   it('refuses write-confirm with neither an approved plan nor a confirm card', () => {
-    // `coherence.setFindingStatus` is the one write-confirm name whose agent answer depends on its params
-    // (coherence.md §6.3: the agent may set `fixed` and nothing else). Its refusal is the status refusal,
-    // which is tested on its own below, so this generic row leaves it out rather than pass it for the
-    // wrong reason. It is the list's only param-dependent member.
+    // `coherence.setFindingStatus` is the one write-confirm name whose agent answer depends on its params (coherence.md
+    // §6.3: the agent may set `fixed` and nothing else).
     const confirmClass = COMMAND_NAMES.filter(
       (n) => COMMAND_REGISTRY[n].descriptor.agentRisk === 'write-confirm' && n !== 'coherence.setFindingStatus',
     );
@@ -298,8 +252,7 @@ describe('§4 issuedBy: \'agent\' — the risk matrix', () => {
 
 describe('the gate is a pure function of its three arguments', () => {
   it('never throws, for any name in the closed set in either direction', () => {
-    // A gate that throws on one path makes that refusal indistinguishable from a
-    // crash, which is exactly what `resolveCommand` had to be hardened against.
+    // A gate that throws would make a refusal indistinguishable from a crash.
     for (const name of COMMAND_NAMES) {
       for (const issuedBy of ['user', 'agent'] as const) {
         for (const [, context] of ALL_FLOWS) {
@@ -320,9 +273,7 @@ describe('the gate is a pure function of its three arguments', () => {
   });
 
   it('does not read the registry to decide — a descriptor passed by hand is enough', () => {
-    // Proves the gate is a function of what it is handed, not a lookup against
-    // COMMAND_REGISTRY: a hand-made descriptor object with the same risk answers
-    // the same way, so nothing can be smuggled in through the global table.
+    // The gate is a function of what it is handed, not a lookup against COMMAND_REGISTRY.
     const handMade = checkPermission(
       { agentRisk: 'write-confirm' },
       { name: 'doc.write', issuedBy: 'agent' },
@@ -359,17 +310,15 @@ describe('the gate is a pure function of its three arguments', () => {
 
 describe('the gate\'s own lists are held against the spec, not against themselves', () => {
   /**
-   * A hand-written copy of §4's hard-deny bullet can only be compared with itself,
-   * which proves nothing — a stale copy would still report itself as current. So the bullet is read out of the
-   * file, and each declared class must still be named in it.
+   * A hand-written copy of §4's hard-deny bullet can only be compared with itself, which proves nothing — a stale copy
+   * would still report itself as current.
    */
   it('declares exactly the four classes §4\'s bullet names, and finds that bullet', () => {
     const spec = readFileSync(specPath, 'utf8');
     const bullet = spec
       .split('\n')
       .find((line) => line.includes('non-approvable'));
-    // The control assertion: a bullet that stops existing must fail loudly rather
-    // than leave four classes matching nothing.
+    // The control: a bullet that stops existing fails loudly.
     expect(bullet, '§4 no longer contains a "non-approvable" bullet').toBeDefined();
     const anchors: ReadonlyArray<readonly [string, string]> = [
       ['network-egress', 'network egress beyond the configured provider endpoint'],
@@ -385,10 +334,8 @@ describe('the gate\'s own lists are held against the spec, not against themselve
   });
 
   it('hard-denies exactly two commands, and both are deletions', () => {
-    // Three of §4's four classes have no command in §9's closed set (the bus has no
-    // network, provider settings are app-level, and codex deletion is not an
-    // `action` value yet). A third member therefore cannot be added without this
-    // failing and naming it. `memory.forget` is the second: a memory note is the writer's to remove.
+    // Three of §4's four classes have no command in §9's closed set (the bus has no network, provider settings are
+    // app-level, and codex deletion is not an `action` value yet).
     expect(Object.keys(HARD_DENIED)).toEqual(['project.deleteNode', 'memory.forget', 'project.restoreRun']);
     expect(hardDenyClass('project.deleteNode')).toBe('deletion');
     expect(hardDenyClass('memory.forget')).toBe('deletion');
@@ -397,20 +344,12 @@ describe('the gate\'s own lists are held against the spec, not against themselve
   });
 
   it('keeps the hard-deny list and the never-class list in agreement', () => {
-    // Two lists that could disagree are the standing species in a new place. Every
-    // hard-denied name must be `never` (or the class would be softer than its
-    // descriptor), and every `never` name that is *not* hard-denied must be an
-    // inheritable primitive (§9 glosses those "never (direct) — inheritable as
-    // internal composition").
+    // Two lists that could disagree are the standing species in a new place.
     for (const name of Object.keys(HARD_DENIED) as CommandName[]) {
       expect(COMMAND_REGISTRY[name].descriptor.agentRisk, name).toBe('never');
     }
     const inheritable = NEVER_CLASS.filter((n) => HARD_DENIED[n] === undefined);
-    // The four skill commands, the two macro commands, the two hook commands and the three extension commands are `never` too, and nothing composes them: the harness's allowlist of primitives excludes them
-    // (`NEVER_EXPOSED`), so an agent reaches a skill only through the user's own gesture. `mcp.readResource` is the same: the writer's
-    // pick is the only way to it, and no tool is written over it. `codex.importBatch`, the writer's batch import from the app, is the
-    // same: no tool and no compound apply issues it, so the agent's import stays `codex.import` with its cap of 20. `binder.importTree`, the import
-    // preview's commit, is the same: the agent imports one document at a time through doc.import. `hall.apply` is the same: the agent cannot apply a hall, and `hall.clear` the same, since removing one is the same decision read backwards.
+    // The skill, macro, hook and extension commands are `never` too, and the harness's allowlist excludes them.
     expect([...inheritable].sort()).toEqual(['asset.sweep', 'binder.importTree', 'codex.importBatch', 'editor.insert', 'editor.replaceRange', 'extension.install', 'extension.remove', 'extension.setEnabled', 'hall.apply', 'hall.clear', 'hook.delete', 'hook.save', 'macro.delete', 'macro.save', 'mcp.readResource', 'project.setCalendar', 'skill.delete', 'skill.import', 'skill.setEnabled', 'skill.write']);
     for (const name of inheritable) {
       expect(granted(name, 'agent', { inheritedGrant: 'write-confirm' }).via, name).toBe('inherited');
@@ -418,16 +357,13 @@ describe('the gate\'s own lists are held against the spec, not against themselve
   });
 
   it('agrees with the registry on every risk class the gate reads', () => {
-    // The matrix above is derived from the registry, so it is only a claim about
-    // §4 if §9's own column still says the same thing. The registry test already
-    // pins the columns; this asserts the gate consumes them unchanged.
+    // The matrix above is derived from the registry, so §9's own column is checked too.
     const byRisk = new Map<AgentRisk, CommandName[]>();
     for (const name of COMMAND_NAMES) {
       const risk = COMMAND_REGISTRY[name].descriptor.agentRisk;
       byRisk.set(risk, [...(byRisk.get(risk) ?? []), name]);
     }
-    // The two binder/corkboard view names carry `read` too: they are ephemeral, so
-    // the gate has nothing to protect and an agent may move the binder's cursor.
+    // The binder/corkboard view names carry `read` too: they are ephemeral.
     expect(byRisk.get('read')).toEqual([
       'view.setSelection',
       'view.setActiveDoc',

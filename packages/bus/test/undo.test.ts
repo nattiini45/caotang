@@ -13,7 +13,7 @@ import {
   type CommandRegistry,
   type UndoEntry,
 } from '../src/index.js';
-import { command, createTestBus, type TestBus } from '../src/testing.js';
+import { command, createTestBus, expectRefusal, okValue, type TestBus } from '../src/testing.js';
 import { makeSnapshot } from './fixtures.js';
 
 type Lines = string[];
@@ -98,10 +98,9 @@ describe('undoFrom', () => {
 
     const outcome = five.undo.undoFrom(id, 's.3');
 
-    expect(outcome.ok).toBe(true);
-    if (!outcome.ok) return;
-    expect(outcome.value.undone.map((entry) => entry.callId)).toEqual(['s.5', 's.4', 's.3']);
-    expect(outcome.value.failures).toEqual([]);
+    const outcomeValue = okValue(outcome);
+    expect(outcomeValue.undone.map((entry) => entry.callId)).toEqual(['s.5', 's.4', 's.3']);
+    expect(outcomeValue.failures).toEqual([]);
     expect(five.state).toEqual(twoOnly.state);
     expect(five.undo.group(id)?.entries.map((entry) => entry.callId)).toEqual(['s.1', 's.2']);
     // What is left is still one undoable group.
@@ -144,15 +143,13 @@ describe('undoFrom', () => {
     const id = groupOf(r).id;
 
     const missingStep = r.undo.undoFrom(id, 's.9');
-    expect(missingStep.ok).toBe(false);
-    if (!missingStep.ok) expect(missingStep.error.code).toBe('not-found');
+    expectRefusal(missingStep, 'not-found');
     // An id that merely begins with a step's text is not that step.
     expect(r.undo.undoFrom(id, 's').ok).toBe(false);
     expect(r.state).toEqual(['one', 'two']);
 
     const missingGroup = r.undo.undoFrom('grp_none', 's.1');
-    expect(missingGroup.ok).toBe(false);
-    if (!missingGroup.ok) expect(missingGroup.error.code).toBe('not-found');
+    expectRefusal(missingGroup, 'not-found');
     expect(r.undo.group(id)?.entries).toHaveLength(2);
   });
 
@@ -172,10 +169,9 @@ describe('undoFrom', () => {
 
     const outcome = r.undo.undoFrom(id, 's.2');
 
-    expect(outcome.ok).toBe(true);
-    if (!outcome.ok) return;
-    expect(outcome.value.undone.map((entry) => entry.callId)).toEqual(['s.4', 's.2']);
-    expect(outcome.value.failures.map((failure) => failure.message)).toEqual([expect.stringContaining('cannot take back three')]);
+    const outcomeValue = okValue(outcome);
+    expect(outcomeValue.undone.map((entry) => entry.callId)).toEqual(['s.4', 's.2']);
+    expect(outcomeValue.failures.map((failure) => failure.message)).toEqual([expect.stringContaining('cannot take back three')]);
     // The step before the start stays applied, and the entry that failed stays, in registration order.
     expect(r.undo.group(id)?.entries.map((entry) => entry.callId)).toEqual(['s.1', 's.3']);
   });

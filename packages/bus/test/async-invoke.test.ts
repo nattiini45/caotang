@@ -11,15 +11,10 @@ import { describe, expect, it } from 'vitest';
 import {
   ApplyRefusal,
   COMMAND_REGISTRY,
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
   err,
   execute,
   executeAsync,
   ok,
-  type BusContext,
   type Command,
   type CommandDescriptor,
   type CommandError,
@@ -27,11 +22,9 @@ import {
   type PermissionContext,
   type ValidationSnapshot,
 } from '../src/index.js';
+import { createTestBus, expectRefusal, okValue } from '../src/testing.js';
 
-/**
- * A stand-in external call: validates to its effective risk, applies asynchronously, and reports one row. It is declared
- * `asyncApply`, as `mcp.invoke` is, so the synchronous bus refuses it before its apply runs.
- */
+/** A stand-in external call: validates to its effective risk, applies asynchronously, and reports one row. */
 const descriptor: CommandDescriptor<unknown> = {
   mutates: 'none',
   agentRisk: 'write-confirm',
@@ -54,20 +47,8 @@ const apply = async (_state: unknown, params: unknown, context: { report: (repor
 
 const registry: CommandRegistry = { ...COMMAND_REGISTRY, 'mcp.invoke': { descriptor, apply } } as unknown as CommandRegistry;
 
-function busFor(permission?: PermissionContext) {
-  const log = createActivityLog();
-  const bus: BusContext<unknown> = {
-    state: {},
-    view: createViewState(),
-    read: () => ({}) as unknown as ValidationSnapshot,
-    ...(permission === undefined ? {} : { permission }),
-    undo: createUndoStore({ dispatch: (command) => execute(command, bus, registry) }),
-    log,
-    idempotency: createIdempotencyCache(),
-    notify: () => {},
-  };
-  return { bus, log };
-}
+const busFor = (permission?: PermissionContext) =>
+  createTestBus(registry, {}, { read: () => ({}) as unknown as ValidationSnapshot, permission });
 
 function call(params: Record<string, unknown>, callId: string): Command {
   return { id: `cmd_${callId}`, name: 'mcp.invoke', params, issuedBy: 'agent', turnId: 'turn-1', callId, createdAt: 1 };
@@ -164,17 +145,14 @@ describe('executeAsync — the apply is awaited, and every other step is the syn
   it('runs an asynchronous apply to its result, and writes its row under the command’s own source', async () => {
     const { bus, log } = busFor();
     const result = await executeAsync(call({ toolName: 'search_lore', effectiveRisk: 'read-auto' }, 'c-read'), bus, registry, 'native');
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.result).toMatchObject({ isError: false });
+    expect(okValue(result).result).toMatchObject({ isError: false });
     expect(log.entries()).toHaveLength(1);
     // The caller said 'native'. The command is an external call by definition, so its row says 'mcp'.
     expect(log.entries()[0]).toMatchObject({ command: 'mcp.invoke', source: 'mcp', summary: 'called search_lore (external)' });
   });
 
   it('refuses an asynchronous command through execute() before its apply runs, and names executeAsync (A2, extensibility §6)', async () => {
-    // The apply reaches the transport before its first await, the way `mcp.invoke`'s does. Had execute() admitted it,
-    // the external call would have gone out with no row, no undo entry and no record.
+    // The apply reaches the transport before its first await, the way `mcp.invoke`'s does.
     let transportCalls = 0;
     const reaching = async (_state: unknown, params: unknown, context: { report: (report: { affected: []; summary: string }) => void }) => {
       transportCalls += 1;
@@ -185,10 +163,8 @@ describe('executeAsync — the apply is awaited, and every other step is the syn
     const reachingRegistry = { ...registry, 'mcp.invoke': { descriptor, apply: reaching } } as unknown as CommandRegistry;
     const { bus, log } = busFor();
     const result = execute(call({ toolName: 'search_lore', effectiveRisk: 'read-auto' }, 'c-sync'), bus, reachingRegistry);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('executeAsync');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('executeAsync');
     expect(transportCalls).toBe(0);
     expect(log.entries()).toHaveLength(0);
     // The refusal is not recorded as the call's answer, so the same callId awaited later runs once.
@@ -209,9 +185,8 @@ describe('executeAsync — the apply is awaited, and every other step is the syn
     const undeclaredRegistry = { ...registry, 'mcp.invoke': { descriptor: undeclared, apply: rejecting } } as unknown as CommandRegistry;
     const { bus } = busFor({ confirmed: true });
     const result = execute(call({ toolName: 'broken', effectiveRisk: 'write-confirm' }, 'c-thenable'), bus, undeclaredRegistry);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.message).toContain('returned a promise');
+    const error = expectRefusal(result);
+    expect(error.message).toContain('returned a promise');
     expect(applied).toBe(1);
     // Vitest fails the run on an unhandled rejection, so one would surface during this turn of the event loop.
     await new Promise((resolve) => setTimeout(resolve, 0));
@@ -222,17 +197,13 @@ describe('the per-call risk (extensibility §4 rule 2, §6)', () => {
   it('lets a read the user has trusted run without an approval', async () => {
     const { bus } = busFor();
     const result = await executeAsync(call({ toolName: 'read_it', effectiveRisk: 'read-auto' }, 'c-trusted'), bus, registry);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.grant).toMatchObject({ risk: 'read', via: 'auto' });
+    expect(okValue(result).grant).toMatchObject({ risk: 'read', via: 'auto' });
   });
 
   it('refuses a write-confirm call without an approval, whatever the floor says', async () => {
     const { bus, log } = busFor();
     const result = await executeAsync(call({ toolName: 'write_it', effectiveRisk: 'write-confirm' }, 'c-write'), bus, registry);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('permission-denied');
+    expectRefusal(result, 'permission-denied');
     // Refused at the gate, before the apply: nothing ran, so no row.
     expect(log.entries()).toHaveLength(0);
   });
@@ -240,9 +211,7 @@ describe('the per-call risk (extensibility §4 rule 2, §6)', () => {
   it('lets the same write-confirm call through once the turn carries a one-step confirmation', async () => {
     const { bus } = busFor({ confirmed: true });
     const result = await executeAsync(call({ toolName: 'write_it', effectiveRisk: 'write-confirm' }, 'c-confirmed'), bus, registry);
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.grant).toMatchObject({ risk: 'write-confirm', via: 'confirm-card' });
+    expect(okValue(result).grant).toMatchObject({ risk: 'write-confirm', via: 'confirm-card' });
   });
 });
 
@@ -257,9 +226,8 @@ describe('an apply’s own refusal (command-bus §7)', () => {
     const refusingRegistry = { ...registry, 'mcp.invoke': { descriptor, apply: refusing } } as unknown as CommandRegistry;
     const { bus, log } = busFor({ confirmed: true });
     const result = await executeAsync(call({ toolName: 'gone', effectiveRisk: 'write-confirm' }, 'c-refused'), bus, refusingRegistry);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error).toMatchObject({ code: 'not-found', message: refusal.message, correctiveHint: refusal.correctiveHint });
+    const error = expectRefusal(result);
+    expect(error).toMatchObject({ code: 'not-found', message: refusal.message, correctiveHint: refusal.correctiveHint });
     expect(log.entries()).toHaveLength(1);
     expect(log.entries()[0]).toMatchObject({ source: 'mcp', summary: 'refused s_x › gone (external): no server' });
   });
@@ -272,10 +240,8 @@ describe('an apply’s own refusal (command-bus §7)', () => {
     const brokenRegistry = { ...registry, 'mcp.invoke': { descriptor, apply: broken } } as unknown as CommandRegistry;
     const { bus } = busFor({ confirmed: true });
     const result = await executeAsync(call({ toolName: 'broken', effectiveRisk: 'write-confirm' }, 'c-broken'), bus, brokenRegistry);
-    expect(result.ok).toBe(false);
-    if (result.ok) return;
-    expect(result.error.code).toBe('internal');
-    expect(result.error.message).toContain('socket reset');
+    const error = expectRefusal(result, 'internal');
+    expect(error.message).toContain('socket reset');
   });
 
   it('keeps a validation refusal ahead of the apply, so nothing is awaited for a call that was never valid', async () => {
