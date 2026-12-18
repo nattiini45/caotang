@@ -4,6 +4,7 @@ import { GOAL_VERIFIER_LIMITS, getBody, type ProjectState, type TreeNode } from 
 import { codePointLength, firstCodePoints, isRecord } from '../util.js';
 import { heldFile } from '../tools/coherence.js';
 import { documentsInScope } from './checks.js';
+import { sharedEnds } from './run-checks.js';
 import type { AssembledCall, ContextPort, LanguagePolicy } from './context.js';
 
 export interface GoalVerifierSpec {
@@ -82,10 +83,7 @@ function sideOf(chars: readonly string[], prefix: number, suffix: number): { rea
 function changedRegion(before: string, after: string): ChangedRegion {
   const prior = [...before];
   const next = [...after];
-  let prefix = 0;
-  while (prefix < prior.length && prefix < next.length && prior[prefix] === next[prefix]) prefix += 1;
-  let suffix = 0;
-  while (suffix < prior.length - prefix && suffix < next.length - prefix && prior[prior.length - 1 - suffix] === next[next.length - 1 - suffix]) suffix += 1;
+  const { head: prefix, tail: suffix } = sharedEnds(prior, next);
   const priorSide = sideOf(prior, prefix, suffix);
   const nextSide = sideOf(next, prefix, suffix);
   return { before: priorSide.text, after: nextSide.text, cut: priorSide.cut || nextSide.cut };

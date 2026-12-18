@@ -1,3 +1,5 @@
+import { sha256HexOfText } from '@caotang/ids';
+import { assertNever, canMove, type MachineTable } from '@caotang/machine';
 import { checkpointReadable, getBody, type GOAL_VERIFIER_UNAVAILABLE_CODES, type ProjectState } from '@caotang/store';
 
 import { canonicalJson } from '../util.js';
@@ -38,6 +40,95 @@ export interface PendingGoalVerification {
   readonly uncertainUsage?: true;
 }
 
+/**
+ * Where a goal's independent verification stands (agent-harness §7.2): not asked yet, a call in one of its saved phases, or a result.
+ * A checkpoint holds the pending call or the result, never both, so the union is the checkpoint's own shape.
+ */
+export type GoalVerifierState =
+  | { readonly kind: 'idle' }
+  | { readonly kind: PendingGoalVerification['phase']; readonly pending: PendingGoalVerification }
+  | { readonly kind: GoalVerificationResult['status']; readonly result: GoalVerificationResult };
+
+export type GoalVerifierEvent =
+  | { readonly type: 'prepare'; readonly pending: PendingGoalVerification }
+  /** The call's admission, saved before and after it is sent: the phase it names becomes the pending phase. */
+  | { readonly type: GoalVerifierAdmission['phase']; readonly reservation?: Reservation }
+  /** A reservation left by an interruption is settled conservatively, its usage uncertain. */
+  | { readonly type: 'recover' }
+  | { readonly type: 'verdict'; readonly verdict: GoalVerifierVerdict }
+  /** `iteration` is the one a state with no call or result is about. */
+  | { readonly type: 'unavailable'; readonly key: string; readonly iteration: number; readonly reason: string; readonly code: GoalVerifierUnavailableCode };
+
+const ADMITTED = { reserved: ['reserved'], released: ['prepared'], settled: ['settled'] } as const;
+
+export const goalVerifierTable: MachineTable<GoalVerifierState, GoalVerifierEvent> = {
+  id: 'goal.verifier',
+  initial: 'idle',
+  final: [],
+  on: {
+    idle: { prepare: ['prepared'], unavailable: ['unavailable'] },
+    prepared: { ...ADMITTED, verdict: ['complete'], unavailable: ['unavailable'] },
+    reserved: { ...ADMITTED, recover: ['settled'], verdict: ['complete'], unavailable: ['unavailable'] },
+    settled: { ...ADMITTED, verdict: ['complete'], unavailable: ['unavailable'] },
+    complete: { prepare: ['prepared'], unavailable: ['unavailable'] },
+    unavailable: { prepare: ['prepared'], unavailable: ['unavailable'] },
+  },
+};
+
+/** The next state; an event the table does not allow from this state leaves it as it is. */
+export function stepGoalVerifier(state: GoalVerifierState, event: GoalVerifierEvent): GoalVerifierState {
+  if (!canMove(goalVerifierTable, state.kind, event.type)) return state;
+  switch (event.type) {
+    case 'prepare':
+      return { kind: 'prepared', pending: event.pending };
+    case 'reserved':
+    case 'released':
+    case 'settled': {
+      if (!('pending' in state)) return state;
+      // Only a reserved call holds its reservation.
+      const { reservation: _held, ...pending } = state.pending;
+      const phase = ADMITTED[event.type][0];
+      return { kind: phase, pending: { ...pending, phase, ...(event.reservation === undefined ? {} : { reservation: event.reservation }) } };
+    }
+    case 'recover': {
+      if (state.kind !== 'reserved') return state;
+      const { reservation: _settled, ...pending } = state.pending;
+      return { kind: 'settled', pending: { ...pending, phase: 'settled', uncertainUsage: true } };
+    }
+    case 'verdict': {
+      if (!('pending' in state)) return state;
+      const { key, iteration, input, sources } = state.pending;
+      return { kind: 'complete', result: { key, iteration, status: 'complete', verdict: event.verdict, omitted: input.omitted, truncated: input.truncated, sources } };
+    }
+    case 'unavailable': {
+      const from = 'pending' in state
+        ? { iteration: state.pending.iteration, omitted: state.pending.input.omitted, truncated: state.pending.input.truncated, uncertain: state.pending.uncertainUsage }
+        : 'result' in state ? { iteration: state.result.iteration, omitted: state.result.omitted, truncated: state.result.truncated, uncertain: state.result.uncertainUsage } : undefined;
+      return {
+        kind: 'unavailable',
+        result: {
+          key: event.key, iteration: from?.iteration ?? event.iteration, status: 'unavailable', reason: event.reason, code: event.code,
+          omitted: from?.omitted ?? 0, truncated: from?.truncated ?? false, sources: [], ...(from?.uncertain === true ? { uncertainUsage: true as const } : {}),
+        },
+      };
+    }
+    default:
+      return assertNever(event);
+  }
+}
+
+/** The state a checkpoint's verifier fields describe. */
+export function goalVerifierStateOf(saved: Pick<GoalCheckpoint, 'verification' | 'pendingVerification'> | undefined): GoalVerifierState {
+  if (saved?.pendingVerification !== undefined) return { kind: saved.pendingVerification.phase, pending: saved.pendingVerification };
+  if (saved?.verification !== undefined) return { kind: saved.verification.status, result: saved.verification };
+  return { kind: 'idle' };
+}
+
+/** The checkpoint's verifier fields for a state: the pending call or the result, or neither. */
+export function goalVerifierFields(state: GoalVerifierState): Pick<GoalCheckpoint, 'verification' | 'pendingVerification'> {
+  return 'pending' in state ? { pendingVerification: state.pending } : 'result' in state ? { verification: state.result } : {};
+}
+
 export type GoalVerifierPort = (
   input: GoalVerifierInput,
   save: (admission: GoalVerifierAdmission) => Promise<void>,
@@ -52,7 +143,7 @@ export function recoverGoalVerifierCheckpoint(saved: GoalCheckpoint): { readonly
   if (pending?.phase !== 'reserved' || pending.reservation === undefined) {
     return { checkpoint: saved, uncertainUsage: pending?.uncertainUsage === true || saved.verification?.uncertainUsage === true };
   }
-  const { reservation, ...settled } = pending;
+  const reservation = pending.reservation;
   const spend = { ...saved.spend };
   spend.promptTokens += reservation.promptTokens;
   spend.completionTokens += reservation.maxOutputTokens;
@@ -66,7 +157,7 @@ export function recoverGoalVerifierCheckpoint(saved: GoalCheckpoint): { readonly
   }
   if (limits.maxCostUsd !== undefined) spend.costUsd = Math.max(spend.costUsd ?? 0, limits.maxCostUsd);
   if (limits.maxActiveMs !== undefined) spend.activeMs = Math.max(spend.activeMs, limits.maxActiveMs);
-  const checkpoint: GoalCheckpoint = { ...saved, spend, pendingVerification: { ...settled, phase: 'settled', uncertainUsage: true } };
+  const checkpoint: GoalCheckpoint = { ...saved, spend, ...goalVerifierFields(stepGoalVerifier(goalVerifierStateOf(saved), { type: 'recover' })) };
   if (!checkpointReadable(checkpoint)) throw new Error('The verifier reservation cannot be recovered safely.');
   return { checkpoint, uncertainUsage: true };
 }
@@ -93,10 +184,7 @@ export async function goalVerifierSources(
     if (node === undefined || !state.documents.has(docId)) throw new Error('The verifier passages are no longer readable in their scope.');
     return { docId, title: node.title, synopsis: node.synopsis, status: node.status, body: getBody(state, docId) };
   });
-  const sources = await Promise.all(captured.map(async value => {
-    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson(value))));
-    return { docId: value.docId, hash: [...bytes].map(byte => byte.toString(16).padStart(2, '0')).join('') };
-  }));
+  const sources = captured.map(value => ({ docId: value.docId, hash: sha256HexOfText(canonicalJson(value)) }));
   const fence = (): void => {
     const current = documentsInScope(state, scope, withheld()).nodes;
     for (const value of captured) {

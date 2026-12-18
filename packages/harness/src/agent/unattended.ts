@@ -134,36 +134,34 @@ export async function runUnattendedJobs(
   const startedAt = now();
   const decide = stagingDecider({ applyWriteAuto: policy.applyWriteAuto });
   const pauseAfter = policy.pauseAfterProviderFailures || DEFAULT_PAUSE_AFTER;
-  type Row = {
-    id: string; intent: string; status: 'done' | 'failed' | 'skipped' | 'paused';
-    staged: number; applied: number; result?: TurnReport | GoalRun; reason?: string;
-  };
+  type Row = MorningReport['jobs'][number];
   const rows: Row[] = [];
   let consecutiveProviderFailures = 0;
   let stop: UnattendedStop | undefined;
 
   const intentOf = (job: UnattendedJob): string => (job.kind === 'intent' ? job.intent : job.goal.intent ?? 'the goal');
+  const unrun = (job: UnattendedJob, status: Row['status'], reason: string): Row => ({ id: job.id, intent: intentOf(job), status, staged: 0, applied: 0, reason });
+  const markRest = (from: number, status: Row['status'], reason: string): void => {
+    for (const rest of jobs.slice(from)) rows.push(unrun(rest, status, reason));
+  };
+  /** Why the next job may not start, checked in this order: the writer's Stop, the deadline, the meter. */
+  const blocked = (): readonly [UnattendedStop, string] | undefined => {
+    if (options.signal?.aborted === true) return [{ reason: 'writer' }, 'The writer stopped the run.'];
+    if (now() >= policy.limits.deadline) return [{ reason: 'deadline' }, 'The deadline passed.'];
+    const meterStop = options.meter.stopped();
+    return meterStop === undefined ? undefined : [meterStop, 'The run reached its limit.'];
+  };
 
   const resumed = new Set(options.completedJobIds ?? []);
   for (const [index, job] of jobs.entries()) {
     if (resumed.has(job.id)) {
-      rows.push({ id: job.id, intent: intentOf(job), status: 'done', staged: 0, applied: 0, reason: 'Finished before the interruption.' });
+      rows.push(unrun(job, 'done', 'Finished before the interruption.'));
       continue;
     }
-    if (options.signal?.aborted === true) {
-      stop = { reason: 'writer' };
-      for (const rest of jobs.slice(index)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'skipped', staged: 0, applied: 0, reason: 'The writer stopped the run.' });
-      break;
-    }
-    if (now() >= policy.limits.deadline) {
-      stop = { reason: 'deadline' };
-      for (const rest of jobs.slice(index)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'skipped', staged: 0, applied: 0, reason: 'The deadline passed.' });
-      break;
-    }
-    const meterStop = options.meter.stopped();
-    if (meterStop !== undefined) {
-      stop = meterStop;
-      for (const rest of jobs.slice(index)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'skipped', staged: 0, applied: 0, reason: 'The run reached its limit.' });
+    const block = blocked();
+    if (block !== undefined) {
+      stop = block[0];
+      markRest(index, 'skipped', block[1]);
       break;
     }
     const outcome = await options.runJob(job, decide, options.signal);
@@ -172,19 +170,15 @@ export async function runUnattendedJobs(
       rows.push({ id: job.id, intent: intentOf(job), status: 'done', staged: outcome.staged, applied: outcome.applied, result: outcome.report });
       continue;
     }
-    if (outcome.providerFailure === true) {
-      consecutiveProviderFailures += 1;
-    } else {
-      consecutiveProviderFailures = 0;
-    }
-    rows.push({ id: job.id, intent: intentOf(job), status: 'failed', staged: 0, applied: 0, reason: outcome.reason });
+    consecutiveProviderFailures = outcome.providerFailure === true ? consecutiveProviderFailures + 1 : 0;
+    rows.push(unrun(job, 'failed', outcome.reason));
     if (consecutiveProviderFailures >= pauseAfter) {
       stop = { reason: 'provider' };
-      for (const rest of jobs.slice(index + 1)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'paused', staged: 0, applied: 0, reason: `The provider failed ${pauseAfter} times in a row: ${outcome.reason}` });
+      markRest(index + 1, 'paused', `The provider failed ${pauseAfter} times in a row: ${outcome.reason}`);
       break;
     }
     if (policy.onJobFailure === 'stop') {
-      for (const rest of jobs.slice(index + 1)) rows.push({ id: rest.id, intent: intentOf(rest), status: 'skipped', staged: 0, applied: 0, reason: 'The run stops on a failed job.' });
+      markRest(index + 1, 'skipped', 'The run stops on a failed job.');
       break;
     }
   }

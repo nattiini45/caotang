@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { emptyCoherenceFile, runDeterministic, type CoherenceFile } from '@caotang/coherence';
-import { getRevision, setBody } from '@caotang/store';
+import { addDocument, getRevision, setBody, type ProjectState } from '@caotang/store';
 
 import type { ChatRequest } from '@caotang/gateway';
 
@@ -15,7 +15,6 @@ import { checks, producedOutputs, type Check, type CheckContext, type TreeRow } 
 import type { TurnReport } from '../../src/agent/events.js';
 import { countIn } from '../../src/tools/coherence.js';
 import { CHAPTER_ONE, CHAPTER_TWO, FRIEND, LANDING, LANDING_BODY, STORM, makeState } from '../fixtures.js';
-import { addDocument } from '@caotang/store';
 
 const options: CheckOptions = { now: new Date('2026-10-26T09:00:00.000Z') };
 const FULL = { mode: 'full' } as const;
@@ -23,7 +22,24 @@ const FULL = { mode: 'full' } as const;
 /** Elena and Kestrel are in the codex and named in no document of the fixture: two information findings. */
 const CLEAN: CheckSpec = { kind: 'coherence.clean', scope: FULL, checks: ['codex.never-mentioned'] };
 
+const ONE_WITHHELD = '1 document is withheld from the agent by a rule and not checked.';
+
 const snapshot = (value: unknown): string => JSON.stringify(value);
+
+/** A never-mentioned scan of the whole manuscript on an empty file: a held file to seed a project with. */
+const scanned = (state: ProjectState, now = new Date('2026-10-25T09:00:00.000Z')) => runDeterministic(state, emptyCoherenceFile(), { scope: FULL, checks: ['codex.never-mentioned'], now, detector: countIn });
+
+/** Gives the documents named their status, as the writer would in the binder. */
+function setStatus(state: ProjectState, ids: readonly string[], status: string): ProjectState {
+  for (const node of state.manifest.tree) if (ids.includes(node.id)) node.status = status;
+  return state;
+}
+
+/** Archives every document of the project. */
+function archiveAll(state: ProjectState): ProjectState {
+  for (const node of state.manifest.tree) if (node.type === 'document') node.status = 'archived';
+  return state;
+}
 
 describe('coherence.clean', () => {
   it('counts the open findings of the checks it runs, and passes once the codex is named', () => {
@@ -44,7 +60,7 @@ describe('coherence.clean', () => {
   it('runs on a copy: a held file with a prior run and review state is deep-equal before and after, and no run is added', () => {
     const state = makeState();
     // Seed a file that already carries a run, findings and review state, so an evaluation that wrote back or mutated it in place shows.
-    const seeded = runDeterministic(state, emptyCoherenceFile(), { scope: FULL, checks: ['codex.never-mentioned'], now: new Date('2026-10-25T09:00:00.000Z'), detector: countIn });
+    const seeded = scanned(state);
     const held: CoherenceFile = structuredClone(seeded.file);
     held.reviewState['seeded-doc'] = { lastReviewedRevision: 1, lastReviewedAt: '2026-10-25T09:00:00.000Z' };
     state.coherence = held;
@@ -67,9 +83,9 @@ describe('coherence.clean', () => {
 
   it('treats a dismissed finding as clean', () => {
     const state = makeState();
-    const scanned = runDeterministic(state, emptyCoherenceFile(), { scope: FULL, checks: ['codex.never-mentioned'], now: options.now, detector: countIn });
-    expect(scanned.file.findings).toHaveLength(2);
-    const file: CoherenceFile = structuredClone(scanned.file);
+    const seeded = scanned(state, options.now);
+    expect(seeded.file.findings).toHaveLength(2);
+    const file: CoherenceFile = structuredClone(seeded.file);
     for (const finding of file.findings) {
       finding.status = 'dismissed';
       finding.dismissedReason = 'intended';
@@ -114,12 +130,11 @@ describe('coherence.clean', () => {
     // A full scan without the app's dialogue facts runs none of them either.
     expect(evaluateCheck({ kind: 'coherence.clean', scope: FULL, checks: ['branch.dead-end'] }, state, options).unmeetable).toBe(true);
     // Never-mentioned is dropped when no document is scanned, which a write can change, so it stays meetable.
-    const empty = makeState();
-    for (const node of empty.manifest.tree) if (node.type === 'document') node.status = 'archived';
+    const empty = archiveAll(makeState());
     const mixed = evaluateCheck({ kind: 'coherence.clean', scope: FULL, checks: ['codex.never-mentioned', 'branch.dead-end'] }, empty, options);
     expect(mixed.pass).toBe(false);
     expect(mixed.unmeetable).toBeUndefined();
-    expect(evaluateCheck({ kind: 'coherence.clean', scope: FULL, checks: ['codex.never-mentioned'] }, empty, options).unmeetable).toBeUndefined();
+    expect(evaluateCheck(CLEAN, empty, options).unmeetable).toBeUndefined();
   });
 
   it('lists a named check the scan dropped in skipped when another one ran', () => {
@@ -150,12 +165,7 @@ describe('an archived document', () => {
   const tooShort: CheckSpec = { kind: 'words.between', scope: FULL, max: 1 };
   const titlesOf = (spec: CheckSpec, state = archivedStorm()): readonly string[] => evaluateCheck(spec, state, options).failures.map((failure) => failure.title);
 
-  function archivedStorm() {
-    const state = makeState();
-    const storm = state.manifest.tree.find((node) => node.id === STORM);
-    if (storm !== undefined) storm.status = 'archived';
-    return state;
-  }
+  const archivedStorm = (): ProjectState => setStatus(makeState(), [STORM], 'archived');
 
   it('is not read when named directly, and the result says it was left out', () => {
     const result = evaluateCheck({ ...tooShort, scope: { mode: 'doc', docIds: [STORM] } } as CheckSpec, archivedStorm(), options);
@@ -167,8 +177,7 @@ describe('an archived document', () => {
   });
 
   it('is not met by a full scope whose every document is archived, and a `changed` scope with nothing changed stays vacuous', () => {
-    const state = makeState();
-    for (const node of state.manifest.tree) if (node.type === 'document') node.status = 'archived';
+    const state = archiveAll(makeState());
     for (const spec of [{ kind: 'words.between', scope: FULL, min: 1 }, { kind: 'status.all', scope: FULL, status: 'draft' }, { kind: 'synopsis.filled', scope: FULL }] as CheckSpec[]) {
       const result = evaluateCheck(spec, state, options);
       expect(result.pass, spec.kind).toBe(false);
@@ -185,9 +194,7 @@ describe('an archived document', () => {
   });
 
   it('notes only the archived document a `doc` scope names directly, not one reached through a folder or the whole manuscript', () => {
-    const state = archivedStorm();
-    const friend = state.manifest.tree.find((node) => node.id === FRIEND);
-    if (friend !== undefined) friend.status = 'archived';
+    const state = setStatus(makeState(), [STORM, FRIEND], 'archived');
     const notes = (scope: CheckSpec['scope']): readonly string[] => evaluateCheck({ ...tooShort, scope } as CheckSpec, state, options).notes.filter((note) => note.includes('archived'));
     expect(notes({ mode: 'doc', docIds: [STORM, CHAPTER_TWO] })).toEqual(['"The Storm" is archived, so a goal does not read it.']);
     expect(notes(FULL)).toEqual([]);
@@ -241,10 +248,7 @@ describe('status.all', () => {
     const failing = evaluateCheck(spec, state, options);
     expect(failing.failures.map((failure) => failure.title)).toEqual(['The Storm', 'The Friend']);
     expect(failing.failures[0]?.detail).toBe('has no status, not "draft"');
-    for (const id of [STORM, FRIEND]) {
-      const node = state.manifest.tree.find((candidate) => candidate.id === id);
-      if (node !== undefined) node.status = 'draft';
-    }
+    setStatus(state, [STORM, FRIEND], 'draft');
     expect(evaluateCheck(spec, state, options)).toMatchObject({ pass: true, distance: 0 });
   });
 });
@@ -289,26 +293,23 @@ describe('scopes', () => {
 });
 
 describe('a spec that cannot be evaluated', () => {
-  it('is named before a goal starts, and evaluates as not met instead of throwing', () => {
-    const bad: CheckSpec[] = [
-      { kind: 'words.between', scope: FULL },
-      { kind: 'words.between', scope: FULL, min: 9, max: 3 },
-      { kind: 'words.between', scope: FULL, min: 1.5 },
-      { kind: 'status.all', scope: FULL, status: ' ' },
-      { kind: 'synopsis.filled', scope: FULL, maxWords: 0 },
-      { kind: 'coherence.clean', scope: { mode: 'doc', docIds: ['a', 'b'] } },
-      { kind: 'coherence.clean', scope: FULL, checks: ['not.a.check' as never] },
-      { kind: 'words.between', min: 1 } as never,
-      { kind: 'words.between', scope: { mode: 'bogus' } as never, min: 1 },
-      { kind: 'words.between', scope: { mode: 'doc' } as never, min: 1 },
-      { kind: 'nope', scope: FULL } as never,
-      null as never,
-      { kind: 'coherence.clean', scope: FULL, checks: [] },
-    ];
-    for (const spec of bad) {
-      expect(checkSpecProblem(spec), JSON.stringify(spec)).toEqual(expect.any(String));
-      expect(evaluateCheck(spec, makeState(), options).pass).toBe(false);
-    }
+  it.each<CheckSpec>([
+    { kind: 'words.between', scope: FULL },
+    { kind: 'words.between', scope: FULL, min: 9, max: 3 },
+    { kind: 'words.between', scope: FULL, min: 1.5 },
+    { kind: 'status.all', scope: FULL, status: ' ' },
+    { kind: 'synopsis.filled', scope: FULL, maxWords: 0 },
+    { kind: 'coherence.clean', scope: { mode: 'doc', docIds: ['a', 'b'] } },
+    { kind: 'coherence.clean', scope: FULL, checks: ['not.a.check' as never] },
+    { kind: 'words.between', min: 1 } as never,
+    { kind: 'words.between', scope: { mode: 'bogus' } as never, min: 1 },
+    { kind: 'words.between', scope: { mode: 'doc' } as never, min: 1 },
+    { kind: 'nope', scope: FULL } as never,
+    null as never,
+    { kind: 'coherence.clean', scope: FULL, checks: [] },
+  ])('is named before a goal starts, and evaluates as not met instead of throwing: %j', (spec) => {
+    expect(checkSpecProblem(spec)).toEqual(expect.any(String));
+    expect(evaluateCheck(spec, makeState(), options).pass).toBe(false);
   });
 
   it('is identified by its canonical JSON, so key order does not matter', () => {
@@ -337,7 +338,7 @@ describe('a read rule (agent-harness §4)', () => {
       expect(JSON.stringify(result)).not.toContain('The Storm');
       expect(JSON.stringify(result)).not.toContain(STORM);
       expect(result.distance).toBe(open.distance - 1);
-      expect(result.notes).toContain('1 document is withheld from the agent by a rule and not checked.');
+      expect(result.notes).toContain(ONE_WITHHELD);
     }
   });
 
@@ -349,16 +350,15 @@ describe('a read rule (agent-harness §4)', () => {
     expect(result.failures).toEqual([{ title: 'This check', detail: 'its scope holds no document the agent may read', weight: 1 }]);
     expect(JSON.stringify([result.failures, result.notes])).not.toContain(STORM);
     expect(JSON.stringify([result.failures, result.notes])).not.toContain('The Storm');
-    expect(result.notes).toContain('1 document is withheld from the agent by a rule and not checked.');
+    expect(result.notes).toContain(ONE_WITHHELD);
   });
 
   it('counts a withheld document once: named directly and through a folder, or named twice', () => {
     const state = makeState();
-    const one = '1 document is withheld from the agent by a rule and not checked.';
     const status = (docIds: readonly string[]) =>
       evaluateCheck({ kind: 'status.all', scope: { mode: 'doc', docIds: [...docIds] }, status: 'draft' }, state, withheld);
-    expect(status([STORM, CHAPTER_ONE]).notes).toContain(one);
-    expect(status([STORM, STORM]).notes).toContain(one);
+    expect(status([STORM, CHAPTER_ONE]).notes).toContain(ONE_WITHHELD);
+    expect(status([STORM, STORM]).notes).toContain(ONE_WITHHELD);
     // A withheld folder stands for the live documents under it, not for itself.
     const folder = evaluateCheck({ kind: 'status.all', scope: { mode: 'doc', docIds: [CHAPTER_ONE] }, status: 'draft' }, state, { ...options, withheld: new Set([CHAPTER_ONE, LANDING, STORM]) });
     expect(folder.notes).toContain('2 documents are withheld from the agent by a rule and not checked.');
@@ -372,7 +372,7 @@ describe('a read rule (agent-harness §4)', () => {
     state.coherence = file;
     const both: CheckOptions = { ...options, withheld: new Set([STORM, LANDING]) };
     const spec: CheckSpec = { kind: 'status.all', scope: { mode: 'changed' }, status: 'final' };
-    expect(evaluateCheck(spec, state, both).notes).toContain('1 document is withheld from the agent by a rule and not checked.');
+    expect(evaluateCheck(spec, state, both).notes).toContain(ONE_WITHHELD);
     // With only the unchanged one withheld there is nothing to say.
     const quiet = evaluateCheck(spec, state, { ...options, withheld: new Set([STORM]) });
     expect(quiet.notes.some((note) => note.includes('withheld'))).toBe(false);
@@ -380,14 +380,12 @@ describe('a read rule (agent-harness §4)', () => {
     // (The Friend is made a changed document the scan can read, so the coherence check runs.)
     setBody(state, FRIEND, 'The friend waited.');
     const clean: CheckSpec = { kind: 'coherence.clean', scope: { mode: 'changed' }, checks: ['codex.never-mentioned'] };
-    expect(evaluateCheck(clean, state, both).notes).toContain('1 document is withheld from the agent by a rule and not checked.');
+    expect(evaluateCheck(clean, state, both).notes).toContain(ONE_WITHHELD);
     expect(evaluateCheck(clean, state, { ...options, withheld: new Set([STORM]) }).notes.some((note) => note.includes('withheld'))).toBe(false);
   });
 
   it('does not count a withheld archived document, which no goal scope would have read', () => {
-    const state = makeState();
-    const storm = state.manifest.tree.find((node) => node.id === STORM);
-    if (storm !== undefined) storm.status = 'archived';
+    const state = setStatus(makeState(), [STORM], 'archived');
     const result = evaluateCheck({ kind: 'status.all', scope: FULL, status: 'draft' }, state, withheld);
     expect(result.notes.some((note) => note.includes('withheld'))).toBe(false);
   });
@@ -401,9 +399,8 @@ describe('a read rule (agent-harness §4)', () => {
   it('runs a coherence check with the withheld document excluded, so no finding quotes it', () => {
     const state = makeState();
     setBody(state, STORM, 'Elena met Kestrel in the storm.');
-    const spec: CheckSpec = { kind: 'coherence.clean', scope: FULL, checks: ['codex.never-mentioned'] };
-    expect(evaluateCheck(spec, state, options).pass).toBe(true);
-    const result = evaluateCheck(spec, state, withheld);
+    expect(evaluateCheck(CLEAN, state, options).pass).toBe(true);
+    const result = evaluateCheck(CLEAN, state, withheld);
     expect(result.pass).toBe(false);
     expect(JSON.stringify(result)).not.toContain('The Storm');
   });
@@ -411,7 +408,7 @@ describe('a read rule (agent-harness §4)', () => {
   it('shows a held finding that quotes a withheld document without its title or text', () => {
     const state = makeState();
     setBody(state, STORM, 'Elena met Kestrel in the storm.');
-    const seeded = runDeterministic(state, emptyCoherenceFile(), { scope: FULL, checks: ['codex.never-mentioned'], now: new Date('2026-10-25T09:00:00.000Z'), detector: countIn });
+    const seeded = scanned(state);
     const quoting = structuredClone(seeded.file);
     quoting.findings.push({
       ...(quoting.findings[0] ?? ({} as never)),
@@ -423,7 +420,7 @@ describe('a read rule (agent-harness §4)', () => {
       evidence: [{ docId: STORM, text: 'Secret passage in the storm' } as never],
     });
     state.coherence = quoting;
-    const result = evaluateCheck({ kind: 'coherence.clean', scope: FULL, checks: ['codex.never-mentioned'] }, state, withheld);
+    const result = evaluateCheck(CLEAN, state, withheld);
     expect(JSON.stringify(result)).not.toContain('Secret passage');
     expect(JSON.stringify(result)).not.toContain('The Storm');
   });
@@ -464,11 +461,10 @@ describe('run-context checks', () => {
 
   describe('wordCountWithin', () => {
     const words = (n: number): string => Array.from({ length: n }, () => 'word').join(' ');
-    it('passes inside the tolerance and fails outside it', () => {
-      expect(run(checks.wordCountWithin(FRIEND, 100, 0.25), turn(FRIEND, words(80))).pass).toBe(true);
-      expect(run(checks.wordCountWithin(FRIEND, 100, 0.25), turn(FRIEND, words(125))).pass).toBe(true);
-      expect(run(checks.wordCountWithin(FRIEND, 100, 0.25), turn(FRIEND, words(60))).pass).toBe(false);
-      expect(run(checks.wordCountWithin(FRIEND, 100, 0.25), turn(FRIEND, words(130))).detail).toContain('130 words');
+    it.each([[80, true], [125, true], [60, false], [130, false]])('passes inside the tolerance and fails outside it: %i words pass %s', (count, pass) => {
+      const verdict = run(checks.wordCountWithin(FRIEND, 100, 0.25), turn(FRIEND, words(count)));
+      expect(verdict.pass).toBe(pass);
+      expect(verdict.detail).toContain(`${count} words`);
     });
     it('fails when nothing was written into the document', () => {
       const context = { ...turn(FRIEND, ''), outputs: [] };
@@ -493,10 +489,14 @@ describe('run-context checks', () => {
     it('passes when only the anchored span changed', () => {
       expect(run(checks.outsideAnchorUnchanged(LANDING, anchor), turn(LANDING, 'The boat was late, as always.')).pass).toBe(true);
     });
-    it('fails when text before or after the anchor changed, and when nothing changed', () => {
-      expect(run(checks.outsideAnchorUnchanged(LANDING, anchor), turn(LANDING, 'A ferry was late, as always.')).detail).toContain('before the anchor');
-      expect(run(checks.outsideAnchorUnchanged(LANDING, anchor), turn(LANDING, 'The boat was late, as ever.')).detail).toContain('after the anchor');
-      expect(run(checks.outsideAnchorUnchanged(LANDING, anchor), turn(LANDING, LANDING_BODY)).detail).toContain('nothing inside the anchor');
+    it.each([
+      ['text before the anchor changed', 'A ferry was late, as always.', 'before the anchor'],
+      ['text after the anchor changed', 'The boat was late, as ever.', 'after the anchor'],
+      ['nothing changed', LANDING_BODY, 'nothing inside the anchor'],
+    ])('fails when %s', (_case, body, said) => {
+      const verdict = run(checks.outsideAnchorUnchanged(LANDING, anchor), turn(LANDING, body));
+      expect(verdict.pass).toBe(false);
+      expect(verdict.detail).toContain(said);
     });
   });
 

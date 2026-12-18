@@ -34,6 +34,7 @@ import { turnPhaseTable } from '../packages/harness/src/agent/turn-machine.js';
 import { cardStatusTable } from '../packages/harness/src/agent/cards.js';
 import { cardDecisionTable } from '../packages/harness/src/agent/card-decision.js';
 import { budgetMeterTable } from '../packages/harness/src/agent/budget.js';
+import { goalVerifierTable } from '../packages/harness/src/agent/goal-verification.js';
 import { editorSessionTable } from '../packages/editor/src/tiptap/session.js';
 import { storeRebaseTable } from '../apps/desktop/src/app/store-rebase.js';
 import { sessionTable } from '../apps/desktop/src/app/session-handle.js';
@@ -52,7 +53,7 @@ export const machineTables = [
   goalRunTable,
   assetStagingTable, assetRemovalHoldTable, autosaveTable, reviewTable, interfaceTable,
   turnPhaseTable, cardStatusTable,
-  cardDecisionTable, budgetMeterTable,
+  cardDecisionTable, budgetMeterTable, goalVerifierTable,
   exportJobMachine.table, eventQueueTable, writerStopTable, confirmationRoundTable,
   tabStopTable, persistenceTable, pendingEntryTable, healthTable,
   saveChannelTable,

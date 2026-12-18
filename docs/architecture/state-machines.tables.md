@@ -409,6 +409,35 @@ Initial: `running`. Final: none.
 | `running` | `settle` | `settled` |
 | `settled` | `settle` | `settled` |
 
+## goal.verifier
+
+Initial: `idle`. Final: none.
+
+| State | Event | Targets |
+| --- | --- | --- |
+| `complete` | `prepare` | `prepared` |
+| `complete` | `unavailable` | `unavailable` |
+| `idle` | `prepare` | `prepared` |
+| `idle` | `unavailable` | `unavailable` |
+| `prepared` | `released` | `prepared` |
+| `prepared` | `reserved` | `reserved` |
+| `prepared` | `settled` | `settled` |
+| `prepared` | `unavailable` | `unavailable` |
+| `prepared` | `verdict` | `complete` |
+| `reserved` | `recover` | `settled` |
+| `reserved` | `released` | `prepared` |
+| `reserved` | `reserved` | `reserved` |
+| `reserved` | `settled` | `settled` |
+| `reserved` | `unavailable` | `unavailable` |
+| `reserved` | `verdict` | `complete` |
+| `settled` | `released` | `prepared` |
+| `settled` | `reserved` | `reserved` |
+| `settled` | `settled` | `settled` |
+| `settled` | `unavailable` | `unavailable` |
+| `settled` | `verdict` | `complete` |
+| `unavailable` | `prepare` | `prepared` |
+| `unavailable` | `unavailable` | `unavailable` |
+
 ## home.pending-open
 
 Initial: `idle`. Final: none.

@@ -31,17 +31,15 @@ export interface TaskPhrase {
 
 export type TaskPhraseFn = (params: CallParams) => TaskPhrase;
 
+/** The content and active-form references of one phrase. */
+type Lines = readonly [MessageRef, MessageRef];
+
 const TARGET_CHARS = 40;
 
 /** A document or entry name, cut so a long title cannot fill the header. The ref carries the cut name as its value. */
 function clipped(name: string): string {
   const trimmed = name.trim();
   return trimmed.length > TARGET_CHARS ? `${trimmed.slice(0, TARGET_CHARS - 1).trimEnd()}…` : trimmed;
-}
-
-/** A document or entry name as an item quotes it in English. */
-function quoted(name: string): string {
-  return `“${clipped(name)}”`;
 }
 
 function textOf(params: CallParams, key: string): string | undefined {
@@ -54,20 +52,31 @@ function listOf(params: CallParams, key: string): readonly unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
-function counted(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
+/** The two ICU forms these refs use: `{name}`, and `{count, plural, one {…} other {…}}` with `#` for the count. */
+const ICU = /\{(\w+), plural, one \{([^{}]*)\} other \{([^{}]*)\}\}|\{(\w+)\}/g;
+
+/** The English a ref renders as. One pass, so a value that holds braces is inserted as it is. */
+function english(ref: MessageRef): string {
+  const values = ref.values ?? {};
+  return ref.message.replace(ICU, (_match, count: string | undefined, one: string | undefined, other: string | undefined, name: string | undefined) =>
+    count === undefined ? String(values[name ?? '']) : ((values[count] === 1 ? one : other) ?? '').replace('#', String(values[count])));
 }
 
-const phrase = (content: string, activeForm: string, contentRef?: MessageRef, activeFormRef?: MessageRef): TaskPhrase => ({
-  content,
-  activeForm,
-  ...(contentRef === undefined ? {} : { contentRef }),
-  ...(activeFormRef === undefined ? {} : { activeFormRef }),
-});
-
 // Literal references at the call site keep every fixed phrase visible to catalogue extraction.
-const plain = (content: MessageRef, activeForm: MessageRef): TaskPhrase =>
-  phrase(content.message, activeForm.message, content, activeForm);
+const plain = (content: MessageRef, activeForm: MessageRef): TaskPhrase => ({ content: english(content), activeForm: english(activeForm), contentRef: content, activeFormRef: activeForm });
+
+/** A phrase about the one thing `key` names (cut to `TARGET_CHARS` unless `cut` is false), or the bare phrase when the call names none. */
+const about = (key: string, bare: Lines, named: (value: string) => Lines, cut = true): TaskPhraseFn => (params) => {
+  const value = textOf(params, key);
+  return plain(...(value === undefined ? bare : named(cut ? clipped(value) : value)));
+};
+
+/** A phrase about the list `key` holds: by count, by name when it is one string and `one` is given, or the bare phrase when it is empty. */
+const listed = (key: string, none: Lines, many: (count: number) => Lines, one?: (name: string) => Lines): TaskPhraseFn => (params) => {
+  const list = listOf(params, key);
+  const only = list.length === 1 && typeof list[0] === 'string' ? list[0] : undefined;
+  return plain(...(one !== undefined && only !== undefined ? one(clipped(only)) : list.length === 0 ? none : many(list.length)));
+};
 
 /**
  * One phrase per tool the app can plan or card, including the extension rows. Keyed by `TaskToolName`, so a row of that kind
@@ -87,194 +96,98 @@ export const TASK_PHRASES: Readonly<Record<TaskToolName, TaskPhraseFn>> = {
   'project.overview': () => plain({ id: 'harness.progress.projectOverview.content', message: 'Read the project overview' }, { id: 'harness.progress.projectOverview.active', message: 'Reading the project overview' }),
   'hall.describe': () => plain({ id: 'harness.progress.hallDescribe.content', message: 'Read what this project’s hall asks for' }, { id: 'harness.progress.hallDescribe.active', message: 'Reading what this project’s hall asks for' }),
   'binder.read_tree': () => plain({ id: 'harness.progress.binderReadTree.content', message: 'Read the binder' }, { id: 'harness.progress.binderReadTree.active', message: 'Reading the binder' }),
-  'doc.read': (params) => {
-    const doc = textOf(params, 'doc');
-    if (doc === undefined) return plain(
-      { id: 'harness.progress.docRead.bare.content', message: 'Read a document' },
-      { id: 'harness.progress.docRead.bare.active', message: 'Reading a document' },
-    );
-    return phrase(`Read ${quoted(doc)}`, `Reading ${quoted(doc)}`,
-      { id: 'harness.progress.docRead.content', message: 'Read “{doc}”', values: { doc: clipped(doc) } },
-      { id: 'harness.progress.docRead.active', message: 'Reading “{doc}”', values: { doc: clipped(doc) } },
-    );
-  },
-  'notes.read': (params) => {
-    const doc = textOf(params, 'doc');
-    return doc === undefined
-      ? plain({ id: 'harness.progress.notesRead.bare.content', message: 'Read notes' }, { id: 'harness.progress.notesRead.bare.active', message: 'Reading notes' })
-      : phrase(
-          `Read the notes of ${quoted(doc)}`,
-          `Reading the notes of ${quoted(doc)}`,
-          { id: 'harness.progress.notesRead.content', message: 'Read the notes of “{doc}”', values: { doc: clipped(doc) } },
-          { id: 'harness.progress.notesRead.active', message: 'Reading the notes of “{doc}”', values: { doc: clipped(doc) } },
-        );
-  },
-  'meta.set': (params) => {
-    const targets = listOf(params, 'targets');
-    const only = targets.length === 1 && typeof targets[0] === 'string' ? targets[0] : undefined;
-    if (only !== undefined) {
-      return phrase(
-        `Update ${quoted(only)}`,
-        `Updating ${quoted(only)}`,
-        { id: 'harness.progress.metaSet.one', message: 'Update “{target}”', values: { target: clipped(only) } },
-        { id: 'harness.progress.metaSet.one.active', message: 'Updating “{target}”', values: { target: clipped(only) } },
-      );
-    }
-    if (targets.length === 0) return plain({ id: 'harness.progress.metaSet.none.content', message: 'Update document details' }, { id: 'harness.progress.metaSet.none.active', message: 'Updating document details' });
-    return phrase(
-      `Update ${counted(targets.length, 'document', 'documents')}`,
-      `Updating ${counted(targets.length, 'document', 'documents')}`,
-      {
-        id: 'harness.progress.metaSet.content',
-        message: 'Update {count, plural, one {# document} other {# documents}}',
-        values: { count: targets.length },
-      },
-      {
-        id: 'harness.progress.metaSet.active',
-        message: 'Updating {count, plural, one {# document} other {# documents}}',
-        values: { count: targets.length },
-      },
-    );
-  },
-  'notes.append': (params) => {
-    const doc = textOf(params, 'doc');
-    return doc === undefined
-      ? plain({ id: 'harness.progress.notesAppend.bare.content', message: 'Add to the notes' }, { id: 'harness.progress.notesAppend.bare.active', message: 'Adding to the notes' })
-      : phrase(
-          `Add to the notes of ${quoted(doc)}`,
-          `Adding to the notes of ${quoted(doc)}`,
-          { id: 'harness.progress.notesAppend.content', message: 'Add to the notes of “{doc}”', values: { doc: clipped(doc) } },
-          { id: 'harness.progress.notesAppend.active', message: 'Adding to the notes of “{doc}”', values: { doc: clipped(doc) } },
-        );
-  },
-  'synopsis.fill': (params) => {
-    const docs = listOf(params, 'docs');
-    const only = docs.length === 1 && typeof docs[0] === 'string' ? docs[0] : undefined;
-    if (only !== undefined) {
-      return phrase(
-        `Fill the synopsis of ${quoted(only)}`,
-        `Filling the synopsis of ${quoted(only)}`,
-        { id: 'harness.progress.synopsisFill.one', message: 'Fill the synopsis of “{doc}”', values: { doc: clipped(only) } },
-        { id: 'harness.progress.synopsisFill.one.active', message: 'Filling the synopsis of “{doc}”', values: { doc: clipped(only) } },
-      );
-    }
-    if (docs.length === 0) return plain({ id: 'harness.progress.synopsisFill.none.content', message: 'Fill synopses' }, { id: 'harness.progress.synopsisFill.none.active', message: 'Filling synopses' });
-    return phrase(
-      `Fill ${counted(docs.length, 'synopsis', 'synopses')}`,
-      `Filling ${counted(docs.length, 'synopsis', 'synopses')}`,
-      {
-        id: 'harness.progress.synopsisFill.content',
-        message: 'Fill {count, plural, one {# synopsis} other {# synopses}}',
-        values: { count: docs.length },
-      },
-      {
-        id: 'harness.progress.synopsisFill.active',
-        message: 'Filling {count, plural, one {# synopsis} other {# synopses}}',
-        values: { count: docs.length },
-      },
-    );
-  },
-  'scene.draft': (params) => {
-    const doc = textOf(params, 'doc');
-    if (doc === undefined) return plain(
-      { id: 'harness.progress.sceneDraft.bare.content', message: 'Draft a scene' },
-      { id: 'harness.progress.sceneDraft.bare.active', message: 'Drafting a scene' },
-    );
-    return phrase(`Draft ${quoted(doc)}`, `Drafting ${quoted(doc)}`,
-      { id: 'harness.progress.sceneDraft.content', message: 'Draft “{doc}”', values: { doc: clipped(doc) } },
-      { id: 'harness.progress.sceneDraft.active', message: 'Drafting “{doc}”', values: { doc: clipped(doc) } },
-    );
-  },
-  'binder.restructure': (params) => {
-    const changes = listOf(params, 'ops').length;
-    if (changes === 0) return plain({ id: 'harness.progress.binderRestructure.none.content', message: 'Restructure the binder' }, { id: 'harness.progress.binderRestructure.none.active', message: 'Restructuring the binder' });
-    const what = counted(changes, 'change', 'changes');
-    return phrase(
-      `Restructure the binder (${what})`,
-      `Restructuring the binder (${what})`,
-      {
-        id: 'harness.progress.binderRestructure.content',
-        message: 'Restructure the binder ({count, plural, one {# change} other {# changes}})',
-        values: { count: changes },
-      },
-      {
-        id: 'harness.progress.binderRestructure.active',
-        message: 'Restructuring the binder ({count, plural, one {# change} other {# changes}})',
-        values: { count: changes },
-      },
-    );
-  },
+  'doc.read': about('doc', [
+    { id: 'harness.progress.docRead.bare.content', message: 'Read a document' },
+    { id: 'harness.progress.docRead.bare.active', message: 'Reading a document' },
+  ], (doc) => [
+    { id: 'harness.progress.docRead.content', message: 'Read “{doc}”', values: { doc } },
+    { id: 'harness.progress.docRead.active', message: 'Reading “{doc}”', values: { doc } },
+  ]),
+  'notes.read': about('doc', [
+    { id: 'harness.progress.notesRead.bare.content', message: 'Read notes' },
+    { id: 'harness.progress.notesRead.bare.active', message: 'Reading notes' },
+  ], (doc) => [
+    { id: 'harness.progress.notesRead.content', message: 'Read the notes of “{doc}”', values: { doc } },
+    { id: 'harness.progress.notesRead.active', message: 'Reading the notes of “{doc}”', values: { doc } },
+  ]),
+  'meta.set': listed('targets', [
+    { id: 'harness.progress.metaSet.none.content', message: 'Update document details' },
+    { id: 'harness.progress.metaSet.none.active', message: 'Updating document details' },
+  ], (count) => [
+    { id: 'harness.progress.metaSet.content', message: 'Update {count, plural, one {# document} other {# documents}}', values: { count } },
+    { id: 'harness.progress.metaSet.active', message: 'Updating {count, plural, one {# document} other {# documents}}', values: { count } },
+  ], (target) => [
+    { id: 'harness.progress.metaSet.one', message: 'Update “{target}”', values: { target } },
+    { id: 'harness.progress.metaSet.one.active', message: 'Updating “{target}”', values: { target } },
+  ]),
+  'notes.append': about('doc', [
+    { id: 'harness.progress.notesAppend.bare.content', message: 'Add to the notes' },
+    { id: 'harness.progress.notesAppend.bare.active', message: 'Adding to the notes' },
+  ], (doc) => [
+    { id: 'harness.progress.notesAppend.content', message: 'Add to the notes of “{doc}”', values: { doc } },
+    { id: 'harness.progress.notesAppend.active', message: 'Adding to the notes of “{doc}”', values: { doc } },
+  ]),
+  'synopsis.fill': listed('docs', [
+    { id: 'harness.progress.synopsisFill.none.content', message: 'Fill synopses' },
+    { id: 'harness.progress.synopsisFill.none.active', message: 'Filling synopses' },
+  ], (count) => [
+    { id: 'harness.progress.synopsisFill.content', message: 'Fill {count, plural, one {# synopsis} other {# synopses}}', values: { count } },
+    { id: 'harness.progress.synopsisFill.active', message: 'Filling {count, plural, one {# synopsis} other {# synopses}}', values: { count } },
+  ], (doc) => [
+    { id: 'harness.progress.synopsisFill.one', message: 'Fill the synopsis of “{doc}”', values: { doc } },
+    { id: 'harness.progress.synopsisFill.one.active', message: 'Filling the synopsis of “{doc}”', values: { doc } },
+  ]),
+  'scene.draft': about('doc', [
+    { id: 'harness.progress.sceneDraft.bare.content', message: 'Draft a scene' },
+    { id: 'harness.progress.sceneDraft.bare.active', message: 'Drafting a scene' },
+  ], (doc) => [
+    { id: 'harness.progress.sceneDraft.content', message: 'Draft “{doc}”', values: { doc } },
+    { id: 'harness.progress.sceneDraft.active', message: 'Drafting “{doc}”', values: { doc } },
+  ]),
+  'binder.restructure': listed('ops', [
+    { id: 'harness.progress.binderRestructure.none.content', message: 'Restructure the binder' },
+    { id: 'harness.progress.binderRestructure.none.active', message: 'Restructuring the binder' },
+  ], (count) => [
+    { id: 'harness.progress.binderRestructure.content', message: 'Restructure the binder ({count, plural, one {# change} other {# changes}})', values: { count } },
+    { id: 'harness.progress.binderRestructure.active', message: 'Restructuring the binder ({count, plural, one {# change} other {# changes}})', values: { count } },
+  ]),
   'continuity.scan': () => plain({ id: 'harness.progress.continuityScan.content', message: 'Scan for continuity problems' }, { id: 'harness.progress.continuityScan.active', message: 'Scanning for continuity problems' }),
-  'export.compile': (params) => {
-    const format = textOf(params, 'format');
-    return format === undefined
-      ? plain({ id: 'harness.progress.exportCompile.none.content', message: 'Compile an export' }, { id: 'harness.progress.exportCompile.none.active', message: 'Compiling an export' })
-      : phrase(
-          `Compile a ${format} export`,
-          `Compiling a ${format} export`,
-          { id: 'harness.progress.exportCompile.content', message: 'Compile a {format} export', values: { format } },
-          { id: 'harness.progress.exportCompile.active', message: 'Compiling a {format} export', values: { format } },
-        );
-  },
-  'codex.read': (params) => {
-    const query = textOf(params, 'query');
-    return query === undefined
-      ? plain({ id: 'harness.progress.codexRead.bare.content', message: 'Read the codex' }, { id: 'harness.progress.codexRead.bare.active', message: 'Reading the codex' })
-      : phrase(
-          `Look up ${quoted(query)} in the codex`,
-          `Looking up ${quoted(query)} in the codex`,
-          { id: 'harness.progress.codexRead.content', message: 'Look up “{query}” in the codex', values: { query: clipped(query) } },
-          { id: 'harness.progress.codexRead.active', message: 'Looking up “{query}” in the codex', values: { query: clipped(query) } },
-        );
-  },
-  'codex.write': (params) => {
-    const entries = listOf(params, 'entries').length;
-    if (entries === 0) return plain({ id: 'harness.progress.codexWrite.none.content', message: 'Write codex entries' }, { id: 'harness.progress.codexWrite.none.active', message: 'Writing codex entries' });
-    return phrase(
-      `Write ${counted(entries, 'codex entry', 'codex entries')}`,
-      `Writing ${counted(entries, 'codex entry', 'codex entries')}`,
-      {
-        id: 'harness.progress.codexWrite.content',
-        message: 'Write {count, plural, one {# codex entry} other {# codex entries}}',
-        values: { count: entries },
-      },
-      {
-        id: 'harness.progress.codexWrite.active',
-        message: 'Writing {count, plural, one {# codex entry} other {# codex entries}}',
-        values: { count: entries },
-      },
-    );
-  },
+  'export.compile': about('format', [
+    { id: 'harness.progress.exportCompile.none.content', message: 'Compile an export' },
+    { id: 'harness.progress.exportCompile.none.active', message: 'Compiling an export' },
+  ], (format) => [
+    { id: 'harness.progress.exportCompile.content', message: 'Compile a {format} export', values: { format } },
+    { id: 'harness.progress.exportCompile.active', message: 'Compiling a {format} export', values: { format } },
+  ], false),
+  'codex.read': about('query', [
+    { id: 'harness.progress.codexRead.bare.content', message: 'Read the codex' },
+    { id: 'harness.progress.codexRead.bare.active', message: 'Reading the codex' },
+  ], (query) => [
+    { id: 'harness.progress.codexRead.content', message: 'Look up “{query}” in the codex', values: { query } },
+    { id: 'harness.progress.codexRead.active', message: 'Looking up “{query}” in the codex', values: { query } },
+  ]),
+  'codex.write': listed('entries', [
+    { id: 'harness.progress.codexWrite.none.content', message: 'Write codex entries' },
+    { id: 'harness.progress.codexWrite.none.active', message: 'Writing codex entries' },
+  ], (count) => [
+    { id: 'harness.progress.codexWrite.content', message: 'Write {count, plural, one {# codex entry} other {# codex entries}}', values: { count } },
+    { id: 'harness.progress.codexWrite.active', message: 'Writing {count, plural, one {# codex entry} other {# codex entries}}', values: { count } },
+  ]),
   'agent.plan': () => plain({ id: 'harness.progress.agentPlan.content', message: 'Plan' }, { id: 'harness.progress.agentPlan.active', message: 'Planning' }),
-  'doc.import': (params) => {
-    const title = textOf(params, 'title');
-    return title === undefined
-      ? plain({ id: 'harness.progress.docImport.bare.content', message: 'Import a document' }, { id: 'harness.progress.docImport.bare.active', message: 'Importing a document' })
-      : phrase(
-          `Import ${quoted(title)}`,
-          `Importing ${quoted(title)}`,
-          { id: 'harness.progress.docImport.content', message: 'Import “{title}”', values: { title: clipped(title) } },
-          { id: 'harness.progress.docImport.active', message: 'Importing “{title}”', values: { title: clipped(title) } },
-        );
-  },
-  'codex.import': (params) => {
-    const entries = listOf(params, 'entries').length;
-    if (entries === 0) return plain({ id: 'harness.progress.codexImport.none.content', message: 'Import codex entries' }, { id: 'harness.progress.codexImport.none.active', message: 'Importing codex entries' });
-    return phrase(
-      `Import ${counted(entries, 'codex entry', 'codex entries')}`,
-      `Importing ${counted(entries, 'codex entry', 'codex entries')}`,
-      {
-        id: 'harness.progress.codexImport.content',
-        message: 'Import {count, plural, one {# codex entry} other {# codex entries}}',
-        values: { count: entries },
-      },
-      {
-        id: 'harness.progress.codexImport.active',
-        message: 'Importing {count, plural, one {# codex entry} other {# codex entries}}',
-        values: { count: entries },
-      },
-    );
-  },
+  'doc.import': about('title', [
+    { id: 'harness.progress.docImport.bare.content', message: 'Import a document' },
+    { id: 'harness.progress.docImport.bare.active', message: 'Importing a document' },
+  ], (title) => [
+    { id: 'harness.progress.docImport.content', message: 'Import “{title}”', values: { title } },
+    { id: 'harness.progress.docImport.active', message: 'Importing “{title}”', values: { title } },
+  ]),
+  'codex.import': listed('entries', [
+    { id: 'harness.progress.codexImport.none.content', message: 'Import codex entries' },
+    { id: 'harness.progress.codexImport.none.active', message: 'Importing codex entries' },
+  ], (count) => [
+    { id: 'harness.progress.codexImport.content', message: 'Import {count, plural, one {# codex entry} other {# codex entries}}', values: { count } },
+    { id: 'harness.progress.codexImport.active', message: 'Importing {count, plural, one {# codex entry} other {# codex entries}}', values: { count } },
+  ]),
   'coherence.scan': () => plain({ id: 'harness.progress.coherenceScan.content', message: 'Scan for coherence problems' }, { id: 'harness.progress.coherenceScan.active', message: 'Scanning for coherence problems' }),
   'coherence.review': () => plain({ id: 'harness.progress.coherenceReview.content', message: 'Review the story for coherence' }, { id: 'harness.progress.coherenceReview.active', message: 'Reviewing the story for coherence' }),
   'coherence.setFindingStatus': () => plain({ id: 'harness.progress.setFindingStatus.content', message: 'Update a finding' }, { id: 'harness.progress.setFindingStatus.active', message: 'Updating a finding' }),
@@ -283,144 +196,89 @@ export const TASK_PHRASES: Readonly<Record<TaskToolName, TaskPhraseFn>> = {
   'shots.annotate': () => plain({ id: 'harness.progress.shotsAnnotate.content', message: 'Annotate shots' }, { id: 'harness.progress.shotsAnnotate.active', message: 'Annotating shots' }),
   'prompt.draft': () => plain({ id: 'harness.progress.promptDraft.content', message: 'Draft video prompts' }, { id: 'harness.progress.promptDraft.active', message: 'Drafting video prompts' }),
   'prompt.variant': () => plain({ id: 'harness.progress.promptVariant.content', message: 'Draft a prompt variant' }, { id: 'harness.progress.promptVariant.active', message: 'Drafting a prompt variant' }),
-  'dialogue.draft': (params) => {
-    const doc = textOf(params, 'doc');
-    if (doc === undefined) return plain(
-      { id: 'harness.progress.dialogueDraft.bare.content', message: 'Draft dialogue' },
-      { id: 'harness.progress.dialogueDraft.bare.active', message: 'Drafting dialogue' },
-    );
-    return phrase(`Draft dialogue in ${quoted(doc)}`, `Drafting dialogue in ${quoted(doc)}`,
-      { id: 'harness.progress.dialogueDraft.content', message: 'Draft dialogue in “{doc}”', values: { doc: clipped(doc) } },
-      { id: 'harness.progress.dialogueDraft.active', message: 'Drafting dialogue in “{doc}”', values: { doc: clipped(doc) } },
-    );
-  },
-  'dialogue.table': (params) => {
-    const doc = textOf(params, 'doc');
-    if (doc === undefined) return plain(
-      { id: 'harness.progress.dialogueTable.bare.content', message: 'Export a dialogue table' },
-      { id: 'harness.progress.dialogueTable.bare.active', message: 'Exporting a dialogue table' },
-    );
-    return phrase(`Export the dialogue table of ${quoted(doc)}`, `Exporting the dialogue table of ${quoted(doc)}`,
-      { id: 'harness.progress.dialogueTable.content', message: 'Export the dialogue table of “{doc}”', values: { doc: clipped(doc) } },
-      { id: 'harness.progress.dialogueTable.active', message: 'Exporting the dialogue table of “{doc}”', values: { doc: clipped(doc) } },
-    );
-  },
-  'skill.load': (params) => {
-    const name = textOf(params, 'name');
-    return name === undefined
-      ? plain({ id: 'harness.progress.skillLoad.bare.content', message: 'Read a skill' }, { id: 'harness.progress.skillLoad.bare.active', message: 'Reading a skill' })
-      : phrase(
-          `Read the skill ${quoted(name)}`,
-          `Reading the skill ${quoted(name)}`,
-          { id: 'harness.progress.skillLoad.content', message: 'Read the skill “{name}”', values: { name: clipped(name) } },
-          { id: 'harness.progress.skillLoad.active', message: 'Reading the skill “{name}”', values: { name: clipped(name) } },
-        );
-  },
+  'dialogue.draft': about('doc', [
+    { id: 'harness.progress.dialogueDraft.bare.content', message: 'Draft dialogue' },
+    { id: 'harness.progress.dialogueDraft.bare.active', message: 'Drafting dialogue' },
+  ], (doc) => [
+    { id: 'harness.progress.dialogueDraft.content', message: 'Draft dialogue in “{doc}”', values: { doc } },
+    { id: 'harness.progress.dialogueDraft.active', message: 'Drafting dialogue in “{doc}”', values: { doc } },
+  ]),
+  'dialogue.table': about('doc', [
+    { id: 'harness.progress.dialogueTable.bare.content', message: 'Export a dialogue table' },
+    { id: 'harness.progress.dialogueTable.bare.active', message: 'Exporting a dialogue table' },
+  ], (doc) => [
+    { id: 'harness.progress.dialogueTable.content', message: 'Export the dialogue table of “{doc}”', values: { doc } },
+    { id: 'harness.progress.dialogueTable.active', message: 'Exporting the dialogue table of “{doc}”', values: { doc } },
+  ]),
+  'skill.load': about('name', [
+    { id: 'harness.progress.skillLoad.bare.content', message: 'Read a skill' },
+    { id: 'harness.progress.skillLoad.bare.active', message: 'Reading a skill' },
+  ], (name) => [
+    { id: 'harness.progress.skillLoad.content', message: 'Read the skill “{name}”', values: { name } },
+    { id: 'harness.progress.skillLoad.active', message: 'Reading the skill “{name}”', values: { name } },
+  ]),
   'skill.read': () => plain({ id: 'harness.progress.skillRead.content', message: 'Read a skill reference' }, { id: 'harness.progress.skillRead.active', message: 'Reading a skill reference' }),
-  'memory.read': (params) => {
-    const slug = textOf(params, 'slug');
-    return slug === undefined
-      ? plain({ id: 'harness.progress.memoryRead.bare.content', message: 'Read the memory notes' }, { id: 'harness.progress.memoryRead.bare.active', message: 'Reading the memory notes' })
-      : phrase(
-          `Read the memory note ${quoted(slug)}`,
-          `Reading the memory note ${quoted(slug)}`,
-          { id: 'harness.progress.memoryRead.content', message: 'Read the memory note “{slug}”', values: { slug: clipped(slug) } },
-          { id: 'harness.progress.memoryRead.active', message: 'Reading the memory note “{slug}”', values: { slug: clipped(slug) } },
-        );
-  },
-  'memory.write': (params) => {
-    const title = textOf(params, 'title');
-    return title === undefined
-      ? plain({ id: 'harness.progress.memoryWrite.bare.content', message: 'Save a memory note' }, { id: 'harness.progress.memoryWrite.bare.active', message: 'Saving a memory note' })
-      : phrase(
-          `Save the memory note ${quoted(title)}`,
-          `Saving the memory note ${quoted(title)}`,
-          { id: 'harness.progress.memoryWrite.content', message: 'Save the memory note “{title}”', values: { title: clipped(title) } },
-          { id: 'harness.progress.memoryWrite.active', message: 'Saving the memory note “{title}”', values: { title: clipped(title) } },
-        );
-  },
+  'memory.read': about('slug', [
+    { id: 'harness.progress.memoryRead.bare.content', message: 'Read the memory notes' },
+    { id: 'harness.progress.memoryRead.bare.active', message: 'Reading the memory notes' },
+  ], (slug) => [
+    { id: 'harness.progress.memoryRead.content', message: 'Read the memory note “{slug}”', values: { slug } },
+    { id: 'harness.progress.memoryRead.active', message: 'Reading the memory note “{slug}”', values: { slug } },
+  ]),
+  'memory.write': about('title', [
+    { id: 'harness.progress.memoryWrite.bare.content', message: 'Save a memory note' },
+    { id: 'harness.progress.memoryWrite.bare.active', message: 'Saving a memory note' },
+  ], (title) => [
+    { id: 'harness.progress.memoryWrite.content', message: 'Save the memory note “{title}”', values: { title } },
+    { id: 'harness.progress.memoryWrite.active', message: 'Saving the memory note “{title}”', values: { title } },
+  ]),
   'instructions.propose': () =>
     plain({ id: 'harness.progress.instructionsPropose.content', message: 'Change CAOTANG.md' }, { id: 'harness.progress.instructionsPropose.active', message: 'Changing CAOTANG.md' }),
-  'agent.delegate': (params) => {
-    const agent = textOf(params, 'agent');
-    return agent === undefined
-      ? plain({ id: 'harness.progress.agentDelegate.bare.content', message: 'Hand work to a helper agent' }, { id: 'harness.progress.agentDelegate.bare.active', message: 'Handing work to a helper agent' })
-      : phrase(
-          `Hand work to the ${agent} agent`,
-          `Handing work to the ${agent} agent`,
-          { id: 'harness.progress.agentDelegate.content', message: 'Hand work to the {agent} agent', values: { agent } },
-          { id: 'harness.progress.agentDelegate.active', message: 'Handing work to the {agent} agent', values: { agent } },
-        );
-  },
-  'notes.replace': (params) => {
-    const doc = textOf(params, 'doc');
-    if (doc === undefined) return plain(
-      { id: 'harness.progress.notesReplace.bare.content', message: 'Rewrite notes' },
-      { id: 'harness.progress.notesReplace.bare.active', message: 'Rewriting notes' },
-    );
-    return phrase(`Rewrite the notes of ${quoted(doc)}`, `Rewriting the notes of ${quoted(doc)}`,
-      { id: 'harness.progress.notesReplace.content', message: 'Rewrite the notes of “{doc}”', values: { doc: clipped(doc) } },
-      { id: 'harness.progress.notesReplace.active', message: 'Rewriting the notes of “{doc}”', values: { doc: clipped(doc) } },
-    );
-  },
-  'synopsis.set': (params) => {
-    const doc = textOf(params, 'doc');
-    if (doc === undefined) return plain(
-      { id: 'harness.progress.synopsisSet.bare.content', message: 'Set a synopsis' },
-      { id: 'harness.progress.synopsisSet.bare.active', message: 'Setting a synopsis' },
-    );
-    return phrase(`Set the synopsis of ${quoted(doc)}`, `Setting the synopsis of ${quoted(doc)}`,
-      { id: 'harness.progress.synopsisSet.content', message: 'Set the synopsis of “{doc}”', values: { doc: clipped(doc) } },
-      { id: 'harness.progress.synopsisSet.active', message: 'Setting the synopsis of “{doc}”', values: { doc: clipped(doc) } },
-    );
-  },
+  'agent.delegate': about('agent', [
+    { id: 'harness.progress.agentDelegate.bare.content', message: 'Hand work to a helper agent' },
+    { id: 'harness.progress.agentDelegate.bare.active', message: 'Handing work to a helper agent' },
+  ], (agent) => [
+    { id: 'harness.progress.agentDelegate.content', message: 'Hand work to the {agent} agent', values: { agent } },
+    { id: 'harness.progress.agentDelegate.active', message: 'Handing work to the {agent} agent', values: { agent } },
+  ], false),
+  'notes.replace': about('doc', [
+    { id: 'harness.progress.notesReplace.bare.content', message: 'Rewrite notes' },
+    { id: 'harness.progress.notesReplace.bare.active', message: 'Rewriting notes' },
+  ], (doc) => [
+    { id: 'harness.progress.notesReplace.content', message: 'Rewrite the notes of “{doc}”', values: { doc } },
+    { id: 'harness.progress.notesReplace.active', message: 'Rewriting the notes of “{doc}”', values: { doc } },
+  ]),
+  'synopsis.set': about('doc', [
+    { id: 'harness.progress.synopsisSet.bare.content', message: 'Set a synopsis' },
+    { id: 'harness.progress.synopsisSet.bare.active', message: 'Setting a synopsis' },
+  ], (doc) => [
+    { id: 'harness.progress.synopsisSet.content', message: 'Set the synopsis of “{doc}”', values: { doc } },
+    { id: 'harness.progress.synopsisSet.active', message: 'Setting the synopsis of “{doc}”', values: { doc } },
+  ]),
   'vocabulary.upsert': (params) => {
-    const name = textOf(params, 'name');
     const kind = textOf(params, 'kind') ?? 'status';
-    return name === undefined
-      ? phrase(
-          `Change the ${kind} vocabulary`,
-          `Changing the ${kind} vocabulary`,
-          { id: 'harness.progress.vocabularyUpsert.kind', message: 'Change the {kind} vocabulary', values: { kind } },
-          { id: 'harness.progress.vocabularyUpsert.kind.active', message: 'Changing the {kind} vocabulary', values: { kind } },
-        )
-      : phrase(
-          `Add or change the ${kind} ${quoted(name)}`,
-          `Adding or changing the ${kind} ${quoted(name)}`,
-          {
-            id: 'harness.progress.vocabularyUpsert.content',
-            message: 'Add or change the {kind} “{name}”',
-            values: { kind, name: clipped(name) },
-          },
-          {
-            id: 'harness.progress.vocabularyUpsert.active',
-            message: 'Adding or changing the {kind} “{name}”',
-            values: { kind, name: clipped(name) },
-          },
-        );
+    return about('name', [
+      { id: 'harness.progress.vocabularyUpsert.kind', message: 'Change the {kind} vocabulary', values: { kind } },
+      { id: 'harness.progress.vocabularyUpsert.kind.active', message: 'Changing the {kind} vocabulary', values: { kind } },
+    ], (name) => [
+      { id: 'harness.progress.vocabularyUpsert.content', message: 'Add or change the {kind} “{name}”', values: { kind, name } },
+      { id: 'harness.progress.vocabularyUpsert.active', message: 'Adding or changing the {kind} “{name}”', values: { kind, name } },
+    ])(params);
   },
-  'filter.save': (params) => {
-    const name = textOf(params, 'name');
-    return name === undefined
-      ? plain({ id: 'harness.progress.filterSave.bare.content', message: 'Save a filter' }, { id: 'harness.progress.filterSave.bare.active', message: 'Saving a filter' })
-      : phrase(
-          `Save the filter ${quoted(name)}`,
-          `Saving the filter ${quoted(name)}`,
-          { id: 'harness.progress.filterSave.content', message: 'Save the filter “{name}”', values: { name: clipped(name) } },
-          { id: 'harness.progress.filterSave.active', message: 'Saving the filter “{name}”', values: { name: clipped(name) } },
-        );
-  },
-  'goal.save': (params) => {
-    const node = textOf(params, 'node');
-    return node === undefined
-      ? plain({ id: 'harness.progress.goalSave.bare.content', message: 'Set a goal' }, { id: 'harness.progress.goalSave.bare.active', message: 'Setting a goal' })
-      : phrase(
-          `Set a goal for ${quoted(node)}`,
-          `Setting a goal for ${quoted(node)}`,
-          { id: 'harness.progress.goalSave.content', message: 'Set a goal for “{node}”', values: { node: clipped(node) } },
-          { id: 'harness.progress.goalSave.active', message: 'Setting a goal for “{node}”', values: { node: clipped(node) } },
-        );
-  },
+  'filter.save': about('name', [
+    { id: 'harness.progress.filterSave.bare.content', message: 'Save a filter' },
+    { id: 'harness.progress.filterSave.bare.active', message: 'Saving a filter' },
+  ], (name) => [
+    { id: 'harness.progress.filterSave.content', message: 'Save the filter “{name}”', values: { name } },
+    { id: 'harness.progress.filterSave.active', message: 'Saving the filter “{name}”', values: { name } },
+  ]),
+  'goal.save': about('node', [
+    { id: 'harness.progress.goalSave.bare.content', message: 'Set a goal' },
+    { id: 'harness.progress.goalSave.bare.active', message: 'Setting a goal' },
+  ], (node) => [
+    { id: 'harness.progress.goalSave.content', message: 'Set a goal for “{node}”', values: { node } },
+    { id: 'harness.progress.goalSave.active', message: 'Setting a goal for “{node}”', values: { node } },
+  ]),
   'timeline.read': () => plain({ id: 'harness.progress.timelineRead.content', message: 'Read the timeline' }, { id: 'harness.progress.timelineRead.active', message: 'Reading the timeline' }),
   'pictures.list': () => plain({ id: 'harness.progress.picturesList.content', message: 'List the pictures' }, { id: 'harness.progress.picturesList.active', message: 'Listing the pictures' }),
   'pictures.view': () => plain({ id: 'harness.progress.picturesView.content', message: 'Look at the pictures' }, { id: 'harness.progress.picturesView.active', message: 'Looking at the pictures' }),
@@ -432,16 +290,13 @@ export const TASK_PHRASES: Readonly<Record<TaskToolName, TaskPhraseFn>> = {
   'comic.derive': () => plain({ id: 'harness.progress.comicDerive.content', message: 'Derive comic pages from the script' }, { id: 'harness.progress.comicDerive.active', message: 'Deriving comic pages from the script' }),
   'comic.letter': () => plain({ id: 'harness.progress.comicLetter.content', message: 'Letter the comic page' }, { id: 'harness.progress.comicLetter.active', message: 'Lettering the comic page' }),
   'comic.scriptFromPages': () => plain({ id: 'harness.progress.comicScriptFromPages.content', message: 'Write a comic script from the pages' }, { id: 'harness.progress.comicScriptFromPages.active', message: 'Writing a comic script from the pages' }),
-  'timeline.edit': (params) => {
-    const ops = listOf(params, 'ops').length;
-    if (ops === 0) return plain({ id: 'harness.progress.timelineEdit.bare.content', message: 'Edit the timeline' }, { id: 'harness.progress.timelineEdit.bare.active', message: 'Editing the timeline' });
-    return phrase(
-      `Edit the timeline (${counted(ops, 'change', 'changes')})`,
-      `Editing the timeline (${counted(ops, 'change', 'changes')})`,
-      { id: 'harness.progress.timelineEdit.content', message: 'Edit the timeline ({count, plural, one {# change} other {# changes}})', values: { count: ops } },
-      { id: 'harness.progress.timelineEdit.active', message: 'Editing the timeline ({count, plural, one {# change} other {# changes}})', values: { count: ops } },
-    );
-  },
+  'timeline.edit': listed('ops', [
+    { id: 'harness.progress.timelineEdit.bare.content', message: 'Edit the timeline' },
+    { id: 'harness.progress.timelineEdit.bare.active', message: 'Editing the timeline' },
+  ], (count) => [
+    { id: 'harness.progress.timelineEdit.content', message: 'Edit the timeline ({count, plural, one {# change} other {# changes}})', values: { count } },
+    { id: 'harness.progress.timelineEdit.active', message: 'Editing the timeline ({count, plural, one {# change} other {# changes}})', values: { count } },
+  ]),
 };
 
 /** Gives a reference its name for display: a document id its title. The reducer stays pure; the caller supplies the project's titles. */
@@ -487,9 +342,9 @@ export function phraseFor(tool: string, params: CallParams, nameOf?: NameOf): Ta
   const external = externalName(tool);
   if (external !== null) {
     const call = `“${external.alias}” on “${external.server}”`;
-    return phrase(`Call ${call}`, `Calling ${call}`);
+    return { content: `Call ${call}`, activeForm: `Calling ${call}` };
   }
-  return phrase(`Run ${tool}`, `Running ${tool}`);
+  return { content: `Run ${tool}`, activeForm: `Running ${tool}` };
 }
 
 /* ------------------------------------------------------------------ *
@@ -638,47 +493,30 @@ function readsItem(list: TaskList, key: string, items: readonly TaskItem[]): rea
         : states.length > 0 && states.every((value) => value === 'cancelled')
           ? 'skipped'
           : 'done';
-  const content = ids.length > 1 ? `Read the project (${ids.length} reads)` : 'Read the project';
-  const activeForm = ids.length > 1 ? `Reading the project (${ids.length} reads)` : 'Reading the project';
-  const contentRef: MessageRef =
-    ids.length > 1
-      ? {
-          id: 'harness.progress.reads.content',
-          message: 'Read the project ({count, plural, one {# read} other {# reads}})',
-          values: { count: ids.length },
-        }
-      : { id: 'harness.progress.reads.one.content', message: 'Read the project' };
-  const activeFormRef: MessageRef =
-    ids.length > 1
-      ? {
-          id: 'harness.progress.reads.active',
-          message: 'Reading the project ({count, plural, one {# read} other {# reads}})',
-          values: { count: ids.length },
-        }
-      : { id: 'harness.progress.reads.one.active', message: 'Reading the project' };
-  const exists = items.some((item) => item.key === key);
-  const base: TaskItem = { key, content, activeForm, contentRef, activeFormRef, state };
-  return exists
-    ? replaceItem(items, key, (item) => ({ ...item, content, activeForm, contentRef, activeFormRef, state }))
-    : [...items, base];
+  const count = ids.length;
+  const lines: Lines = count > 1
+    ? [
+        { id: 'harness.progress.reads.content', message: 'Read the project ({count, plural, one {# read} other {# reads}})', values: { count } },
+        { id: 'harness.progress.reads.active', message: 'Reading the project ({count, plural, one {# read} other {# reads}})', values: { count } },
+      ]
+    : [
+        { id: 'harness.progress.reads.one.content', message: 'Read the project' },
+        { id: 'harness.progress.reads.one.active', message: 'Reading the project' },
+      ];
+  const words = plain(...lines);
+  return items.some((item) => item.key === key)
+    ? replaceItem(items, key, (item) => ({ ...item, ...words, state }))
+    : [...items, { key, ...words, state }];
 }
 
-/** What a status card moves its item to. `pending-approval` leaves the item as the plan card put it. */
+/** The state each status card moves its item to. `pending-approval` leaves the item as the plan card put it. */
+const CARD_STATES: Readonly<Record<StatusState, TaskState | undefined>> = { 'pending-approval': undefined, running: 'in_progress', done: 'done', failed: 'failed', cancelled: 'skipped' };
+
 function cardState(card: StatusCard, item: TaskItem): TaskItem {
-  switch (card.status) {
-    case 'running':
-      return { ...item, state: 'in_progress', callId: card.callId };
-    case 'done':
-      return { ...item, state: 'done', callId: card.callId };
-    case 'failed': {
-      const reason = card.error === undefined ? '' : firstSentence(card.error);
-      return { ...item, state: 'failed', callId: card.callId, ...(reason === '' ? {} : { reason }) };
-    }
-    case 'cancelled':
-      return { ...item, state: 'skipped', callId: card.callId };
-    default:
-      return item;
-  }
+  const state = CARD_STATES[card.status];
+  if (state === undefined) return item;
+  const reason = card.status === 'failed' && card.error !== undefined ? firstSentence(card.error) : '';
+  return { ...item, state, callId: card.callId, ...(reason === '' ? {} : { reason }) };
 }
 
 function onCard(list: TaskList, card: StatusCard, nameOf?: NameOf): TaskList {
@@ -702,8 +540,8 @@ function onCard(list: TaskList, card: StatusCard, nameOf?: NameOf): TaskList {
     }
   }
   const next: TaskList = { ...list, items, track };
-  if (key.startsWith('reads:')) return finish({ ...next, items: readsItem(next, key, items) }, card.status === 'running' || card.status === 'done');
-  return finish({ ...next, items: replaceItem(items, key, (item) => cardState(card, item)) }, card.status === 'running' || card.status === 'done');
+  const shown = key.startsWith('reads:') ? readsItem(next, key, items) : replaceItem(items, key, (item) => cardState(card, item));
+  return finish({ ...next, items: shown }, card.status === 'running' || card.status === 'done');
 }
 
 function onPlan(list: TaskList, card: PlanCardView, nameOf?: NameOf): TaskList {
@@ -807,17 +645,13 @@ function finish(list: TaskList, promote: boolean): TaskList {
     items = [{ key: PLAN_KEY, content: 'Plan', activeForm: 'Planning', contentRef, state: 'in_progress' }, ...items];
   }
   const busy = items.some(running);
-  const activeForm = list.track.drafting !== null ? `Drafting ${quoted(list.track.drafting)}` : list.phase === 'retrying' ? 'Trying again' : 'Planning';
   const activeFormRef: MessageRef =
     list.track.drafting !== null
-      ? {
-          id: 'harness.progress.plan.drafting',
-          message: 'Drafting “{scene}”',
-          values: { scene: clipped(list.track.drafting) },
-        }
+      ? { id: 'harness.progress.plan.drafting', message: 'Drafting “{scene}”', values: { scene: clipped(list.track.drafting) } }
       : list.phase === 'retrying'
         ? { id: 'harness.progress.plan.retrying', message: 'Trying again' }
         : { id: 'harness.progress.plan.active', message: 'Planning' };
+  const activeForm = english(activeFormRef);
   items = items.map((item) =>
     item.key === PLAN_KEY ? { ...item, contentRef, activeForm, activeFormRef, state: asking && !busy ? 'in_progress' : 'done' } : item,
   );
@@ -856,26 +690,14 @@ export function reduceTaskList(list: TaskList, event: AgentEvent, nameOf?: NameO
   }
 }
 
-/** Plural of "step", for the header. */
-function stepsOf(count: number): string {
-  return counted(count, 'step', 'steps');
-}
-
 /**
  * The line the agent header shows: "Step 3 of 5 · Drafting “The Landing”" while an item runs (the planner row is one of the
  * items, as the checklist shows it), "Waiting for you · Plan, 3 steps" while a card waits. `null` when the turn is not running, or has nothing to say yet:
  * the header then keeps its own words. It changes when the active step changes and not when text streams.
  */
 export function headerLineOf(list: TaskList): string | null {
-  if (list.phase === 'idle' || isSettled(list.phase)) return null;
-  const { awaiting } = list.track;
-  if (list.phase === 'awaiting-approval' && awaiting !== null) {
-    return awaiting.kind === 'plan' ? `Waiting for you · Plan, ${stepsOf(awaiting.steps)}` : `Waiting for you · ${awaiting.content}`;
-  }
-  const active = list.items.find((item) => item.state === 'in_progress');
-  if (active === undefined) return null;
-  const steps = list.items.filter((item) => item.state !== 'skipped');
-  return `Step ${steps.indexOf(active) + 1} of ${steps.length} · ${active.activeForm}`;
+  const ref = headerRefOf(list);
+  return ref === null ? null : english(ref);
 }
 
 // The app renders nested phrases before the frame; headless callers keep the original English values.
