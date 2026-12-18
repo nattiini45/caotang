@@ -565,7 +565,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     // The English name is still in the source, as the message the section's button renders.
     expect(section).toContain("{ id: 'agent', label: msg`Agent` }");
     expect(section).toContain('<span>Load every tool on every request</span>');
-    expect(read('apps/desktop/src/app/settings.ts')).toContain("DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({ loadEveryTool: false, defaultMode: 'ask'");
+    expect(read('apps/desktop/src/app/settings/model.ts')).toContain("DEFAULT_AGENT_SETTINGS: AgentSettings = Object.freeze({ loadEveryTool: false, defaultMode: 'ask'");
     expect(guide).toContain('**Settings › Agent** has **Load every tool on every request** for a model that searches poorly. It is off by default, and it makes every request longer.');
     expect(guide).toContain('- **Agent.** **Load every tool on every request**, off by default.');
     expect(guide).toContain('It has ten sections: Providers, Context, Agent, Macros, Hooks, Writing, Coherence, MCP & tools, Appearance and Data.');
@@ -598,7 +598,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     for (const words of ['**⋯**', '**Write**', '**Board**', '**Codex**', '**Ask**', '**Search**', '**Timeline**', '**Pictures**', '**+ New**', '**Binder**', '**Findings**', '**Agent**', '**Views**', '**Keep open**', '**Goals and sprint**', '**Show in Findings**', '**Leave focus mode**', '**Use the Classic interface**', '**Switch to the Classic interface**', 'Ctrl+K', 'Ctrl+J', 'Ctrl+Shift+N', 'Ctrl+Shift+F', 'Ctrl+Alt+F', '960 px']) {
       expect(modern, words).toContain(words);
     }
-    const shell = read('apps/desktop/src/components/shell/modern/top-ornament.tsx') + read('apps/desktop/src/app/palette-model.ts');
+    const shell = read('apps/desktop/src/components/shell/modern/top-ornament.tsx') + read('apps/desktop/src/app/palette-model.ts') + read('apps/desktop/src/app/palette-model/items.ts');
     for (const label of ['Use the Classic interface', 'Switch to the Classic interface']) expect(shell, label).toContain(label);
     expect(read('apps/desktop/src/components/shell/modern/scene-findings.tsx')).toContain('Show in Findings');
     expect(read('apps/desktop/src/components/shell/modern/focus-mode.tsx')).toContain('Leave focus mode');
