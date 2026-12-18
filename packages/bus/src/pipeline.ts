@@ -253,6 +253,17 @@ function recoverable(command: Command, groupId: string | undefined): CommandErro
 }
 
 /**
+ * The closing sentence of a post-apply refusal: whether the log has a row, and — when a group was registered — the group
+ * that reverses the effect, so a caller never holds a committed change it cannot undo. The two refusals that name it mid
+ * message (the thenable refusal in `dispatch` and the defect refusal in `applyFailed`) word it with this helper.
+ */
+function effectStory(groupId: string | undefined, qualifier = ''): string {
+  return groupId === undefined
+    ? 'Nothing was written to the activity log.'
+    : `Whatever it changed${qualifier} is registered for undo as ${groupId}, and the activity log has a row for it.`;
+}
+
+/**
  * The part of a row every row of a dispatch shares: the envelope's fields, the group
  * and the source. The source is stamped, not omitted — the caller's source as
  * `execute()` was given it, `'native'` by default, with `'mcp'` reserved for the
@@ -509,7 +520,7 @@ function dispatch<K extends CommandName>(frame: DispatchFrame<K>): Result<Execut
     const groupId = settleFailure(frame, `${frame.command.name} returned a promise after changing the project`, false);
     return err({
       code: 'internal',
-      message: `the apply for "${frame.command.name}" returned a promise, and the command bus is synchronous, so the pipeline could not check its postconditions or finish the dispatch. ${groupId === undefined ? 'Nothing was written to the activity log.' : `Whatever it changed is registered for undo as ${groupId}, and the activity log has a row for it.`}`,
+      message: `the apply for "${frame.command.name}" returned a promise, and the command bus is synchronous, so the pipeline could not check its postconditions or finish the dispatch. ${effectStory(groupId)}`,
       target: frame.command.name,
       details: recoverable(frame.command, groupId),
       correctiveHint:
@@ -584,7 +595,7 @@ function applyFailed<K extends CommandName>(frame: DispatchFrame<K>, thrown: unk
   const groupId = settleFailure(frame, `${command.name} threw after changing the project`, false);
   return err({
     code: 'internal',
-    message: `the apply for "${command.name}" threw: ${thrown instanceof Error ? thrown.message : String(thrown)}. ${groupId === undefined ? 'Nothing was written to the activity log.' : `Whatever it changed before throwing is registered for undo as ${groupId}, and the activity log has a row for it.`}`,
+    message: `the apply for "${command.name}" threw: ${thrown instanceof Error ? thrown.message : String(thrown)}. ${effectStory(groupId, ' before throwing')}`,
     target: command.name,
     details: recoverable(command, groupId),
     correctiveHint:
@@ -592,31 +603,41 @@ function applyFailed<K extends CommandName>(frame: DispatchFrame<K>, thrown: unk
   });
 }
 
-/**
- * §3's steps 4–7, after an apply has returned a value. The same code for both entry points, so a command's
- * postconditions, undo registration, row and notification cannot differ between the synchronous and the
- * asynchronous bus.
- */
-function finish<K extends CommandName>(frame: DispatchFrame<K>, applied: unknown): Result<ExecutionOutcome, CommandError> {
-  const { command, bus, undoTarget, rowSource: source } = frame;
-  const descriptor = frame.resolved.descriptor as CommandDescriptor<unknown>;
+/** Reads the apply's undo capture and closes the apply window: a capture arriving after this point belongs to no dispatch. */
+function closeApplyWindow<K extends CommandName>(frame: DispatchFrame<K>): UndoPayload | undefined {
   const payload = frame.scope.captured();
   // The payload is read, so the apply window is closed: a capture arriving after
   // this point belongs to no dispatch and is reported rather than registered.
   frame.scope.settle();
+  return payload;
+}
 
-  // Step 4 — postconditions (§2), where §3 puts them: straight after apply.
+/**
+ * Step 4 — postconditions (§2), where §3 puts them: straight after apply. Returns the `describe` of every check that
+ * ran and of every check that failed; the snapshot is read once per check, and not at all when the descriptor declares
+ * none.
+ */
+function runPostconditions(
+  descriptor: CommandDescriptor<unknown>,
+  read: () => ValidationSnapshot,
+): { readonly ran: readonly string[]; readonly failed: readonly string[] } {
   const postconditions = descriptor.postconditions ?? [];
-  const failedPostconditions =
+  const failed =
     postconditions.length === 0
       ? []
-      : postconditions.filter((check) => !check.assert(bus.read())).map((check) => check.describe);
+      : postconditions.filter((check) => !check.assert(read())).map((check) => check.describe);
+  return { ran: postconditions.map((check) => check.describe), failed };
+}
 
-  // Step 5 — undo-group registration (§5). A project command whose descriptor
-  // declares a compensation, and nothing else. §2's view clause and §9's
-  // `undo: 'none'` are two ways of saying the same thing, and the view clause
-  // wins: a view command is never persisted, so there is nothing to restore.
-  let groupId: string | undefined;
+/**
+ * Step 5 — undo-group registration (§5). A project command whose descriptor declares a compensation, and nothing else.
+ * §2's view clause and §9's `undo: 'none'` are two ways of saying the same thing, and the view clause wins: a view command
+ * is never persisted, so there is nothing to restore. A replayed command that registers nothing still belongs to the group
+ * being undone, so §5's checkpoint row and the log agree about it.
+ */
+function registerGroup<K extends CommandName>(frame: DispatchFrame<K>, payload: UndoPayload | undefined): Result<string | undefined, CommandError> {
+  const { command, bus, undoTarget } = frame;
+  const descriptor = frame.resolved.descriptor as CommandDescriptor<unknown>;
   if (descriptor.mutates !== 'view' && descriptor.undo !== 'none') {
     const refusal = registrationRefusal(command.name, descriptor.undo, payload);
     if (refusal !== undefined) {
@@ -627,51 +648,32 @@ function finish<K extends CommandName>(frame: DispatchFrame<K>, applied: unknown
       // exists; a fresh one names no group, because none was registered.
       return err({ ...refusal, details: recoverable(command, undoTarget.replay ? undoTarget.id : undefined) });
     }
-    groupId = bus.undo.register(undoTarget, entryFor(command, payload!));
-  } else if (undoTarget.replay) {
-    // A replayed command that registers nothing still belongs to the group being
-    // undone, so §5's checkpoint row and the log agree about it.
-    groupId = undoTarget.id;
+    return ok(bus.undo.register(undoTarget, entryFor(command, payload!)));
   }
+  if (undoTarget.replay) return ok(undoTarget.id);
+  return ok(undefined);
+}
 
-  // Step 6 — the activity-log append's precondition. §8 types `summary` and
-  // `affected` as required and the bus can fill neither, so a dispatch whose apply
-  // reported nothing has no honest row to write. It runs **here**, after step 5,
-  // for the reason step 5 runs where it does: a refusal placed before
-  // registration would strand a committed effect nothing can reverse. The two
-  // refusals — a missing capture and a missing report — are the same shape: a
-  // required hand-off the apply did not make.
-  const report = activityReportOf(frame, groupId);
-  if (!report.ok) return report;
-
-  // Step 6 — activity-log append (§8). One entry per *executed* command.
+/** Step 6 — activity-log append (§8). One entry per *executed* command; the affected array is the outcome's own. */
+function appendActivityRow<K extends CommandName>(frame: DispatchFrame<K>, groupId: string | undefined, report: ActivityReport): void {
+  const { command, bus, rowSource: source } = frame;
   bus.log.append({
     ...rowHead(command, source, groupId),
     // The *same array* the outcome carries, so §8's row and §3's notification
     // cannot disagree about what the command touched.
-    affected: report.value.affected,
-    summary: report.value.summary,
-    ...(report.value.summaryRef === undefined ? {} : { summaryRef: report.value.summaryRef }),
+    affected: report.affected,
+    summary: report.summary,
+    ...(report.summaryRef === undefined ? {} : { summaryRef: report.summaryRef }),
   });
+}
 
-  // Step 4's verdict, reported here for §7's reason — the group is intact above.
-  if (failedPostconditions.length > 0) return postconditionFailure(command, groupId, failedPostconditions);
-
-  const outcome: ExecutionOutcome = {
-    commandId: command.id,
-    name: command.name,
-    params: frame.params,
-    result: applied,
-    grant: frame.grant,
-    undoGroupId: groupId,
-    affected: report.value.affected,
-    postconditions: postconditions.map((check) => check.describe),
-  };
-
-  // Step 7 — subscriber notification. A subscriber that throws is a defect in the
-  // subscriber; swallowing it leaves a UI rendering pre-commit state with no
-  // signal, and rethrowing invites a retry of a command that *did* run. So it is
-  // reported as `internal`, carrying the group that reverses the command.
+/**
+ * Step 7 — subscriber notification (§3), after commit. A subscriber that throws is a defect in the subscriber; swallowing
+ * it leaves a UI rendering pre-commit state with no signal, and rethrowing invites a retry of a command that *did* run.
+ * So it is reported as `internal`, carrying the group that reverses the command.
+ */
+function notifyOutcome<K extends CommandName>(frame: DispatchFrame<K>, outcome: ExecutionOutcome, groupId: string | undefined): Result<ExecutionOutcome, CommandError> {
+  const { command, bus } = frame;
   try {
     bus.notify(outcome);
   } catch (thrown) {
@@ -684,8 +686,58 @@ function finish<K extends CommandName>(frame: DispatchFrame<K>, applied: unknown
         'a subscriber must re-render from the store and must not throw (§3); the command is committed, so retrying it would apply the effect twice',
     });
   }
-
   return ok(outcome);
+}
+
+/**
+ * §3's steps 4–7, after an apply has returned a value. The same code for both entry points, so a command's
+ * postconditions, undo registration, row and notification cannot differ between the synchronous and the
+ * asynchronous bus. Each step is a named phase: postconditions, the undo group, the activity report and row, the
+ * postcondition verdict, and the notification.
+ */
+function finish<K extends CommandName>(frame: DispatchFrame<K>, applied: unknown): Result<ExecutionOutcome, CommandError> {
+  const { command, bus } = frame;
+  const descriptor = frame.resolved.descriptor as CommandDescriptor<unknown>;
+  const payload = closeApplyWindow(frame);
+
+  // Step 4 — postconditions (§2), where §3 puts them: straight after apply.
+  const postconditions = runPostconditions(descriptor, () => bus.read());
+
+  // Step 5 — undo-group registration (§5). A refusal here has already written the row that records the effect.
+  const registered = registerGroup(frame, payload);
+  if (!registered.ok) return registered;
+  const groupId = registered.value;
+
+  // Step 6 — the activity-log append's precondition. §8 types `summary` and
+  // `affected` as required and the bus can fill neither, so a dispatch whose apply
+  // reported nothing has no honest row to write. It runs **here**, after step 5,
+  // for the reason step 5 runs where it does: a refusal placed before
+  // registration would strand a committed effect nothing can reverse. The two
+  // refusals — a missing capture and a missing report — are the same shape: a
+  // required hand-off the apply did not make.
+  const report = activityReportOf(frame, groupId);
+  if (!report.ok) return report;
+
+  // Step 6 — activity-log append (§8). One entry per *executed* command.
+  appendActivityRow(frame, groupId, report.value);
+
+  // Step 4's verdict, reported here for §7's reason — the group is intact above,
+  // and §7: never auto-undone, so it stays reversible.
+  if (postconditions.failed.length > 0) return postconditionFailure(command, groupId, postconditions.failed);
+
+  const outcome: ExecutionOutcome = {
+    commandId: command.id,
+    name: command.name,
+    params: frame.params,
+    result: applied,
+    grant: frame.grant,
+    undoGroupId: groupId,
+    affected: report.value.affected,
+    postconditions: postconditions.ran,
+  };
+
+  // Step 7 — subscriber notification (§3), after commit.
+  return notifyOutcome(frame, outcome, groupId);
 }
 
 /**
