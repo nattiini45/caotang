@@ -3889,14 +3889,14 @@ msgstr "A required value is missing in row {line}."
 #. Interpolated values: error is why the findings file could not be saved.
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #: apps/desktop/src/app/recurring-tasks.ts
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "A review is running. Wait for it to finish before scanning."
 msgstr "A review is running. Wait for it to finish before scanning."
 
 #. Interpolated values: error is why the findings file could not be saved.
 #. Recurring tasks' notices. Interpolated values: name and names are task names, count is a number of tasks, problem and error are refusal and failure messages, skipped is a list of check names, at is a local time such as 09:00, day is a weekday name that already arrives translated, steps is a plan's step count.
 #: apps/desktop/src/app/recurring-tasks.ts
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "A scan is already running. Wait for it to finish, or cancel it."
 msgstr "A scan is already running. Wait for it to finish, or cancel it."
 
@@ -12490,7 +12490,7 @@ msgid "No findings file is open for this project, so there is nothing to review 
 msgstr "No findings file is open for this project, so there is nothing to review into."
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "No findings file is open for this project."
 msgstr "No findings file is open for this project."
 
@@ -19377,7 +19377,7 @@ msgid "The file the compile will write"
 msgstr "The file the compile will write"
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "The findings changed while this scan ran. Run the scan again to see the current result."
 msgstr "The findings changed while this scan ran. Run the scan again to see the current result."
 
@@ -19387,7 +19387,7 @@ msgid "The findings file could not be read from this browser: {error}. The findi
 msgstr "The findings file could not be read from this browser: {error}. The findings are shown empty, and nothing is saved over the stored file until the project is opened again."
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "The findings file is read-only. Reopen the project with a readable findings file before restoring a run."
 msgstr "The findings file is read-only. Reopen the project with a readable findings file before restoring a run."
 
@@ -19578,7 +19578,7 @@ msgid "The Ink compiler could not be loaded"
 msgstr "The Ink compiler could not be loaded"
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "The Ink compiler is still loading, so the dialogue checks cannot run yet. Run the scan again in a moment."
 msgstr "The Ink compiler is still loading, so the dialogue checks cannot run yet. Run the scan again in a moment."
 
@@ -20071,7 +20071,7 @@ msgid "The project changed while restoring. Your newer changes were kept. Review
 msgstr "The project changed while restoring. Your newer changes were kept. Review the restore again."
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "The project changed while this scan ran. Run the scan again to see the current result."
 msgstr "The project changed while this scan ran. Run the scan again to see the current result."
 
@@ -20080,7 +20080,7 @@ msgid "The project changed. Review the restore again."
 msgstr "The project changed. Review the restore again."
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "The project closed before the scan finished. Your findings are unchanged."
 msgstr "The project closed before the scan finished. Your findings are unchanged."
 
@@ -20218,7 +20218,7 @@ msgid "The queued model review plan"
 msgstr "The queued model review plan"
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "The read rules changed while this scan ran. Run the scan again to see the current result."
 msgstr "The read rules changed while this scan ran. Run the scan again to see the current result."
 
@@ -20419,7 +20419,7 @@ msgid "The saved prompt for {vendor} changed, so the text you had typed for it w
 msgstr "The saved prompt for {vendor} changed, so the text you had typed for it was replaced by the saved prompt."
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "The scan could not run in the background. Nothing was written. Try again, or reopen the project in a browser with worker support."
 msgstr "The scan could not run in the background. Nothing was written. Try again, or reopen the project in a browser with worker support."
 
@@ -20435,7 +20435,7 @@ msgstr "The scan in progress"
 
 #. Counts describe findings, citations, documents or model calls. Dates are formatted timestamps. Titles, evidence, errors and model notes are supplied values, not translated prose.
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 #: apps/desktop/src/components/FindingsPanel.tsx
 msgid "The scan was cancelled. Your findings are unchanged."
 msgstr "The scan was cancelled. Your findings are unchanged."
@@ -23428,13 +23428,13 @@ msgid "gateway.localDenied"
 msgstr "Your browser blocked this page from reaching {product} on this computer. Allow this site to connect to apps on your device in the browser’s site settings, then try again."
 
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "Your findings could not be saved in this browser: {error}"
 msgstr "Your findings could not be saved in this browser: {error}"
 
 #. Interpolated values: error is why the findings file could not be saved.
 #. Interpolated values: error is why the findings file could not be saved.
-#: apps/desktop/src/app/session-coherence.ts
+#: apps/desktop/src/app/session-coherence/findings.ts
 msgid "Your findings could not be saved to the folder: {error}"
 msgstr "Your findings could not be saved to the folder: {error}"
 
