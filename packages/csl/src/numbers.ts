@@ -29,14 +29,16 @@ export function isNumeric(value: string | undefined): boolean {
   return /^\d+[a-zA-Z]?([–-]\d+[a-zA-Z]?)?$/.test(value.trim());
 }
 
-function ordinalTerm(termOf: (name: string) => Term | undefined, value: number): string {
-  // A locale may spell 11th to 13th itself (`ordinal-11` …); only then does the generic term apply.
-  const teens = value % 100 >= 11 && value % 100 <= 13 ? termOf(`ordinal-${String(value % 100)}`)?.single : undefined;
-  if (teens !== undefined) return teens;
-  if (value % 100 >= 11 && value % 100 <= 13) return termOf('ordinal')?.single ?? 'th';
-  const byLast: Record<string, string> = { '1': 'ordinal-01', '2': 'ordinal-02', '3': 'ordinal-03' };
-  const key = byLast[String(value % 10)];
-  return (key === undefined ? undefined : termOf(key)?.single) ?? termOf('ordinal')?.single ?? 'th';
+/**
+ * The ordinal suffix for `value`: the locale's own 11th-to-13th term, then the term for its last digit, then the generic
+ * `ordinal`. A number form reads only `ordinal-01` to `ordinal-03`; a date's day reads every last digit (`everyDigit`).
+ */
+export function ordinalSuffix(term: (name: string) => Term | undefined, value: number, everyDigit = false): string {
+  const generic = (): string => term('ordinal')?.single ?? 'th';
+  if (value % 100 >= 11 && value % 100 <= 13) return term(`ordinal-${String(value % 100)}`)?.single ?? generic();
+  const last = value % 10;
+  const specific = everyDigit || (last >= 1 && last <= 3) ? term(`ordinal-${String(last).padStart(2, '0')}`)?.single : undefined;
+  return specific ?? generic();
 }
 
 const LONG_ORDINALS: readonly string[] = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
@@ -45,28 +47,30 @@ const LONG_ORDINALS: readonly string[] = ['first', 'second', 'third', 'fourth', 
 export function formatNumberValue(value: string, form: string, termOf: (name: string, form?: string) => Term | undefined): string {
   const trimmed = value.trim();
   if (!isNumeric(trimmed)) return trimmed;
-  const parts = trimmed.split(/[–-]/);
-  const numerals = parts.map((p) => {
+  const numerals = trimmed.split(/[–-]/).map((p) => {
     const match = /^(\d+)([a-zA-Z]?)$/.exec(p);
     return match === null ? { n: Number.NaN, suffix: '' } : { n: Number(match[1]), suffix: match[2] ?? '' };
   });
   if (numerals.some((x) => Number.isNaN(x.n))) return trimmed;
-  const one = (n: number, suffix: string): string => {
+  const one = ({ n, suffix }: { n: number; suffix: string }): string => {
     switch (form) {
-      case 'ordinal': return `${n}${ordinalTerm(termOf, n)}${suffix}`;
+      case 'ordinal': return `${n}${ordinalSuffix(termOf, n)}${suffix}`;
       case 'long-ordinal': {
         const words = n >= 1 && n <= 10 ? (termOf(`long-ordinal-${String(n).padStart(2, '0')}`)?.single ?? LONG_ORDINALS[n - 1] ?? String(n)) : undefined;
-        return `${words ?? `${n}${ordinalTerm(termOf, n)}`}${suffix}`;
+        return `${words ?? `${n}${ordinalSuffix(termOf, n)}`}${suffix}`;
       }
       case 'roman': return `${roman(n)}${suffix}`;
       default: return `${n}${suffix}`;
     }
   };
-  if (numerals.length === 1) {
-    const only = numerals[0];
-    return only === undefined ? trimmed : one(only.n, only.suffix);
-  }
-  return numerals.map((x) => one(x.n, x.suffix)).join('–');
+  return numerals.map(one).join('–');
+}
+
+/** How many leading digits `a` and `b` share, stopping `keep` digits before `b`'s end. */
+function sharedDigits(a: string, b: string, keep: number): number {
+  let i = 0;
+  while (i < b.length - keep && i < a.length && a[i] === b[i]) i += 1;
+  return i;
 }
 
 /**
@@ -76,33 +80,16 @@ export function formatNumberValue(value: string, form: string, termOf: (name: st
 export function formatRange(value: string, format: string | undefined): string {
   const match = /^\s*(\d+)\s*[–-]\s*(\d+)\s*$/.exec(value);
   if (match === null || format === undefined) return value;
-  const start = match[1] ?? '';
-  const end = match[2] ?? '';
-  if (start === undefined || end === undefined) return value;
-  const a = start;
-  const b = end;
+  const a = match[1] ?? '';
+  const b = match[2] ?? '';
   if (format === 'expanded') return `${a}–${b}`;
-  const width = b.length;
   if (format === 'minimal') {
-    let i = 0;
-    while (i < width && i < a.length && a[i] === b[i]) i += 1;
-    const kept = b.slice(Math.min(i, Math.max(0, width - 1)));
+    const kept = b.slice(Math.min(sharedDigits(a, b, 0), Math.max(0, b.length - 1)));
     return `${a}–${kept === '' ? b : kept}`;
   }
-  if (format === 'minimal-two') {
-    let i = 0;
-    while (i < width - 2 && i < a.length && a[i] === b[i]) i += 1;
-    return `${a}–${b.slice(i)}`;
-  }
-  // Chicago's rules (16th edition, 9.61): the end keeps only the digits that changed, but never fewer than two, and it is
-  // written in full when the first number is under 100, a whole hundred, 1100 or more, or a different width from the end.
-  const aNum = Number(a);
-  const bNum = Number(b);
-  if (!Number.isInteger(aNum) || !Number.isInteger(bNum)) return `${a}–${b}`;
-  // Chicago writes the end in full when the widths differ, when the first number is a whole hundred, and otherwise keeps
-  // every digit from the first one that differs, two at the least (321–28, 1087–89, 11564–615).
-  if (a.length !== b.length || aNum % 100 === 0) return `${a}–${b}`;
-  let i = 0;
-  while (i < b.length - 2 && a[i] === b[i]) i += 1;
-  return `${a}–${b.slice(i)}`;
+  if (format === 'minimal-two') return `${a}–${b.slice(sharedDigits(a, b, 2))}`;
+  // Chicago's rules (16th edition, 9.61): the end is written in full when the widths differ or the first number is a whole
+  // hundred, and otherwise keeps every digit from the first one that differs, two at the least (321–28, 1087–89, 11564–615).
+  const whole = !Number.isInteger(Number(a)) || !Number.isInteger(Number(b)) || a.length !== b.length || Number(a) % 100 === 0;
+  return whole ? `${a}–${b}` : `${a}–${b.slice(sharedDigits(a, b, 2))}`;
 }

@@ -43,28 +43,25 @@ describe('findCitations', () => {
 });
 
 describe('parseLocator', () => {
-  it('keeps a locator the writer wrote when its label is one CSL does not know', () => {
-    expect(parseLocator('12')).toEqual({ locator: '12' });
-    expect(parseLocator('pp. 12-14')).toEqual({ locator: '12-14', label: 'page' });
-    expect(parseLocator('table 4')).toEqual({ locator: 'table 4' });
-  });
-
-  it('reads a locator word the table does not hold, whatever its first letters spell', () => {
-    // `página 12` starts with the letters of the `p` row; the whole word must be a table entry, so it is left as written.
-    expect(parseLocator('página 12')).toEqual({ locator: 'página 12' });
-    expect(parseLocator('pagina 12')).toEqual({ locator: 'pagina 12' });
-    expect(parseLocator('paras 3-4')).toEqual({ locator: 'paras 3-4' });
-  });
-
-  it('reads a section sign, a dotted label and a bare label as their own label, and a label with no locator as written', () => {
-    expect(parseLocator('§3')).toEqual({ locator: '3', label: 'section' });
-    expect(parseLocator('§ 3')).toEqual({ locator: '3', label: 'section' });
-    expect(parseLocator('p. 12')).toEqual({ locator: '12', label: 'page' });
-    expect(parseLocator('ch 4')).toEqual({ locator: '4', label: 'chapter' });
-    expect(parseLocator('Fig. 7')).toEqual({ locator: '7', label: 'figure' });
-    expect(parseLocator('p.')).toEqual({ locator: 'p.' });
-    expect(parseLocator('§')).toEqual({ locator: '§' });
-    expect(parseLocator('  12  ')).toEqual({ locator: '12' });
+  // An unknown label is kept as written; `página 12` starts with the letters of the `p` row, but the whole word must be a
+  // table entry. A section sign, a dotted label and a bare label read as their own label; a label with no locator as written.
+  it.each<[string, { locator: string; label?: string }]>([
+    ['12', { locator: '12' }],
+    ['pp. 12-14', { locator: '12-14', label: 'page' }],
+    ['table 4', { locator: 'table 4' }],
+    ['página 12', { locator: 'página 12' }],
+    ['pagina 12', { locator: 'pagina 12' }],
+    ['paras 3-4', { locator: 'paras 3-4' }],
+    ['§3', { locator: '3', label: 'section' }],
+    ['§ 3', { locator: '3', label: 'section' }],
+    ['p. 12', { locator: '12', label: 'page' }],
+    ['ch 4', { locator: '4', label: 'chapter' }],
+    ['Fig. 7', { locator: '7', label: 'figure' }],
+    ['p.', { locator: 'p.' }],
+    ['§', { locator: '§' }],
+    ['  12  ', { locator: '12' }],
+  ])('reads %j', (text, expected) => {
+    expect(parseLocator(text)).toEqual(expected);
   });
 });
 

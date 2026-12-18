@@ -44,7 +44,9 @@ export interface ItemsReadResult {
 
 const NAME_KEYS = ['family', 'given', 'dropping-particle', 'non-dropping-particle', 'suffix', 'literal'] as const;
 const NAME_FLAGS = ['comma-suffix', 'static-ordering', 'parse-names'] as const;
+const NAME_PROPERTIES: ReadonlySet<string> = new Set([...NAME_KEYS, ...NAME_FLAGS]);
 
+// A local copy of @caotang/ids' isRecord: csl takes no workspace dependency for it.
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -64,7 +66,7 @@ function readName(value: unknown): CslName | string {
     if (typeof v !== 'boolean' && v !== 'true' && v !== 'false') return `the name flag "${key}" is not true or false`;
     out[key] = v === true || v === 'true';
   }
-  const unknown = Object.keys(value).find((k) => !(NAME_KEYS as readonly string[]).includes(k) && !(NAME_FLAGS as readonly string[]).includes(k));
+  const unknown = Object.keys(value).find((k) => !NAME_PROPERTIES.has(k));
   if (unknown !== undefined) return `the name property "${unknown}" is not one CSL defines`;
   if (out['family'] === undefined && out['literal'] === undefined && out['given'] === undefined) return 'a name has no family, given or literal part';
   return out as CslName;

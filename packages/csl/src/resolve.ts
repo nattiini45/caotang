@@ -179,45 +179,29 @@ export interface RenderedCitations {
 }
 
 /**
- * Render every citation of every body, then the bibliography. Each mark is a cluster of its own, because the scanner reads one
- * citation per bracket: two citations in one bracket (`[@a; @b]`) would share a cluster, which no reader produces today, and a
- * mark that merely follows another still gets its own parentheses.
+ * Render every citation of every body, then the bibliography. Each mark is a cluster of its own (no `cluster` is set),
+ * because the scanner reads one citation per bracket, and a mark that merely follows another still gets its own parentheses.
  */
 export function renderBodyCitations(bodies: readonly DocumentCitations[], options: RenderCitationsOptions): RenderedCitations {
-  const requests: CitationRequest[] = [];
-  const at: { docId: string; mark: CitationMark; cluster: number }[] = [];
-  let cluster = 0;
-  for (const doc of bodies) {
-    for (const { mark, item } of doc.marks) {
-      cluster += 1;
-      requests.push({
-        item,
-        cluster,
-        ...(mark.locator !== undefined ? { locator: mark.locator } : {}),
-        ...(mark.locatorLabel !== undefined ? { locatorLabel: mark.locatorLabel } : {}),
-        ...(mark.prefix !== undefined ? { prefix: `${mark.prefix} ` } : {}),
-        ...(mark.suppressAuthor ? { suppressAuthor: true } : {}),
-      });
-      at.push({ docId: doc.docId, mark, cluster });
-    }
-  }
+  const marks = bodies.flatMap((doc) => doc.marks.map(({ mark, item }) => ({ docId: doc.docId, mark, item })));
   const missing = bodies.flatMap((doc) => doc.missing);
-  if (requests.length === 0) {
+  if (marks.length === 0) {
     return { citations: [], bibliography: [], missing, unsupported: [], locale: options.locale ?? options.style.defaultLocale ?? 'en-US', fellBack: false };
   }
-  const document = renderDocument(options.style, requests, {
-    ...(options.locales !== undefined ? { locales: options.locales } : {}),
-    ...(options.locale !== undefined ? { locale: options.locale } : {}),
+  const requests = marks.map(({ mark, item }): CitationRequest => ({
+    item,
+    locator: mark.locator,
+    locatorLabel: mark.locatorLabel,
+    prefix: mark.prefix === undefined ? undefined : `${mark.prefix} `,
+    suppressAuthor: mark.suppressAuthor,
+  }));
+  const document = renderDocument(options.style, requests, { locales: options.locales, locale: options.locale });
+  const citations = marks.flatMap(({ docId, mark }, index) => {
+    const pieces = document.citations[index]?.pieces ?? [];
+    return pieces.length === 0 ? [] : [{ docId, start: mark.start, end: mark.end, pieces }];
   });
-  const citations = at
-    .map((entry, index) => {
-      const rendered = document.citations[index];
-      if (rendered === undefined || rendered.pieces.length === 0) return undefined;
-      return { docId: entry.docId, start: entry.mark.start, end: entry.mark.end, requestIndex: index, pieces: rendered.pieces };
-    })
-    .filter((entry): entry is { docId: string; start: number; end: number; requestIndex: number; pieces: DocumentRender['citations'][number]['pieces'] } => entry !== undefined);
   return {
-    citations: citations.map(({ requestIndex: _requestIndex, ...rest }) => rest),
+    citations,
     bibliography: document.bibliography,
     missing,
     unsupported: document.unsupported,

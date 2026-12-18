@@ -1,11 +1,7 @@
 /**
- * The gating suite of the Tiptap preflight: the corpus run and the result table.
- *
- * Shape borrowed from the `fflate` guard: every finding is an assertion, not
- * a comment, so a change that "fixes" one of them without updating §2 fails
- * exactly one test and the rest stay green. The inverse matters just as much —
- * `unknown types throw` is asserted because it is a hazard the editor must handle, not
- * because the library should keep throwing.
+ * The gating suite of the Tiptap preflight: the corpus run and the result table. Every finding is an assertion, so a change
+ * that "fixes" one without updating §2 fails exactly one test; `unknown types throw` is asserted as a hazard the editor must
+ * handle, not as behaviour the library should keep.
  */
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { unified } from 'unified';
@@ -23,6 +19,9 @@ import {
 import type * as AuditHandlers from '../src/handlers.js';
 import { caotangSchema } from '../src/schema.js';
 
+/** The four constructs the library throws on instead of degrading (§2 findings F3 and F4). */
+const THROWERS = ['footnote-reference', 'html-raw-block', 'image-reference', 'table-gfm'];
+
 /** One measurement per entry, shared by the tests that need it. */
 const results = new Map<string, Awaited<ReturnType<typeof measure>>>();
 const measured = CORPUS.map((entry) => ({ entry, result: measure(entry) }));
@@ -38,24 +37,25 @@ const get = (name: string) => {
   return found;
 };
 
-describe('preflight · the §3 handler table is what §3.1/§3.2/§3.3 say', () => {
-  // The `prosemirror-changeset` pin assertion that used to live here has moved
-  // to `pins.test.ts`, which reads the manifest and the lockfile.
-  //
-  // It stood here as `expect(CANONICAL_STRINGIFY_OPTIONS.bullet).toBe('-')` —
-  // a **remark-stringify dialect option** (which character a bullet list uses),
-  // under a test named "§2 pins prosemirror-changeset 2.4.4". Reverting the real
-  // pin from 2.4.4 to the deferred 2.4.2 left all 335 tests green; touching
-  // `bullet` failed five. A pin assertion that reads a bullet character could
-  // not have caught a pin moving. See a review, 2026-10-01.
+type MockFactory = (importOriginal: <T>() => Promise<T>) => Promise<object>;
 
+/** `measure` from a fresh module graph with `path` mocked, so only this one call sees the mock. */
+async function measureWithMock(path: string, factory: MockFactory, entry: Parameters<typeof measure>[0]) {
+  vi.resetModules();
+  vi.doMock(path, factory);
+  try {
+    const { measure: measuredAlone } = await import('../src/trace.js');
+    return await measuredAlone(entry);
+  } finally {
+    vi.doUnmock(path);
+    vi.resetModules();
+  }
+}
+
+describe('preflight · the §3 handler table is what §3.1/§3.2/§3.3 say', () => {
   it('every §3.3 exact-class mdast type is either handled by us or by the library', () => {
     const handlers = createParseHandlers(caotangSchema) as unknown as Record<string, unknown>;
-    // `text` is the one exact-class type we deliberately do NOT register: the
-    // library's own dispatcher has a built-in `text` case that applies
-    // `replaceNewlines(trimLines(value))`, and shadowing it would change
-    // behaviour we want. §3.3 lists it, so the list is checked — against
-    // "registered by us OR known to be the library's", not against ours alone.
+    // `text` is left to the library's built-in case, which applies `replaceNewlines(trimLines(value))`.
     const LIBRARY_HANDLED = new Set(['text']);
     const missing = EXACT_CLASS_MDAST_TYPES.filter(
       (type) => handlers[type] === undefined && !LIBRARY_HANDLED.has(type),
@@ -66,15 +66,13 @@ describe('preflight · the §3 handler table is what §3.1/§3.2/§3.3 say', () 
   it('the schema carries exactly the §3.1 nodes and §3.2 marks', () => {
     const nodes = Object.keys(caotangSchema.nodes).sort();
     const marks = Object.keys(caotangSchema.marks).sort();
-    // `text` is a leaf, not in §3.1's table, but required by ProseMirror and
-    // named in §3.1's Markdown-source column.
+    // `text` is a leaf ProseMirror requires; the footnote nodes are §3.4's, with no audit handler.
     expect(nodes).toEqual(
       [
         'blockquote',
         'bullet_list',
         'code_block',
         'doc',
-        // §3.1's footnote nodes (#270, §3.4). The audit registers no handler for them.
         'footnote_definition',
         'footnote_reference',
         'hard_break',
@@ -100,7 +98,6 @@ describe('preflight · the corpus runs, and deterministically', () => {
   });
 
   it('covers the constructs §5 names explicitly', () => {
-    // The four §5 constructs called out by name, plus the Obsidian spacing samples.
     const names = CORPUS.map((entry) => entry.name);
     for (const required of [
       'intraword-underscore',
@@ -117,34 +114,17 @@ describe('preflight · the corpus runs, and deterministically', () => {
   });
 
   it('every construct that round-trips is deterministic — §3.3\'s real invariant', () => {
-    // This is the invariant that actually governs, asserted across the whole
-    // corpus: same input → same bytes, so a no-op edit cycle never dirties a
-    // git diff.
-    //
-    // **The filter reads the tri-state, and that is the point of it.** `false`
-    // is a *measured* instability — the bytes changed — and only that. `null`
-    // is no measurement at all: the round trip threw, or the determinism
-    // re-check could not be completed. The four that throw are excluded here
-    // and asserted separately below — a throw is not instability, it is a
-    // stronger failure, and counting it as "unstable" would have hidden the
-    // difference. The same goes for an unchecked row: a claim that could not
-    // be checked is not a claim that failed, and the old `false` said so
-    // nowhere.
+    // Same input → same bytes, so a no-op edit cycle never dirties a git diff. `false` is a measured instability; `null`
+    // is no measurement (the round trip threw), which is a different, stronger failure asserted below.
     const unstable = [...results.entries()]
       .filter(([, result]) => result.deterministic === false)
       .map(([name]) => name);
     expect(unstable).toEqual([]);
 
-    // And the rows with **no measurement** are named, so an unchecked row
-    // cannot hide inside the unstable bucket: the four constructs the library
-    // cannot round-trip at all are the only ones whose stability was never
-    // checked — and that is a measurement of its own.
     const unchecked = [...results.entries()]
       .filter(([, result]) => result.deterministic === null)
       .map(([name]) => name);
-    expect(unchecked.sort()).toEqual(
-      ['footnote-reference', 'html-raw-block', 'image-reference', 'table-gfm'].sort(),
-    );
+    expect(unchecked.sort()).toEqual([...THROWERS].sort());
   });
 
   it('no exact-class construct is lost — content survives the round-trip', () => {
@@ -155,10 +135,7 @@ describe('preflight · the corpus runs, and deterministically', () => {
   });
 
   it('the exact class is byte-identical wherever the dialect allows', () => {
-    // §5's dialect contract: byte-identity holds *iff* the input is already written in the
-    // configured dialect. The constructs that are not byte-identical are the
-    // ones §5 explicitly says normalize (foreign markers, setext, intraword
-    // escapes), so this asserts the canonical spellings specifically.
+    // §5: byte-identity holds iff the input is already in the configured dialect, so only the canonical spellings are listed.
     const canonical = [
       'paragraph',
       'atx-heading-1',
@@ -194,14 +171,11 @@ describe('preflight · the corpus runs, and deterministically', () => {
   });
 
   it('§13 D2 holds — `%%` and `@` stay plain text, byte-identical', () => {
-    // This is the load-bearing claim of the "no new remark deps" decision: a
-    // character name and a synopsis line must survive a load/save cycle as
-    // text. If either ever becomes a node, the decision's cost was wrong.
+    // The load-bearing claim of the "no new remark deps" decision: both survive a load/save cycle as plain text.
     for (const name of ['percent-comment-line', 'at-mention']) {
       const result = get(name);
       expect(result.byteIdentical, name).toBe(true);
-      // `descendants` does not include the doc node itself, so the shape being
-      // exactly paragraph+text is the claim: no annotation node was invented.
+      // `descendants` leaves out the doc node, so exactly paragraph+text means no annotation node was invented.
       expect(result.pmNodes, name).toEqual(['paragraph', 'text']);
       expect(result.pmMarks, name).toEqual([]);
     }
@@ -221,9 +195,7 @@ describe('preflight · the corpus runs, and deterministically', () => {
   });
 
   it('3-level nesting round-trips and re-parses to the same bytes', async () => {
-    // §5 fixes `listItemIndent: 'one'`. The bar is not "looks right" but
-    // idempotence: serialize(parse(x)) must be a fixed point, or every save
-    // rewrites the file.
+    // serialize(parse(x)) must be a fixed point under §5's `listItemIndent: 'one'`, or every save rewrites the file.
     const input = '- level one\n  - level two\n    - level three\n';
     const once = serialize(await parse(input));
     const twice = serialize(await parse(once));
@@ -233,60 +205,26 @@ describe('preflight · the corpus runs, and deterministically', () => {
 
 describe('preflight · the outcome classifier measures the construct, not a stripped string', () => {
   it('a lost inline structure is a degrade, not an exact round-trip', () => {
-    // **The construct the classifier used to get wrong.** `_gone and _struck_
-    // together_` round-trips to `_gone and struck together_`: the inner
-    // emphasis is gone, so a save re-parses as a *different* document — §3.3's
-    // own table calls that a degrade, and the corpus declares it one.
-    //
-    // A comparison that strips everything but `[a-z0-9]` cannot see it: both
-    // spellings reduce to the same letters, so the loss reads as an exact
-    // round-trip.
+    // The inner emphasis is gone, so a save re-parses as a different document; letters alone cannot see it.
     const result = get('strike-in-emphasis');
     expect(result.outcome).toBe('degrade');
     expect(result.outcome).not.toBe('exact');
   });
 
-  it('a construct whose text is not Latin-alphabet is not called lost', async () => {
-    // The other direction, and the same stripped comparison: `[a-z0-9]` keeps
-    // only the Latin letters and the digits, so a CJK sentence reduces to the
-    // empty string — and an empty string is the classifier's "the round-trip
-    // produced no content", which is a *loss*. The round trip lost nothing
-    // here; it returned the same characters.
-    const cjk = await measure({ name: 'cjk', group: 'caotang', input: '你好，世界。' });
-    expect(cjk.threw).toBeNull();
-    expect(cjk.output).toContain('你好，世界。');
-    expect(cjk.outcome).not.toBe('lost');
-    expect(cjk.outcome).toBe('exact');
-
-    // And the case the stripping actually breaks on: the body is CJK, and the
-    // only Latin-alphabet characters in it are the ones inside an entity —
-    // which remark decodes while parsing. So the **source** strips to
-    // `amp` and the **output** strips to the empty string, and a classifier
-    // that asks "is the output empty?" answers *lost* about a round trip that
-    // changed nothing but an entity's spelling.
-    const entity = await measure({ name: 'cjk-entity', group: 'caotang', input: '你好 &amp;' });
-    expect(entity.threw).toBeNull();
-    expect(entity.output).toContain('你好 &');
-    expect(entity.outcome).not.toBe('lost');
-    expect(entity.outcome).toBe('exact');
+  // Emptiness is measured on the text, not on its Latin letters; in `cjk-entity` the only Latin letters are in an entity.
+  it.each([
+    ['cjk', '你好，世界。', '你好，世界。'],
+    ['cjk-entity', '你好 &amp;', '你好 &'],
+  ])('a construct whose text is not Latin-alphabet is not called lost (%s)', async (name, input, kept) => {
+    const result = await measure({ name, group: 'caotang', input });
+    expect(result.threw).toBeNull();
+    expect(result.output).toContain(kept);
+    expect(result.outcome).not.toBe('lost');
+    expect(result.outcome).toBe('exact');
   });
 
   it('a round trip that deletes fence info-string characters is not exact', async () => {
-    // remark parses `js title=x` as `lang: 'js', meta: 'title=x'`, and the
-    // loader keeps only the language — so a save writes the fence back without
-    // `title=x`: source characters deleted.
-    //
-    // **The warning clause is about this loader.** The preflight's own handler
-    // table has no warning channel at all, so the deletion is silent *here* —
-    // while the editor's loader warns `lossy-attribute` for the same fence
-    // (`packages/editor/src/handlers.ts`, pinned by the editor's own degrade
-    // test). The preflight measures the construct from the other side, and the
-    // two agree on what it is.
-    //
-    // A shape that folds only `lang` reads `code:js` on both sides and the
-    // code value is unchanged, so the classifier would call that round trip
-    // exact. It is the same dropped-attribute class as a link that loses its
-    // title, and it must measure the same way.
+    // The loader keeps only `lang`, so a save deletes `title=x`; the shape carries `meta`, so this is not exact.
     const fenced = await measure({
       name: 'fence-meta',
       group: 'caotang',
@@ -300,27 +238,9 @@ describe('preflight · the outcome classifier measures the construct, not a stri
   });
 
   it('a failure in the determinism re-check is not the library throwing', async () => {
-    // **The row that could contradict itself.** The re-checks run *after* the
-    // round trip has already succeeded, so a failure in one of them is the
-    // instrument's second reading failing — the row states that fact instead
-    // of the round trip's. While the two shared one try, such a failure set
-    // `threw` on a row whose first pass had parsed fine: the row said the
-    // library threw, which was false — the first pass had parsed — and it
-    // forced `byteIdentical` to false on bytes that were identical.
-    //
-    // The determinism re-check is the case that could *not* also have claimed
-    // a stable round trip: under one try its failure landed before the
-    // assignment to `deterministic`, so that flag stayed `false` and what the
-    // row lost was the round trip's own class. The output re-parse was the
-    // other half of the pair — it landed after the assignment, so its row said
-    // the library threw *and* that the round trip was deterministic.
-    //
-    // The mock makes the **second** parse throw, so the first pass succeeds and
-    // the determinism re-check's parse does not — which is the narrowest way to
-    // reach the branch without breaking the first pass as well.
-    vi.resetModules();
+    // Only the second parse throws, so the round trip succeeds and the instrument's second reading fails.
     let parses = 0;
-    vi.doMock('../src/handlers.js', async (importOriginal) => {
+    const result = await measureWithMock('../src/handlers.js', async (importOriginal) => {
       const actual = await importOriginal<typeof AuditHandlers>();
       return {
         ...actual,
@@ -330,45 +250,20 @@ describe('preflight · the outcome classifier measures the construct, not a stri
           return actual.createParseHandlers(schema);
         },
       };
-    });
-    try {
-      const { measure: measuredAlone } = await import('../src/trace.js');
-      const result = await measuredAlone({
-        name: 'recheck',
-        group: 'caotang',
-        input: 'One paragraph\n',
-      });
-      // The library did not throw, so the row must not say it did.
-      expect(result.threw).toBeNull();
-      // And the row does not contradict itself: the stability claim could not
-      // be checked, which is not the same as the library throwing — and not
-      // the same as a measured instability either, which is what the
-      // tri-state is for.
-      expect(result.deterministic).toBeNull();
-      expect(result.note).toMatch(/determinism re-check could not be completed/);
-      // The round trip's own result stands, and the bytes are what they were.
-      expect(result.outcome).toBe('exact');
-      expect(result.byteIdentical).toBe(true);
-    } finally {
-      vi.doUnmock('../src/handlers.js');
-      vi.resetModules();
-    }
+    }, { name: 'recheck', group: 'caotang', input: 'One paragraph\n' });
+    expect(result.threw).toBeNull();
+    // An unchecked stability claim is neither the library throwing nor a measured instability: the tri-state keeps them apart.
+    expect(result.deterministic).toBeNull();
+    expect(result.note).toMatch(/determinism re-check could not be completed/);
+    expect(result.outcome).toBe('exact');
+    expect(result.byteIdentical).toBe(true);
   });
 
   it('an output that cannot be read back is a loss, and not the library throwing', async () => {
-    // **The branch that had no pin.** The output re-parse is the instrument
-    // reading back the bytes a save would write. When that reading fails the
-    // round trip has already succeeded, so the row must not say the library
-    // threw — and the loss is the row's own class, not a note on it.
-    //
-    // The mock makes the **read-back** fail and nothing else: the parser is
-    // wrapped so that a parse of anything but the input throws, and the
-    // read-back is the one place in the measurement that parses the *output*
-    // rather than the input. The input is the fence-with-meta one, so the
-    // output differs from it and the read-back is reached at all.
-    vi.resetModules();
+    // Only a parse of something other than the input throws; the fence-with-meta output differs from its input, so the
+    // read-back is reached and is the only thing that fails.
     const input = '```js title=x\nconst a = 1;\n```\n';
-    vi.doMock('unified', async (importOriginal) => {
+    const result = await measureWithMock('unified', async (importOriginal) => {
       const actual = await importOriginal<{ unified: typeof unified }>();
       return {
         ...actual,
@@ -382,40 +277,16 @@ describe('preflight · the outcome classifier measures the construct, not a stri
           return processor;
         },
       };
-    });
-    try {
-      const { measure: measuredAlone } = await import('../src/trace.js');
-      const result = await measuredAlone({
-        name: 'unreadable',
-        group: 'caotang',
-        input,
-      });
-      // The round trip worked, so the row does not say the library threw.
-      expect(result.threw).toBeNull();
-      // The bytes a save would write cannot be read back: that is the class.
-      expect(result.outcome).toBe('lost');
-      expect(result.note).toMatch(/could not be read back/);
-      // And the stability claim was measured on the first reading, so it
-      // stands: the unreadable output is a loss, not an instability.
-      expect(result.deterministic).toBe(true);
-    } finally {
-      vi.doUnmock('unified');
-      vi.resetModules();
-    }
+    }, { name: 'unreadable', group: 'caotang', input });
+    expect(result.threw).toBeNull();
+    expect(result.outcome).toBe('lost');
+    expect(result.note).toMatch(/could not be read back/);
+    // Stability was measured on the first reading, so it stands: the unreadable output is a loss, not an instability.
+    expect(result.deterministic).toBe(true);
   });
 
   it('every corpus entry measures the class §3.3 declares for it', () => {
-    // **The corpus's `expect` is load-bearing from here.** A declared class
-    // that nothing ever compared against is a claim no test can check, and a
-    // classifier that measures something else — a stripped string, say — can
-    // answer "exact" for a construct that lost a mark and the table would
-    // still be green.
-    //
-    // The four entries the library cannot degrade are the exception, and they
-    // are the exception *by name*: §3.3 says Caotang degrades them and
-    // remark-prosemirror 0.1.5 throws instead. That difference is §2's
-    // finding, asserted by F3 and F4, and it is pinned here so it cannot widen
-    // without this test noticing.
+    // The four constructs the library cannot degrade are the exception, by name (§2 findings F3 and F4).
     const gaps: string[] = [];
     const mismatched: string[] = [];
     for (const entry of CORPUS) {
@@ -429,20 +300,14 @@ describe('preflight · the outcome classifier measures the construct, not a stri
         mismatched.push(`${entry.name}: measured ${result.outcome}, declared ${entry.expect}`);
       }
     }
-    expect(gaps.sort()).toEqual(
-      ['footnote-reference', 'html-raw-block', 'image-reference', 'table-gfm'].sort(),
-    );
+    expect(gaps.sort()).toEqual([...THROWERS].sort());
     expect(mismatched).toEqual([]);
   });
 });
 
 describe('preflight · the findings, each pinned by an assertion', () => {
   it('F1 · §5\'s rule/fence spellings are illegal; one character is what it wants', () => {
-    // Proves the spec's literal text throws. The cast is needed *because* the
-    // values are illegal: `as const` gives them literal types, and
-    // `Options['rule']` is `'*' | '-' | '_'`, so TypeScript rejects the object
-    // before it ever reaches the library. The runtime throw is the fact worth
-    // recording; the cast is what lets the test get there.
+    // The cast is needed because the values are illegal: `Options['rule']` is `'*' | '-' | '_'`.
     const illegal: Record<string, unknown> = { ...SPEC_STRINGIFY_OPTIONS };
     expect(() =>
       String(
@@ -452,8 +317,7 @@ describe('preflight · the findings, each pinned by an assertion', () => {
       ),
     ).toThrow(/Cannot serialize rules/);
 
-    // ...and that the spec's *intent* — a `***` separator — is what the
-    // single-character option actually produces.
+    // The spec's intent, a `***` separator, is what the single-character option produces.
     expect(
       String(
         unified()
@@ -475,26 +339,21 @@ describe('preflight · the findings, each pinned by an assertion', () => {
       /Cannot handle unknown node/,
     );
     expect(String(unified().use(remarkGfm).use(remarkStringify).stringify(tree))).toBe('~~x~~\n');
-    // And the corpus proves the real pipeline has it.
     expect(get('strike-gfm').byteIdentical).toBe(true);
   });
 
   it('F3 · unknown mdast types THROW — degrade handlers are mandatory, not optional', async () => {
-    // §3.3 says "anything unknown → degrade, literal text fallback". It does
-    // not. This is the finding that most directly shapes the editor: the handler table
-    // is not a convenience layer, it is the only thing preventing a load crash.
-    const inputFor = (mdastType: string) =>
-      mdastType === 'table'
-        ? '| a |\n| --- |\n| 1 |'
-        : mdastType === 'footnoteReference'
-          ? 'text[^1]\n\n[^1]: note'
-          : '![alt][ref]\n\n[ref]: img.png';
+    // §3.3 says "anything unknown → degrade"; the handler table is the only thing preventing a load crash.
+    const inputs = {
+      table: '| a |\n| --- |\n| 1 |',
+      footnoteReference: 'text[^1]\n\n[^1]: note',
+      imageReference: '![alt][ref]\n\n[ref]: img.png',
+    };
     for (const mdastType of FINDINGS.unknownTypesThrowNotDegrade.observed) {
-      await expect(parse(inputFor(mdastType))).rejects.toThrow(
+      await expect(parse(inputs[mdastType])).rejects.toThrow(
         new RegExp(`unknown markdown node: ${mdastType}`),
       );
     }
-    // And the corpus records it rather than hiding it.
     for (const name of ['table-gfm', 'footnote-reference', 'image-reference']) {
       expect(get(name).outcome).toBe('lost');
       expect(get(name).threw).toMatch(/unknown markdown node/);
@@ -507,17 +366,14 @@ describe('preflight · the findings, each pinned by an assertion', () => {
   });
 
   it('F5 · the `value`-carrying leaves lose content through the exported factories', () => {
-    // The hazard is silent, so it is asserted positively: with the
-    // hand-written handlers in place, the content is present. A change that
-    // "simplifies" them back to fromPmMark/fromPmNode fails exactly here.
+    // The hazard is silent, so it is asserted positively: with the hand-written handlers, the content is present.
     expect(get('inline-code').byteIdentical).toBe(true);
     expect(get('code-fenced').byteIdentical).toBe(true);
     expect(get('backtick-run-double').output).toContain('a ` b');
   });
 
   it('F6 · the front-matter strip is load-bearing, not belt-and-braces', async () => {
-    // §5 step 1 says front matter is stripped before parse. If a future change
-    // assumed remark-prosemirror handled it, this fails.
+    // §5 step 1 strips front matter before parse; remark-prosemirror does not.
     const raw = '---\ntitle: X\n---\n\nBody.';
     const result = await measure({ name: 'fm', group: 'caotang', input: raw });
     expect(result.output).toContain('## title: X');
@@ -529,7 +385,6 @@ describe('preflight · the findings, each pinned by an assertion', () => {
     for (const type of ['table', 'footnoteReference', 'imageReference', 'html']) {
       expect(declared).toContain(type);
     }
-    // Every declared row records a *measurement*, not just a claim.
     for (const row of DEGRADE_CLASS) {
       expect(row.measured.length, row.mdastType).toBeGreaterThan(0);
     }
@@ -552,8 +407,6 @@ describe('preflight · the result table is a real table', () => {
 
   it('the four throws are exactly the four the library cannot degrade', () => {
     const threw = [...results.entries()].filter(([, r]) => r.threw !== null).map(([n]) => n);
-    expect(threw.sort()).toEqual(
-      ['footnote-reference', 'html-raw-block', 'image-reference', 'table-gfm'].sort(),
-    );
+    expect(threw.sort()).toEqual([...THROWERS].sort());
   });
 });

@@ -1,11 +1,6 @@
 /**
- * Emits §2's per-construct result table from a live run.
- *
- * Run: `pnpm vitest run packages/editor-audit/test/emit-table.test.ts`
- * with `EDITOR_AUDIT_TABLE=1` set. Deliberately inert by default — the table in §2 is
- * committed prose, and a test that rewrote a spec file on every `pnpm verify`
- * would be a surprising side effect for a gate. The measurement is in
- * `trace.ts`; this only formats it.
+ * Emits §2's per-construct result table from a live run, only with `EDITOR_AUDIT_TABLE=1` set: the table in §2 is committed
+ * prose, and a gate must not rewrite it. The measurement is `trace.ts`'s; this only formats it.
  */
 import { writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

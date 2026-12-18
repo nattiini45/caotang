@@ -4,9 +4,8 @@
  * (`fetch`), from a project folder, or from the package in Node — and nothing of them is in the bundle.
  */
 
-import type { Style } from './style.js';
-import { readStyle } from './style.js';
-import type { Refusal } from './refusal.js';
+import { readStyle, type Style } from './style.js';
+import { refusal, type Refusal, type RefusalCode } from './refusal.js';
 import type { LocaleSources } from './locale-set.js';
 import type { ShippedLocale } from './locale.js';
 import { CITATION_STYLES, citationStyleOf, type CitationStyle } from './styles.js';
@@ -26,6 +25,10 @@ export type StyleFileReader = (path: string) => Promise<string | Uint8Array>;
 
 export type LoadedStyle = { readonly ok: true; readonly style: Style; readonly citation: CitationStyle } | { readonly ok: false; readonly refusals: readonly Refusal[] };
 
+function refused(code: RefusalCode, name: string, message: string): LoadedStyle {
+  return { ok: false, refusals: [refusal(code, name, 'style', message)] };
+}
+
 /**
  * One shipped style, read and parsed. A file the host cannot read is a refusal naming the style, never a throw: a compile
  * that asked for a style the build holds but the host cannot load has to tell the writer which one and stop.
@@ -33,52 +36,22 @@ export type LoadedStyle = { readonly ok: true; readonly style: Style; readonly c
 export async function loadCitationStyle(id: string, read: StyleFileReader): Promise<LoadedStyle> {
   const citation = citationStyleOf(id);
   if (citation === undefined) {
-    return {
-      ok: false,
-      refusals: [
-        {
-          code: 'unknown-style',
-          name: id,
-          at: 'style',
-          message: `"${id}" is not a citation style this build ships. The styles are ${CITATION_STYLES.map((style) => style.id).join(', ')}.`,
-        },
-      ],
-    };
+    return refused('unknown-style', id, `"${id}" is not a citation style this build ships. The styles are ${CITATION_STYLES.map((style) => style.id).join(', ')}.`);
   }
   const path = `${STYLES_DIR}/${citation.file}`;
   let text: string | Uint8Array;
   try {
     text = await read(path);
   } catch (error) {
-    return {
-      ok: false,
-      refusals: [
-        {
-          code: 'style-unreadable',
-          name: path,
-          at: 'style',
-          message: `The ${citation.title} style could not be read (${error instanceof Error ? error.message : String(error)}).`,
-        },
-      ],
-    };
+    return refused('style-unreadable', path, `The ${citation.title} style could not be read (${error instanceof Error ? error.message : String(error)}).`);
   }
-  const read_ = readStyle(text);
-  if (!read_.ok) return { ok: false, refusals: read_.refusals };
-  const style = read_.style;
+  const parsed = readStyle(text);
+  if (!parsed.ok) return { ok: false, refusals: parsed.refusals };
+  const style = parsed.style;
   // A file whose class disagrees with the table would write markers for a style that wants parentheses, so the disagreement is
   // the table's bug and a refusal rather than a silent mode change.
   if ((style.class === 'note') !== citation.note) {
-    return {
-      ok: false,
-      refusals: [
-        {
-          code: 'style-mismatch',
-          name: citation.id,
-          at: 'style',
-          message: `The ${citation.title} style is a ${style.class} style, and this build holds it as a ${citation.note ? 'note' : 'in-text'} one.`,
-        },
-      ],
-    };
+    return refused('style-mismatch', citation.id, `The ${citation.title} style is a ${style.class} style, and this build holds it as a ${citation.note ? 'note' : 'in-text'} one.`);
   }
   return { ok: true, style, citation };
 }

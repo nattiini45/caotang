@@ -8,11 +8,11 @@
  */
 
 import { appendPieces, decorate, joinPieces, type QuoteSettings } from './format.js';
-import { dateOf, renderDate, type DateLocale, type ReadDate } from './dates.js';
+import { dateOf, renderDate } from './dates.js';
 import { formatNumberValue, formatRange, isNumeric } from './numbers.js';
 import { labelIsPlural, nameOption, nameTermCandidates, renderNames } from './names.js';
 import { localeSetFor, termOf, type LocaleSet, type LocaleSources } from './locale-set.js';
-import { NO_MARKS, textOf, type Marks, type Piece } from './run.js';
+import { NO_MARKS, textOf, type Piece } from './run.js';
 import type { Attrs, ChooseNode, Condition, DateNode, LabelNode, NamesNode, NumberNode, Section, SortKey, Style, StyleNode, TextNode } from './style.js';
 import type { CslItem } from './item.js';
 
@@ -41,26 +41,18 @@ export interface CitationOf {
   readonly disambiguate?: boolean;
 }
 
-export interface RenderOptions {
-  readonly style: Style;
-  /** The shipped locale files, by tag. */
-  readonly locales?: LocaleSources;
-  /** The language to render in; the style's `default-locale` applies when this is absent. */
-  readonly locale?: string;
-  /** The item's position in the citation, for `position` conditions. */
-  readonly position?: Position;
-  /** Leave the author names out (the `subsequent-author-substitute` pass renders an entry without them). */
-  readonly suppressAuthor?: boolean;
-}
-
-/** One rendered passage and what it needs of the caller. */
-export interface Rendered {
-  readonly pieces: readonly Piece[];
-}
-
-interface Context {
+/** What every render of one document shares: the style, and the locale set it renders in. */
+export interface RenderContext {
   readonly style: Style;
   readonly locales: LocaleSet;
+}
+
+/** The render context for `style` in `locale`; the style's `default-locale` applies when `locale` is absent. */
+export function renderContextFor(style: Style, locale: string | undefined, locales?: LocaleSources): RenderContext {
+  return { style, locales: localeSetFor(locale ?? style.defaultLocale, style.locales, locales) };
+}
+
+interface Context extends RenderContext {
   readonly item: CslItem;
   readonly citation?: CitationOf;
   readonly position: Position;
@@ -72,8 +64,6 @@ interface Context {
   readonly suppressAuthor?: boolean;
   /** Written where the author names would be, which is where `subsequent-author-substitute` puts its dash. */
   readonly authorSubstitute?: string;
-  /** Called with the first name list rendered, for `subsequent-author-substitute`. */
-  readonly captureNames?: (text: string) => void;
   /** One frame per open `cs:group`, for CSL's group suppression (see `renderGroup`). */
   readonly groups: GroupFrame[];
 }
@@ -101,29 +91,39 @@ function noteText(ctx: Context, text: string | undefined): string {
   return text ?? '';
 }
 
-function attrsOfOptions(...sources: (Attrs | undefined)[]): Attrs[] {
-  return sources.filter((s): s is Attrs => s !== undefined);
-}
-
-function term(ctx: Context, name: string, form = 'long'): string | undefined {
-  return termOf(ctx.locales, name, form)?.single;
-}
-
 function termPlural(ctx: Context, name: string, plural: boolean, form = 'long'): string | undefined {
   const found = termOf(ctx.locales, name, form);
-  if (found === undefined) return undefined;
-  return plural ? found.multiple : found.single;
+  return plural ? found?.multiple : found?.single;
 }
 
-/** The quotes the locale uses, with the inner pair when `cs:quotes` nests. */
-function quotesOf(ctx: Context, depth = 0): QuoteSettings {
-  const suffix = depth === 0 ? '' : '-inner';
+/** The outer quotes a locale writes, which a citation cluster's affixes use. */
+export function clusterQuotes(set: LocaleSet): QuoteSettings {
+  return { open: termOf(set, 'open-quote')?.single ?? '“', close: termOf(set, 'close-quote')?.single ?? '”' };
+}
+
+/** The quotes the locale uses, with its `punctuation-in-quote` setting. */
+function quotesOf(ctx: Context): QuoteSettings {
   const punctuationInQuote = ctx.locales.locales.find((locale) => locale.options['punctuation-in-quote'] !== undefined)?.options['punctuation-in-quote'] === 'true';
-  return {
-    open: term(ctx, `open-quote${suffix}`) ?? (depth === 0 ? '“' : '‘'),
-    close: term(ctx, `close-quote${suffix}`) ?? (depth === 0 ? '”' : '’'),
-    punctuationInQuote,
-  };
+  return { ...clusterQuotes(ctx.locales), punctuationInQuote };
+}
+
+/** A plain text node: nothing for an empty value, else the text with the node's formatting and affixes. */
+function plainText(ctx: Context, text: string | undefined, attrs: Attrs): Piece[] {
+  return text === undefined || text === '' ? [] : decorate([{ text, marks: NO_MARKS }], attrs, quotesOf(ctx));
+}
+
+/** The variables a citation carries rather than the item. */
+const CITATION_VARIABLES = new Map<string, (citation: CitationOf) => string | number | undefined>([
+  ['locator', (citation) => citation.locator],
+  ['citation-number', (citation) => citation.number],
+  ['year-suffix', (citation) => citation.yearSuffix],
+  ['first-reference-note-number', (citation) => citation.firstNoteNumber],
+]);
+
+function citationValue(ctx: Context, name: string): string | undefined {
+  const read = CITATION_VARIABLES.get(name);
+  const value = read === undefined || ctx.citation === undefined ? undefined : read(ctx.citation);
+  return value === undefined ? undefined : String(value);
 }
 
 function variableText(ctx: Context, name: string, form: 'long' | 'short'): string | undefined {
@@ -139,15 +139,7 @@ function variableText(ctx: Context, name: string, form: 'long' | 'short'): strin
     const page = ctx.item.numbers['page'];
     return page === undefined ? undefined : (page.split(/[–,-]/)[0] ?? page).trim();
   }
-  if (name === 'citation-number') {
-    const n = ctx.citation?.number;
-    return n === undefined ? undefined : String(n);
-  }
-  if (name === 'first-reference-note-number') {
-    const n = ctx.citation?.firstNoteNumber;
-    return n === undefined ? undefined : String(n);
-  }
-  if (name === 'year-suffix') return ctx.citation?.yearSuffix;
+  if (CITATION_VARIABLES.has(name)) return citationValue(ctx, name);
   // The short field comes first for a short request, whether the style asked for `title-short` or `title` with `form="short"`.
   const base = name.endsWith('-short') ? name.slice(0, -'-short'.length) : name;
   if (form === 'short' || name.endsWith('-short')) {
@@ -162,18 +154,11 @@ function numericValue(ctx: Context, name: string): string | undefined {
   return ctx.item.numbers[name];
 }
 
-function isNumericVariable(ctx: Context, name: string): boolean {
-  return isNumeric(numericValue(ctx, name));
-}
-
 /** Whether an item carries a variable at all, which is what a \`variable\` condition tests. */
 function variablePresent(ctx: Context, name: string): boolean {
   if (ctx.item.names[name] !== undefined && ctx.item.names[name].length > 0) return true;
   if (ctx.item.dates[name] !== undefined) return true;
-  if (name === 'locator') return ctx.citation?.locator !== undefined;
-  if (name === 'citation-number') return ctx.citation?.number !== undefined;
-  if (name === 'year-suffix') return ctx.citation?.yearSuffix !== undefined;
-  if (name === 'first-reference-note-number') return ctx.citation?.firstNoteNumber !== undefined;
+  if (CITATION_VARIABLES.has(name)) return citationValue(ctx, name) !== undefined;
   const numbers = numericValue(ctx, name);
   if (numbers !== undefined && numbers !== '') return true;
   const text = variableText(ctx, name, 'long');
@@ -188,7 +173,7 @@ function conditionHolds(ctx: Context, condition: Condition): boolean {
   switch (condition.name) {
     case 'type': return matchesType(ctx, condition.values);
     case 'variable': return condition.values.every((v) => variablePresent(ctx, v));
-    case 'is-numeric': return condition.values.every((v) => isNumericVariable(ctx, v));
+    case 'is-numeric': return condition.values.every((v) => isNumeric(numericValue(ctx, v)));
     case 'is-uncertain-date': return condition.values.every((v) => ctx.item.dates[v]?.circa === true);
     case 'locator': return ctx.citation?.locatorLabel !== undefined && condition.values.includes(ctx.citation.locatorLabel);
     case 'position': return condition.values.includes(ctx.position);
@@ -207,14 +192,12 @@ function branchMatches(ctx: Context, node: ChooseNode): readonly StyleNode[] | u
   return undefined;
 }
 
-/** The label a variable's term is: `page` → `page`, `chapter-number` → `chapter`, `number-of-pages` → `page`. */
-function termForVariable(variable: string): string {
-  if (variable === 'chapter-number') return 'chapter';
-  if (variable === 'collection-number') return 'collection-number';
-  if (variable === 'number-of-pages') return 'page';
-  if (variable === 'number-of-volumes') return 'volume';
-  return variable;
-}
+/** The term a number variable's label is when it is not the variable's own name: `chapter-number` → `chapter`. */
+const VARIABLE_TERMS: ReadonlyMap<string, string> = new Map([
+  ['chapter-number', 'chapter'],
+  ['number-of-pages', 'page'],
+  ['number-of-volumes', 'volume'],
+]);
 
 /** The term a name variable's label is, or undefined when the locale has no word for it. */
 function nameTerm(ctx: Context, variable: string, plural: boolean, form: string): string | undefined {
@@ -229,8 +212,7 @@ function nameTerm(ctx: Context, variable: string, plural: boolean, form: string)
 function countOf(ctx: Context, variable: string, fallback: number): number {
   const value = numericValue(ctx, variable);
   if (value === undefined || value === '') return fallback;
-  const match = /^\s*\d+[a-zA-Z]?\s*([–-])\s*\d+[a-zA-Z]?\s*$/.exec(value);
-  return match === null ? fallback : 2;
+  return /^\s*\d+[a-zA-Z]?\s*([–-])\s*\d+[a-zA-Z]?\s*$/.test(value) ? 2 : fallback;
 }
 
 function renderLabel(ctx: Context, node: LabelNode, nameCount = 1, asNameVariable?: string): Piece[] {
@@ -245,25 +227,19 @@ function renderLabel(ctx: Context, node: LabelNode, nameCount = 1, asNameVariabl
   const isPlural = labelIsPlural(node.plural, count);
   const text = asNameVariable !== undefined && node.variable === undefined
     ? nameTerm(ctx, asNameVariable, isPlural, node.form)
-    : present ? termPlural(ctx, termForVariable(variable), isPlural, node.form) : undefined;
+    : present ? termPlural(ctx, VARIABLE_TERMS.get(variable) ?? variable, isPlural, node.form) : undefined;
   // A label whose term the locale has no word for (`author` is blank in most locales) prints nothing, affixes included.
-  if (text === undefined || text === '') return [];
-  return decorate([{ text, marks: NO_MARKS }], node.attrs, quotesOf(ctx));
+  return plainText(ctx, text, node.attrs);
 }
 
 function renderText(ctx: Context, node: TextNode): Piece[] {
   const source = node.source;
-  let text: string | undefined;
-  if ('value' in source) text = source.value;
-  else if ('term' in source) text = termPlural(ctx, source.term, source.plural, source.form);
-  else if ('macro' in source) {
-    // A macro's output is still formatted and affixed by the `cs:text` that called it (DIN's `prefix=" "`).
-    const called = renderMacro(ctx, source.macro);
-    return called.length === 0 ? [] : decorate(called, node.attrs, quotesOf(ctx));
-  }
-  else text = noteText(ctx, variableText(ctx, source.variable, source.form));
-  if (text === undefined || text === '') return [];
-  return decorate([{ text, marks: NO_MARKS }], node.attrs, quotesOf(ctx));
+  // A macro's output is still formatted and affixed by the `cs:text` that called it (DIN's `prefix=" "`).
+  if ('macro' in source) return decorate(renderMacro(ctx, source.macro), node.attrs, quotesOf(ctx));
+  const text = 'value' in source
+    ? source.value
+    : 'term' in source ? termPlural(ctx, source.term, source.plural, source.form) : noteText(ctx, variableText(ctx, source.variable, source.form));
+  return plainText(ctx, text, node.attrs);
 }
 
 function renderNumber(ctx: Context, node: NumberNode): Piece[] {
@@ -279,23 +255,13 @@ function renderDateNode(ctx: Context, node: DateNode): Piece[] {
   const date = ctx.item.dates[node.variable];
   noteCall(ctx, date === undefined);
   if (date === undefined) return [];
-  const locale: DateLocale = { dates: dateFormatsOf(ctx), term: (name, form) => termOf(ctx.locales, name, form) };
-  return renderDate(node, dateOf(date), locale, quotesOf(ctx));
-}
-
-/**
- * The localized date forms, each falling back on its own: a locale that defines only `text` still gets `en-US`'s `numeric`
- * rather than losing that form entirely, which is CSL 1.0.2's locale fallback applied per form.
- */
-function dateFormatsOf(ctx: Context): DateLocale['dates'] {
-  let text: DateLocale['dates']['text'];
-  let numeric: DateLocale['dates']['numeric'];
-  for (const locale of ctx.locales.locales) {
-    text = text ?? locale.dates.text;
-    numeric = numeric ?? locale.dates.numeric;
-    if (text !== undefined && numeric !== undefined) break;
-  }
-  return { ...(text !== undefined ? { text } : {}), ...(numeric !== undefined ? { numeric } : {}) };
+  // Each localized form falls back on its own: a locale that defines only `text` still gets `en-US`'s `numeric`, which is
+  // CSL 1.0.2's locale fallback applied per form.
+  const dates = {
+    text: ctx.locales.locales.find((locale) => locale.dates.text !== undefined)?.dates.text,
+    numeric: ctx.locales.locales.find((locale) => locale.dates.numeric !== undefined)?.dates.numeric,
+  };
+  return renderDate(node, dateOf(date), { dates, term: (name, form) => termOf(ctx.locales, name, form) }, quotesOf(ctx));
 }
 
 /**
@@ -304,20 +270,11 @@ function dateFormatsOf(ctx: Context): DateLocale['dates'] {
  * author.
  */
 function substituteFor(ctx: Context, node: NamesNode): Piece[] {
-  if (node.substitute === undefined) return [];
-  for (const candidate of node.substitute) {
-    if (candidate.kind === 'names') {
-      const inherited: NamesNode = {
-        ...candidate,
-        ...(candidate.name === undefined && node.name !== undefined ? { name: node.name } : {}),
-        ...(candidate.etAl === undefined && node.etAl !== undefined ? { etAl: node.etAl } : {}),
-        ...(candidate.label === undefined && node.label !== undefined ? { label: node.label } : {}),
-      };
-      const pieces = renderNode(ctx, inherited);
-      if (textOf(pieces) !== '') return pieces;
-      continue;
-    }
-    const pieces = renderNode(ctx, candidate);
+  for (const candidate of node.substitute ?? []) {
+    const inherited: StyleNode = candidate.kind === 'names'
+      ? { ...candidate, name: candidate.name ?? node.name, etAl: candidate.etAl ?? node.etAl, label: candidate.label ?? node.label }
+      : candidate;
+    const pieces = renderNode(ctx, inherited);
     if (textOf(pieces) !== '') return pieces;
   }
   return [];
@@ -333,12 +290,7 @@ function carriesAuthorName(node: NamesNode): boolean {
 }
 
 function renderNamesNode(ctx: Context, node: NamesNode): Piece[] {
-  const sources = attrsOfOptions(node.attrs, ...ctx.optionSources);
-  // `cs:names names-delimiter` separates the lists of one node (author; editor); `cs:name delimiter` separates names.
-  const namesDelimiter = nameOption(node.attrs, 'names-delimiter', sources) ?? '; ';
-  const subsequent = ctx.position !== 'first';
-  const groups: Piece[][] = [];
-  const labelGroups: Piece[][] = [];
+  const sources = [node.attrs, ...ctx.optionSources];
   const suppress = ctx.suppressAuthor === true && carriesAuthorName(node);
   if (!suppress && ctx.authorSubstitute !== undefined && node.variables.includes('author') && (ctx.item.names['author'] ?? []).length > 0) {
     noteCall(ctx, false);
@@ -348,37 +300,20 @@ function renderNamesNode(ctx: Context, node: NamesNode): Piece[] {
     if (suppress && variable === 'author') continue;
     noteCall(ctx, (ctx.item.names[variable] ?? []).length === 0);
   }
-  if (!suppress) {
-    for (const variable of node.variables) {
-      const names = ctx.item.names[variable];
-      if (names === undefined || names.length === 0) continue;
-      const rendered = renderNames(names, node, {
-        optionSources: sources,
-        term: (name, form) => termOf(ctx.locales, name, form),
-        labelFor: () => undefined,
-      }, subsequent);
-      if (rendered === undefined) continue;
-      groups.push(rendered.pieces);
-      if (node.label !== undefined) labelGroups.push(renderLabel(ctx, node.label, rendered.total, variable));
-    }
+  // A suppressed author is left out, not replaced: CSL's substitute stands in for names the item has, and `suppress-author`
+  // asks for no names at all, so APA's `author-short` does not fall back to the title behind `[-@key]`.
+  if (suppress) return [];
+  const lists: Piece[][] = [];
+  for (const variable of node.variables) {
+    const context = { optionSources: sources, term: (name: string, form?: string) => termOf(ctx.locales, name, form) };
+    const rendered = renderNames(ctx.item.names[variable] ?? [], node, context, ctx.position !== 'first');
+    if (rendered === undefined) continue;
+    const label = node.label === undefined ? [] : renderLabel(ctx, node.label, rendered.total, variable);
+    lists.push(node.labelFirst ? [...label, ...rendered.pieces] : [...rendered.pieces, ...label]);
   }
-  if (groups.length === 0) {
-    // A suppressed author is left out, not replaced: CSL's substitute stands in for names the item has, and `suppress-author`
-    // asks for no names at all, so APA's `author-short` does not fall back to the title behind `[-@key]`.
-    if (suppress) return [];
-    const substituted = substituteFor(ctx, node);
-    if (substituted.length === 0) return [];
-    // A substitute takes the names node's formatting, and its label does not apply.
-    return decorate(substituted, node.attrs, quotesOf(ctx));
-  }
-  const withLabels: Piece[][] = [];
-  groups.forEach((group, index) => {
-    const label = labelGroups[index];
-    if (label !== undefined && label.length > 0) withLabels.push(node.labelFirst ? [...label, ...group] : [...group, ...label]);
-    else withLabels.push(group);
-  });
-  const body = joinPieces(withLabels, namesDelimiter);
-  ctx.captureNames?.(textOf(body));
+  // `cs:names names-delimiter` separates the lists of one node (author; editor); `cs:name delimiter` separates names. A
+  // substitute takes the names node's formatting, and its label does not apply.
+  const body = lists.length === 0 ? substituteFor(ctx, node) : joinPieces(lists, nameOption(node.attrs, 'names-delimiter', sources) ?? '; ');
   return decorate(body, node.attrs, quotesOf(ctx));
 }
 
@@ -395,8 +330,7 @@ function renderChildren(ctx: Context, children: readonly StyleNode[]): Piece[][]
       continue;
     }
     const rendered = renderNode(ctx, child);
-    if (rendered.length === 0 || textOf(rendered) === '') continue;
-    parts.push(rendered);
+    if (textOf(rendered) !== '') parts.push(rendered);
   }
   return parts;
 }
@@ -414,7 +348,6 @@ function renderGroup(ctx: Context, node: { readonly children: readonly StyleNode
   const parts = renderChildren(ctx, node.children);
   ctx.groups.pop();
   if (frame.calls > 0 && frame.nonEmpty === 0) return [];
-  if (parts.length === 0) return [];
   return decorate(joinPieces(parts, node.attrs['delimiter'] ?? ''), node.attrs, quotesOf(ctx));
 }
 
@@ -422,8 +355,7 @@ function renderMacro(ctx: Context, name: string): Piece[] {
   if (ctx.expanding.has(name)) return [];
   const nodes = ctx.style.macros.get(name);
   if (nodes === undefined) return [];
-  const inner: Context = { ...ctx, expanding: new Set([...ctx.expanding, name]) };
-  return renderSequence(inner, nodes);
+  return renderSequence({ ...ctx, expanding: new Set([...ctx.expanding, name]) }, nodes);
 }
 
 function renderNode(ctx: Context, node: StyleNode): Piece[] {
@@ -441,81 +373,57 @@ function renderNode(ctx: Context, node: StyleNode): Piece[] {
   }
 }
 
-function contextFor(style: Style, locales: LocaleSet, item: CslItem, section: Section, options: { citation?: CitationOf; position?: Position; suppressAuthor?: boolean; authorSubstitute?: string; captureNames?: (text: string) => void }): Context {
+type ContextExtra = Partial<Pick<Context, 'citation' | 'suppressAuthor' | 'authorSubstitute'>>;
+
+function contextFor(render: RenderContext, item: CslItem, section: Section, extra: ContextExtra): Context {
   return {
-    style,
-    locales,
+    ...extra,
+    ...render,
     item,
-    ...(options.citation !== undefined ? { citation: options.citation } : {}),
-    position: options.position ?? options.citation?.position ?? 'first',
-    optionSources: attrsOfOptions(section.options, style.options, ...locales.locales.map((locale) => locale.options)),
+    position: extra.citation?.position ?? 'first',
+    optionSources: [section.options, render.style.options, ...render.locales.locales.map((locale) => locale.options)],
     expanding: new Set(),
     groups: [],
-    ...(options.suppressAuthor === true ? { suppressAuthor: true } : {}),
-    ...(options.authorSubstitute !== undefined ? { authorSubstitute: options.authorSubstitute } : {}),
-    ...(options.captureNames !== undefined ? { captureNames: options.captureNames } : {}),
   };
 }
 
 /**
  * One citation's item through the style's `cs:citation` layout, *without* the layout's affixes: those belong to the whole
- * cluster of citations a bracket holds (APA's `(Author, year; Author, year)`), which `renderCitation` and the document pass
- * add in their own ways.
+ * cluster of citations a bracket holds (APA's `(Author, year; Author, year)`), which `decorateCluster` adds.
  */
-export function renderCitationBody(citation: CitationOf, options: RenderOptions): Piece[] {
-  const locales = localeSetFor(options.locale ?? options.style.defaultLocale, options.style.locales, options.locales);
-  const ctx = contextFor(options.style, locales, citation.item, options.style.citation, {
-    citation,
-    ...(options.position !== undefined ? { position: options.position } : {}),
-    ...(citation.suppressAuthor === true ? { suppressAuthor: true } : {}),
-  });
+export function renderCitationBody(citation: CitationOf, render: RenderContext): Piece[] {
+  const ctx = contextFor(render, citation.item, render.style.citation, { citation, suppressAuthor: citation.suppressAuthor });
   const pieces: Piece[] = [];
   if (citation.prefix !== undefined && citation.prefix !== '') pieces.push({ text: citation.prefix, marks: NO_MARKS });
-  pieces.push(...renderSequence(ctx, options.style.citation.layout.children));
+  pieces.push(...renderSequence(ctx, render.style.citation.layout.children));
   if (citation.suffix !== undefined && citation.suffix !== '') pieces.push({ text: citation.suffix, marks: NO_MARKS });
   return pieces;
 }
 
 /** Decorate a whole cluster of citations with the citation layout's affixes and style attributes. */
-export function decorateCluster(style: Style, groups: readonly Piece[][], quotes: { readonly open: string; readonly close: string }): Piece[] {
+export function decorateCluster(style: Style, groups: readonly Piece[][], quotes: QuoteSettings): Piece[] {
   const layout = style.citation.layout.attrs;
   return decorate(joinPieces(groups, layout['delimiter'] ?? ''), layout, quotes);
 }
 
 /** Render one citation through the style's `cs:citation` layout, affixes included, as a bracket holding one citation does. */
-export function renderCitation(citation: CitationOf, options: RenderOptions): Rendered {
-  const locales = localeSetFor(options.locale ?? options.style.defaultLocale, options.style.locales, options.locales);
-  const quotes = {
-    open: termOf(locales, 'open-quote')?.single ?? '“',
-    close: termOf(locales, 'close-quote')?.single ?? '”',
-  };
-  return { pieces: decorateCluster(options.style, [renderCitationBody(citation, options)], quotes) };
+export function renderCitation(citation: CitationOf, render: RenderContext): Piece[] {
+  return decorateCluster(render.style, [renderCitationBody(citation, render)], clusterQuotes(render.locales));
 }
 
 /**
- * Render one bibliography entry through the style's `cs:bibliography` layout. `suppressAuthor` renders the entry without
- * its author names (the second half of `subsequent-author-substitute`), and `captureNames` receives the first name list.
+ * Render one bibliography entry through the style's `cs:bibliography` layout. `authorSubstitute` is written where the author
+ * names would be (the second half of `subsequent-author-substitute`).
  */
-export function renderBibliographyEntry(item: CslItem, options: RenderOptions & { readonly suppressAuthor?: boolean; readonly authorSubstitute?: string; readonly captureNames?: (text: string) => void }): Rendered {
-  const bibliography = options.style.bibliography;
-  if (bibliography === undefined) return { pieces: [] };
-  const locales = localeSetFor(options.locale ?? options.style.defaultLocale, options.style.locales, options.locales);
-  const ctx = contextFor(options.style, locales, item, bibliography, {
-    ...(options.suppressAuthor === true ? { suppressAuthor: true } : {}),
-    ...(options.authorSubstitute !== undefined ? { authorSubstitute: options.authorSubstitute } : {}),
-    ...(options.captureNames !== undefined ? { captureNames: options.captureNames } : {}),
-  });
-  const pieces = renderSequence(ctx, bibliography.layout.children);
-  if (pieces.length === 0) return { pieces };
-  const quotes = {
-    open: termOf(locales, 'open-quote')?.single ?? '“',
-    close: termOf(locales, 'close-quote')?.single ?? '”',
-  };
-  return { pieces: decorate(pieces, bibliography.layout.attrs, quotes) };
+export function renderBibliographyEntry(item: CslItem, render: RenderContext, authorSubstitute?: string): Piece[] {
+  const bibliography = render.style.bibliography;
+  if (bibliography === undefined) return [];
+  const pieces = renderSequence(contextFor(render, item, bibliography, { authorSubstitute }), bibliography.layout.children);
+  return decorate(pieces, bibliography.layout.attrs, clusterQuotes(render.locales));
 }
 
 /** The text a sort key produces for an item: a macro's render, or a variable's value, without affixes or formatting. */
-function sortTextFor(key: SortKey, item: CslItem, style: Style, locales: LocaleSet, number: number): string {
+function sortTextFor(key: SortKey, item: CslItem, render: RenderContext, number: number): string {
   if (key.variable !== undefined) {
     if (key.variable === 'citation-number') return String(number).padStart(6, '0');
     if (key.variable === 'page' || key.variable === 'locator') return item.numbers[key.variable] ?? '';
@@ -524,14 +432,11 @@ function sortTextFor(key: SortKey, item: CslItem, style: Style, locales: LocaleS
       return names.map((n) => n.literal ?? [n.family, n.given].filter(Boolean).join(', ')).join('  ');
     }
     const date = item.dates[key.variable];
-    if (date !== undefined) {
-      const read: ReadDate = dateOf(date);
-      return read.start.map((p) => String(p).padStart(2, '0')).join('-');
-    }
+    if (date !== undefined) return dateOf(date).start.map((p) => String(p).padStart(2, '0')).join('-');
     return item.numbers[key.variable] ?? item.fields[key.variable] ?? '';
   }
   if (key.macro === undefined) return '';
-  const ctx: Context = { style, locales, item, position: 'first', optionSources: attrsOfOptions(style.options), expanding: new Set(), groups: [] };
+  const ctx: Context = { ...render, item, position: 'first', optionSources: [render.style.options], expanding: new Set(), groups: [] };
   return textOf(renderMacro(ctx, key.macro));
 }
 
@@ -543,24 +448,19 @@ function compareKey(a: string, b: string, descending: boolean): number {
   return descending ? -result : result;
 }
 
-/** The style's `cs:sort` for a section applied to entries, each with the number its `citation-number` would be. */
-export function sortEntries<T>(entries: readonly { readonly item: CslItem; readonly value: T }[], section: Section, style: Style, locale: string | undefined, locales: LocaleSources, assigned?: ReadonlyMap<string, number>): { readonly item: CslItem; readonly value: T }[] {
-  if (section.sort.length === 0) return [...entries];
-  const set = localeSetFor(locale ?? style.defaultLocale, style.locales, locales);
-  const keys = entries.map((entry, index) => ({
-    entry,
-    values: section.sort.map((key) => sortTextFor(key, entry.item, style, set, assigned?.get(entry.item.id) ?? index + 1)),
+/** The style's `cs:sort` for a section applied to items, each with the number its `citation-number` would be. */
+export function sortItems(items: readonly CslItem[], section: Section, render: RenderContext, assigned?: ReadonlyMap<string, number>): CslItem[] {
+  if (section.sort.length === 0) return [...items];
+  const keyed = items.map((item, index) => ({
+    item,
+    values: section.sort.map((key) => sortTextFor(key, item, render, assigned?.get(item.id) ?? index + 1)),
   }));
-  keys.sort((a, b) => {
-    for (let i = 0; i < section.sort.length; i += 1) {
-      const key = section.sort[i];
-      if (key === undefined) continue;
+  keyed.sort((a, b) => {
+    for (const [i, key] of section.sort.entries()) {
       const result = compareKey(a.values[i] ?? '', b.values[i] ?? '', key.descending);
       if (result !== 0) return result;
     }
     return 0;
   });
-  return keys.map((k) => k.entry);
+  return keyed.map((k) => k.item);
 }
-
-export { term, quotesOf, textOf, type Marks };

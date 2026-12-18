@@ -39,6 +39,15 @@ function localeOf(tag: string): Intl.Locale | undefined {
   }
 }
 
+/** `locale` with its likely script and region added, or `undefined` where the engine cannot maximize it. */
+function maximized(locale: Intl.Locale): Intl.Locale | undefined {
+  try {
+    return locale.maximize();
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The tags a system language may match a shipped locale by, most specific first: the tag itself, its language and script
  * (so `zh-TW` reaches a shipped `zh-Hant`), and its bare language.
@@ -47,14 +56,7 @@ function candidatesOf(tag: string): readonly string[] {
   const locale = localeOf(tag);
   if (locale === undefined) return [];
   const out = [locale.baseName];
-  let script = locale.script;
-  if (script === undefined) {
-    try {
-      script = locale.maximize().script;
-    } catch {
-      script = undefined;
-    }
-  }
+  const script = locale.script ?? maximized(locale)?.script;
   if (script !== undefined) out.push(`${locale.language}-${script}`);
   out.push(locale.language);
   return out;
@@ -106,12 +108,8 @@ export function formatLocale(ui: string, navigatorLanguages: readonly string[]):
     if (system === undefined || system.language !== interfaceLocale.language) continue;
     if (system.region !== undefined) return `${base}-${system.region}`;
   }
-  try {
-    const region = interfaceLocale.maximize().region;
-    return region === undefined ? base : `${base}-${region}`;
-  } catch {
-    return base;
-  }
+  const region = maximized(interfaceLocale)?.region;
+  return region === undefined ? base : `${base}-${region}`;
 }
 
 /** The `Intl.Locale` text info, where the engine has it: `getTextInfo()` (the current proposal) or the older `textInfo` getter. */
