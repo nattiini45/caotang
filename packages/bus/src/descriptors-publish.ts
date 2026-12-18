@@ -1,14 +1,29 @@
-/** `binder.setPublish`'s field rules (web-publishing.md §2), shared with the store's loader. */
+/**
+ * `binder.setPublish`'s field rules (web-publishing.md §2), shared with the store's loader.
+ *
+ * The descriptor validates the publish patch with these predicates, and the store's load drops a named
+ * field whose stored value fails `publishFieldValueOk` — a value the command could never write must
+ * not survive in the manifest, because an undo inverse built from it would be refused on re-apply.
+ * Nothing here mutates anything: the rules are pure predicates over a value.
+ */
 
 import type { PUBLISH_FIELD_NAMES } from './command.js';
 
-/** web-publishing.md §2's limits for `binder.setPublish`. */
+/**
+ * web-publishing.md §2's limits for `binder.setPublish`, local like the notes caps. A load keeps an
+ * unknown key it finds, but drops a named field whose value the command could never write — see
+ * `publishFieldValueOk`, which the store's loader shares so an undo inverse can never hold one.
+ */
 export const PUBLISH_TEXT_MAX = 2000;
 export const PUBLISH_TAGS_MAX = 64;
 /** The RFC 3339 shape §2 pins `publishedAt` to — a full instant, not a date. `t`/`z` may be lowercase. */
 const RFC3339 = /^(\d{4})-(\d{2})-(\d{2})[Tt](\d{2}):(\d{2}):(\d{2})(?:\.\d+)?([Zz]|[+-](\d{2}):(\d{2}))$/;
 const DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-/** The IERS leap seconds through the latest Bulletin C: the only instants RFC 3339 allows a `:60` second for. */
+/**
+ * The IERS leap seconds through the latest Bulletin C — each the `23:59:60` ending a UTC day. RFC 3339
+ * allows `60` in the second field for one of these instants and for nothing else; every other `:60` is
+ * an instant that never was.
+ */
 const LEAP_SECOND_MS = new Set(
   [
     [1972, 6, 30], [1972, 12, 31], [1973, 12, 31], [1974, 12, 31], [1975, 12, 31], [1976, 12, 31],
@@ -19,7 +34,12 @@ const LEAP_SECOND_MS = new Set(
   ].map(([y, m, d]) => Date.UTC(y!, m! - 1, d!, 23, 59, 60)),
 );
 
-/** A `publishedAt` that is the RFC 3339 shape and a real instant, every field range checked (no `02-30`, no `T24:00`). */
+/**
+ * A `publishedAt` the command will write and re-apply: the RFC 3339 shape **and** a real instant.
+ * The shape alone lets `2026-02-30` and `T24:00` through, and `Date.parse` only deepens the trap —
+ * it normalizes `24:00` into the next day, so the stored string is not what a reader parses it as.
+ * Every field's range is checked outright, day-of-month against the year's leap rule.
+ */
 export function isPublishInstant(value: string): boolean {
   const m = RFC3339.exec(value);
   // `$` matches before a trailing line terminator, so `'…Z\n'` would pass the shape and store a string
@@ -51,7 +71,14 @@ export function isPublishInstant(value: string): boolean {
   return true;
 }
 
-/** A `slug` that is a file name unchanged (web-publishing.md §2). Keep in step with the exporter's `fileStem`. */
+/**
+ * A `slug` the command will write: one address segment (web-publishing.md §2) the export also names
+ * its file for, so it must be a file name unchanged — no path separator, no character a file name
+ * forbids, no leading or trailing space, no trailing dot, no run of spaces, at most 120 characters,
+ * and no Windows device name before a first dot (`CON.txt` writes `_CON.txt`). Keep in step with
+ * `fileStem` in the exporter: a slug it would rewrite makes the file name disagree with the
+ * front-matter permalink.
+ */
 const PUBLISH_SLUG_FORBIDDEN = '<>:"/\\|?*';
 const PUBLISH_SLUG_DEVICE = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 export function isPublishSlug(value: string): boolean {
@@ -64,7 +91,10 @@ export function isPublishSlug(value: string): boolean {
   return !PUBLISH_SLUG_DEVICE.test(value.split('.')[0] ?? value);
 }
 
-/** A `canonical` that is an absolute `https` address with no credentials in it. */
+/**
+ * A `canonical` the command will write: an absolute `https` address carrying no credentials — a
+ * `user:pass@` inside the address would land in the manifest and every export that reads it.
+ */
 export function isPublishCanonical(value: string): boolean {
   // WHATWG's parser silently strips ASCII tabs and newlines — the stored string must be the URL
   // that was validated, so a control character or space inside it is refused outright.
@@ -84,12 +114,17 @@ const PUBLISH_TEXT_SHAPES: Partial<Record<(typeof PUBLISH_FIELD_NAMES)[number], 
   canonical: isPublishCanonical,
 };
 
-/** Whether a `binder.setPublish` patch can write `value` to `field`; the store's load drops a stored field that fails it. */
+/**
+ * Whether `value` is one a `binder.setPublish` patch can write to `field` — the predicate half of
+ * the descriptor's per-field checks, shared with the store's load. A stored field the command could
+ * never produce lands in an undo inverse it then refuses to re-apply, so the load drops it.
+ */
 export function publishFieldValueOk(field: (typeof PUBLISH_FIELD_NAMES)[number], value: unknown): boolean {
   if (field === 'tags') {
     return Array.isArray(value) && value.length <= PUBLISH_TAGS_MAX && value.every((tag) => typeof tag === 'string' && tag.trim().length > 0);
   }
-  // Code points, as `requireString` counts them, so a value the command accepts (1001 emoji) survives the load too.
+  // `requireString` counts code points, not UTF-16 units — a value the command accepts (1001 emoji)
+  // must survive the load too, so the check counts the same way.
   if (typeof value !== 'string' || [...value].length > PUBLISH_TEXT_MAX) return false;
   return PUBLISH_TEXT_SHAPES[field]?.(value) ?? true;
 }

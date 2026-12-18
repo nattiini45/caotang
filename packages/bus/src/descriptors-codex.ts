@@ -1,4 +1,10 @@
-/** `codex.upsert` and `codex.attach` (codex.md §2, §7) and the codex limits the store's manifest validator quotes. */
+/**
+ * `codex.upsert` and `codex.attach` (codex.md §2, §7) and the codex limits the store's manifest validator quotes.
+ *
+ * The batch validator checks each op as the batch sees it so far — names, types, references and relations
+ * seeded from the project and updated by earlier ops — and returns every failure per op (`batchRefusal`),
+ * never a silently narrowed value. The applies and the op narrowing the apply does are the store's.
+ */
 
 import { ok, type CommandError, type PerOpFailure, type Result } from './result.js';
 import { CITATION_AUTHORS_MAX, CITATION_FIELDS, CITATION_ITEM_TYPES, CITATION_YEAR_MAX, CITATION_YEAR_MIN } from './codex-citation.js';
@@ -41,8 +47,24 @@ export const KEYWORD_CHARS_MAX = 64;
 const CODEX_BATCH_MAX = 20;
 
 /**
- * codex.md §2's limits, exported so the store's manifest validator quotes the same constants. `CODEX_TYPES` and `CODEX_POLICIES` stay
- * per package (codex-enums.ts): a refusal here, a coercion on load.
+ * codex.md §2's limits, **exported**.
+ *
+ * These numbers are quoted from the spec in two packages: here, where §7
+ * refuses a batch that would produce an entry breaking them, and in
+ * `@caotang/store`'s `validate.ts`, where §2's load-time contracts report the
+ * same violations on a manifest that arrived from a hand edit, a sync conflict
+ * or a foreign writer. `store` depends on `bus` and never the reverse, so this
+ * is the only direction in which one of them can read the other — and one
+ * constant is the whole point: two records of a limit is the drift species this
+ * repo has paid for repeatedly (the docs/decisions.md harm; the `@likecoin` five-record
+ * split; §9's Params column versus the accepted-key lists).
+ *
+ * `CODEX_TYPES` and `CODEX_POLICIES` are **not** re-exported from here and stay
+ * local to each package (`codex-enums.ts` in this one): they are enum *membership*, and §2's answer to an
+ * unknown member is a coercion that differs per surface — a refusal at the
+ * command boundary, a coerced value on load. Same members, deliberately not the
+ * same record, and the enum test in `packages/store/test/commands-codex-import.test.ts`
+ * holds the two member lists together.
  */
 export const CODEX_NAME_MAX = 120;
 export const CODEX_ALIASES_MAX = 10;
@@ -53,17 +75,41 @@ export const CODEX_EXCLUDE_CHARS_MAX = 64;
 export const CODEX_SOURCES_MAX = 5;
 /** codex.md §2: a citation's quote is a verbatim slice of at most 300 characters. */
 export const CODEX_SOURCE_QUOTE_MAX = 300;
-/** video-prompt-pack.md §3, A5: a command-side limit only; the loader keeps a longer list. */
+/**
+ * video-prompt-pack.md §3 and A5: the visual references one entry carries. A command-side limit only: the loader keeps a
+ * longer list, the same rule as `attachments`, so a hand-edited manifest is never refused for its length.
+ */
 export const CODEX_VISUAL_REFS_MAX = 10;
-/** An asset id's shape, repeated from descriptors-project.ts, which imports this module. */
+/**
+ * The shape of an asset id (storyboard's `isAssetId`, and `ASSET_ID_PATTERN` in descriptors-project.ts). Repeated here
+ * rather than imported: descriptors-project.ts imports this module, so the import would be a cycle.
+ */
 const VISUAL_REF_PATTERN = /^a_[0-9A-HJKMNP-TV-Z]{10}$/;
 
 /** csl.md §14: a key a `[@key]` can name, which is the character set the bracket syntax reads. */
 const CITATION_KEY_PATTERN = /^[A-Za-z0-9_:.#$%&+?<>~/-]+$/;
 
 /**
- * `CodexUpsertOp`'s own fields. A key outside them is refused per op (codex.md §2 makes `origin` harness-owned); `narrowCodexOp` still
- * builds the payload from these fields as a defence in depth.
+ * `CodexUpsertOp`'s own fields, and nothing else.
+ *
+ * `codex.upsert` used to hand back the caller's array unchanged behind an
+ * `as CodexUpsertOp[]` cast, so a `validate` that *accepted* an op could return
+ * one carrying `origin`, `sources` or `updatedAt` — fields the type forbids and
+ * no check reads. Every other descriptor builds its `ok` payload from named
+ * fields; this narrows the same way, so the returned value is provably a
+ * `CodexUpsertOp` rather than asserted to be one.
+ *
+ * `origin` is the load-bearing one: codex.md §2 makes provenance
+ * harness-owned and ranks hand-authored above agent-inferred, so an agent must
+ * not be able to stamp its own provenance by naming the field.
+ *
+ * **The field is *refused*, not dropped** — and this is the difference
+ * the whole slice is about. `narrowCodexOp` was the last silent drop in the
+ * package: an agent passing `origin: 'agent'` got back `ok` carrying an entry
+ * stamped from `context.issuedBy`, i.e. a command that *reported success on a
+ * provenance it did not set*. The refusal below replaces it. `narrowCodexOp`
+ * survives as the narrowing it was written for — a defence in depth against a
+ * `validateCodexOp` that forgot a field, not the thing enforcing the set.
  */
 const CODEX_OP_KEYS = [
   'action',
@@ -156,6 +202,7 @@ function checkEdits(
     return undefined;
   }
   const held = { ids: [...(current?.ids ?? [])], count: current?.count ?? 0 };
+  // The cap is the batch's net effect, so a create may precede the remove that makes room for it.
   const removes = edits.filter((edit) => isCodexDetailObject(edit) && edit['action'] === 'remove').length;
   let remaining = max - held.count + removes;
   for (const [i, edit] of edits.entries()) {
@@ -184,11 +231,23 @@ function charsBetween(min: number, max: number) {
   };
 }
 
-// §9 — codex
+/* ------------------------------------------------------------------ *
+ * §9 — codex
+ * ------------------------------------------------------------------ */
 
 /**
- * One op of a `codex.write` batch, validated before anything runs (codex.md §7): ids resolve, names do not collide case-insensitively,
- * enums hold, and every refusal names the next corrective tool. Over-long values are refused, never trimmed (§2).
+ * One op of a `codex.write` batch. codex.md §7: the batch is "validated as a
+ * whole **before** execution (all ids resolve, no case-insensitive name
+ * collisions within batch or project, type enum valid)", and §7's error rule
+ * is "Errors name the next corrective tool (unknown id → 'use `codex.read` with
+ * query'; collision → names the existing entry)".
+ *
+ * The description limit is codex.md §2's **field contract** ("≤ 2000 chars"),
+ * enforced here as a hard refusal. §7 also says an over-long description gets a
+ * truncation "proposed in the card" — that rule is about the *card*, and this
+ * slice's contract (§2's "a command that passes validation cannot fail
+ * mid-apply") is that the value either validates or is refused, never silently
+ * trimmed..
  */
 function validateCodexOp(snapshot: ValidationSnapshot, op: unknown, target: string, failures: PerOpFailure[], batch: CodexBatch): void {
   const { names: projectNames, entryTypes, detailFields, references, relations } = batch;
@@ -200,13 +259,34 @@ function validateCodexOp(snapshot: ValidationSnapshot, op: unknown, target: stri
     push(invalid(`entry must be an object, got ${op === undefined ? 'nothing' : typeof op}`));
     return;
   }
-  // The op's closed key set, checked first and as a per-op failure, so one round trip names every bad key in the batch.
+  // The op's closed key set, refused rather than narrowed away. Checked
+  // **first**, before `action`, for the reason `requireDeclaredParams` documents:
+  // an op carrying a misspelled key is told the misspelling, not walked through
+  // the field errors of an op that was never valid.
+  //
+  // **It is a per-op failure, not a top-level refusal**, because codex.md §7
+  // validates the batch as a whole and lists failures per-op — so a five-entry
+  // batch with one bad key reports that key and the four good ops are named in
+  // the same round trip, rather than the model discovering them one call at a
+  // time.
   const undeclared = Object.keys(op).filter((key) => !(CODEX_OP_KEYS as readonly string[]).includes(key));
   if (undeclared.length > 0) {
-    // Pushed directly: the target names the key, and the specific hint must live on the per-op failure to reach the model.
+    // **Pushed directly, not through `push`.** `push` stamps every failure with
+    // the op index alone (`entries[0]`), which is right for a field failure and
+    // wrong here: two undeclared keys on the same op are the same op, so the
+    // target has to name the key to stay distinguishable — and it is also the
+    // only way a caller learns *which* key on that op to delete.
+    //
+    // Note what this costs: `batchRefusal`'s own `correctiveHint` is generic on
+    // purpose ("fix every listed op and resend the whole batch"), so the
+    // specific one has to live on the per-op failure or it never reaches the
+    // model. That is the shape §2 asks for, not a workaround.
     const r = invalid(
       `${undeclared.map((key) => `"${key}"`).join(', ')} ${undeclared.length === 1 ? 'is' : 'are'} not ${undeclared.length === 1 ? 'a field' : 'fields'} a codex.upsert entry carries`,
-      // `origin` is named on its own: provenance is harness-owned (codex.md §2).
+      // `origin` is named explicitly rather than lumped in with the rest: an
+      // agent reaching for it is trying to stamp provenance, and codex.md §2 makes that
+      // harness-owned. Saying so is the difference between a correction and a
+      // retry.
       undeclared.includes('origin')
         ? `origin is set by the harness from who issued the command, not by the caller — an entry's fields are: ${CODEX_OP_KEYS.join(', ')}`
         : `an entry carries only: ${CODEX_OP_KEYS.join(', ')}`,
@@ -241,7 +321,10 @@ function validateCodexOp(snapshot: ValidationSnapshot, op: unknown, target: stri
       return;
     }
   } else if (id !== undefined) {
-    // A create mints its own id, so an id sent on one is refused, saying whether it is taken.
+    // A create mints its own id (the store does, from the same generator as
+    // every node and codex id). An id the caller sends on a create was accepted
+    // and then dropped, which is the silent drop the closed params surface refuses for every other
+    // field; so it is refused, and the message says which of the two cases it is.
     const taken = typeof id === 'string' ? snapshot.manifest.codex?.find((entry) => entry.id === id) : undefined;
     push(taken !== undefined
       ? invalid(
@@ -258,8 +341,11 @@ function validateCodexOp(snapshot: ValidationSnapshot, op: unknown, target: stri
 
   const name = op['name'];
   if (name === undefined && action === 'create') {
-    // codex.md §2: "Required, non-empty after trim." A nameless create is not
-    // given an apply-side default; the rule is the validator's, and it is here.
+    // codex.md §2, verbatim: "**Required, non-empty after trim.**" Without this branch the
+    // op validator checked the length ceiling and the case-insensitive
+    // collision map but never this half, so an entry could be created with a
+    // blank name and the map would treat it as a name like any other. The
+    // per-op failure rather than a throw is §2's "list failures per-op".
     push(invalid(
       'name is required on create — codex.md §2 requires a non-empty name, and an entry without one cannot be found',
       'pass a name for the new entry',
@@ -270,7 +356,7 @@ function validateCodexOp(snapshot: ValidationSnapshot, op: unknown, target: stri
     if (typeof name !== 'string') {
       push(invalid(`name must be a string, got ${typeof name}`));
     } else if (name.trim().length === 0) {
-      // codex.md §2: a name is "Required, non-empty after trim."
+      // codex.md §2: "Required, non-empty after trim."
       push(invalid(
         'name must not be blank',
         'codex.md §2 requires a non-empty name after trim — an entry is looked up by its name, and a blank one names nothing',
@@ -282,7 +368,9 @@ function validateCodexOp(snapshot: ValidationSnapshot, op: unknown, target: stri
       const key = name.toLowerCase();
       const existing = projectNames.get(key);
       if (existing !== undefined && existing.id !== id) {
-        // codex.md §7: a collision names the existing entry, by name and id.
+        // codex.md §7: "collision → names the existing entry". Both the name and
+        // the id: the model has to pick a new name, and the id is what makes the
+        // collision unambiguous when two entries differ only in case.
         push(invalid(
           `name "${name}" collides with the existing entry "${existing.name}" (${existing.id}), case-insensitively`,
           'pick a name that is unique across the project — codex entry names are case-insensitively unique',
@@ -351,7 +439,10 @@ function validateCodexOp(snapshot: ValidationSnapshot, op: unknown, target: stri
   eachListed('keywords', KEYWORDS_MAX, (keyword, at) =>
     [...keyword].length > KEYWORD_CHARS_MAX ? invalid(`${at} is ${[...keyword].length} characters, limit ${KEYWORD_CHARS_MAX}`, undefined, at) : undefined);
 
-  // codex.md §2: at most CODEX_SOURCES_MAX citations, counted with the entry's own, since an update appends.
+  // codex.md §2: at most CODEX_SOURCES_MAX citations, each a real document with a
+  // verbatim quote of ≤ 300 chars and in-range offsets. An update's citations are
+  // appended to the entry's (an agent update appends a source), so the cap is
+  // checked against what the entry already holds.
   const sources = op['sources'];
   if (sources !== undefined) {
     const existing = action === 'update' && typeof id === 'string'
@@ -374,7 +465,10 @@ function validateCodexOp(snapshot: ValidationSnapshot, op: unknown, target: stri
     }
   }
 
-  // video-prompt-pack.md §3, A5: only the shape and count are checked; a missing file is the pack's to name, and the store dedupes.
+  // video-prompt-pack.md §3, A5: a visual reference is an asset id, as an import returns one. The bus cannot see the folder, so an
+  // id that names no file is kept (the pack names it as missing, as it does for a shot's reference); only the shape and the count
+  // are checked here. A repeated id is one reference: the bus checks the list as it was sent, repeats included, and the store keeps
+  // each id once when it writes the entry (commands.ts). The harness's preview drops the repeats too, so the card shows what is saved.
   eachListed('visualRefs', CODEX_VISUAL_REFS_MAX, (ref, at) =>
     VISUAL_REF_PATTERN.test(ref)
       ? undefined
@@ -389,7 +483,9 @@ function validateCodexOp(snapshot: ValidationSnapshot, op: unknown, target: stri
     push(invalid(`caseSensitive must be a boolean, got ${typeof caseSensitive}`, undefined, 'caseSensitive'));
   }
 
-  // halls.md §4.3, csl.md §14: a `source` entry's bibliography fields, shape and length only; `null` clears one.
+  // halls.md §4.3, csl.md §14: a `source` entry's bibliography line, each field checked against the type the entry stores and `null`
+  // clearing it, as a details patch does. Only shape and length are checked here; whether a style can render an item type is the
+  // compile's business, and it says so rather than refusing the entry.
   const citation = op['citation'];
   if (citation !== undefined && citation !== null) {
     if (!isRecord(citation)) {
@@ -433,7 +529,9 @@ function validateCodexOp(snapshot: ValidationSnapshot, op: unknown, target: stri
     }
   }
 
-  // codex.md §2: exclude ≤ 20 phrases of 1–64 chars, the manifest validator's command-side twin.
+  // codex.md §2: exclude ≤ 20 phrases, each 1–64 chars — the same shape as
+  // aliases, and held to it here rather than only on load (see the manifest
+  // validator's exclude check, which this is the command-side twin of).
   eachListed('exclude', CODEX_EXCLUDE_MAX, charsBetween(1, CODEX_EXCLUDE_CHARS_MAX));
 
   for (const key of ['attachTo', 'detachFrom'] as const) {
@@ -452,7 +550,12 @@ function validateCodexOp(snapshot: ValidationSnapshot, op: unknown, target: stri
   }
 }
 
-/** The first way a citation breaks codex.md §2's `EntrySource` contract, or `undefined` when it holds. */
+/**
+ * The first way a provenance citation breaks codex.md §2's `EntrySource` contract,
+ * or `undefined` when it holds. A citation names a real document, quotes it
+ * verbatim within the 300-character limit, and carries offsets that run forward
+ * and point at that quote in the document's current body.
+ */
 function citationProblem(snapshot: ValidationSnapshot, citation: unknown): string | undefined {
   if (!isRecord(citation)) return `must be an object, got ${showValue(citation)}`;
   const { docId, quote, from, to, extractedAt } = citation;
@@ -471,7 +574,12 @@ function citationProblem(snapshot: ValidationSnapshot, citation: unknown): strin
   if (typeof extractedAt !== 'string' || Number.isNaN(Date.parse(extractedAt))) {
     return 'extractedAt must be an ISO-8601 time';
   }
-  // `quote` must be the body's text at its UTF-16 offsets (codex.md §2, edit-anchors.md §2): provenance feeds the canon ranking.
+  // codex.md §2 defines `quote` as a verbatim slice of the body projection, and
+  // the offsets are in the coordinate system edit-anchors.md §2 names: UTF-16
+  // code units into the stored body, the units `String.prototype.slice` uses. A
+  // citation that quotes text the document does not hold at its offsets is
+  // evidence for nothing, and provenance feeds the canon ranking, so it is refused
+  // with the same check an edit anchor gets.
   const body = snapshot.documents.get(docId)?.body ?? '';
   if (body.slice(from, to) !== quote) {
     return (
@@ -525,6 +633,8 @@ export const codexUpsert = defineCommand<CodexUpsertParams>('codex.upsert', {
       references: new Map(),
       relations: new Map(),
     };
+    // "no case-insensitive name collisions within batch **or project**" — the
+    // project's existing names seed the map, so one map catches both.
     for (const entry of snapshot.manifest.codex ?? []) {
       batch.names.set(entry.name.toLowerCase(), { name: entry.name, id: entry.id });
       batch.entryTypes.set(entry.id, entry.type);
@@ -571,7 +681,14 @@ export const codexAttach = defineCommand<CodexAttachParams>('codex.attach', {
         return notFound(`detachFrom[${i}]: no node with id "${id}"`, HINT_READ_TREE, id);
       }
     }
-    // A node in both lists is refused: §5's exact inverse cannot rest on an apply-side order the caller never wrote.
+    // A node named in **both** lists asks for two contradictory outcomes in one
+    // command. Refused here rather than resolved by an apply-side order because
+    // §5 makes this command's compensation the *exact* inverse, and an
+    // unstated "attach first, detach wins" rule would decide the effect by
+    // internal sequence instead of by what the caller wrote. The keyword patch
+    // above is not in the same position: its precedence is already fixed, by
+    // `resultingKeywords`, which computes the post-patch list to check the
+    // keyword limit — so the apply has an order to match instead of one to pick.
     for (const id of attachTo) {
       if (detachFrom.includes(id)) {
         return invalid(

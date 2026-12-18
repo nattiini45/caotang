@@ -1,4 +1,13 @@
-/** The notes and body writes: `notes.set`, `notes.append`, `doc.write` and the editor primitives (command-bus.md §9, project-format §2). */
+/**
+ * The notes and body writes — `notes.set`, `notes.append`, `doc.write` and the editor
+ * primitives (`editor.insert`, `editor.replaceRange`) — [command-bus.md §9](docs/architecture/command-bus.md),
+ * project-format §2.
+ *
+ * Each descriptor here validates shape and state against the snapshot and nothing else: the
+ * body-writing commands all take a document's full body (or an offset into it), so their
+ * validate reads the loaded body length (`requireLoadedBody`) and `expectedRevision` is parsed
+ * here while the comparison is the pipeline's (§6). The applies are the store's.
+ */
 
 import { err, ok, type CommandError, type Result } from './result.js';
 import type {
@@ -30,7 +39,9 @@ function rangeHint(length: number): string {
   return `offsets run 0-${length} in body coordinates - re-read the document for its current length`;
 }
 
-// §9 — notes
+/* ------------------------------------------------------------------ *
+ * §9 — notes
+ * ------------------------------------------------------------------ */
 
 export const notesSet = defineCommand<NotesSetParams>('notes.set', {
   mutates: 'project',
@@ -71,7 +82,9 @@ export const notesAppend = defineCommand<NotesAppendParams>('notes.append', {
   },
 });
 
-// §9 — body writes
+/* ------------------------------------------------------------------ *
+ * §9 — body writes
+ * ------------------------------------------------------------------ */
 
 /**
  * A node that holds a body: a document, or a dialogue container whose body is its Ink (dialogue-narrative.md §2.1).
@@ -94,8 +107,23 @@ function requireDocumentNode(
 }
 
 /**
- * The files the loader tries for a body node, in order: the kind's own (`.ink`, `.fountain`, `.md`) and then the `.md` an older save
- * wrote. A copy of the store's `bodyNamesOf`, which the bus cannot import; `packages/store/test/bus-body-file.test.ts` pins the two.
+ * The project-relative paths of a body node's file, for its kind: **the names the
+ * loader tries, in the order it tries them.**
+ *
+ * **The store's rule, restated**: `.ink` for a dialogue container, `.fountain`
+ * for a screenplay document, `.md` for a prose document, all under `docs/`
+ * (`@caotang/store`'s `bodyExtensionOf` and `bodyNamesOf`). The bus cannot import
+ * the store — the dependency runs store → bus — so the rule is copied here, and
+ * `packages/store/test/bus-body-file.test.ts` pins the two together: a hint that
+ * names a file the loader never reads sends an agent to repair a file that does
+ * not exist.
+ *
+ * **Both names, because the loader reads both.** A kind's own file is what a save
+ * writes, but a project written before the kind had one of its own still carries
+ * the `.md` — and the loader reads that one when the kind's file is not there
+ * (`bodyNamesOf`, project-format.md §3). A hint that named only the kind's file
+ * would send an agent to repair a file that does not hold the body, which is the
+ * failure the pin above exists to prevent. A prose document has one name: its own.
  */
 function bodyFilePaths(node: ValidationNode): string[] {
   const extension = node.type === 'dialogue' ? 'ink' : node.kind === 'screenplay' ? 'fountain' : 'md';
@@ -105,8 +133,32 @@ function bodyFilePaths(node: ValidationNode): string[] {
 }
 
 /**
- * The loaded body length, or a refusal naming the node's files: the id already resolved, so the file is the surface that fixes a missing
- * body (§7). `because` says what the body was needed for. The bus cannot tell an unreadable file from a missing row, so it names no cause.
+ * The loaded body length an offset must fall inside, or a refusal.
+ *
+ * `because` names what the caller needed the body for: the editor commands need
+ * it to bound their offsets, and `doc.write` needs it to know that the document
+ * it is about to replace is one the loader could read at all — so the refusal
+ * says the write, not offsets it never had.
+ *
+ * **The hint names the file, because the file is the surface that fixes this.**
+ * The id already resolved in `requireDocumentNode` by the time this runs, so
+ * §7's own rule — a `correctiveHint` names the surface that fixes the refusal —
+ * cannot be satisfied by "list valid ids": a body is missing when the document's
+ * file is not text the loader could read, or when the runtime rehydrator had no
+ * row for it, and no id the caller passes changes that.
+ *
+ * **The files are the ones the loader reads, for the node's kind.** A prose
+ * document's body is `docs/<id>.md`, a screenplay's is `docs/<id>.fountain` and a
+ * dialogue container's is `docs/<id>.ink` — so a hint that named `<id>.md` for
+ * all three would send an agent to a file that does not hold the body — and the
+ * `.md` a save wrote before the kind had a file of its own is a second name the
+ * loader reads, so it is named too.
+ *
+ * **The message does not name a *cause*.** A body can be missing because the file
+ * is not UTF-8 text, and because the runtime rehydrator had no body row for an id
+ * that resolved, and the bus cannot tell the two apart — so the hint says what it
+ * can act on (the file, and that it has to hold UTF-8 text) without claiming which
+ * of the two it is.
  */
 function requireLoadedBody(
   snapshot: ValidationSnapshot,
@@ -126,7 +178,19 @@ function requireLoadedBody(
   return ok(length);
 }
 
-/** Parses §6's `expectedRevision` and nothing else: the comparison is the pipeline's, so one place knows which commands guard a revision. */
+/**
+ * Parse §6's `expectedRevision` — **and nothing else**.
+ *
+ * The revision **comparison** lives in `pipeline.ts`, not here, and the pin in
+ * `test/validate.test.ts` says `validate` does **not** compare — so this
+ * helper's contract is: it parses, the pipeline compares.
+ *
+ * Keeping the parse here and the compare there is what makes the rule single.
+ * A check inside `validate` would be a second implementation of "which commands
+ * guard a revision", and `validate` is pure: it cannot express "refuse because
+ * the world moved" as anything other than a second read of a snapshot it was
+ * given before the caller could act on it.
+ */
 function expectedRevision(p: Record<string, unknown>): Result<number | undefined, CommandError> {
   if (p['expectedRevision'] === undefined) return ok(undefined);
   return requireInteger(p, 'expectedRevision', { min: 0 });
@@ -142,10 +206,21 @@ export const docWrite = defineCommand<DocWriteParams>('doc.write', {
   params: ['docId', 'body', 'expectedRevision'],
   validate: (p, snapshot) => {
     const doc = need(requireDocumentNode(snapshot, p, 'docId'));
-    // Order: undeclared keys, then the id, then the params, then the loaded-body state, so the defect a caller must fix comes first.
+    // The params are checked before the loaded-body state check: a write that is
+    // both malformed and to an unloaded document reports the defect its caller
+    // must fix in params, rather than a state refusal that hides it. The
+    // document's *existence* is checked before both — an id no node holds is a
+    // state refusal whatever the body says — so a write whose **body or
+    // revision** is malformed and whose id is unknown reports the unknown id
+    // first. A key that is not a declared param is a different refusal, and it
+    // comes first of all: the closed param list is checked before the id
+    // resolves, so a write carrying an undeclared key reports that key.
     const body = need(requireString(p, 'body'));
     const revision = need(expectedRevision(p));
-    // As the editor commands check: a file that is not UTF-8 opens with no body, and the refusal belongs here, not in the apply.
+    // The same check the two editor commands make: a document whose file is not
+    // UTF-8 opens with no body record while its node stays in the tree, and a
+    // write to it would reach the apply and fail there as a defect rather than
+    // as the refusal the loader already promised.
     need(requireLoadedBody(snapshot, doc, 'so it cannot be written to'));
     return ok({
       docId: doc.id,

@@ -2,6 +2,10 @@
  * The closed top-level key sets (command-bus.md §9) of the commands whose descriptor does not yet carry its own `params`. An undeclared
  * key is refused, never dropped (§2's "schema-validated"). `DECLARED_PARAMS` (registry.ts) reads a descriptor's `params` first and
  * this table second; a row moves onto its descriptor and out of here.
+ *
+ * The descriptor is the preferred home: a command written with `defineCommand` declares its key list beside its `validate`, so the
+ * list and the reader cannot drift apart. A row here is the older form and is typed `Partial<Record<CommandName, ...>>`, so
+ * `DECLARED_PARAMS` throws for a name that declares no keys in either place rather than leaving a silent hole in the surface.
  */
 
 import type { CommandName } from './command.js';

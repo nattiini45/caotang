@@ -91,7 +91,20 @@ const move: FootprintOf = (entry, rows, ancestorsOf) => {
 
 type FootprintClass = 'content' | 'move' | 'global' | 'none';
 
-/** Each command's class, from its descriptor's `footprint`: absent is `global` (a touch this file cannot bound to nodes), or `none` for a view command. */
+/**
+ * Each command's class, derived from its descriptor rather than hand-maintained:
+ * the descriptor's `footprint` when it states one (`content` or `move`), else
+ * `none` for a view command (`mutates: 'view'` registers nothing to restore),
+ * else `global`.
+ *
+ * `global` is a touch this file cannot bound to nodes, or a command whose
+ * footprint it does not state. The record is exhaustive over the closed set of
+ * names (`Record<CommandName, FootprintClass>`), so a name added to
+ * `COMMAND_NAMES` compiles without asking and lands on `global` — the safe
+ * answer, for a command that touches more than one node's content or the
+ * manifest itself, until its descriptor states a footprint. A test lists the
+ * footprinted names, so making one bounded is a visible decision.
+ */
 export const FOOTPRINT_CLASS = Object.fromEntries(
   COMMAND_NAMES.map((name) => {
     const { footprint, mutates } = COMMAND_REGISTRY[name].descriptor;

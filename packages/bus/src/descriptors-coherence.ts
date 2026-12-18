@@ -1,4 +1,11 @@
-/** The coherence commands (coherence.md §7.1): the run discard, the knowledge facts, the scene declarations and the finding status. */
+/**
+ * The coherence commands (coherence.md §7.1): the run discard, the knowledge facts, the scene declarations and the
+ * finding status.
+ *
+ * Their rules live in `coherence.ts`, which the store applies with, so a validated command cannot fail in its apply
+ * for a validation reason. The descriptors read the snapshot's coherence block (`openCoherence`) and refuse a project
+ * with no coherence file rather than creating one as a side effect of a scene edit.
+ */
 
 import type {
   CoherenceAddKnowledgeFactParams,
@@ -43,8 +50,9 @@ type Coherence = NonNullable<ValidationSnapshot['coherence']>;
 const OPEN_HINT = 'open the project with its coherence file loaded: a project with no file loads as an empty one';
 
 /**
- * The coherence file's parts a validate reads, or a refusal saying what is `lacking` without one. A project with no coherence file has
- * nothing to change, so a command says so rather than creating the file as a side effect.
+ * The coherence file's parts a validate reads, or a refusal when none is open. A project with
+ * no coherence file has no findings and no declarations to change, so the command says so rather
+ * than creating one as a side effect of a scene edit.
  */
 function openCoherence(snapshot: ValidationSnapshot, lacking: string, hint = OPEN_HINT, target?: string): Result<Coherence, CommandError> {
   if (snapshot.coherence === undefined) return notFound(`no coherence file is open for this project, so ${lacking}`, hint, target);
@@ -175,7 +183,11 @@ function openFindings(snapshot: ValidationSnapshot): Result<Coherence, CommandEr
   );
 }
 
-/** `coherence.setSceneMeta` (coherence.md §5.2, §7.1): write-auto, because no tool maps to it; an agent reaches it only through a plan. */
+/**
+ * `coherence.setSceneMeta` — writer-declared scene metadata (coherence.md §5.2, §7.1). Write-auto
+ * for the agent, because the agent path to it is the Inspector and not a tool: no tool maps to it, so
+ * an agent reaches it only through a plan or a composed tool. Undo is the exact inverse of the patch.
+ */
 export const coherenceSetSceneMeta = defineCommand<CoherenceSetSceneMetaParams>('coherence.setSceneMeta', {
   mutates: 'project',
   agentRisk: 'write-auto',
@@ -239,7 +251,12 @@ export const coherenceSetSceneMeta = defineCommand<CoherenceSetSceneMetaParams>(
   },
 });
 
-/** `coherence.setFindingStatus` — one finding's status (coherence.md §6.3, §7.1). */
+/**
+ * `coherence.setFindingStatus` — one finding's status (coherence.md §6.3, §7.1). The bus gate refuses
+ * the agent any status but `fixed` and refuses that dismissal outright (permission.ts); this validate
+ * checks what every caller is held to: the finding exists, the status is one the file holds, a
+ * dismissal names a reason from the picker, and the move is a transition the lifecycle allows.
+ */
 export const coherenceSetFindingStatus = defineCommand<CoherenceSetFindingStatusParams>('coherence.setFindingStatus', {
   mutates: 'project',
   agentRisk: 'write-confirm',

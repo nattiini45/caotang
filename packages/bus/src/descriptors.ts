@@ -1,7 +1,12 @@
 /**
- * The core command descriptors — [command-bus.md §9](docs/architecture/command-bus.md): the binder rows, `project.deleteNode` and the
- * MCP floor here, and the rest of the core set re-exported from their modules, so `commands` (index.ts) names every one. These are
- * `validate` only: every project apply is the store's (§1), and `registry.ts`'s `resolveCommand` refuses a name with none.
+ * The v0.1 command registry, one descriptor per name —
+ * [command-bus.md §9](docs/architecture/command-bus.md): the binder rows, `project.deleteNode` and the
+ * MCP floor live here, and the rest of the core set is re-exported from its own module, so `commands`
+ * (index.ts) names every one.
+ *
+ * §9 is the table; this file is it in code. Every limit a validator enforces is
+ * quoted from the spec that states it, because a limit with no source is a
+ * limit that rots:
  *
  * | Limit | Source |
  * |---|---|
@@ -10,6 +15,20 @@
  * | codex: ≤ 20 ops/batch, name ≤ 120, aliases ≤ 10 × 1–64, description ≤ 2000 | codex.md §7 / §2 |
  * | fixed roots are reserved and not deletable | project-format §2 |
  * | cycle check + manuscript-root invariant, in `validate` | command-bus §9 `binder.move` |
+ *
+ * **These are `validate` only — none of them has an effect in this package.** §3's
+ * pipeline and the undo groups live in `pipeline.ts` and `undo.ts` (`execute()`,
+ * the group store, the log); the three `view.*` applies ship because §2
+ * makes their effect ephemeral UI state — they need no store, and they are the
+ * pipeline's non-vacuous case. Every project apply is store-side, and by
+ * necessity rather than by phase: §1 says the bus does not own project state.
+ * The project applies (`inverse`, `compensable`, `codex.upsert`,
+ * `project.deleteNode` and the rest) are in `packages/store/src/commands.ts`, and
+ * `packages/store/test/commands.test.ts` asserts how many the store's
+ * `createProjectCommandRegistry()` implements — measured, not counted here; the
+ * names left without an exporter are the two exports. `registry.ts`'s `resolveCommand` still refuses any name
+ * with no effect loudly, which for the bus is all of them, because §1 puts the
+ * applies in the store.
  */
 
 import { err, ok, type CommandError, type Result } from './result.js';
@@ -76,7 +95,11 @@ export { storyboardCreate, shotCreate, shotSetMeta } from './descriptors-storybo
 export { viewSetSelection, viewSetActiveDoc, viewSetScroll, viewSetExpanded, viewSetCorkboardScope } from './view.js';
 export { coherenceSetSceneMeta, coherenceSetFindingStatus } from './descriptors-coherence.js';
 
-/** project-format.md §2's synopsis limit, exported because the store's manifest validator quotes it. */
+/**
+ * project-format.md §2's node limits, **exported**, for the same
+ * reason as the codex limits: the manifest validator in `@caotang/store` quotes
+ * the same numbers, and one constant is the only way the two cannot drift.
+ */
 export const SYNOPSIS_MAX = 2000;
 const PATCH_KEYS = ['status', 'label', 'keywords_add', 'keywords_remove', 'style'];
 
@@ -87,7 +110,11 @@ function vocabularyHint(kind: 'status' | 'label', valid: readonly string[]): str
     : `valid ${kind} ids: ${valid.join(', ')}`;
 }
 
-/** The resulting keywords, deduped case-insensitively (project-format §2); removing an absent one is not an error (agent-harness §3). */
+/**
+ * The resulting keyword list, deduped case-insensitively (Scrivener-style free
+ * tags, project-format §2). `keywords_remove` of something absent is **not** an
+ * error: agent-harness §3 calls `meta.set` "idempotent by design".
+ */
 function resultingKeywords(node: ValidationNode, patch: MetaPatch): string[] {
   const removed = new Set((patch.keywords_remove ?? []).map((k) => k.toLowerCase()));
   const kept = node.keywords.filter((k) => !removed.has(k.toLowerCase()));
@@ -142,7 +169,9 @@ function requirePatch(p: Record<string, unknown>, fields: readonly string[], nou
   return ok(patch);
 }
 
-// §9 — binder
+/* ------------------------------------------------------------------ *
+ * §9 — binder
+ * ------------------------------------------------------------------ */
 
 export const binderCreate = defineCommand<BinderCreateParams>('binder.create', {
   mutates: 'project',
@@ -356,8 +385,12 @@ export const binderMove = defineCommand<BinderMoveParams>('binder.move', {
         'newParentId',
       );
     }
-    // The index counts the siblings without the moved node, as the store's `siblingOrderAt` does; a position past the last is clamped,
-    // so the apply, the result and the digest name where the node lands.
+    // The index counts the new parent's children *without* the moved node, the
+    // count the store's `siblingOrderAt` takes. A position past the last sibling
+    // is not refused: the store appends there (§2's gap encoding), so the
+    // position is resolved here against the same sibling count and the apply is
+    // handed the position the node will land at. The result and the digest then
+    // name where the node went, instead of the position that was asked for.
     const siblings = snapshot.manifest.tree.filter(
       (sibling) => sibling.parentId === parent.id && sibling.id !== node.id,
     );
@@ -441,7 +474,18 @@ export const binderSetMeta = defineCommand<BinderSetMetaParams>('binder.setMeta'
       typed.keywords_remove = patch['keywords_remove'] as string[];
     }
     need(checkKeywordPatch(node, typed));
-    // A patch with no field asks for nothing and is refused; a patch whose fields already hold their values stays accepted (agent-harness §3).
+    // A patch with no field in it is not an idempotent no-op — it asks for
+    // nothing at all, and `project.setMetadata` refuses exactly that shape.
+    // (`dialogue.setMeta` counts the raw keys instead, so a patch of
+    // `{ speaker: undefined }` passes there and normalizes to an empty patch —
+    // the two checks are not the same check.) What the refusal enforces is the
+    // shape, not the effect: a patch whose fields all match what the node
+    // already holds stays accepted,
+    // because agent-harness §3 makes meta.set "idempotent by design" and
+    // `requireStringArray` keeps `keywords_add: []` a legitimate "nothing to
+    // do" payload. Such a dispatch stamps nothing and mints no restore entry
+    // (the store's `binderSetMeta` writes `updatedAt` only for a field it
+    // actually changed).
     if (Object.keys(typed).length === 0) {
       return changesNothing('the patch names no field to write, so it asks for nothing to change', `name at least one of: ${PATCH_KEYS.join(', ')}`, 'patch');
     }
@@ -462,7 +506,12 @@ export const binderSetSynopsis = defineCommand<BinderSetSynopsisParams>('binder.
   },
 });
 
-/** `binder.setPublish` (web-publishing.md §2): a patch validated as a whole; a key sets, `null` clears, a left-out key is untouched. */
+/**
+ * `binder.setPublish` — a patch of a document's publish metadata (web-publishing.md §2), validated as a whole: one bad
+ * field refuses the patch. A named key sets the field, `null` clears it and a key left out is untouched; `publishedAt`
+ * must be an RFC 3339 instant and `canonical` an absolute https address, because those are the two fields a feed or a
+ * page reaches for without asking.
+ */
 export const binderSetPublish = defineCommand<BinderSetPublishParams>('binder.setPublish', {
   mutates: 'project',
   agentRisk: 'write-auto',
@@ -541,8 +590,13 @@ export const projectDeleteNode = defineCommand<ProjectDeleteNodeParams>('project
 });
 
 /**
- * `mcp.invoke` (extensibility.md §6): the bus's floor, which the store registry replaces with `@caotang/mcp-client`'s descriptor. Its risk
- * is per call and never `write-auto` (extensibility §4 rule 2).
+ * `mcp.invoke` (extensibility.md §6). This is the bus's own floor, and the registry does not run it: the store
+ * registry substitutes the descriptor `@caotang/mcp-client` builds, whose `validate` checks the call against the
+ * live client (the server, its pin, the tools loaded this turn, the schema). It stays here so the name has its
+ * row in the closed registry, with the closed key set and the per-call risk rule every `mcp.invoke` keeps.
+ *
+ * The risk is per call, and an external tool is never `write-auto` (extensibility §4 rule 2): a read the server
+ * advertised as read-only and the user trusts is `read`, and everything else asks first.
  */
 export const mcpInvoke = defineCommand<McpInvokeParams>('mcp.invoke', {
   mutates: 'none',
@@ -563,8 +617,13 @@ export const mcpInvoke = defineCommand<McpInvokeParams>('mcp.invoke', {
 });
 
 /**
- * `mcp.readResource` (extensibility.md §6, §4 rule 8): the bus's floor, which the store registry replaces with the client's descriptor.
- * The closed key set, the literal `pickedBy: 'writer'` and `agentRisk: 'never'` are what no replacement may lose.
+ * `mcp.readResource` (extensibility.md §6, §4 rule 8). This is the bus's own floor, like {@link mcpInvoke}'s: the store registry
+ * substitutes the descriptor `@caotang/mcp-client` builds, which also checks the URI against the server's live listing and the
+ * template's pin. What the floor keeps is what no injected descriptor may lose: the name has a row in the closed registry, the key set is
+ * closed, `pickedBy` is the literal `'writer'`, and the command is `agentRisk: 'never'` so no agent can issue it.
+ *
+ * The risk of the read itself is `read` (it changes nothing), but the gate that decides who may issue it is `never`: a resource is
+ * attached by the writer, and an agent that could fetch one would fetch whatever an injected text told it to.
  */
 export const mcpReadResource = defineCommand<McpReadResourceParams>('mcp.readResource', {
   mutates: 'none',
