@@ -6643,7 +6643,7 @@ msgid "Close panels"
 msgstr "Bereiche schließen"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace/native-commands.ts
 msgid "Close this project before opening another one from a link."
 msgstr "Schließen Sie dieses Projekt, bevor Sie über einen Link ein anderes öffnen."
 
@@ -18668,7 +18668,7 @@ msgid "The 1st (the default)"
 msgstr "Der 1. (die Standardeinstellung)"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace/regions.tsx
 msgid "the account copy"
 msgstr "die Kopie im Konto"
 
@@ -18970,7 +18970,7 @@ msgid "The card picture of “{title}”"
 msgstr "Das Kartenbild von „{title}“"
 
 #. Interpolated values: backup, badge, count, descendants, documents, error, file, folder, folderName, kind, label, position, shortcut, title, words
-#: apps/desktop/src/components/Workspace.tsx
+#: apps/desktop/src/components/workspace/regions.tsx
 msgid "the carried extensions"
 msgstr "die mitgelieferten Erweiterungen"
 
