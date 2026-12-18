@@ -238,11 +238,9 @@ msgstr "Ursprungsdatei"
 msgid "Original PDFs stay byte-for-byte on this machine. Nothing is uploaded."
 msgstr "Original-PDFs bleiben Byte für Byte auf diesem Rechner. Nichts wird hochgeladen."
 
-#. The Sources inspector. count is a number of annotations or pages.
+#. A source annotation's row. Interpolated values: number is the page number.
 #. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceInspector.tsx
-#: apps/desktop/src/components/SourceReader.tsx
+#: apps/desktop/src/components/SourceAnnotationItem.tsx
 #: apps/desktop/src/components/SourceShelf.tsx
 msgid "Page {number}"
 msgstr "Seite {number}"
@@ -408,8 +406,8 @@ msgstr "Der Import wurde nicht abgeschlossen. Die PDFs sind weiterhin bereit fü
 msgid "The re-extraction found no text, so nothing changed."
 msgstr "Die erneute Extraktion hat keinen Text gefunden, daher hat sich nichts geändert."
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceReader.tsx
+#. The Sources shelf's PDF reader.
+#: apps/desktop/src/components/use-source-pdf.ts
 msgid "The stored PDF file is missing."
 msgstr "Die gespeicherte PDF-Datei fehlt."
 
@@ -423,8 +421,8 @@ msgstr "Die gespeicherte Projektion konnte nicht gelesen werden, daher hat sich 
 msgid "This passage is repeated or does not match the stored page text. Select more of it so Caotang knows which one you mean."
 msgstr "Diese Stelle kommt wiederholt vor oder stimmt nicht mit dem gespeicherten Seitentext überein. Wählen Sie einen längeren Ausschnitt aus, damit Caotang weiß, welche Stelle Sie meinen."
 
-#. The Sources shelf and PDF reader. count is a number of sources, pages or annotations.
-#: apps/desktop/src/components/SourceReader.tsx
+#. The Sources shelf's PDF reader.
+#: apps/desktop/src/components/use-source-pdf.ts
 msgid "This source has no stored file."
 msgstr "Diese Quelle hat keine gespeicherte Datei."
 

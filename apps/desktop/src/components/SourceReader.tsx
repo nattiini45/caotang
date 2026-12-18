@@ -14,34 +14,20 @@ import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { joined, sourceProjectionArtifactPath, type Source, type SourceAnnotation, type SourceRect } from '@caotang/sources';
-import { readSourceFile } from '@caotang/store';
+import { joined, type Source, type SourceAnnotation, type SourceRect } from '@caotang/sources';
 
 import type { ProjectSession } from '../app/session.js';
 import { isImeEnter } from '../app/keymap.js';
-import { openSourcePdf, renderSourcePdfPage, type SourcePdfDocument, type SourcePdfViewport } from '../source-pdf/render.js';
 import { rotateRect, unrotateRect } from '../source-pdf/rotation.js';
-import { chooseOccurrence, itemLineOffsets, itemsInSpan, paddedItemText, projectionOffset } from '../source-pdf/text-items.js';
+import { chooseOccurrence, itemLineOffsets, itemsInSpan, paddedItemText } from '../source-pdf/text-items.js';
 import { explain } from './actions.js';
 import { useReport } from './shared.js';
-import { countAnnotations, countPages, errorText, metadataLine, pageCount } from './source-shelf-format.js';
-import { readableProjection } from './source-shelf-model.js';
+import { countAnnotations, countPages, metadataLine, pageCount } from './source-shelf-format.js';
+import { capturePassage } from './source-selection.js';
+import { SourceAnnotationItem } from './SourceAnnotationItem.js';
+import { useSourcePdf } from './use-source-pdf.js';
 
 /* lingui-set comment="The Sources shelf and PDF reader. count is a number of sources, pages or annotations." */
-
-interface LoadedProjection {
-  readonly pages?: readonly {
-    readonly width: number;
-    readonly height: number;
-    readonly lines: readonly string[];
-    readonly items?: readonly { readonly line: number; readonly text: string; readonly x: number; readonly y: number; readonly w: number; readonly h: number }[];
-  }[];
-}
-
-function projectionPath(source: Source): string | undefined {
-  if (source.file === undefined || source.text === undefined) return undefined;
-  return sourceProjectionArtifactPath(source);
-}
 
 export interface SourcePassageRequest {
   readonly serial: number;
@@ -55,14 +41,11 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
   useLingui();
   const report = useReport();
   const canvas = useRef<HTMLCanvasElement | null>(null);
-  const [pdfDocument, setPdfDocument] = useState<SourcePdfDocument | null>(null);
-  const [projection, setProjection] = useState<LoadedProjection | null>(null);
-  const [viewport, setViewport] = useState<SourcePdfViewport | null>(null);
   // A remount for another source opens on the passage the shelf asked for, if the request names this source;
   // a mounted reader answers later requests through the adjust-during-render below.
   const [page, setPage] = useState(() => passageRequest?.sourceId === source.id ? passageRequest.page : 1);
   const [zoom, setZoom] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const { pdfDocument, projection, viewport, loading } = useSourcePdf({ source, session, report, page, zoom, canvas });
   const [find, setFind] = useState('');
   const textLayer = useRef<HTMLDivElement | null>(null);
   const [passage, setPassage] = useState<{ readonly exact: string; readonly rects: readonly SourceRect[]; readonly approximateStart?: number } | null>(null);
@@ -92,40 +75,9 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
 
   useEffect(() => {
     const capture = (): void => {
-      const layer = textLayer.current;
-      const selection = globalThis.getSelection();
-      if (layer === null || selection === null || selection.rangeCount === 0) return;
-      // Opening the passage menu or pressing Highlight can collapse the browser selection before the action runs. A collapsed
-      // selection therefore does not erase the last passage the writer chose; the next non-empty selection outside this layer does.
-      if (selection.isCollapsed) return;
-      const range = selection.getRangeAt(0);
-      if (!layer.contains(range.commonAncestorContainer)) { setPassage(null); return; }
-      const exact = selection.toString().replace(/\s+/gu, ' ').trim().normalize('NFC');
-      if (exact === '') { setPassage(null); return; }
-      const endpointOffset = (container: Node, offset: number): number | undefined => {
-        if (selectionModel === undefined) return undefined;
-        const itemSpan = container.nodeType === Node.TEXT_NODE
-          ? container.parentElement?.closest<HTMLElement>('[data-source-item]')
-          : container instanceof HTMLElement ? container.closest<HTMLElement>('[data-source-item]') : null;
-        const itemIndex = Number(itemSpan?.dataset.sourceItem);
-        const item = selectionModel.items[itemIndex];
-        const itemOffset = selectionModel.offsets[itemIndex];
-        if (itemSpan === null || itemSpan === undefined || item === undefined || itemOffset === undefined) return undefined;
-        let characterOffset = 0;
-        if (container.nodeType === Node.TEXT_NODE) characterOffset = offset;
-        else if (container instanceof HTMLElement) {
-          for (let index = 0; index < offset; index += 1) characterOffset += container.childNodes[index]?.textContent?.length ?? 0;
-        }
-        const lineStart = selectionModel.lines.slice(0, item.line).reduce((sum, line) => sum + line.length + 1, 0);
-        return projectionOffset(selectionModel.raw, lineStart + itemOffset.start + characterOffset);
-      };
-      const approximateStart = endpointOffset(range.startContainer, range.startOffset);
-      const box = layer.getBoundingClientRect();
-      const rects = [...range.getClientRects()].flatMap((rect) => {
-        const x = (rect.left - box.left) / box.width, y = (rect.top - box.top) / box.height, w = rect.width / box.width, h = rect.height / box.height;
-        return Number.isFinite(x + y + w + h) && w > 0 && h > 0 ? [{ x: Math.max(0, Math.min(1, x)), y: Math.max(0, Math.min(1, y)), w: Math.max(0, Math.min(1, w)), h: Math.max(0, Math.min(1, h)) }] : [];
-      });
-      setPassage({ exact, rects, ...(approximateStart === undefined ? {} : { approximateStart }) });
+      const result = capturePassage(textLayer.current, globalThis.getSelection(), selectionModel);
+      if (result.action === 'keep') return;
+      setPassage(result.action === 'clear' ? null : result.passage);
     };
     document.addEventListener('selectionchange', capture);
     return () => document.removeEventListener('selectionchange', capture);
@@ -140,69 +92,6 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
     layer.querySelector('[data-focus-passage]')?.scrollIntoView({ block: 'center' });
     layer.focus();
   }, [focusedItems]);
-
-  useEffect(() => {
-    let cancelled = false;
-    let opened: SourcePdfDocument | null = null;
-    void (async () => {
-      try {
-        if (source.file === undefined) throw new Error(t`This source has no stored file.`);
-        const bytes = await readSourceFile(session.runtimeStore(), session.projectId, source.file);
-        if (bytes === undefined) throw new Error(t`The stored PDF file is missing.`);
-        opened = await openSourcePdf(bytes);
-        let loaded: LoadedProjection | null = null;
-        const path = projectionPath(source);
-        if (path !== undefined) {
-          const projectionBytes = await readSourceFile(session.runtimeStore(), session.projectId, path);
-          if (projectionBytes !== undefined) {
-            try {
-              loaded = readableProjection(JSON.parse(new TextDecoder().decode(projectionBytes)));
-            } catch {
-              loaded = null;
-            }
-          }
-        }
-        if (cancelled) {
-          await opened.destroy().catch(() => undefined);
-          return;
-        }
-        setPdfDocument(opened);
-        setProjection(loaded);
-        setLoading(false);
-      } catch (error) {
-        await opened?.destroy().catch(() => undefined);
-        opened = null;
-        if (!cancelled) {
-          setLoading(false);
-          report({ text: errorText(error), tone: 'error' });
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-      void opened?.destroy().catch(() => undefined);
-    };
-  }, [report, session, source]);
-
-  useEffect(() => {
-    const target = canvas.current;
-    if (pdfDocument === null || target === null) return;
-    let stale = false;
-    const timer = window.setTimeout(() => {
-      void (async () => {
-        try {
-          const box = await renderSourcePdfPage(pdfDocument, page, target, zoom);
-          if (!stale) setViewport(box);
-        } catch (error) {
-          if (!stale) report({ text: errorText(error), tone: 'error' });
-        }
-      })();
-    }, 80);
-    return () => {
-      stale = true;
-      window.clearTimeout(timer);
-    };
-  }, [page, pdfDocument, report, zoom]);
 
   const pages = pdfDocument?.numPages ?? pageCount(source) ?? 0;
   const matches = useMemo(() => {
@@ -393,23 +282,25 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
         {annotations.length === 0 ? <p><Trans>No annotations yet.</Trans></p> : (
           <ol aria-label={t`Annotations`}>
             {annotations.map((annotation) => (
-              <li key={annotation.id}>
-                <blockquote>{annotation.anchor.exact}</blockquote>
-                <div className="source-annotation-meta">
-                  {'page' in annotation.anchor.address ? <span>{t`Page ${{ number: annotation.anchor.address.page + 1 }}`}</span> : null}
-                  <Button onClick={() => { if ('page' in annotation.anchor.address) showPage(annotation.anchor.address.page + 1); }}><Trans>Go to passage</Trans></Button>
-                  {onDiscussPassage === undefined || !('page' in annotation.anchor.address) ? null : (
-                    // The attachment's page counts as the reader shows it, 1-based; the anchor stores the 0-based index
-                    // (sources-and-evidence.md §4.1). The quote is the stored exact passage, so no selection is needed.
-                    <Button onClick={() => {
-                      const address = annotation.anchor.address;
-                      if ('page' in address) onDiscussPassage({ kind: 'source-passage', sourceId: source.id, address: { page: address.page + 1 }, quote: annotation.anchor.exact });
-                    }}><Trans>Discuss this passage</Trans></Button>
-                  )}
-                  <Button onClick={() => setEditingNote({ id: annotation.id, text: annotation.note ?? '' })}><Trans>Note</Trans></Button>
-                  <Button disabled={annotationBusy} onClick={() => void removeAnnotation(annotation.id)}><Trans>Delete</Trans></Button>
-                </div>
-                {annotation.note === undefined ? null : <p>{annotation.note}</p>}
+              <SourceAnnotationItem
+                key={annotation.id}
+                annotation={annotation}
+                actions={
+                  <>
+                    <Button onClick={() => { if ('page' in annotation.anchor.address) showPage(annotation.anchor.address.page + 1); }}><Trans>Go to passage</Trans></Button>
+                    {onDiscussPassage === undefined || !('page' in annotation.anchor.address) ? null : (
+                      // The attachment's page counts as the reader shows it, 1-based; the anchor stores the 0-based index
+                      // (sources-and-evidence.md §4.1). The quote is the stored exact passage, so no selection is needed.
+                      <Button onClick={() => {
+                        const address = annotation.anchor.address;
+                        if ('page' in address) onDiscussPassage({ kind: 'source-passage', sourceId: source.id, address: { page: address.page + 1 }, quote: annotation.anchor.exact });
+                      }}><Trans>Discuss this passage</Trans></Button>
+                    )}
+                    <Button onClick={() => setEditingNote({ id: annotation.id, text: annotation.note ?? '' })}><Trans>Note</Trans></Button>
+                    <Button disabled={annotationBusy} onClick={() => void removeAnnotation(annotation.id)}><Trans>Delete</Trans></Button>
+                  </>
+                }
+              >
                 {editingNote?.id !== annotation.id ? null : (
                   <form onSubmit={(event) => { event.preventDefault(); void saveNote(); }}>
                     <Field>
@@ -419,7 +310,7 @@ export function SourceReader({ session, source, annotations, passageRequest, onD
                     <Button type="submit" disabled={annotationBusy}><Trans>Save note</Trans></Button>
                   </form>
                 )}
-              </li>
+              </SourceAnnotationItem>
             ))}
           </ol>
         )}

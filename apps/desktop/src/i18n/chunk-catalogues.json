@@ -72,11 +72,14 @@
     "include": [
       "apps/desktop/src/components/SourceShelf.tsx",
       "apps/desktop/src/components/source-shelf-model.ts",
+      "apps/desktop/src/components/SourceAnnotationItem.tsx",
       "apps/desktop/src/components/SourceReader.tsx",
       "apps/desktop/src/components/SourceInspector.tsx",
       "apps/desktop/src/components/SourceRetextSection.tsx",
       "apps/desktop/src/components/source-retext-plan.ts",
-      "apps/desktop/src/components/source-shelf-format.ts"
+      "apps/desktop/src/components/source-shelf-format.ts",
+      "apps/desktop/src/components/source-selection.ts",
+      "apps/desktop/src/components/use-source-pdf.ts"
     ]
   },
   {

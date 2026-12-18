@@ -20,6 +20,7 @@ import type { ProjectSession } from '../app/session.js';
 import { explain } from './actions.js';
 import { useReport } from './shared.js';
 import { errorText, metadataLine } from './source-shelf-format.js';
+import { SourceAnnotationItem } from './SourceAnnotationItem.js';
 
 /* lingui-set comment="The Sources inspector. count is a number of annotations or pages." */
 
@@ -161,20 +162,21 @@ export function SourceInspector({ session, source, annotations, onGoToPassage, o
         {annotations.length === 0 ? <p><Trans>No annotations yet.</Trans></p> : (
           <ol aria-label={t`Source annotations`}>
             {annotations.map((annotation) => (
-              <li key={annotation.id}>
-                <blockquote>{annotation.anchor.exact}</blockquote>
-                <div className="source-annotation-meta">
-                  {'page' in annotation.anchor.address ? <span>{t`Page ${{ number: annotation.anchor.address.page + 1 }}`}</span> : null}
-                  <Button onClick={() => onGoToPassage(annotation)}><Trans>Go to passage</Trans></Button>
-                  {onDiscussPassage === undefined || !('page' in annotation.anchor.address) ? null : (
-                    <Button onClick={() => {
-                      const address = annotation.anchor.address;
-                      if ('page' in address) onDiscussPassage({ kind: 'source-passage', sourceId: source.id, address: { page: address.page + 1 }, quote: annotation.anchor.exact });
-                    }}><Trans>Discuss this passage</Trans></Button>
-                  )}
-                </div>
-                {annotation.note === undefined ? null : <p>{annotation.note}</p>}
-              </li>
+              <SourceAnnotationItem
+                key={annotation.id}
+                annotation={annotation}
+                actions={
+                  <>
+                    <Button onClick={() => onGoToPassage(annotation)}><Trans>Go to passage</Trans></Button>
+                    {onDiscussPassage === undefined || !('page' in annotation.anchor.address) ? null : (
+                      <Button onClick={() => {
+                        const address = annotation.anchor.address;
+                        if ('page' in address) onDiscussPassage({ kind: 'source-passage', sourceId: source.id, address: { page: address.page + 1 }, quote: annotation.anchor.exact });
+                      }}><Trans>Discuss this passage</Trans></Button>
+                    )}
+                  </>
+                }
+              />
             ))}
           </ol>
         )}
