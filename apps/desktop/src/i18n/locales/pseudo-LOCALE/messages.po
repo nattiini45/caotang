@@ -8362,9 +8362,9 @@ msgstr ""
 msgid "Enable at least one coherence check in Settings before setting a clean-scope goal."
 msgstr ""
 
-#. The plain-text import. Interpolated values: file (the file's name), size and limit (megabytes or lines), encoding (an encoding's name, such as Windows-1252)
-#. The plain-text import. Interpolated values: file (the file's name), size and limit (megabytes or lines), encoding (an encoding's name, such as Windows-1252)
-#: apps/desktop/src/import-preview/text-source.ts
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "Encoding"
 msgstr ""
 
@@ -19348,8 +19348,8 @@ msgstr ""
 msgid "The file is not valid UTF-8."
 msgstr ""
 
-#. The plain-text import. Interpolated values: file (the file's name), size and limit (megabytes or lines), encoding (an encoding's name, such as Windows-1252)
-#: apps/desktop/src/import-preview/text-source.ts
+#. Shared wording of the reader-backed imports. Interpolated values: file (the file's name), size (megabytes); the plural counts are pictures or dropped parts of the file.
+#: apps/desktop/src/import-preview/source-factory.ts
 msgid "The file is read as {encoding}, a guess. If letters look wrong in the text, choose another encoding."
 msgstr ""
 

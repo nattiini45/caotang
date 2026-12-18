@@ -15,39 +15,17 @@
 
 import { t } from '@lingui/core/macro';
 import { MAX_TEXT_BYTES, MAX_TEXT_LINES, type ParagraphMode } from '@caotang/import-read/text';
-import { encodingName, type DecodableEncoding } from '@caotang/store/encoding';
+import type { DecodableEncoding } from '@caotang/store/encoding';
 
 import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewChip, PreviewReportList, PreviewSettings } from './model.js';
 import { ReaderHost } from './reader-host.js';
+import { encodingChip, encodingGuessReport, encodingLabel, isEncoding } from './source-factory.js';
 import { splitterPreviewSource, type ReaderDocument } from './splitter-source.js';
 
 export const TEXT_CHIPS = { encoding: 'encoding', paragraphs: 'paragraphs' } as const;
 
 export type TextImportOpening = { readonly ok: true; readonly source: ImportPreviewSource } | { readonly ok: false; readonly message: string };
-
-/** An encoding's name as the chip shows it. */
-export function encodingLabel(encoding: DecodableEncoding): string {
-  return encoding === 'utf-8' ? 'UTF-8' : encodingName(encoding);
-}
-
-const ENCODINGS: readonly DecodableEncoding[] = ['utf-8', 'utf-16le', 'utf-16be', 'windows-1252', 'iso-8859-15', 'gb18030', 'big5', 'shift_jis', 'euc-kr'];
-
-/** Whether a chip's value names an encoding the readers decode (the text, captions and table imports' encoding chip). */
-export function isEncoding(value: string | undefined): value is DecodableEncoding {
-  return value !== undefined && (ENCODINGS as readonly string[]).includes(value);
-}
-
-/** The encoding chip over the first read's choices; none when the encoding was not a guess. */
-export function encodingChip(id: string, first: { readonly suggested: DecodableEncoding; readonly choices: readonly DecodableEncoding[] } | null, value: string | undefined = first?.suggested): PreviewChip[] {
-  return first === null || first.choices.length === 0 ? [] : [{ id, label: t`Encoding`, value: value ?? first.suggested, options: first.choices.map((encoding) => ({ value: encoding, label: encodingLabel(encoding) })) }];
-}
-
-/** The report's note that the encoding is a guess the writer can change. */
-export function encodingGuessReport(encoding: DecodableEncoding): PreviewReportList {
-  const label = t`Encoding`;
-  return { heading: label, label, lines: [t`The file is read as ${{ encoding: encodingLabel(encoding) }}, a guess. If letters look wrong in the text, choose another encoding.`] };
-}
 
 /** Why a file of this size is not read at all, before its bytes are loaded; undefined when the reader takes it. */
 export function plainTextSizeRefusal(fileName: string, size: number): string | undefined {

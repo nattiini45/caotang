@@ -31,8 +31,7 @@ import { formatCount } from '../i18n/locale.js';
 import type { ImportPreviewSource, PreviewChip, PreviewCodexRow, PreviewLoss, PreviewNode, PreviewPlan, PreviewSettings } from './model.js';
 import { flattenTree } from './shape.js';
 import { ReaderHost } from './reader-host.js';
-import { EMPTY_COUNTS, NO_SETTINGS, emptyPlan, wordsIn } from './source-factory.js';
-import { encodingChip, encodingLabel, isEncoding } from './text-source.js';
+import { EMPTY_COUNTS, NO_SETTINGS, emptyPlan, encodingChip, encodingLabel, isEncoding, wordsIn } from './source-factory.js';
 
 export type TableImportOpening = { readonly ok: true; readonly source: ImportPreviewSource } | { readonly ok: false; readonly message: string };
 
