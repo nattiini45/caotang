@@ -4131,13 +4131,13 @@ msgstr ""
 
 #. Interpolated values: total, prompt, reply
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/cards.ts
+#: packages/harness/src/agent/cards/cost.ts
 msgid "harness.plan.costThinking"
 msgstr ""
 
 #. Interpolated values: total, prompt, reply
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/cards.ts
+#: packages/harness/src/agent/cards/cost.ts
 msgid "harness.plan.cost"
 msgstr ""
 
@@ -4375,7 +4375,7 @@ msgstr ""
 
 #. Interpolated values: kind, name
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.vocabularyUpsert.content"
 msgstr ""
 
@@ -4442,13 +4442,13 @@ msgid "Add to Learns"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.notesAppend.bare.content"
 msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.notesAppend.content"
 msgstr ""
 
@@ -4465,18 +4465,18 @@ msgstr ""
 
 #. Interpolated values: kind, name
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.vocabularyUpsert.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.notesAppend.bare.active"
 msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.notesAppend.active"
 msgstr ""
 
@@ -4774,12 +4774,12 @@ msgid "An item cannot be moved into itself."
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.shotsAnnotate.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.shotsAnnotate.active"
 msgstr ""
 
@@ -5994,7 +5994,7 @@ msgid "Change a goal on the manuscript"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.instructionsPropose.content"
 msgstr ""
 
@@ -6005,7 +6005,7 @@ msgstr ""
 
 #. Interpolated values: kind
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.vocabularyUpsert.kind"
 msgstr ""
 
@@ -6019,7 +6019,7 @@ msgid "change the hook in Settings › Hooks, or choose Compile anyway for this 
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.picturesAttach.content"
 msgstr ""
 
@@ -6089,18 +6089,18 @@ msgid "Changes the project. A card shows every step first, and one undo takes it
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.instructionsPropose.active"
 msgstr ""
 
 #. Interpolated values: kind
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.vocabularyUpsert.kind.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.picturesAttach.active"
 msgstr ""
 
@@ -6536,12 +6536,12 @@ msgid "Circular"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.sourceCite.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.sourceCite.active"
 msgstr ""
 
@@ -6898,7 +6898,7 @@ msgstr ""
 
 #. Interpolated values: format
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.exportCompile.content"
 msgstr ""
 
@@ -6908,7 +6908,7 @@ msgid "compile again in a moment, when the listing has finished"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.exportCompile.none.content"
 msgstr ""
 
@@ -6926,12 +6926,12 @@ msgstr ""
 
 #. Interpolated values: format
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.exportCompile.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.exportCompile.none.active"
 msgstr ""
 
@@ -7552,12 +7552,12 @@ msgid "Demo intents"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.comicDerive.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.shotsDerive.content"
 msgstr ""
 
@@ -7572,12 +7572,12 @@ msgid "Derive shots from this scene"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.comicDerive.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.shotsDerive.active"
 msgstr ""
 
@@ -7943,7 +7943,7 @@ msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.sceneDraft.content"
 msgstr ""
 
@@ -7953,23 +7953,23 @@ msgid "Draft {number}: {title}"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.promptVariant.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.sceneDraft.bare.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.dialogueDraft.bare.content"
 msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.dialogueDraft.content"
 msgstr ""
 
@@ -7993,7 +7993,7 @@ msgid "Draft the opening scene"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.promptDraft.content"
 msgstr ""
 
@@ -8010,39 +8010,39 @@ msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.sceneDraft.active"
 msgstr ""
 
 #. Interpolated values: scene
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/fold.ts
 msgid "harness.progress.plan.drafting"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.promptVariant.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.sceneDraft.bare.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.dialogueDraft.bare.active"
 msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.dialogueDraft.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.promptDraft.active"
 msgstr ""
 
@@ -8294,13 +8294,13 @@ msgid "Edit the thread {name}"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.timelineEdit.bare.content"
 msgstr ""
 
 #. Interpolated values: count
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.timelineEdit.content"
 msgstr ""
 
@@ -8310,13 +8310,13 @@ msgid "Edited by you"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.timelineEdit.bare.active"
 msgstr ""
 
 #. Interpolated values: count
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.timelineEdit.active"
 msgstr ""
 
@@ -8732,7 +8732,7 @@ msgid "Export a bundle"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.dialogueTable.bare.content"
 msgstr ""
 
@@ -8800,7 +8800,7 @@ msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.dialogueTable.content"
 msgstr ""
 
@@ -8852,13 +8852,13 @@ msgid "Exported the trace as {name}."
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.dialogueTable.bare.active"
 msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.dialogueTable.active"
 msgstr ""
 
@@ -9017,7 +9017,7 @@ msgstr ""
 
 #. Interpolated values: count
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.synopsisFill.content"
 msgstr ""
 
@@ -9030,30 +9030,30 @@ msgid "Fill in this field before starting the goal."
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.synopsisFill.none.content"
 msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.synopsisFill.one"
 msgstr ""
 
 #. Interpolated values: count
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.synopsisFill.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.synopsisFill.none.active"
 msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.synopsisFill.one.active"
 msgstr ""
 
@@ -9103,7 +9103,7 @@ msgid "Filters"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.textSearch.content"
 msgstr ""
 
@@ -9115,7 +9115,7 @@ msgid "Finding"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.textSearch.active"
 msgstr ""
 
@@ -9553,24 +9553,24 @@ msgid "Half width"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.agentDelegate.bare.content"
 msgstr ""
 
 #. Interpolated values: agent
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.agentDelegate.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.agentDelegate.bare.active"
 msgstr ""
 
 #. Interpolated values: agent
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.agentDelegate.active"
 msgstr ""
 
@@ -9805,7 +9805,7 @@ msgstr ""
 
 #. Interpolated values: title
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.docImport.content"
 msgstr ""
 
@@ -9816,7 +9816,7 @@ msgstr ""
 
 #. Interpolated values: count
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.codexImport.content"
 msgstr ""
 
@@ -9846,7 +9846,7 @@ msgid "Import {title}"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.docImport.bare.content"
 msgstr ""
 
@@ -9905,7 +9905,7 @@ msgid "Import captions…"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.codexImport.none.content"
 msgstr ""
 
@@ -10055,7 +10055,7 @@ msgid "Import the episode"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.picturesImport.content"
 msgstr ""
 
@@ -10180,23 +10180,23 @@ msgstr ""
 
 #. Interpolated values: title
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.docImport.active"
 msgstr ""
 
 #. Interpolated values: count
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.codexImport.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.docImport.bare.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.codexImport.none.active"
 msgstr ""
 
@@ -10206,7 +10206,7 @@ msgid "Importing the bundle"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.picturesImport.active"
 msgstr ""
 
@@ -11211,7 +11211,7 @@ msgid "Let the vendor rewrite the prompt"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.comicLetter.content"
 msgstr ""
 
@@ -11221,7 +11221,7 @@ msgid "Lettered from another script"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.comicLetter.active"
 msgstr ""
 
@@ -11358,7 +11358,7 @@ msgid "List"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.picturesList.content"
 msgstr ""
 
@@ -11368,7 +11368,7 @@ msgid "Listed scene “{title}” was not found in the vault."
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.picturesList.active"
 msgstr ""
 
@@ -11463,18 +11463,18 @@ msgid "Look at the image of shot {number} larger"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.picturesView.content"
 msgstr ""
 
 #. Interpolated values: query
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.codexRead.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.picturesView.active"
 msgstr ""
 
@@ -11485,7 +11485,7 @@ msgstr ""
 
 #. Interpolated values: query
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.codexRead.active"
 msgstr ""
 
@@ -11606,12 +11606,12 @@ msgid "Manuscript exported"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.sourceList.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.sourceList.active"
 msgstr ""
 
@@ -14193,7 +14193,7 @@ msgid "Place the crops on page {number}"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.picturesPlace.content"
 msgstr ""
 
@@ -14242,7 +14242,7 @@ msgid "Placements"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.picturesPlace.active"
 msgstr ""
 
@@ -14252,13 +14252,13 @@ msgid "Plain text file"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.agentPlan.content"
+#: packages/harness/src/agent/progress/fold.ts
+msgid "harness.progress.plan.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.plan.content"
+#: packages/harness/src/agent/progress/phrases.ts
+msgid "harness.progress.agentPlan.content"
 msgstr ""
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
@@ -14273,13 +14273,13 @@ msgid "Plan steps"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.agentPlan.active"
+#: packages/harness/src/agent/progress/fold.ts
+msgid "harness.progress.plan.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
-msgid "harness.progress.plan.active"
+#: packages/harness/src/agent/progress/phrases.ts
+msgid "harness.progress.agentPlan.active"
 msgstr ""
 
 #. Agent status sentences. Interpolated values: progress, total and cached are counts, call is a call number, cause is a reason.
@@ -14799,7 +14799,7 @@ msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.docRead.content"
 msgstr ""
 
@@ -14809,22 +14809,22 @@ msgid "Read “{name}”"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.docRead.bare.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.sourceRead.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.skillLoad.bare.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.skillRead.content"
 msgstr ""
 
@@ -14849,7 +14849,7 @@ msgid "Read it as"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.notesRead.bare.content"
 msgstr ""
 
@@ -14858,29 +14858,29 @@ msgid "Read only"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.binderReadTree.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.codexRead.bare.content"
 msgstr ""
 
 #. Interpolated values: slug
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.memoryRead.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.memoryRead.bare.content"
 msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.notesRead.content"
 msgstr ""
 
@@ -14890,29 +14890,29 @@ msgid "Read the page again and place"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/fold.ts
 msgid "harness.progress.reads.one.content"
 msgstr ""
 
 #. Interpolated values: count
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/fold.ts
 msgid "harness.progress.reads.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.projectOverview.content"
 msgstr ""
 
 #. Interpolated values: name
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.skillLoad.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.timelineRead.content"
 msgstr ""
 
@@ -14923,12 +14923,12 @@ msgid "Read them"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.sessionHistory.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.hallDescribe.content"
 msgstr ""
 
@@ -14939,7 +14939,7 @@ msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.docRead.active"
 msgstr ""
 
@@ -14961,22 +14961,22 @@ msgid "Reading {file}…"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.docRead.bare.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.sourceRead.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.skillLoad.bare.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.skillRead.active"
 msgstr ""
 
@@ -14997,17 +14997,17 @@ msgid "Reading it was cancelled."
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.notesRead.bare.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.binderReadTree.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.codexRead.bare.active"
 msgstr ""
 
@@ -15022,18 +15022,18 @@ msgstr ""
 
 #. Interpolated values: slug
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.memoryRead.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.memoryRead.bare.active"
 msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.notesRead.active"
 msgstr ""
 
@@ -15046,7 +15046,7 @@ msgid "Reading the PDF was cancelled."
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/fold.ts
 msgid "harness.progress.reads.one.active"
 msgstr ""
 
@@ -15058,12 +15058,12 @@ msgstr ""
 
 #. Interpolated values: count
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/fold.ts
 msgid "harness.progress.reads.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.projectOverview.active"
 msgstr ""
 
@@ -15074,22 +15074,22 @@ msgstr ""
 
 #. Interpolated values: name
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.skillLoad.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.timelineRead.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.sessionHistory.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.hallDescribe.active"
 msgstr ""
 
@@ -15750,24 +15750,24 @@ msgid "Restored to before that run."
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.binderRestructure.none.content"
 msgstr ""
 
 #. Interpolated values: count
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.binderRestructure.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.binderRestructure.none.active"
 msgstr ""
 
 #. Interpolated values: count
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.binderRestructure.active"
 msgstr ""
 
@@ -15926,7 +15926,7 @@ msgid "Review the returned photographs"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.coherenceReview.content"
 msgstr ""
 
@@ -15964,7 +15964,7 @@ msgid "Reviewed: {titles}."
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.coherenceReview.active"
 msgstr ""
 
@@ -16003,24 +16003,24 @@ msgid "Revoke automatic starts"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.notesReplace.bare.content"
 msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.notesReplace.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.notesReplace.bare.active"
 msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.notesReplace.active"
 msgstr ""
 
@@ -16210,12 +16210,12 @@ msgid "Save"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.filterSave.bare.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.memoryWrite.bare.content"
 msgstr ""
 
@@ -16332,13 +16332,13 @@ msgstr ""
 
 #. Interpolated values: name
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.filterSave.content"
 msgstr ""
 
 #. Interpolated values: title
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.memoryWrite.content"
 msgstr ""
 
@@ -16493,12 +16493,12 @@ msgid "Saves these {steps} so you can run them again. Mark the values that chang
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.filterSave.bare.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.memoryWrite.bare.active"
 msgstr ""
 
@@ -16519,13 +16519,13 @@ msgstr ""
 
 #. Interpolated values: name
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.filterSave.active"
 msgstr ""
 
 #. Interpolated values: title
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.memoryWrite.active"
 msgstr ""
 
@@ -16566,12 +16566,12 @@ msgid "Say what you want the agent to do."
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.coherenceScan.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.continuityScan.content"
 msgstr ""
 
@@ -16611,12 +16611,12 @@ msgid "Scanned"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.coherenceScan.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.continuityScan.active"
 msgstr ""
 
@@ -16896,7 +16896,7 @@ msgid "Search and commands ({shortcut})"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.toolSearch.content"
 msgstr ""
 
@@ -16906,7 +16906,7 @@ msgid "Search names, aliases and descriptions"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.sourceSearch.content"
 msgstr ""
 
@@ -16927,12 +16927,12 @@ msgid "Search transcriptions…"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.toolSearch.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.sourceSearch.active"
 msgstr ""
 
@@ -17118,18 +17118,18 @@ msgid "Sessions"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.goalSave.bare.content"
 msgstr ""
 
 #. Interpolated values: node
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.goalSave.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.synopsisSet.bare.content"
 msgstr ""
 
@@ -17147,29 +17147,29 @@ msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.synopsisSet.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.goalSave.bare.active"
 msgstr ""
 
 #. Interpolated values: node
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.goalSave.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.synopsisSet.bare.active"
 msgstr ""
 
 #. Interpolated values: doc
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.synopsisSet.active"
 msgstr ""
 
@@ -17933,7 +17933,7 @@ msgstr ""
 
 #. Interpolated values: step, total, activeForm
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/header.ts
 msgid "harness.progress.header.step"
 msgstr ""
 
@@ -22109,7 +22109,7 @@ msgid "Tracked changes"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.picturesTranscribe.content"
 msgstr ""
 
@@ -22124,7 +22124,7 @@ msgid "Transcribed text of {file}"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.picturesTranscribe.active"
 msgstr ""
 
@@ -22176,7 +22176,7 @@ msgid "Try Undo again"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/fold.ts
 msgid "harness.progress.plan.retrying"
 msgstr ""
 
@@ -22545,23 +22545,23 @@ msgstr ""
 
 #. Interpolated values: target
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.metaSet.one"
 msgstr ""
 
 #. Interpolated values: count
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.metaSet.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.setFindingStatus.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.metaSet.none.content"
 msgstr ""
 
@@ -22571,24 +22571,24 @@ msgid "Update saved filter…"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.picturesAnnotate.content"
 msgstr ""
 
 #. Interpolated values: target
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.metaSet.one.active"
 msgstr ""
 
 #. Interpolated values: count
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.metaSet.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.setFindingStatus.active"
 msgstr ""
 
@@ -22598,12 +22598,12 @@ msgid "Updating context preview…"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.metaSet.none.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.picturesAnnotate.active"
 msgstr ""
 
@@ -22812,13 +22812,13 @@ msgstr ""
 
 #. Interpolated values: content
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/header.ts
 msgid "harness.progress.header.waitingConfirm"
 msgstr ""
 
 #. Interpolated values: count
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/header.ts
 msgid "harness.progress.header.waitingPlan"
 msgstr ""
 
@@ -23270,12 +23270,12 @@ msgstr ""
 
 #. Interpolated values: count
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.codexWrite.content"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.comicScriptFromPages.content"
 msgstr ""
 
@@ -23285,7 +23285,7 @@ msgid "Write a script from the pages?"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.codexWrite.none.content"
 msgstr ""
 
@@ -23340,17 +23340,17 @@ msgstr ""
 
 #. Interpolated values: count
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.codexWrite.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.comicScriptFromPages.active"
 msgstr ""
 
 #. js-lingui-explicit-id
-#: packages/harness/src/agent/progress.ts
+#: packages/harness/src/agent/progress/phrases.ts
 msgid "harness.progress.codexWrite.none.active"
 msgstr ""
 

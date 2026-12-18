@@ -273,7 +273,7 @@ Owner: `packages/harness/src/agent/turn-machine.ts`, interpreted by `loop.ts`; c
 
 ### `card.status`
 
-Owner: `packages/harness/src/agent/cards.ts`, interpreted by `loop.ts`; contract: [agent-harness.md §8](agent-harness.md#8-streaming--ui-integration). An event names the requested status. The existing `StatusCard.status`, timestamps, progress and uncertainty fields remain unchanged. A first snapshot may already be running; a step refused before execution appears as a running card that transitions to failed. Subsequent moves obey the table. A rejected move is traced as the requested event with the original state as its target and then throws. Cleanup requests cancellation only for cards that can still be cancelled, rather than silently trying to change finished cards.
+Owner: `packages/harness/src/agent/cards/status.ts`, interpreted by `loop.ts`; contract: [agent-harness.md §8](agent-harness.md#8-streaming--ui-integration). An event names the requested status. The existing `StatusCard.status`, timestamps, progress and uncertainty fields remain unchanged. A first snapshot may already be running; a step refused before execution appears as a running card that transitions to failed. Subsequent moves obey the table. A rejected move is traced as the requested event with the original state as its target and then throws. Cleanup requests cancellation only for cards that can still be cancelled, rather than silently trying to change finished cards.
 
 A read stopped before any progress card exists ends as stopped without a card transition. If progress already created its running card, Stop ends that card as well. An absent optional progress card is not an illegal lifecycle move.
 
@@ -289,7 +289,7 @@ Owner: `packages/harness/src/agent/budget.ts`; contract: [agent-harness.md §7.1
 
 ### `goal.verifier`
 
-Owner: `packages/harness/src/agent/goal-verification.ts`, interpreted by `goal.ts`; contract: [agent-harness.md §7.2](agent-harness.md#72-goal-runs). A goal's independent verification is `idle`, a call in one of its saved phases (`prepared`, `reserved`, `settled`), or a `complete` or `unavailable` result. `prepare` starts a call after an iteration; `reserved`, `released` and `settled` are the call's admissions, each becoming the pending phase, and only a reserved call holds its reservation; `recover` settles a reservation an interruption left, its usage uncertain; `verdict` ends a call in a result and `unavailable` ends any state in one. An event the table does not allow leaves the state as it is. The checkpoint's `pendingVerification` and `verification` fields are this state, never both; no format changes and nothing is traced separately.
+Owner: `packages/harness/src/agent/goal-verification.ts`, interpreted by `goal/runner.ts`; contract: [agent-harness.md §7.2](agent-harness.md#72-goal-runs). A goal's independent verification is `idle`, a call in one of its saved phases (`prepared`, `reserved`, `settled`), or a `complete` or `unavailable` result. `prepare` starts a call after an iteration; `reserved`, `released` and `settled` are the call's admissions, each becoming the pending phase, and only a reserved call holds its reservation; `recover` settles a reservation an interruption left, its usage uncertain; `verdict` ends a call in a result and `unavailable` ends any state in one. An event the table does not allow leaves the state as it is. The checkpoint's `pendingVerification` and `verification` fields are this state, never both; no format changes and nothing is traced separately.
 
 ### `windows.window`
 
