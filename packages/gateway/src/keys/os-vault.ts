@@ -22,13 +22,13 @@
  * for a request it is about to send.
  */
 
+import { isRecord } from '../guards.js';
 import { keyOrigin } from './key-origin.js';
+import type { KeyPayload } from './key-store.js';
+import { openedPayload, payloadOf } from './vault-payload.js';
 
 /** What one key is: the secret, and the extra header values a generic endpoint sends beside it. */
-export interface OsVaultPayload {
-  readonly apiKey: string;
-  readonly customHeaders?: Readonly<Record<string, string>>;
-}
+export type OsVaultPayload = KeyPayload;
 
 /** A key that is already stored for another address: the writer has to enter it again for the one they are moving it to. */
 export class KeyBoundElsewhere extends Error {
@@ -116,12 +116,10 @@ const VERSION = 2;
 /** One entry as it was stored: the sealed text, or the sealed text and its address. */
 function entryOf(raw: unknown): Entry | undefined {
   if (typeof raw === 'string') return { sealed: raw };
-  if (raw === null || typeof raw !== 'object') return undefined;
-  const candidate = raw as { sealed?: unknown; origin?: unknown };
-  if (typeof candidate.sealed !== 'string') return undefined;
-  const origin = typeof candidate.origin === 'string' ? keyOrigin(candidate.origin) : undefined;
+  if (!isRecord(raw) || typeof raw.sealed !== 'string') return undefined;
+  const origin = typeof raw.origin === 'string' ? keyOrigin(raw.origin) : undefined;
   // An address that is not one a key may belong to is no address: the key stays stored and is denied rather than sent anywhere.
-  return origin === undefined ? { sealed: candidate.sealed } : { sealed: candidate.sealed, origin };
+  return origin === undefined ? { sealed: raw.sealed } : { sealed: raw.sealed, origin };
 }
 
 function parse(bytes: string): Record<string, Entry> {
@@ -131,11 +129,10 @@ function parse(bytes: string): Record<string, Entry> {
   } catch {
     return {};
   }
-  if (saved === null || typeof saved !== 'object') return {};
-  const file = saved as { version?: unknown; entries?: unknown };
-  if ((file.version !== 1 && file.version !== VERSION) || file.entries === null || typeof file.entries !== 'object') return {};
+  if (!isRecord(saved)) return {};
+  if ((saved.version !== 1 && saved.version !== VERSION) || saved.entries === null || typeof saved.entries !== 'object') return {};
   const entries: Record<string, Entry> = {};
-  for (const [id, raw] of Object.entries(file.entries as Record<string, unknown>)) {
+  for (const [id, raw] of Object.entries(saved.entries)) {
     if (!VAULT_ID.test(id)) continue;
     const entry = entryOf(raw);
     if (entry !== undefined) entries[id] = entry;
@@ -155,17 +152,9 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
     if (sealed === undefined || !await host.available()) return undefined;
     try {
       const payload: unknown = JSON.parse(await host.open(sealed));
-      if (payload === null || typeof payload !== 'object') return undefined;
-      const candidate = payload as { apiKey?: unknown; customHeaders?: unknown };
-      if (typeof candidate.apiKey !== 'string') return undefined;
-      const headers = candidate.customHeaders;
-      return {
-        apiKey: candidate.apiKey,
-        ...(headers === null || typeof headers !== 'object' ? {} : { customHeaders: { ...headers as Record<string, string> } }),
-      };
+      return isRecord(payload) && typeof payload.apiKey === 'string' ? openedPayload(payload.apiKey, payload.customHeaders) : undefined;
     } catch {
-      // A value this machine cannot open is a value this machine cannot open: the profile is named as one without a key rather
-      // than the app failing to start.
+      // A value this machine cannot open costs its key, never the app's start.
       return undefined;
     }
   };
@@ -182,6 +171,14 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
     entries = next;
   };
 
+  /** The file with `id` holding `entry`, or holding nothing when `entry` is undefined, written whole. */
+  const writeEntry = (id: string, entry: Entry | undefined): Promise<void> => {
+    const next = { ...entries };
+    if (entry === undefined) delete next[id];
+    else next[id] = entry;
+    return write(next);
+  };
+
   /** The address a save is for: the one rule a stored key's destination goes through, on the way in as well as on the way out. */
   const addressOf = (raw: string): string => {
     const origin = keyOrigin(raw);
@@ -193,15 +190,10 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
   const store = async (id: string, payload: OsVaultPayload, origin: string | undefined): Promise<void> => {
     if (!await host.available()) throw new Error('The operating system keychain is not available.');
     const before = entries;
-    // The undo is the entry this write replaces — secret and address together — so nothing a restore puts back can pair one
-    // write's secret with another write's address, and a write that fails has nothing of its own to put back.
     undo.set(id, before[id]);
     const sealed = await host.seal(JSON.stringify(payload));
-    const next = { ...before, [id]: origin === undefined ? { sealed } : { sealed, origin } };
-    // One write of the whole record: the sealed value and its address reach the disk in the same turn, or neither does.
-    await write(next);
-    // A key is stored when it can be read back, not when the file said so: reading it again is the one operation that proves
-    // the seal, the file and the opener all work for what was just written, and a failure puts the earlier file back.
+    await writeEntry(id, origin === undefined ? { sealed } : { sealed, origin });
+    // Stored means read back: only that proves the seal, the file and the opener all work for what was just written.
     const match = await open(id);
     if (!samePayload(match, payload)) {
       await write(before);
@@ -240,18 +232,15 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
     putHeaders: (id, headers) => serialize(async () => {
       const payload = await open(id);
       if (payload === undefined) return;
-      await store(id, { apiKey: payload.apiKey, ...(Object.keys(headers).length === 0 ? {} : { customHeaders: { ...headers } }) }, entries[id]?.origin);
+      await store(id, payloadOf(payload.apiKey, headers), entries[id]?.origin);
     }),
 
     async remove(id) {
       if (entries[id] === undefined) return;
       await serialize(async () => {
         if (entries[id] === undefined) return;
-        const next = { ...entries };
-        delete next[id];
-        await write(next);
-        // A removal is final: an undo outliving the entry it named could put the secret back with no address beside it, and
-        // reading that back is the one thing no restore may do.
+        await writeEntry(id, undefined);
+        // A removal is final: no undo may put the secret back without its address.
         undo.delete(id);
       });
     },
@@ -264,20 +253,13 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
       if (!undo.has(id)) throw new Error('There is nothing to put back for this key.');
       const previous = undo.get(id);
       undo.delete(id);
-      await serialize(async () => {
-        const next = { ...entries };
-        if (previous === undefined) delete next[id];
-        else next[id] = previous;
-        // The entry went in as a pair, so it comes back as one: the secret and the address it was stored for.
-        await write(next);
-      });
+      await serialize(() => writeEntry(id, previous));
     },
 
     async revision(id) {
       const sealed = entries[id]?.sealed;
       if (sealed === undefined) return 'empty';
-      // A digest of what is stored, not of the secret: the same key stored twice is two revisions, and the digest says nothing
-      // about the key to anyone who reads it.
+      // A digest of what is stored, not of the secret: the same key stored twice is two revisions.
       const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(sealed));
       return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
     },
@@ -291,8 +273,6 @@ export async function openOsVault(host: OsVaultHost): Promise<OsKeyVault> {
     readFor: (origin, ids) => serialize(async () => {
       const secrets = new Map<string, OsVaultPayload>();
       for (const id of ids) {
-        // The address is the entry's own, read in the same turn as the secret: a key is only ever handed over for the address
-        // it is stored for at this moment.
         if (entries[id]?.origin !== origin) return undefined;
         const payload = await open(id);
         if (payload === undefined) return undefined;

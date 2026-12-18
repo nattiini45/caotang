@@ -15,43 +15,27 @@
  */
 
 import { keyHandle } from '../native-egress.js';
-import type { KeyPayload, KeyStore } from './key-store.js';
-import type { OsVaultKeyState } from './os-vault.js';
+import type { KeyStore } from './key-store.js';
+import type { OsKeyVault } from './os-vault.js';
+import { payloadOf } from './vault-payload.js';
 
 /**
- * What the host's vault does. Every method is what the main process must offer for the page to have a key store at all; the
- * host's own read of a secret is not here, because it happens inside the host, where no page can ask for it.
+ * The keychain methods the main process must offer for the page to have a key store. The host's own reads of a secret (`read`,
+ * `readFor`) and of where a key belongs stay inside the host, where no page can ask for them.
  */
-export interface NativeKeyVault {
-  /** Whether the operating system's keychain can be used at all. False means the browser's WebCrypto vault is in use. */
-  available(): Promise<boolean>;
-  /** Stores the payload under `id` for one address, and answers only once the host has read it back. */
-  put(id: string, payload: KeyPayload, origin: string): Promise<void>;
-  /** Stores the key the writer typed again for an endpoint they changed, and moves the id's address with it. */
-  putReplacement(id: string, payload: KeyPayload, origin: string): Promise<void>;
-  /**
-   * Replaces the extra header values stored with `id` and keeps the key it already holds. This is what a headers-only edit uses:
-   * the page hands back the payload it was given, whose key is the handle, and sealing that handle over the real key would destroy
-   * it (the handle is not a secret — it names one).
-   */
-  putHeaders(id: string, headers: Readonly<Record<string, string>>): Promise<void>;
-  /** The extra header values stored with `id`: never the key. */
-  headers(id: string): Promise<Readonly<Record<string, string>> | undefined>;
-  /**
-   * Whether `id` holds nothing, a key, or headers alone with an empty key (#868). Never the key itself: the page needs this one
-   * bit to answer a revealed payload with the empty key it stored rather than with a handle that names no secret.
-   */
-  keyState(id: string): Promise<OsVaultKeyState>;
-  /** A value that changes whenever the stored payload does, for a caller comparing approvals. */
-  revision(id: string): Promise<string>;
-  has(id: string): Promise<boolean>;
-  remove(id: string): Promise<void>;
-  /** Puts back what the last `put` for `id` replaced, and removes the entry when there was none. */
-  restore(id: string): Promise<void>;
-}
+export type NativeKeyVault = Pick<
+  OsKeyVault,
+  'available' | 'put' | 'putReplacement' | 'putHeaders' | 'headers' | 'keyState' | 'revision' | 'has' | 'remove' | 'restore'
+>;
 
 /** What `reveal` answers for a stored key: a handle, never the key. */
 export function nativeKeyStore(vault: NativeKeyVault): KeyStore {
+  /** The key a page is answered with: the handle, a headers-only entry's empty key (#868), or undefined for an id that holds nothing. */
+  const shownKey = async (id: string): Promise<string | undefined> => {
+    const state = await vault.keyState(id);
+    return state === 'none' ? undefined : state === 'empty' ? '' : keyHandle(id);
+  };
+
   return {
     async put(id, apiKey, origin) {
       // A handle names a stored key; it is not one. Sealing it would replace the secret with its own name, which nothing can open.
@@ -60,9 +44,8 @@ export function nativeKeyStore(vault: NativeKeyVault): KeyStore {
     },
 
     async putPayload(id, payload, origin) {
-      // Reading a payload and writing it back is how an edit that touches only the headers arrives: its key is this store's own
-      // handle. The stored secret stays, and only the headers move (native-key-store.test.ts, #863). A headers-only entry comes
-      // back with its empty key instead, and storing that payload again keeps the entry and its headers (#868).
+      // A headers-only edit hands back the payload it read, whose key is this store's handle: the stored secret stays and only the
+      // headers move (#863). Sealing the handle over the real key would destroy it.
       if (payload.apiKey === keyHandle(id)) {
         await vault.putHeaders(id, payload.customHeaders ?? {});
         return;
@@ -77,34 +60,22 @@ export function nativeKeyStore(vault: NativeKeyVault): KeyStore {
       await vault.putReplacement(id, payload, origin);
     },
 
-    async reveal(id) {
-      const state = await vault.keyState(id);
-      if (state === 'none') return undefined;
-      // A headers-only entry holds an empty key, and that is the key it answers with: a handle names a secret, and there is none.
-      return state === 'empty' ? '' : keyHandle(id);
-    },
+    reveal: shownKey,
 
     async revealPayload(id, expectedRevision) {
       if (expectedRevision !== undefined && await vault.revision(id) !== expectedRevision) {
         throw new Error('The approved provider credentials changed. This attempt was not sent.');
       }
-      const state = await vault.keyState(id);
-      if (state === 'none') return undefined;
+      const apiKey = await shownKey(id);
+      if (apiKey === undefined) return undefined;
       const headers = await vault.headers(id);
       if (headers === undefined) return undefined;
-      // The empty key stays an empty key (#868): answering the handle would name a secret this entry does not have, and a caller
-      // would put that handle in a request for the host to swap for nothing.
-      return { apiKey: state === 'empty' ? '' : keyHandle(id), ...(Object.keys(headers).length === 0 ? {} : { customHeaders: headers }) };
+      return payloadOf(apiKey, headers);
     },
 
     credentialRevision: (id) => vault.revision(id),
-
     has: (id) => vault.has(id),
-
-    async remove(id) {
-      await vault.remove(id);
-    },
-
+    remove: (id) => vault.remove(id),
     restore: (id) => vault.restore(id),
   };
 }

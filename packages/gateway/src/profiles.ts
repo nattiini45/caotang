@@ -29,6 +29,8 @@ export const DEFAULT_MAX_OUTPUT_TOKENS = 4_096;
 
 import { MOCK_BASE_URL, normalizeBaseUrl, normalizeLocalBaseUrl, originOf } from './base-url.js';
 import { ProfileError, providerRefs } from './errors.js';
+import { invalidField } from './field-error.js';
+import { defaultRandomBytes, hasControl, isRecord } from './guards.js';
 import type { KeyPayload, KeyStore } from './keys/key-store.js';
 import { presetFor, type PresetDef } from './presets/index.js';
 import { providerVerificationMachine } from './verification.js';
@@ -83,12 +85,6 @@ const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 /** `prv_` plus ten Crockford base32 characters: the id family `@caotang/ids` uses, with a provider prefix. */
 export const PROFILE_ID_PATTERN = /^prv_[0-9A-HJKMNP-TV-Z]{10}$/;
 
-function defaultRandomBytes(n: number): Uint8Array<ArrayBuffer> {
-  const out = new Uint8Array(n);
-  globalThis.crypto.getRandomValues(out);
-  return out;
-}
-
 /** 256 is a multiple of 32, so `byte % 32` is unbiased over the alphabet. */
 export function mintProfileId(randomBytes: (n: number) => Uint8Array<ArrayBuffer> = defaultRandomBytes): string {
   let body = '';
@@ -96,28 +92,8 @@ export function mintProfileId(randomBytes: (n: number) => Uint8Array<ArrayBuffer
   return `prv_${body}`;
 }
 
-/** What a profile record holds. Deliberately has no key field — keys and custom header values are sealed in the vault. */
-interface StoredProfile {
-  id: string;
-  name: string;
-  kind: ProfileKind;
-  /** the preset the profile was created under; every endpoint profile has one ('generic' for hand-rolled) */
-  preset?: string;
-  /** the preset's extra fields the base URL was built from */
-  fields?: Record<string, string>;
-  baseUrl: string;
-  defaultModel: string;
-  /** every model picked under this connection, `defaultModel` first; absent when the connection holds only its default */
-  pickedModels?: readonly string[];
-  temperature?: number;
-  maxOutputTokens?: number;
-  params?: RequestParams;
-  pricePer1k?: { prompt: number; completion: number };
-  isActive: boolean;
-  hasKey: boolean;
-  responseFormat?: ResponseFormatProbe;
-  verification?: ProfileVerification;
-}
+/** A profile record is a view's fields and no more: keys and custom header values are sealed in the vault. */
+type StoredProfile = ProfileView;
 
 /** The fields a save validates and stores. `kind` is fixed at create and never updated. */
 interface CheckedFields {
@@ -152,13 +128,25 @@ const HEADER_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 const MAX_CUSTOM_HEADERS = 16;
 const MAX_HEADER_VALUE = 1_024;
 
-function isRecord(raw: unknown): raw is Record<string, unknown> {
-  return typeof raw === 'object' && raw !== null && !Array.isArray(raw);
-}
+const FIELDS_OBJECT = { id: 'gateway.invalid.fieldsObject', message: 'Enter provider fields as a name-to-value object.' };
+const PICKED_MODELS_READ = { id: 'gateway.invalid.pickedModelsRead', message: 'The models for this provider could not be read.' };
+const PRICES_ZERO = { id: 'gateway.invalid.pricesZero', message: 'Prices must be zero or more.' };
+const PARAMS_READ = { id: 'gateway.invalid.paramsRead', message: 'The request parameters could not be read.' };
+const API_KEY_REENTER = { id: 'gateway.invalid.apiKeyReenter', message: 'Enter the API key again for the new endpoint.' };
+const HEADERS_REENTER = { id: 'gateway.invalid.headersReenter', message: 'Enter the extra headers again for the new endpoint.' };
 
 function trimString(raw: string, field: string): string {
-  if (typeof raw !== 'string') throw new ProfileError('invalid', 'Enter a text value for this field.', { field, messageRef: { id: 'gateway.invalid.textValue', message: 'Enter a text value for this field.' } });
+  if (typeof raw !== 'string') throw invalidField(field, { id: 'gateway.invalid.textValue', message: 'Enter a text value for this field.' });
   return raw.trim();
+}
+
+function notFound(id: string): ProfileError {
+  return new ProfileError('not-found', `No provider profile has the id ${id}.`, { messageRef: providerRefs.notFound(id) });
+}
+
+/** Whether a payload carries at least one custom header. */
+function holdsHeaders(payload: KeyPayload | undefined): boolean {
+  return payload?.customHeaders !== undefined && Object.keys(payload.customHeaders).length > 0;
 }
 
 /**
@@ -169,26 +157,22 @@ function trimString(raw: string, field: string): string {
  */
 function checkHeaders(kind: ProfileKind, preset: PresetDef | undefined, raw: Readonly<Record<string, string>> | null | undefined): Record<string, string> | undefined {
   if (raw === undefined || raw === null) return undefined;
-  if (!isRecord(raw)) throw new ProfileError('invalid', 'Enter custom headers as a name-to-value object.', { field: 'customHeaders', messageRef: { id: 'gateway.invalid.customHeadersObject', message: 'Enter custom headers as a name-to-value object.' } });
+  if (!isRecord(raw)) throw invalidField('customHeaders', { id: 'gateway.invalid.customHeadersObject', message: 'Enter custom headers as a name-to-value object.' });
   if (kind === 'mock' || (preset !== undefined && preset.id !== 'generic')) {
-    throw new ProfileError('invalid', 'Custom headers are only available on a generic OpenAI-compatible endpoint.', { field: 'customHeaders', messageRef: { id: 'gateway.invalid.customHeadersGeneric', message: 'Custom headers are only available on a generic OpenAI-compatible endpoint.' } });
+    throw invalidField('customHeaders', { id: 'gateway.invalid.customHeadersGeneric', message: 'Custom headers are only available on a generic OpenAI-compatible endpoint.' });
   }
   const entries = Object.entries(raw);
   if (entries.length > MAX_CUSTOM_HEADERS) {
-    throw new ProfileError('invalid', `At most ${MAX_CUSTOM_HEADERS} custom headers can be set.`, { field: 'customHeaders', messageRef: { id: 'gateway.invalid.customHeadersMax', message: 'At most {max} custom headers can be set.', values: { max: MAX_CUSTOM_HEADERS } } });
+    throw invalidField('customHeaders', { id: 'gateway.invalid.customHeadersMax', message: 'At most {max} custom headers can be set.', values: { max: MAX_CUSTOM_HEADERS } });
   }
   const headers: Record<string, string> = {};
   for (const [rawName, rawValue] of entries) {
     const name = rawName.trim().toLowerCase();
-    if (!HEADER_NAME.test(name)) throw new ProfileError('invalid', `"${rawName}" is not a valid header name.`, { field: 'customHeaders', messageRef: { id: 'gateway.invalid.headerName', message: '"{name}" is not a valid header name.', values: { name: rawName } } });
+    if (!HEADER_NAME.test(name)) throw invalidField('customHeaders', { id: 'gateway.invalid.headerName', message: '"{name}" is not a valid header name.', values: { name: rawName } });
     const value = trimString(rawValue, 'customHeaders');
-    if (value === '') throw new ProfileError('invalid', `The ${name} header is empty.`, { field: 'customHeaders', messageRef: { id: 'gateway.invalid.headerEmpty', message: 'The {name} header is empty.', values: { name } } });
-    const hasControl = [...value].some((ch) => {
-      const code = ch.charCodeAt(0);
-      return code < 0x20 || code === 0x7f;
-    });
-    if (value.length > MAX_HEADER_VALUE || hasControl) {
-      throw new ProfileError('invalid', `The ${name} header contains characters a request header cannot carry.`, { field: 'customHeaders', messageRef: { id: 'gateway.invalid.headerChars', message: 'The {name} header contains characters a request header cannot carry.', values: { name } } });
+    if (value === '') throw invalidField('customHeaders', { id: 'gateway.invalid.headerEmpty', message: 'The {name} header is empty.', values: { name } });
+    if (value.length > MAX_HEADER_VALUE || hasControl(value)) {
+      throw invalidField('customHeaders', { id: 'gateway.invalid.headerChars', message: 'The {name} header contains characters a request header cannot carry.', values: { name } });
     }
     headers[name] = value;
   }
@@ -204,77 +188,70 @@ const MAX_PICKED_MODELS = 200;
  * single model stores no list at all. A mock profile holds exactly its one model, because its answer does not depend on a model.
  */
 function checkPickedModels(kind: ProfileKind, raw: readonly string[] | null | undefined, defaultModel: string): readonly string[] | undefined {
-  if (kind === 'mock') return undefined;
-  if (raw === undefined || raw === null) return undefined;
-  if (!Array.isArray(raw)) {
-    throw new ProfileError('invalid', 'The models for this provider could not be read.', { field: 'pickedModels', messageRef: { id: 'gateway.invalid.pickedModelsRead', message: 'The models for this provider could not be read.' } });
-  }
+  if (kind === 'mock' || raw === undefined || raw === null) return undefined;
+  if (!Array.isArray(raw)) throw invalidField('pickedModels', PICKED_MODELS_READ);
   const kept: string[] = [defaultModel];
   const seen = new Set(kept);
   for (const entry of raw) {
-    if (typeof entry !== 'string') {
-      throw new ProfileError('invalid', 'The models for this provider could not be read.', { field: 'pickedModels', messageRef: { id: 'gateway.invalid.pickedModelsRead', message: 'The models for this provider could not be read.' } });
-    }
+    if (typeof entry !== 'string') throw invalidField('pickedModels', PICKED_MODELS_READ);
     const id = entry.trim();
     if (id === '' || seen.has(id)) continue;
     seen.add(id);
     kept.push(id);
   }
   if (kept.length > MAX_PICKED_MODELS) {
-    throw new ProfileError('invalid', `A provider can hold at most ${MAX_PICKED_MODELS} models.`, { field: 'pickedModels', messageRef: { id: 'gateway.invalid.pickedModelsMax', message: 'A provider can hold at most {max} models.', values: { max: MAX_PICKED_MODELS } } });
+    throw invalidField('pickedModels', { id: 'gateway.invalid.pickedModelsMax', message: 'A provider can hold at most {max} models.', values: { max: MAX_PICKED_MODELS } });
   }
   return kept.length === 1 ? undefined : kept;
 }
 
-function checkFields(kind: ProfileKind, raw: RawFields): CheckedFields {
-  const name = trimString(raw.name ?? '', 'name');
-  if (name === '') throw new ProfileError('invalid', 'Give the profile a name.', { field: 'name', messageRef: { id: 'gateway.invalid.nameRequired', message: 'Give the profile a name.' } });
-  if (name.length > 80) throw new ProfileError('invalid', 'The profile name is longer than 80 characters.', { field: 'name', messageRef: { id: 'gateway.invalid.nameTooLong', message: 'The profile name is longer than 80 characters.' } });
-
-  let baseUrl: string;
-  let defaultModel: string;
-  let preset: PresetDef | undefined;
-  let fields: Record<string, string> | undefined;
+/** The address and model a save resolves to, by kind: the mock's are fixed, an endpoint's come from the save or its preset. */
+function checkTarget(kind: ProfileKind, raw: RawFields): { baseUrl: string; defaultModel: string; preset?: PresetDef; fields?: Record<string, string> } {
   if (kind === 'mock') {
     const given = trimString(raw.baseUrl ?? '', 'baseUrl');
     if (given !== '' && given !== MOCK_BASE_URL) {
-      throw new ProfileError('invalid', `A mock profile uses ${MOCK_BASE_URL} as its base URL.`, { field: 'baseUrl', messageRef: { id: 'gateway.invalid.mockBaseUrl', message: 'A mock profile uses {baseUrl} as its base URL.', values: { baseUrl: MOCK_BASE_URL } } });
+      throw invalidField('baseUrl', { id: 'gateway.invalid.mockBaseUrl', message: 'A mock profile uses {baseUrl} as its base URL.', values: { baseUrl: MOCK_BASE_URL } });
     }
-    baseUrl = MOCK_BASE_URL;
-    defaultModel = trimString(raw.defaultModel ?? '', 'defaultModel') || MOCK_DEFAULT_MODEL;
-  } else {
-    if (raw.preset !== undefined && raw.preset !== null && typeof raw.preset !== 'string') {
-      throw new ProfileError('invalid', 'Choose one of the provider presets.', { field: 'preset', messageRef: { id: 'gateway.invalid.presetRequired', message: 'Choose one of the provider presets.' } });
-    }
-    preset = presetFor(raw.preset ?? 'generic');
-    if (preset === undefined) {
-      throw new ProfileError('invalid', `"${raw.preset ?? ''}" is not one of the provider presets.`, { field: 'preset', messageRef: { id: 'gateway.invalid.presetUnknown', message: '"{preset}" is not one of the provider presets.', values: { preset: raw.preset ?? '' } } });
-    }
-    // The extra fields a preset declares; unknown keys in `fields` are ignored.
-    if (raw.fields !== undefined && raw.fields !== null && !isRecord(raw.fields)) {
-      throw new ProfileError('invalid', 'Enter provider fields as a name-to-value object.', { field: 'fields', messageRef: { id: 'gateway.invalid.fieldsObject', message: 'Enter provider fields as a name-to-value object.' } });
-    }
-    if (preset.fields !== undefined || raw.fields !== undefined) {
-      fields = {};
-      for (const field of preset.fields ?? []) {
-        const value = trimString(raw.fields?.[field.key] ?? field.defaultValue ?? '', `fields.${field.key}`);
-        if (field.required && value === '') {
-          throw new ProfileError('invalid', `Enter the ${field.label.toLowerCase()} for this provider.`, { field: `fields.${field.key}`, messageRef: { id: 'gateway.invalid.fieldRequired', message: 'Enter the {label} for this provider.', values: { label: field.label.toLowerCase() } } });
-        }
-        if (value !== '') fields[field.key] = value;
-      }
-      if (Object.keys(fields).length === 0) fields = undefined;
-    }
-    // The base URL: the save's own when given, else the preset's (templated from fields).
-    const candidate = trimString(raw.baseUrl ?? '', 'baseUrl') !== '' ? raw.baseUrl : (preset.baseUrlFor?.(fields ?? {}) ?? preset.baseUrl);
-    // A local model preset may use http to this computer; every other endpoint is https only.
-    baseUrl = preset.local === undefined ? normalizeBaseUrl(candidate ?? '') : normalizeLocalBaseUrl(candidate ?? '');
-    defaultModel = trimString(raw.defaultModel ?? '', 'defaultModel') || preset.defaultModel;
-    if (defaultModel === '') {
-      throw new ProfileError('invalid', 'Enter the model name, for example openai/gpt-4.1-mini.', { field: 'defaultModel', messageRef: { id: 'gateway.invalid.modelName', message: 'Enter the model name, for example openai/gpt-4.1-mini.' } });
-    }
+    return { baseUrl: MOCK_BASE_URL, defaultModel: trimString(raw.defaultModel ?? '', 'defaultModel') || MOCK_DEFAULT_MODEL };
   }
+  if (raw.preset !== undefined && raw.preset !== null && typeof raw.preset !== 'string') {
+    throw invalidField('preset', { id: 'gateway.invalid.presetRequired', message: 'Choose one of the provider presets.' });
+  }
+  const preset = presetFor(raw.preset ?? 'generic');
+  if (preset === undefined) {
+    throw invalidField('preset', { id: 'gateway.invalid.presetUnknown', message: '"{preset}" is not one of the provider presets.', values: { preset: raw.preset ?? '' } });
+  }
+  // The extra fields a preset declares; unknown keys in `fields` are ignored.
+  if (raw.fields !== undefined && raw.fields !== null && !isRecord(raw.fields)) throw invalidField('fields', FIELDS_OBJECT);
+  let fields: Record<string, string> | undefined;
+  if (preset.fields !== undefined || raw.fields !== undefined) {
+    fields = {};
+    for (const field of preset.fields ?? []) {
+      const value = trimString(raw.fields?.[field.key] ?? field.defaultValue ?? '', `fields.${field.key}`);
+      if (field.required && value === '') {
+        throw invalidField(`fields.${field.key}`, { id: 'gateway.invalid.fieldRequired', message: 'Enter the {label} for this provider.', values: { label: field.label.toLowerCase() } });
+      }
+      if (value !== '') fields[field.key] = value;
+    }
+    if (Object.keys(fields).length === 0) fields = undefined;
+  }
+  // The base URL: the save's own when given, else the preset's (templated from fields).
+  const candidate = (trimString(raw.baseUrl ?? '', 'baseUrl') !== '' ? raw.baseUrl : (preset.baseUrlFor?.(fields ?? {}) ?? preset.baseUrl)) ?? '';
+  // A local model preset may use http to this computer; every other endpoint is https only.
+  const baseUrl = preset.local === undefined ? normalizeBaseUrl(candidate) : normalizeLocalBaseUrl(candidate);
+  const defaultModel = trimString(raw.defaultModel ?? '', 'defaultModel') || preset.defaultModel;
+  if (defaultModel === '') {
+    throw invalidField('defaultModel', { id: 'gateway.invalid.modelName', message: 'Enter the model name, for example openai/gpt-4.1-mini.' });
+  }
+  return { baseUrl, defaultModel, preset, ...(fields === undefined ? {} : { fields }) };
+}
 
+function checkFields(kind: ProfileKind, raw: RawFields): CheckedFields {
+  const name = trimString(raw.name ?? '', 'name');
+  if (name === '') throw invalidField('name', { id: 'gateway.invalid.nameRequired', message: 'Give the profile a name.' });
+  if (name.length > 80) throw invalidField('name', { id: 'gateway.invalid.nameTooLong', message: 'The profile name is longer than 80 characters.' });
+
+  const { baseUrl, defaultModel, preset, fields } = checkTarget(kind, raw);
   const checked: CheckedFields = { name, baseUrl, defaultModel };
   const picked = checkPickedModels(kind, raw.pickedModels, defaultModel);
   if (picked !== undefined) checked.pickedModels = picked;
@@ -284,22 +261,20 @@ function checkFields(kind: ProfileKind, raw: RawFields): CheckedFields {
 
   if (raw.temperature !== undefined) {
     if (!Number.isFinite(raw.temperature) || raw.temperature < 0 || raw.temperature > 2) {
-      throw new ProfileError('invalid', 'Temperature must be a number from 0 to 2.', { field: 'temperature', messageRef: { id: 'gateway.invalid.temperature', message: 'Temperature must be a number from 0 to 2.' } });
+      throw invalidField('temperature', { id: 'gateway.invalid.temperature', message: 'Temperature must be a number from 0 to 2.' });
     }
     checked.temperature = raw.temperature;
   }
   if (raw.maxOutputTokens !== undefined) {
     if (!Number.isInteger(raw.maxOutputTokens) || raw.maxOutputTokens < 1) {
-      throw new ProfileError('invalid', 'The output limit must be a whole number of tokens, at least 1.', { field: 'maxOutputTokens', messageRef: { id: 'gateway.invalid.maxOutputTokens', message: 'The output limit must be a whole number of tokens, at least 1.' } });
+      throw invalidField('maxOutputTokens', { id: 'gateway.invalid.maxOutputTokens', message: 'The output limit must be a whole number of tokens, at least 1.' });
     }
     checked.maxOutputTokens = raw.maxOutputTokens;
   }
   if (raw.pricePer1k !== undefined) {
-    if (!isRecord(raw.pricePer1k)) throw new ProfileError('invalid', 'Prices must be zero or more.', { field: 'pricePer1k', messageRef: { id: 'gateway.invalid.pricesZero', message: 'Prices must be zero or more.' } });
+    if (!isRecord(raw.pricePer1k)) throw invalidField('pricePer1k', PRICES_ZERO);
     const { prompt, completion } = raw.pricePer1k;
-    if (![prompt, completion].every((n) => Number.isFinite(n) && n >= 0)) {
-      throw new ProfileError('invalid', 'Prices must be zero or more.', { field: 'pricePer1k', messageRef: { id: 'gateway.invalid.pricesZero', message: 'Prices must be zero or more.' } });
-    }
+    if (![prompt, completion].every((n) => Number.isFinite(n) && n >= 0)) throw invalidField('pricePer1k', PRICES_ZERO);
     checked.pricePer1k = { prompt, completion };
   }
   if (raw.params !== undefined) {
@@ -321,43 +296,37 @@ const MAX_DENIED = 24;
  * no override.
  */
 function checkParams(raw: RequestParams): RequestParams | undefined {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new ProfileError('invalid', 'The request parameters could not be read.', { field: 'params', messageRef: { id: 'gateway.invalid.paramsRead', message: 'The request parameters could not be read.' } });
+  if (!isRecord(raw)) throw invalidField('params', PARAMS_READ);
   const out: { -readonly [K in keyof RequestParams]: RequestParams[K] } = {};
   if (raw.temperature !== undefined) {
-    if (typeof raw.temperature !== 'boolean') throw new ProfileError('invalid', 'Sending a temperature is either on or off.', { field: 'params', messageRef: { id: 'gateway.invalid.temperatureToggle', message: 'Sending a temperature is either on or off.' } });
+    if (typeof raw.temperature !== 'boolean') throw invalidField('params', { id: 'gateway.invalid.temperatureToggle', message: 'Sending a temperature is either on or off.' });
     out.temperature = raw.temperature;
   }
   if (raw.toolStrict !== undefined) {
-    if (typeof raw.toolStrict !== 'boolean') throw new ProfileError('invalid', 'Strict tool schemas are either on or off.', { field: 'params', messageRef: { id: 'gateway.invalid.toolStrictToggle', message: 'Strict tool schemas are either on or off.' } });
+    if (typeof raw.toolStrict !== 'boolean') throw invalidField('params', { id: 'gateway.invalid.toolStrictToggle', message: 'Strict tool schemas are either on or off.' });
     out.toolStrict = raw.toolStrict;
   }
   if (raw.effort !== undefined) {
     // SDK input the types cannot see: anything that is not a level-to-value object is refused, never thrown on.
-    if (typeof raw.effort !== 'object' || raw.effort === null || Array.isArray(raw.effort)) {
-      throw new ProfileError('invalid', 'The request parameters could not be read.', { field: 'params', messageRef: { id: 'gateway.invalid.paramsRead', message: 'The request parameters could not be read.' } });
-    }
+    if (!isRecord(raw.effort)) throw invalidField('params', PARAMS_READ);
     const effort: Partial<Record<ThinkingLevel, string>> = {};
     for (const [level, value] of Object.entries(raw.effort)) {
       if (value === undefined) continue;
-      if (typeof value !== 'string') {
-        throw new ProfileError('invalid', 'The request parameters could not be read.', { field: 'params', messageRef: { id: 'gateway.invalid.paramsRead', message: 'The request parameters could not be read.' } });
-      }
+      if (typeof value !== 'string') throw invalidField('params', PARAMS_READ);
       if (value.trim() === '') continue;
       if (!THINKING_LEVELS.has(level) || !WIRE_WORD.test(value.trim())) {
-        throw new ProfileError('invalid', `"${value}" is not a thinking value a request can carry.`, { field: 'params', messageRef: { id: 'gateway.invalid.thinkingValue', message: '"{value}" is not a thinking value a request can carry.', values: { value } } });
+        throw invalidField('params', { id: 'gateway.invalid.thinkingValue', message: '"{value}" is not a thinking value a request can carry.', values: { value } });
       }
       effort[level as ThinkingLevel] = value.trim();
     }
     out.effort = effort;
   }
   if (raw.deny !== undefined) {
-    if (!Array.isArray(raw.deny) || raw.deny.some((field) => typeof field !== 'string')) {
-      throw new ProfileError('invalid', 'The request parameters could not be read.', { field: 'params', messageRef: { id: 'gateway.invalid.paramsRead', message: 'The request parameters could not be read.' } });
-    }
+    if (!Array.isArray(raw.deny) || raw.deny.some((field) => typeof field !== 'string')) throw invalidField('params', PARAMS_READ);
     const deny = [...new Set(raw.deny.map((field) => field.trim()).filter((field) => field !== ''))];
-    if (deny.length > MAX_DENIED) throw new ProfileError('invalid', `At most ${MAX_DENIED} fields can be left out.`, { field: 'params', messageRef: { id: 'gateway.invalid.denyMax', message: 'At most {max} fields can be left out.', values: { max: MAX_DENIED } } });
+    if (deny.length > MAX_DENIED) throw invalidField('params', { id: 'gateway.invalid.denyMax', message: 'At most {max} fields can be left out.', values: { max: MAX_DENIED } });
     const bad = deny.find((field) => !WIRE_WORD.test(field));
-    if (bad !== undefined) throw new ProfileError('invalid', `"${bad}" is not a request field name.`, { field: 'params', messageRef: { id: 'gateway.invalid.denyField', message: '"{name}" is not a request field name.', values: { name: bad } } });
+    if (bad !== undefined) throw invalidField('params', { id: 'gateway.invalid.denyField', message: '"{name}" is not a request field name.', values: { name: bad } });
     if (deny.length > 0) out.deny = deny;
   }
   return Object.keys(out).length === 0 ? undefined : out;
@@ -369,7 +338,7 @@ function checkParams(raw: RequestParams): RequestParams | undefined {
  */
 function checkKey(raw: string, keyOptional: boolean): string {
   const key = trimString(raw, 'apiKey');
-  if (/\s/.test(key)) throw new ProfileError('invalid', 'The API key contains a space or a line break. Paste it again.', { field: 'apiKey', messageRef: { id: 'gateway.invalid.apiKeySpace', message: 'The API key contains a space or a line break. Paste it again.' } });
+  if (/\s/.test(key)) throw invalidField('apiKey', { id: 'gateway.invalid.apiKeySpace', message: 'The API key contains a space or a line break. Paste it again.' });
   requireKeyFor(key !== '', keyOptional);
   return key;
 }
@@ -380,45 +349,29 @@ function checkKey(raw: string, keyOptional: boolean): string {
  * computer). There is no other exemption.
  */
 function requireKeyFor(hasKey: boolean, keyOptional: boolean): void {
-  if (!hasKey && !keyOptional) throw new ProfileError('invalid', 'Enter the API key for this endpoint.', { field: 'apiKey', messageRef: { id: 'gateway.invalid.apiKeyRequired', message: 'Enter the API key for this endpoint.' } });
+  if (!hasKey && !keyOptional) throw invalidField('apiKey', { id: 'gateway.invalid.apiKeyRequired', message: 'Enter the API key for this endpoint.' });
 }
 
-/** A copy a caller cannot mutate the record through. */
-function copyParams(params: RequestParams): RequestParams {
-  return {
-    ...params,
-    ...(params.effort === undefined ? {} : { effort: { ...params.effort } }),
-    ...(params.deny === undefined ? {} : { deny: [...params.deny] }),
-  };
-}
+/** A view's fields, in the order a view lists them. */
+const VIEW_FIELDS: readonly (keyof ProfileView)[] = [
+  'id', 'name', 'kind', 'preset', 'fields', 'baseUrl', 'defaultModel', 'isActive', 'hasKey',
+  'pickedModels', 'temperature', 'maxOutputTokens', 'params', 'pricePer1k', 'responseFormat', 'verification',
+];
 
+/** A deep copy a caller cannot mutate the record through. */
 function toView(rec: StoredProfile): ProfileView {
-  const view: ProfileView = {
-    id: rec.id,
-    name: rec.name,
-    kind: rec.kind,
-    ...(rec.preset === undefined ? {} : { preset: rec.preset }),
-    ...(rec.fields === undefined ? {} : { fields: { ...rec.fields } }),
-    baseUrl: rec.baseUrl,
-    defaultModel: rec.defaultModel,
-    isActive: rec.isActive,
-    hasKey: rec.hasKey,
-  };
-  if (rec.pickedModels !== undefined) view.pickedModels = [...rec.pickedModels];
-  if (rec.temperature !== undefined) view.temperature = rec.temperature;
-  if (rec.maxOutputTokens !== undefined) view.maxOutputTokens = rec.maxOutputTokens;
-  if (rec.params !== undefined) view.params = copyParams(rec.params);
-  if (rec.pricePer1k !== undefined) view.pricePer1k = { ...rec.pricePer1k };
-  if (rec.responseFormat !== undefined) view.responseFormat = { ...rec.responseFormat };
-  if (rec.verification !== undefined) view.verification = { ...rec.verification };
-  return view;
+  const view: Partial<Record<keyof ProfileView, unknown>> = {};
+  for (const key of VIEW_FIELDS) if (rec[key] !== undefined) view[key] = structuredClone(rec[key]);
+  return view as ProfileView;
 }
+
+/** The record fields a save may leave unset, which an update must then remove rather than keep. */
+const CLEARABLE: readonly (keyof CheckedFields & keyof StoredProfile)[] = ['pricePer1k', 'temperature', 'params', 'fields', 'pickedModels'];
 
 export function createProfileStore(options: ProfileStoreOptions): ProfileStore {
-  const { keys } = options;
+  const { keys, mirror } = options;
   const randomBytes = options.randomBytes ?? defaultRandomBytes;
   const records = new Map<string, StoredProfile>();
-  const mirror = options.mirror;
   // `null` says the key went away, so a host can drop its copy. The origin is read off the record the write just made,
   // which is why every report below runs after that write rather than beside it.
   const report = (record: StoredProfile, payload: KeyPayload | null): void => {
@@ -427,7 +380,7 @@ export function createProfileStore(options: ProfileStoreOptions): ProfileStore {
 
   const requireRecord = (id: string): StoredProfile => {
     const rec = records.get(id);
-    if (rec === undefined) throw new ProfileError('not-found', `No provider profile has the id ${id}.`, { messageRef: providerRefs.notFound(id) });
+    if (rec === undefined) throw notFound(id);
     return rec;
   };
 
@@ -437,45 +390,58 @@ export function createProfileStore(options: ProfileStoreOptions): ProfileStore {
     return id;
   };
 
+  /**
+   * Re-seals an endpoint's secrets for an update, or checks that the ones it keeps may stay. A secret belongs to the origin it
+   * was entered for: keeping it across an origin change would send it where the writer has not entered it, so such a save is
+   * refused before anything is written, for the key and the custom headers alike. Answers what the save did to the payload.
+   */
+  const resealFor = async (rec: StoredProfile, patch: ProfilePatch, fields: CheckedFields, keyOptional: boolean): Promise<{ hasKey: boolean; written?: KeyPayload; removed?: true } | undefined> => {
+    const { id } = rec;
+    const originMoved = originOf(fields.baseUrl) !== originOf(rec.baseUrl);
+    if (patch.apiKey === undefined && patch.customHeaders === undefined) {
+      if (originMoved && rec.hasKey) throw invalidField('apiKey', API_KEY_REENTER);
+      if (originMoved && holdsHeaders(await keys.revealPayload(id))) throw invalidField('customHeaders', HEADERS_REENTER);
+      requireKeyFor(rec.hasKey, keyOptional);
+      return undefined;
+    }
+    // The payload holds key and headers together, so either edit opens it once and re-seals both — a key change cannot
+    // drop the headers, and a header change cannot drop the key.
+    const existing = await keys.revealPayload(id);
+    const key = patch.apiKey !== undefined ? checkKey(patch.apiKey, keyOptional) : (existing?.apiKey ?? '');
+    const headers = patch.customHeaders === null ? undefined : patch.customHeaders !== undefined ? fields.customHeaders : existing?.customHeaders;
+    if (originMoved && patch.apiKey === undefined && (existing?.apiKey ?? '') !== '') throw invalidField('apiKey', API_KEY_REENTER);
+    if (originMoved && patch.customHeaders === undefined && holdsHeaders(existing)) throw invalidField('customHeaders', HEADERS_REENTER);
+    if (key === '' && (headers === undefined || Object.keys(headers).length === 0)) {
+      await keys.remove(id);
+      return { hasKey: false, removed: true };
+    }
+    const written: KeyPayload = { apiKey: key, ...(headers === undefined ? {} : { customHeaders: headers }) };
+    const origin = originOf(fields.baseUrl);
+    // Only a key the writer entered again may take the new address with it (#864).
+    if (originMoved && patch.apiKey !== undefined) await keys.putPayloadForNewOrigin(id, written, origin);
+    else await keys.putPayload(id, written, origin);
+    return { hasKey: key !== '', written };
+  };
+
   return {
     async create(input) {
       // The retired kind name still arrives in data written before presets; it is the endpoint kind.
       const kind: ProfileKind = (input.kind as string) === 'openai-compatible' ? 'endpoint' : input.kind;
-      const fields = checkFields(kind, input);
+      const { customHeaders, ...stored } = checkFields(kind, input);
       const preset = kind === 'endpoint' ? presetFor(input.preset ?? 'generic') : undefined;
       const key = kind === 'endpoint' ? checkKey(input.apiKey ?? '', preset?.keyOptional === true) : '';
       const id = freshId();
-      // The key is sealed before the record exists, so a failed seal leaves no profile
-      // that claims a key it does not have. Custom headers ride inside the same payload —
-      // they are secrets, and the vault is where secrets live.
+      // The key, and the custom headers that are secrets beside it, are sealed before the record exists, so a failed seal
+      // leaves no profile that claims a key it does not have.
       const payload: KeyPayload | null =
-        key !== '' || fields.customHeaders !== undefined
-          ? { apiKey: key, ...(fields.customHeaders === undefined ? {} : { customHeaders: fields.customHeaders }) }
-          : null;
-      // The key is stored for the address it was entered for, and the host records that pairing (#864).
-      if (payload !== null) await keys.putPayload(id, payload, originOf(fields.baseUrl));
+        key !== '' || customHeaders !== undefined ? { apiKey: key, ...(customHeaders === undefined ? {} : { customHeaders }) } : null;
+      if (payload !== null) await keys.putPayload(id, payload, originOf(stored.baseUrl));
 
       // Re-read the active state after the await: another create may have landed meanwhile.
-      const anyActive = [...records.values()].some((r) => r.isActive);
-      const activate = input.isActive === true || !anyActive;
+      const activate = input.isActive === true || ![...records.values()].some((r) => r.isActive);
       if (activate) for (const r of records.values()) r.isActive = false;
-      records.set(id, {
-        id,
-        kind,
-        ...(preset === undefined ? {} : { preset: preset.id }),
-        ...(fields.fields === undefined ? {} : { fields: fields.fields }),
-        name: fields.name,
-        baseUrl: fields.baseUrl,
-        defaultModel: fields.defaultModel,
-        ...(fields.pickedModels === undefined ? {} : { pickedModels: fields.pickedModels }),
-        ...(fields.temperature === undefined ? {} : { temperature: fields.temperature }),
-        ...(fields.maxOutputTokens === undefined ? {} : { maxOutputTokens: fields.maxOutputTokens }),
-        ...(fields.params === undefined ? {} : { params: fields.params }),
-        ...(fields.pricePer1k === undefined ? {} : { pricePer1k: fields.pricePer1k }),
-        isActive: activate,
-        hasKey: key !== '',
-      });
-      const created = requireRecord(id);
+      const created: StoredProfile = { id, kind, ...(preset === undefined ? {} : { preset: preset.id }), ...stored, isActive: activate, hasKey: key !== '' };
+      records.set(id, created);
       if (payload !== null) report(created, payload);
       return toView(created);
     },
@@ -483,110 +449,43 @@ export function createProfileStore(options: ProfileStoreOptions): ProfileStore {
     async update(id, patch) {
       const rec = requireRecord(id);
       const preset = rec.kind === 'endpoint' ? presetFor(rec.preset ?? 'generic') : undefined;
-      // `null` clears the saved price; an absent price keeps it (ProfilePatch).
-      const price = patch.pricePer1k === null ? undefined : (patch.pricePer1k ?? rec.pricePer1k);
-      if (rec.kind === 'endpoint' && patch.fields !== undefined && patch.fields !== null && !isRecord(patch.fields)) {
-        throw new ProfileError('invalid', 'Enter provider fields as a name-to-value object.', { field: 'fields', messageRef: { id: 'gateway.invalid.fieldsObject', message: 'Enter provider fields as a name-to-value object.' } });
-      }
-      const mergedFields = patch.fields === undefined ? rec.fields : { ...(rec.fields ?? {}), ...patch.fields };
+      if (rec.kind === 'endpoint' && patch.fields !== undefined && patch.fields !== null && !isRecord(patch.fields)) throw invalidField('fields', FIELDS_OBJECT);
       const fields = checkFields(rec.kind, {
         name: patch.name ?? rec.name,
         preset: rec.preset,
         // A fields patch on a templated preset rebuilds the base URL from the new fields.
         baseUrl: patch.baseUrl ?? (patch.fields !== undefined && preset?.baseUrlFor !== undefined ? '' : rec.baseUrl),
         defaultModel: patch.defaultModel ?? rec.defaultModel,
-        // `null` clears the list, so the connection reads as its default alone; an absent field keeps it as it is. The
-        // default is the head of whatever the save stores, so moving the default moves it in the list too.
+        // The default is the head of whatever the save stores, so moving the default moves it in the list too.
         pickedModels: patch.pickedModels === undefined ? rec.pickedModels : patch.pickedModels,
-        fields: mergedFields,
-        // `null` clears the headers; an absent field keeps what is sealed.
+        fields: patch.fields === undefined ? rec.fields : { ...(rec.fields ?? {}), ...patch.fields },
+        // For each of these `null` clears and an absent field keeps what is saved (ProfilePatch).
         customHeaders: patch.customHeaders === null ? undefined : patch.customHeaders,
-        // `null` clears the temperature and the parameters; an absent field keeps what is saved.
         temperature: patch.temperature === null ? undefined : (patch.temperature ?? rec.temperature),
         maxOutputTokens: patch.maxOutputTokens ?? rec.maxOutputTokens,
         params: patch.params === null ? undefined : (patch.params ?? rec.params),
-        pricePer1k: price,
+        pricePer1k: patch.pricePer1k === null ? undefined : (patch.pricePer1k ?? rec.pricePer1k),
       });
 
-      let hasKey = rec.hasKey;
-      let keyChanged = false;
-      let written: KeyPayload | null = null;
-      let keyRemoved = false;
-      if (rec.kind === 'endpoint') {
-        const keyOptional = preset?.keyOptional === true;
-        // A secret belongs to the origin it was entered for. Keeping it across an origin change would
-        // send it to an origin the user has not entered it for, so the save is refused before anything
-        // is written, and the stored secret stays where it was. This holds for the key and for custom
-        // headers alike, whichever of them the patch re-enters.
-        const originMoved = originOf(fields.baseUrl) !== originOf(rec.baseUrl);
-        if (patch.apiKey !== undefined || patch.customHeaders !== undefined) {
-          // The payload holds key and headers together, so either edit opens it once and
-          // re-seals both — a key change cannot drop the headers, and a header change
-          // cannot drop the key.
-          const existing = await keys.revealPayload(id);
-          const key = patch.apiKey !== undefined ? checkKey(patch.apiKey, keyOptional) : (existing?.apiKey ?? '');
-          const headers =
-            patch.customHeaders === null
-              ? undefined
-              : patch.customHeaders !== undefined
-                ? fields.customHeaders
-                : existing?.customHeaders;
-          if (originMoved) {
-            if (patch.apiKey === undefined && (existing?.apiKey ?? '') !== '') {
-              throw new ProfileError('invalid', 'Enter the API key again for the new endpoint.', { field: 'apiKey', messageRef: { id: 'gateway.invalid.apiKeyReenter', message: 'Enter the API key again for the new endpoint.' } });
-            }
-            if (patch.customHeaders === undefined && existing?.customHeaders !== undefined && Object.keys(existing.customHeaders).length > 0) {
-              throw new ProfileError('invalid', 'Enter the extra headers again for the new endpoint.', { field: 'customHeaders', messageRef: { id: 'gateway.invalid.headersReenter', message: 'Enter the extra headers again for the new endpoint.' } });
-            }
-          }
-          if (key === '' && (headers === undefined || Object.keys(headers).length === 0)) {
-            await keys.remove(id);
-            keyRemoved = true;
-          } else {
-            written = { apiKey: key, ...(headers === undefined ? {} : { customHeaders: headers }) };
-            const origin = originOf(fields.baseUrl);
-            // The key the writer entered again is for the endpoint they just named, so it takes the new address with it. A
-            // key that stays where it was is only ever stored for the address it already belongs to (#864).
-            if (originMoved && patch.apiKey !== undefined) await keys.putPayloadForNewOrigin(id, written, origin);
-            else await keys.putPayload(id, written, origin);
-          }
-          hasKey = key !== '';
-          keyChanged = true;
-        } else {
-          if (originMoved && rec.hasKey) {
-            throw new ProfileError('invalid', 'Enter the API key again for the new endpoint.', { field: 'apiKey', messageRef: { id: 'gateway.invalid.apiKeyReenter', message: 'Enter the API key again for the new endpoint.' } });
-          }
-          if (originMoved) {
-            const existing = await keys.revealPayload(id);
-            if (existing?.customHeaders !== undefined && Object.keys(existing.customHeaders).length > 0) {
-              throw new ProfileError('invalid', 'Enter the extra headers again for the new endpoint.', { field: 'customHeaders', messageRef: { id: 'gateway.invalid.headersReenter', message: 'Enter the extra headers again for the new endpoint.' } });
-            }
-          }
-          requireKeyFor(rec.hasKey, keyOptional);
-        }
-      }
+      const sealed = rec.kind === 'endpoint' ? await resealFor(rec, patch, fields, preset?.keyOptional === true) : undefined;
 
       // A profile removed during the seal is not resurrected by the update.
-      if (records.get(id) !== rec) throw new ProfileError('not-found', `No provider profile has the id ${id}.`, { messageRef: providerRefs.notFound(id) });
+      if (records.get(id) !== rec) throw notFound(id);
 
       const endpointChanged = fields.baseUrl !== rec.baseUrl || fields.defaultModel !== rec.defaultModel;
       const { customHeaders: _sealed, ...stored } = fields;
-      Object.assign(rec, stored, { hasKey });
-      // `Object.assign` cannot clear a key it was not given, so a cleared price is removed from the record here.
-      if (fields.pricePer1k === undefined) delete rec.pricePer1k;
-      if (fields.temperature === undefined) delete rec.temperature;
-      if (fields.params === undefined) delete rec.params;
-      if (fields.fields === undefined) delete rec.fields;
-      if (fields.pickedModels === undefined) delete rec.pickedModels;
+      Object.assign(rec, stored, { hasKey: sealed?.hasKey ?? rec.hasKey });
+      // `Object.assign` cannot clear a key it was not given, so a cleared field is removed from the record here.
+      for (const key of CLEARABLE) if (fields[key] === undefined) delete rec[key];
       // §5's probe is about one endpoint and one model with one key. Any of those
       // changing makes the cached answer a guess, so it goes.
-      if (endpointChanged || keyChanged) {
-        rec.responseFormat = undefined;
+      if (endpointChanged || sealed !== undefined) {
+        delete rec.responseFormat;
         rec.verification = providerVerificationMachine.step(rec.verification ?? { kind: 'unknown' }, { type: 'invalidate' });
       }
       // After the record holds the new fields, so a host sealing against the origin is told the address that save chose.
-      if (written !== null) report(rec, written);
-      else if (keyRemoved) report(rec, null);
+      if (sealed?.written !== undefined) report(rec, sealed.written);
+      else if (sealed?.removed === true) report(rec, null);
       return toView(rec);
     },
 
@@ -594,8 +493,6 @@ export function createProfileStore(options: ProfileStoreOptions): ProfileStore {
       const rec = requireRecord(id);
       // A headers-only payload has no key, so `hasKey` alone would leave it behind.
       if (rec.kind === 'endpoint') await keys.remove(id);
-      // Record removal and promotion happen in one synchronous step, so the invariant
-      // never has a gap.
       records.delete(id);
       if (rec.isActive) {
         const next = records.values().next().value;
