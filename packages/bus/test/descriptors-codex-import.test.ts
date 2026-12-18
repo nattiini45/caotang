@@ -9,18 +9,13 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { COMMAND_REGISTRY, type PerOpFailure } from '../src/index.js';
+import { COMMAND_REGISTRY } from '../src/index.js';
 import { CODEX_IMPORT_BATCH_MAX, codexImportBatch } from '../src/descriptors-codex-import.js';
 import { BODY, CHAPTER_ONE, MANUSCRIPT, RESEARCH, THE_LANDING, makeSnapshot } from './fixtures.js';
+import { failuresOf } from './outcome.js';
 
 const PAGE = { title: 'Mara', body: 'Mara keeps the light on the north point.' };
 const MARA = { name: 'Mara', page: 0, cite: { from: 0, to: 4, quote: 'Mara' } };
-
-function failuresOf(result: ReturnType<typeof codexImportBatch.validate>): PerOpFailure[] {
-  expect(result.ok).toBe(false);
-  if (result.ok) return [];
-  return (result.error.details?.['failures'] as PerOpFailure[] | undefined) ?? [];
-}
 
 describe('codex.importBatch — the descriptor', () => {
   it('is the writer’s alone, compensable, and registered by the bus', () => {

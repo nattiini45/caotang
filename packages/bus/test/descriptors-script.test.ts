@@ -15,6 +15,7 @@ import {
   type ValidationSnapshot,
 } from '../src/index.js';
 import { testNode } from './fixtures.js';
+import { codeOf } from './outcome.js';
 
 /**
  * A project with the two roots, a prose folder, a storyboard folder, a screenplay document, a dialogue container, and one
@@ -49,10 +50,6 @@ function validateInk(params: Record<string, unknown>) {
 
 function validateMeta(params: Record<string, unknown>) {
   return COMMAND_REGISTRY['dialogue.setMeta'].descriptor.validate(params, SNAPSHOT);
-}
-
-function codeOf(result: { ok: boolean; error?: { code: string } }): string | undefined {
-  return result.ok ? undefined : result.error?.code;
 }
 
 describe('screenplay.import', () => {

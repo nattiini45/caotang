@@ -39,6 +39,7 @@ import {
   makeSnapshot,
   nodeWithKeywords,
 } from './fixtures.js';
+import { expectRefusalFields, type ExpectedRefusal as Expected } from './outcome.js';
 
 const snapshot = makeSnapshot();
 
@@ -48,22 +49,9 @@ function validate(name: CommandName, params: unknown, against: ValidationSnapsho
 
 const accepts = (name: CommandName, params: unknown, against?: ValidationSnapshot): boolean => validate(name, params, against).ok;
 
-/** What a refusal must say: `message` and `hint` are substrings, `hintIs` the whole hint. */
-interface Expected {
-  readonly code?: CommandError['code'];
-  readonly message?: string | readonly string[];
-  readonly hint?: string;
-  readonly hintIs?: string;
-  readonly target?: string;
-}
-
 function refuses(name: CommandName, params: unknown, expected: Expected = {}, against: ValidationSnapshot = snapshot): CommandError {
   const e = refusalOf(validate(name, params, against));
-  if (expected.code !== undefined) expect(e.code).toBe(expected.code);
-  for (const part of [expected.message ?? []].flat()) expect(e.message).toContain(part);
-  if (expected.hint !== undefined) expect(e.correctiveHint).toContain(expected.hint);
-  if (expected.hintIs !== undefined) expect(e.correctiveHint).toBe(expected.hintIs);
-  if (expected.target !== undefined) expect(e.target).toBe(expected.target);
+  expectRefusalFields(e, expected);
   return e;
 }
 

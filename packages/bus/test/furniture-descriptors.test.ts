@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 import { COMMAND_REGISTRY, type ValidationSnapshot } from '../src/index.js';
 import { testNode } from './fixtures.js';
+import { codeOf } from './outcome.js';
 
 /** A small project: the two roots, a folder, a scene under it, and a status and a label in the vocabulary. */
 const SNAPSHOT: ValidationSnapshot = {
@@ -33,10 +34,6 @@ function validateSave(params: Record<string, unknown>) {
 
 function validateGoal(params: Record<string, unknown>) {
   return COMMAND_REGISTRY['project.saveGoal'].descriptor.validate(params, SNAPSHOT);
-}
-
-function errorCodeOf(result: { ok: boolean; error?: { code: string } }): string | undefined {
-  return result.ok ? undefined : result.error?.code;
 }
 
 describe('the four furniture descriptors carry the spec columns', () => {
@@ -88,25 +85,25 @@ describe('binder.saveFilter', () => {
   });
 
   it('refuses a malformed id, a blank name and a name over sixty characters', () => {
-    expect(errorCodeOf(validateSave({ filter: { id: 'f_BAD', name: 'x', criteria: {} } }))).toBe('invalid-params');
-    expect(errorCodeOf(validateSave({ filter: { name: '   ', criteria: {} } }))).toBe('invalid-params');
-    expect(errorCodeOf(validateSave({ filter: { name: 'x'.repeat(61), criteria: {} } }))).toBe('invalid-params');
+    expect(codeOf(validateSave({ filter: { id: 'f_BAD', name: 'x', criteria: {} } }))).toBe('invalid-params');
+    expect(codeOf(validateSave({ filter: { name: '   ', criteria: {} } }))).toBe('invalid-params');
+    expect(codeOf(validateSave({ filter: { name: 'x'.repeat(61), criteria: {} } }))).toBe('invalid-params');
   });
 
   it('refuses a root that is neither manuscript nor research', () => {
-    expect(errorCodeOf(validateSave({ filter: { name: 'x', root: 'both', criteria: {} } }))).toBe('invalid-params');
+    expect(codeOf(validateSave({ filter: { name: 'x', root: 'both', criteria: {} } }))).toBe('invalid-params');
   });
 
   it('refuses a criterion this build does not know, and a status that is not in the vocabulary', () => {
-    expect(errorCodeOf(validateSave({ filter: { name: 'x', criteria: { colour: 'red' } } }))).toBe('invalid-params');
-    expect(errorCodeOf(validateSave({ filter: { name: 'x', criteria: { statusId: 'final' } } }))).toBe('invalid-params');
+    expect(codeOf(validateSave({ filter: { name: 'x', criteria: { colour: 'red' } } }))).toBe('invalid-params');
+    expect(codeOf(validateSave({ filter: { name: 'x', criteria: { statusId: 'final' } } }))).toBe('invalid-params');
   });
 
   it('refuses a tag list over thirty-two entries, a negative word bound, and a zero-day window', () => {
     const tags = Array.from({ length: 33 }, (_, i) => `t${i}`);
-    expect(errorCodeOf(validateSave({ filter: { name: 'x', criteria: { keywordsAny: tags } } }))).toBe('invalid-params');
-    expect(errorCodeOf(validateSave({ filter: { name: 'x', criteria: { minWords: -1 } } }))).toBe('invalid-params');
-    expect(errorCodeOf(validateSave({ filter: { name: 'x', criteria: { createdWithinDays: 0 } } }))).toBe('invalid-params');
+    expect(codeOf(validateSave({ filter: { name: 'x', criteria: { keywordsAny: tags } } }))).toBe('invalid-params');
+    expect(codeOf(validateSave({ filter: { name: 'x', criteria: { minWords: -1 } } }))).toBe('invalid-params');
+    expect(codeOf(validateSave({ filter: { name: 'x', criteria: { createdWithinDays: 0 } } }))).toBe('invalid-params');
   });
 
   it('refuses a filter field the spec does not carry, with the field named', () => {
@@ -139,18 +136,18 @@ describe('project.saveGoal', () => {
   });
 
   it('refuses a scene as a target (goals-progress §2.2: folder and root only)', () => {
-    expect(errorCodeOf(validateGoal({ goal: { nodeId: 'n_SCENEONE000', comparator: 'at-least', target: 500 } }))).toBe('invalid-params');
+    expect(codeOf(validateGoal({ goal: { nodeId: 'n_SCENEONE000', comparator: 'at-least', target: 500 } }))).toBe('invalid-params');
   });
 
   it('refuses a target that is missing from the project', () => {
-    expect(errorCodeOf(validateGoal({ goal: { nodeId: 'n_NOSUCHNODE', comparator: 'at-least', target: 500 } }))).toBe('invalid-params');
+    expect(codeOf(validateGoal({ goal: { nodeId: 'n_NOSUCHNODE', comparator: 'at-least', target: 500 } }))).toBe('invalid-params');
   });
 
   it('refuses a zero or fractional target, an unknown comparator, and a metric that is neither words nor characters', () => {
-    expect(errorCodeOf(validateGoal({ goal: { nodeId: 'manuscript', comparator: 'at-least', target: 0 } }))).toBe('invalid-params');
-    expect(errorCodeOf(validateGoal({ goal: { nodeId: 'manuscript', comparator: 'at-least', target: 1.5 } }))).toBe('invalid-params');
-    expect(errorCodeOf(validateGoal({ goal: { nodeId: 'manuscript', comparator: 'roughly', target: 500 } }))).toBe('invalid-params');
-    expect(errorCodeOf(validateGoal({ goal: { nodeId: 'manuscript', metric: 'pages', comparator: 'at-least', target: 500 } }))).toBe('invalid-params');
+    expect(codeOf(validateGoal({ goal: { nodeId: 'manuscript', comparator: 'at-least', target: 0 } }))).toBe('invalid-params');
+    expect(codeOf(validateGoal({ goal: { nodeId: 'manuscript', comparator: 'at-least', target: 1.5 } }))).toBe('invalid-params');
+    expect(codeOf(validateGoal({ goal: { nodeId: 'manuscript', comparator: 'roughly', target: 500 } }))).toBe('invalid-params');
+    expect(codeOf(validateGoal({ goal: { nodeId: 'manuscript', metric: 'pages', comparator: 'at-least', target: 500 } }))).toBe('invalid-params');
   });
 
   // goals-progress §9.2: `chars` is a metric a project goal may take. The validator takes words or characters.
@@ -242,12 +239,12 @@ describe('project.saveGoal', () => {
       ok: false,
       error: { code: 'invalid-params', message: 'unknown kind "daily"' },
     });
-    expect(errorCodeOf(validateGoal({ goal: { nodeId: 'manuscript', kind: 7, comparator: 'at-least', target: 500 } }))).toBe('invalid-params');
+    expect(codeOf(validateGoal({ goal: { nodeId: 'manuscript', kind: 7, comparator: 'at-least', target: 500 } }))).toBe('invalid-params');
   });
 
   it('refuses a deadline that is not a real calendar day', () => {
-    expect(errorCodeOf(validateGoal({ goal: { nodeId: 'manuscript', comparator: 'at-least', target: 500, deadline: '2026-02-30' } }))).toBe('invalid-params');
-    expect(errorCodeOf(validateGoal({ goal: { nodeId: 'manuscript', comparator: 'at-least', target: 500, deadline: '31/10/2026' } }))).toBe('invalid-params');
+    expect(codeOf(validateGoal({ goal: { nodeId: 'manuscript', comparator: 'at-least', target: 500, deadline: '2026-02-30' } }))).toBe('invalid-params');
+    expect(codeOf(validateGoal({ goal: { nodeId: 'manuscript', comparator: 'at-least', target: 500, deadline: '31/10/2026' } }))).toBe('invalid-params');
   });
 
   it('keeps archived only when it is true, and drops an absent or false one', () => {
