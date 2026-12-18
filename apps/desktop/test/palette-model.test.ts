@@ -3,8 +3,9 @@
  * Scenes and folders go through the binder filter's text criterion, codex entries through the codex collation, commands through the
  * shell actions; the empty palette shows the recent scenes and the commands; no match offers the agent, unsent.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { addDocument, addFolder, createEmptyManifest, createProjectState, type CodexEntry, type ProjectState } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 
 import { SHELL_ACTION_IDS, shellActions, type ShellActionHandlers } from '../src/app/shell-actions.js';
 import {
@@ -23,10 +24,10 @@ import {
   type PaletteResults,
   type PaletteSources,
 } from '../src/app/palette-model.js';
-import { activateCatalogue, activateEnglish } from '../src/i18n/runtime.js';
+import { activateCatalogue } from '../src/i18n/runtime.js';
+import { setupEnglish } from './support/i18n.js';
 
-beforeEach(activateEnglish);
-afterEach(activateEnglish);
+setupEnglish({ after: true });
 
 const NOW = new Date(Date.UTC(2026, 9, 1, 9, 0, 0));
 
@@ -35,22 +36,7 @@ function stamp(year: number, month: number, day: number): string {
   return new Date(Date.UTC(year, month - 1, day, 10, 0, 0)).toISOString();
 }
 
-function entry(id: string, name: string, aliases: string[] = [], type = 'character'): CodexEntry {
-  return {
-    id,
-    name,
-    aliases,
-    type,
-    description: '',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-  } as CodexEntry;
-}
+const entry = (id: string, name: string, aliases: string[] = [], type = 'character'): CodexEntry => codexEntry({ id, name, aliases, type });
 
 function project(language?: string): ProjectState {
   const state = createProjectState(createEmptyManifest('Harbour Book', NOW), { now: NOW });
@@ -251,12 +237,14 @@ describe('codex entries, by name and alias with the codex collation', () => {
 
 describe('collatorIncludes', () => {
   const de = new Intl.Collator('de', { sensitivity: 'base', numeric: true });
-  it('finds a run anywhere, ignoring case and accents', () => {
-    expect(collatorIncludes(de, 'Frau Müller-Lüdenscheidt', 'MULLER')).toBe(true);
-    expect(collatorIncludes(de, 'Frau Müller', 'mueller')).toBe(false);
-    expect(collatorIncludes(de, 'Straße', 'strasse')).toBe(true);
-    expect(collatorIncludes(de, 'Anna', '')).toBe(true);
-    expect(collatorIncludes(de, 'Ann', 'Anna Karenina')).toBe(false);
+  it.each([
+    ['Frau Müller-Lüdenscheidt', 'MULLER', true],
+    ['Frau Müller', 'mueller', false],
+    ['Straße', 'strasse', true],
+    ['Anna', '', true],
+    ['Ann', 'Anna Karenina', false],
+  ])('finds a run anywhere, ignoring case and accents: %s holds %s is %s', (haystack, needle, found) => {
+    expect(collatorIncludes(de, haystack, needle)).toBe(found);
   });
 });
 
@@ -378,10 +366,8 @@ describe('stepActive', () => {
     expect(stepActive(results, recent, 'PageUp')).toBe(0);
   });
 
-  it('leaves every other key, Home and End included, to the field', () => {
-    expect(stepActive(results, 0, 'Home')).toBeNull();
-    expect(stepActive(results, 0, 'End')).toBeNull();
-    expect(stepActive(results, 0, 'a')).toBeNull();
+  it.each(['Home', 'End', 'a'])('leaves every other key, Home and End included, to the field: %s', (key) => {
+    expect(stepActive(results, 0, key)).toBeNull();
   });
 });
 

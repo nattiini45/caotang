@@ -53,13 +53,14 @@ export interface WhatIfDelta {
 
 const keyOf = (checkId: string, factGroup: string): string => `${checkId}|${factGroup}`;
 
-function toFinding(draft: DraftFinding): WhatIfFinding {
+/** A finding or a draft as the delta lists it. */
+function toFinding(source: Pick<Finding, 'checkId' | 'factGroup' | 'severity' | 'message' | 'messageRef'>): WhatIfFinding {
   return {
-    key: keyOf(draft.checkId, draft.factGroup),
-    checkId: draft.checkId,
-    severity: draft.severity,
-    message: draft.message,
-    ...(draft.messageRef !== undefined ? { messageRef: draft.messageRef } : {}),
+    key: keyOf(source.checkId, source.factGroup),
+    checkId: source.checkId,
+    severity: source.severity,
+    message: source.message,
+    ...(source.messageRef !== undefined ? { messageRef: source.messageRef as MessageRef } : {}),
   };
 }
 
@@ -112,13 +113,7 @@ export function whatIf(state: ProjectState, file: CoherenceFile, projection: Tim
     const key = keyOf(finding.checkId, finding.factGroup);
     if (after.has(key) || !before.has(key) || seen.has(key)) continue;
     seen.add(key);
-    resolved.push({
-      key,
-      checkId: finding.checkId,
-      severity: finding.severity,
-      message: finding.message,
-      ...(finding.messageRef !== undefined ? { messageRef: finding.messageRef as MessageRef } : {}),
-    });
+    resolved.push(toFinding(finding));
   }
   const added: WhatIfFinding[] = [];
   for (const [key, draft] of after) {

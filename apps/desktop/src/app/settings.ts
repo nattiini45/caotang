@@ -19,6 +19,7 @@ import { t } from '@lingui/core/macro';
 import { DETERMINISTIC_CHECK_IDS, MAX_FINDINGS_CAP, MAX_FINDINGS_DEFAULT, type DeterministicCheckId } from '@caotang/coherence';
 import { STEP_CLASSES, type StepClass, type TaskRole, type ThinkingLevel } from '@caotang/gateway';
 import { isPermissionMode, type ContextConfig, type PermissionMode } from '@caotang/harness';
+import { clamp, isRecord } from '@caotang/ids';
 import { numberFormat } from '@caotang/i18n';
 import { DEFAULT_RETENTION, parseRules, resolveRetentionConfig, type PermissionRule, type RetentionConfig } from '@caotang/store';
 import { EMPTY_MCP_SETTINGS, loadMcpSettings, type McpSettings } from '@caotang/mcp-client';
@@ -147,14 +148,17 @@ export const AGENT_BUDGET_RANGES = {
   maxSteps: [1, 500],
 } as const;
 
+/** `value` when it is a record, else an empty one: a stored slice that is not an object loads field by field from nothing. */
+const recordOf = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {});
+
 /** The agent slice as it loads, field by field: a wrong type or an out-of-range limit takes its default, and `auto` is never the mode of a locked slice. */
 export function normalizeAgent(raw: unknown): AgentSettings {
-  const source = isRecord(raw) ? raw : {};
+  const source = recordOf(raw);
   const lockAuto = source['lockAuto'] === true;
   const stored = isPermissionMode(source['defaultMode']) ? source['defaultMode'] : DEFAULT_AGENT_SETTINGS.defaultMode;
-  const budget = isRecord(source['budget']) ? source['budget'] : {};
+  const budget = recordOf(source['budget']);
   const limits: { -readonly [K in keyof AgentBudgetSettings]: AgentBudgetSettings[K] } = {};
-  for (const key of ['maxModelCalls', 'maxActiveMinutes', 'maxTokens', 'maxWordsChanged', 'maxDocuments', 'maxSteps'] as const) {
+  for (const key of Object.keys(AGENT_BUDGET_RANGES) as (keyof typeof AGENT_BUDGET_RANGES)[]) {
     const [min, max] = AGENT_BUDGET_RANGES[key];
     const value = budget[key];
     if (typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max) limits[key] = value;
@@ -374,12 +378,8 @@ export function reviewScopeOf(value: unknown): ReviewScope {
  * are loaded by {@link normalizeSettings}; this is what the start-up says about them, so nothing is dropped in silence.
  */
 export function mcpLoadWarnings(raw: unknown, now: string = new Date().toISOString()): readonly string[] {
-  const source = isRecord(raw) ? raw : {};
+  const source = recordOf(raw);
   return loadMcpSettings(source['mcp'], now).warnings;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**
@@ -402,21 +402,19 @@ export function normalizeInterfaceLanguage(value: unknown): string {
 /** A whole number within `[min, max]`, or the fallback. */
 export function clampInteger(value: unknown, min: number, max: number, fallback: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
-  const whole = Math.round(value);
-  return Math.min(max, Math.max(min, whole));
+  return clamp(Math.round(value), min, max);
 }
 
 /** The daily target: a whole number of words from 0 to the maximum, with 0 read as no target. */
 export function targetOf(value: unknown): number | undefined {
   if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
-  const whole = Math.min(TARGET_MAX_WORDS, Math.max(0, Math.round(value)));
+  const whole = clamp(Math.round(value), 0, TARGET_MAX_WORDS);
   return whole === 0 ? undefined : whole;
 }
 
 /**
- * One role entry as it loads: `'follow'` is valid only where the role may follow (drafting and background — 'chat'
- * has no one to follow but the active profile), and a `RoleRef` keeps the fields it recognises. A malformed entry
- * is dropped to absent, which is what following reads as.
+ * One destination as it loads (a role's own, a fallback or a step's): a profile id is all it needs, the model and thinking level
+ * are kept when recognised, and anything malformed is dropped to absent.
  */
 function normalizeRoleTarget(value: unknown): RoleTargetRef | undefined {
   if (!isRecord(value)) return undefined;
@@ -451,21 +449,19 @@ function normalizeRoleFallbacks(value: unknown, ownProfileId: string | undefined
   return kept;
 }
 
+/**
+ * One role entry as it loads: `'follow'` is valid only where the role may follow (drafting and background — 'chat'
+ * has no one to follow but the active profile), and a `RoleRef` keeps the fields it recognises. A malformed entry
+ * is dropped to absent, which is what following reads as.
+ */
 function normalizeRoleRef(value: unknown, followAllowed: boolean): RoleRef | 'follow' | undefined {
   if (value === 'follow') return followAllowed ? 'follow' : undefined;
-  if (!isRecord(value)) return undefined;
-  const profileId = value['profileId'];
-  if (typeof profileId !== 'string' || profileId.length === 0) return undefined;
-  const model = value['model'];
-  const thinking = value['thinking'];
-  const fallbacks = normalizeRoleFallbacks(value['fallbacks'], profileId);
+  const target = normalizeRoleTarget(value);
+  if (target === undefined || !isRecord(value)) return undefined;
+  const fallbacks = normalizeRoleFallbacks(value['fallbacks'], target.profileId);
   const steps = normalizeSteps(value['steps']);
   return {
-    profileId,
-    ...(typeof model === 'string' && model.length > 0 ? { model } : {}),
-    ...(typeof thinking === 'string' && (THINKING_LEVELS as readonly string[]).includes(thinking)
-      ? { thinking: thinking as ThinkingLevel }
-      : {}),
+    ...target,
     ...(fallbacks.length === 0 ? {} : { fallbacks }),
     ...(steps === undefined ? {} : { steps }),
   };
@@ -477,28 +473,12 @@ export const ROLE_STEP_ROWS: Readonly<Partial<Record<TaskRole, readonly StepClas
   background: ['utility'],
 };
 
-/** One step's own destination as it loads: a profile id is all it needs, and anything malformed is dropped. */
-function normalizeStepRef(value: unknown): RoleTargetRef | undefined {
-  if (!isRecord(value)) return undefined;
-  const profileId = value['profileId'];
-  if (typeof profileId !== 'string' || profileId.length === 0) return undefined;
-  const model = value['model'];
-  const thinking = value['thinking'];
-  return {
-    profileId,
-    ...(typeof model === 'string' && model.length > 0 ? { model } : {}),
-    ...(typeof thinking === 'string' && (THINKING_LEVELS as readonly string[]).includes(thinking)
-      ? { thinking: thinking as ThinkingLevel }
-      : {}),
-  };
-}
-
 /** A role's `steps` as they load: only the classes this build knows, each a destination; an empty one is absent. */
 function normalizeSteps(value: unknown): Readonly<Partial<Record<StepClass, RoleTargetRef>>> | undefined {
   if (!isRecord(value)) return undefined;
   const steps: Partial<Record<StepClass, RoleTargetRef>> = {};
   for (const step of STEP_CLASSES) {
-    const ref = normalizeStepRef(value[step]);
+    const ref = normalizeRoleTarget(value[step]);
     if (ref !== undefined) steps[step] = ref;
   }
   return Object.keys(steps).length === 0 ? undefined : steps;
@@ -527,19 +507,19 @@ export function normalizeRoleSettings(value: unknown): RoleSettings | undefined 
  * takes its default, and nothing throws. The result is always a complete `AppSettings`.
  */
 export function normalizeSettings(raw: unknown): AppSettings {
-  const source = isRecord(raw) ? raw : {};
-  const provider = isRecord(source['provider']) ? source['provider'] : {};
-  const editor = isRecord(source['editor']) ? source['editor'] : {};
-  const session = isRecord(source['session']) ? source['session'] : {};
-  const retention = isRecord(source['retention']) ? source['retention'] : {};
-  const agentSessions = isRecord(source['agentSessions']) ? source['agentSessions'] : {};
-  const firstRun = isRecord(source['firstRun']) ? source['firstRun'] : {};
+  const source = recordOf(raw);
+  const provider = recordOf(source['provider']);
+  const editor = recordOf(source['editor']);
+  const session = recordOf(source['session']);
+  const retention = recordOf(source['retention']);
+  const agentSessions = recordOf(source['agentSessions']);
+  const firstRun = recordOf(source['firstRun']);
   const samples = Array.isArray(source['sampleProjectIds']) ? source['sampleProjectIds'] : [];
 
   const cap = clampInteger(retention['checkpointCap'], 1, CHECKPOINT_CAP_MAX, DEFAULT_RETENTION.checkpointCap);
   const days = clampInteger(retention['checkpointDays'], 1, CHECKPOINT_DAYS_MAX, DEFAULT_RETENTION.checkpointDays);
   const target = targetOf(session['dailyTargetWords']);
-  const coherence = isRecord(source['coherence']) ? source['coherence'] : {};
+  const coherence = recordOf(source['coherence']);
   const roles = normalizeRoleSettings(provider['roles']);
 
   return {
@@ -581,8 +561,8 @@ function budgetOf(value: unknown, min: number, max: number): number | undefined 
 
 /** The context record as it loads: the total and each layer's cap clamped into range, and a missing value left unset. */
 export function normalizeContext(raw: unknown): ContextSettings {
-  const source = isRecord(raw) ? raw : {};
-  const layers = isRecord(source['layerBudgets']) ? source['layerBudgets'] : {};
+  const source = recordOf(raw);
+  const layers = recordOf(source['layerBudgets']);
   const total = budgetOf(source['totalBudgetTokens'], CONTEXT_TOTAL_MIN, CONTEXT_TOTAL_MAX);
   const layerBudgets: Partial<Record<ContextLayerId, number>> = {};
   for (const id of CONTEXT_LAYERS) {

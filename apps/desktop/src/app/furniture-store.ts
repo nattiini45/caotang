@@ -46,7 +46,8 @@ import {
   type SprintView,
   type VocabularyIds,
 } from '@caotang/furniture';
-import { CROCKFORD_ALPHABET } from '@caotang/ids';
+import type { CommandError, ExecutionOutcome, ProjectGoalParams, Result, SavedFilterParams } from '@caotang/bus';
+import { CROCKFORD_ALPHABET, messageOf } from '@caotang/ids';
 import { getBody, type ProjectState, type SessionRecord } from '@caotang/store';
 
 import { activeAppDb, type AppDb } from './app-db.js';
@@ -179,12 +180,14 @@ export function draftOf(criteria: FilterCriteria): FilterDraft {
     labelId: criteria.labelId ?? '',
     keywordsAll: (criteria.keywordsAll ?? []).join(', '),
     keywordsAny: (criteria.keywordsAny ?? []).join(', '),
-    minWords: criteria.minWords === undefined ? '' : String(criteria.minWords),
-    maxWords: criteria.maxWords === undefined ? '' : String(criteria.maxWords),
-    createdWithinDays: criteria.createdWithinDays === undefined ? '' : String(criteria.createdWithinDays),
-    modifiedWithinDays: criteria.modifiedWithinDays === undefined ? '' : String(criteria.modifiedWithinDays),
+    minWords: numberText(criteria.minWords),
+    maxWords: numberText(criteria.maxWords),
+    createdWithinDays: numberText(criteria.createdWithinDays),
+    modifiedWithinDays: numberText(criteria.modifiedWithinDays),
   };
 }
+
+const numberText = (value: number | undefined): string => (value === undefined ? '' : String(value));
 
 /**
  * The words a saved filter's vocabulary criteria read as when the project no longer holds the term: "Unknown status" and "Unknown
@@ -337,7 +340,12 @@ export class FurnitureStore {
       this.set({ ready: true });
       return;
     }
+    this.set({ ready: true, failure: await this.moveStored(this.db, stored) });
+    this.refresh();
+  }
 
+  /** Saves the stored entries the manifest does not hold through their commands, and marks the record once they are saved. The failure, in words, or `null`. */
+  private async moveStored(db: AppDb, stored: StoredFurniture): Promise<string | null> {
     const manifest = this.session.state.manifest;
     const held = new Set(manifest.filters?.map((filter) => filter.id) ?? []);
     const heldGoals = new Set(manifest.goals?.map((goal) => goal.id) ?? []);
@@ -346,14 +354,7 @@ export class FurnitureStore {
     const refused: string[] = [];
     for (const filter of filters) {
       if (held.has(filter.id)) continue;
-      const result = this.session.dispatch('binder.saveFilter', {
-        filter: {
-          id: filter.id,
-          name: filter.name,
-          ...(filter.root !== undefined ? { root: filter.root } : {}),
-          criteria: { ...filter.criteria },
-        },
-      });
+      const result = this.session.dispatch('binder.saveFilter', { filter: filterParamsOf(filter) });
       if (!result.ok) refused.push(t`“${{ name: isolate(filter.name) }}”: ${{ reason: result.error.message }}`);
       else this.keepMoved(result.value.undoGroupId);
     }
@@ -364,33 +365,35 @@ export class FurnitureStore {
       else this.keepMoved(result.value.undoGroupId);
     }
 
-    if (refused.length === 0) {
-      // The moved entries must be saved in the project before the copy is marked. A save that did not land leaves the copy
-      // unmarked, so the next open tries again; the entries already in the manifest are skipped then.
-      if (!(await this.saved())) {
-        this.set({
-          ready: true,
-          failure: t`The saved filters and goals were added to the project, but the project has not saved them yet. They are kept in this browser and will be tried again on the next open.`,
-        });
-        this.refresh();
-        return;
-      }
-      try {
-        await this.db.put(furnitureKey(this.session.projectId), { ...stored, moved: true });
-      } catch (error) {
-        const reason = messageOf(error);
-        this.set({ ready: true, failure: t`The saved filters and goals moved into the project, but the stored copy could not be marked: ${{ error: reason }}` });
-        this.refresh();
-        return;
-      }
-      this.set({ ready: true, failure: null });
-    } else {
-      this.set({
-        ready: true,
-        failure: t`Some saved filters or goals could not be moved into the project, so they are kept in this browser and will be tried again on the next open. ${{ refused: refused.join(' ') }}`,
-      });
+    if (refused.length > 0) {
+      return t`Some saved filters or goals could not be moved into the project, so they are kept in this browser and will be tried again on the next open. ${{ refused: refused.join(' ') }}`;
     }
+    // The moved entries must be saved in the project before the copy is marked. A save that did not land leaves the copy
+    // unmarked, so the next open tries again; the entries already in the manifest are skipped then.
+    if (!(await this.saved())) {
+      return t`The saved filters and goals were added to the project, but the project has not saved them yet. They are kept in this browser and will be tried again on the next open.`;
+    }
+    try {
+      await db.put(furnitureKey(this.session.projectId), { ...stored, moved: true });
+    } catch (error) {
+      const reason = messageOf(error);
+      return t`The saved filters and goals moved into the project, but the stored copy could not be marked: ${{ error: reason }}`;
+    }
+    return null;
+  }
+
+  /**
+   * Takes in one change to the saved furniture made through the bus. A refusal is the store's failure, in the bus's words, and is
+   * returned; a change that lands clears the failure, shows `landed` and reads the lists again, and returns `null`.
+   */
+  private change(result: Result<ExecutionOutcome, CommandError>, landed: Partial<FurnitureSnapshot> = {}): string | null {
+    if (!result.ok) {
+      this.set({ failure: result.error.message });
+      return result.error.message;
+    }
+    this.set({ failure: null, ...landed });
     this.refresh();
+    return null;
   }
 
   /* ---------------------------------------------------------------- *
@@ -448,21 +451,10 @@ export class FurnitureStore {
       return outcome;
     }
     const saved = outcome.value;
-    const result = this.session.dispatch('binder.saveFilter', {
-      filter: {
-        id: saved.id,
-        name: saved.name,
-        ...(saved.root !== undefined ? { root: saved.root } : {}),
-        criteria: { ...saved.criteria },
-      },
+    const refusal = this.change(this.session.dispatch('binder.saveFilter', { filter: filterParamsOf(saved) }), {
+      applied: { criteria: saved.criteria, savedId: saved.id, name: saved.name },
     });
-    if (!result.ok) {
-      this.set({ failure: result.error.message });
-      return { ok: false, errors: [result.error.message] };
-    }
-    this.set({ failure: null, applied: { criteria: saved.criteria, savedId: saved.id, name: saved.name } });
-    this.refresh();
-    return outcome;
+    return refusal === null ? outcome : { ok: false, errors: [refusal] };
   }
 
   /**
@@ -470,17 +462,8 @@ export class FurnitureStore {
    * (binder-filters §5), so a deleted filter never leaves its criteria in the bar over a binder showing everything.
    */
   deleteFilter(id: string): void {
-    const result = this.session.dispatch('binder.deleteFilter', { filterId: id });
-    if (!result.ok) {
-      this.set({ failure: result.error.message });
-      return;
-    }
-    const applied = this.current.applied;
-    this.set({
-      failure: null,
-      ...(applied?.savedId === id ? { applied: null, draft: EMPTY_DRAFT } : {}),
-    });
-    this.refresh();
+    const showing = this.current.applied?.savedId === id;
+    this.change(this.session.dispatch('binder.deleteFilter', { filterId: id }), showing ? { applied: null, draft: EMPTY_DRAFT } : {});
   }
 
   /* ---------------------------------------------------------------- *
@@ -498,24 +481,12 @@ export class FurnitureStore {
       this.set({ failure: outcome.errors.join(' ') });
       return outcome;
     }
-    const result = this.session.dispatch('project.saveGoal', { goal: goalParamsOf(outcome.value) });
-    if (!result.ok) {
-      this.set({ failure: result.error.message });
-      return { ok: false, errors: [result.error.message] };
-    }
-    this.set({ failure: null });
-    this.refresh();
-    return outcome;
+    const refusal = this.change(this.session.dispatch('project.saveGoal', { goal: goalParamsOf(outcome.value) }));
+    return refusal === null ? outcome : { ok: false, errors: [refusal] };
   }
 
   deleteGoal(id: string): void {
-    const result = this.session.dispatch('project.deleteGoal', { goalId: id });
-    if (!result.ok) {
-      this.set({ failure: result.error.message });
-      return;
-    }
-    this.set({ failure: null });
-    this.refresh();
+    this.change(this.session.dispatch('project.deleteGoal', { goalId: id }));
   }
 
   /* ---------------------------------------------------------------- *
@@ -542,21 +513,21 @@ export class FurnitureStore {
   }
 }
 
+/** A filter as the bus takes one (`binder.saveFilter`): its root only when it has one, and its criteria copied. */
+function filterParamsOf(filter: SavedFilter): SavedFilterParams {
+  return {
+    id: filter.id,
+    name: filter.name,
+    ...(filter.root !== undefined ? { root: filter.root } : {}),
+    criteria: { ...filter.criteria },
+  };
+}
+
 /**
  * A goal as the bus takes one (`project.saveGoal`): the id the furniture rules gave it, and the fields the goal carries. The metric and
  * the kind are sent only when they are not the defaults, which is the shape the bus returns too.
  */
-function goalParamsOf(goal: ProjectGoal): {
-  id: string;
-  nodeId: string;
-  metric?: 'chars';
-  kind?: 'weekly' | 'monthly';
-  resetDay?: number | 'last';
-  comparator: 'at-least' | 'at-most' | 'about';
-  target: number;
-  deadline?: string;
-  archived?: boolean;
-} {
+function goalParamsOf(goal: ProjectGoal): ProjectGoalParams {
   return {
     id: goal.id,
     nodeId: goal.nodeId,
@@ -568,10 +539,6 @@ function goalParamsOf(goal: ProjectGoal): {
     ...(goal.deadline !== undefined ? { deadline: goal.deadline } : {}),
     ...(goal.archived === true ? { archived: true } : {}),
   };
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /**

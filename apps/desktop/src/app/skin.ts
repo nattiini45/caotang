@@ -9,6 +9,7 @@
  * own, so Classic's first load never carries it.
  */
 import type { Interface } from './interface.js';
+import { localStore, readKey } from './local-store.js';
 
 export const SKIN_KEY = 'caotang.skin';
 
@@ -44,19 +45,10 @@ export function resolveSkin(stored: string | null, shell: Interface, available: 
   return available.includes(stored) ? stored : null;
 }
 
-function storedSkin(): string | null {
-  try {
-    return window.localStorage.getItem(SKIN_KEY);
-  } catch {
-    // An unreadable store means the default skin.
-    return null;
-  }
-}
-
 /** Puts the skin for this interface on the page, or takes it off. The promise settles once its stylesheet is in (at once for none). */
 export function applySkin(shell: Interface, sheets: SkinSheets = builtSkins()): Promise<unknown> {
   const root = document.documentElement;
-  const skin = resolveSkin(storedSkin(), shell, Object.keys(sheets));
+  const skin = resolveSkin(readKey(localStore(), SKIN_KEY), shell, Object.keys(sheets));
   const load = skin === null ? undefined : sheets[skin];
   if (skin === null || load === undefined) {
     delete root.dataset['skin'];

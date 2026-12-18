@@ -9,18 +9,16 @@
  * follows the system for that visit.
  */
 
+import { localStore, readKey, writeKey } from './local-store.js';
+
 export type Theme = 'light' | 'dark';
 
 export const THEME_KEY = 'caotang.theme';
 
 /** The writer's stored choice, or `null` when there is none, or the store cannot be read. */
 export function storedTheme(): Theme | null {
-  try {
-    const value = window.localStorage.getItem(THEME_KEY);
-    return value === 'light' || value === 'dark' ? value : null;
-  } catch {
-    return null;
-  }
+  const value = readKey(localStore(), THEME_KEY);
+  return value === 'light' || value === 'dark' ? value : null;
 }
 
 /** The theme in effect now: the explicit choice on the page, or the operating system's. */
@@ -41,11 +39,7 @@ export function applyTheme(theme: Theme | null): void {
 
 /** Remember a choice for the next visit. The page has already changed; a failed store only loses the memory. */
 export function rememberTheme(theme: Theme): void {
-  try {
-    window.localStorage.setItem(THEME_KEY, theme);
-  } catch {
-    // Not kept, so the next visit follows the system. Nothing the writer typed depends on it.
-  }
+  writeKey(localStore(), THEME_KEY, theme);
 }
 
 /** Applied once, before the first render, so the first paint already has the chosen colours. */

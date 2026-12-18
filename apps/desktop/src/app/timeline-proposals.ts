@@ -13,7 +13,6 @@
 import { t } from '@lingui/core/macro';
 
 import {
-  DAY_OFFSET_LIMIT,
   TIMELINE_OPS_MAX,
   TIMELINE_SHIFT_NODES_MAX,
   isDayOffset,
@@ -136,6 +135,12 @@ export const SHIFT_ABOVE = 20;
 export const META_FIELDS = ['day', 'duration', 'mode', 'pov', 'part', 'after'] as const;
 export type MetaField = (typeof META_FIELDS)[number];
 
+/** The fields a meta row changes as one scalar each; `after` is a list and is handled on its own. */
+const SCALAR_FIELDS = ['day', 'duration', 'mode', 'pov', 'part'] as const;
+type ScalarField = (typeof SCALAR_FIELDS)[number];
+type MutableMetaRow = { -readonly [K in keyof MetaRow]: MetaRow[K] };
+type ScalarChanges = Partial<Record<ScalarField, Change<unknown>>>;
+
 /* ------------------------------------------------------------------ *
  * Reading the project
  * ------------------------------------------------------------------ */
@@ -249,13 +254,34 @@ function afterChange(existing: AfterChange | undefined, current: readonly string
   return add.length === 0 && remove.length === 0 ? undefined : { base, add, remove };
 }
 
-const hasFields = (row: MetaRow): boolean =>
-  row.day !== undefined || row.duration !== undefined || row.mode !== undefined || row.pov !== undefined || row.part !== undefined || row.after !== undefined;
+const hasFields = (row: MetaRow): boolean => META_FIELDS.some((field) => row[field] !== undefined);
+
+/** Sets each scalar field `change` answers for on `row`, leaving out the ones it answers `undefined` for. */
+function withScalars(row: MutableMetaRow, change: (field: ScalarField) => Change<unknown> | undefined): MutableMetaRow {
+  for (const field of SCALAR_FIELDS) {
+    const value = change(field);
+    if (value !== undefined) (row as ScalarChanges)[field] = value;
+  }
+  return row;
+}
 
 function replaceRow(set: ProposalSet, id: string, next: Row | undefined): ProposalSet {
   const rows = next === undefined ? set.rows.filter((row) => row.id !== id) : set.rows.map((row) => (row.id === id ? next : row));
   return { ...set, rows };
 }
+
+/** Whether the tray has no room for another row of the writer's own; suggestions do not count. */
+const isFull = (set: ProposalSet): boolean => set.rows.filter((row) => row.origin !== 'suggestion').length >= ROWS_MAX;
+
+const rowIdFor = (set: ProposalSet, existing: Row | undefined): string => existing?.id ?? `row-${set.nextId}`;
+
+/** `row` added at the end of the set, or put in the place of the row it continues. */
+function upsertRow(set: ProposalSet, existing: Row | undefined, row: Row): ProposalSet {
+  return existing === undefined ? { rows: [...set.rows, row], nextId: set.nextId + 1 } : replaceRow(set, existing.id, row);
+}
+
+/** The row dropped from the set when it was there; otherwise the set as it was. */
+const dropRow = (set: ProposalSet, existing: Row | undefined): ProposalSet => (existing === undefined ? set : replaceRow(set, existing.id, undefined));
 
 /**
  * Adds a scene's change to the set. A second change to the same scene joins its row, the **base kept and the latest target winning**,
@@ -263,43 +289,35 @@ function replaceRow(set: ProposalSet, id: string, next: Row | undefined): Propos
  */
 export function proposeMeta(set: ProposalSet, state: ProjectState, nodeId: string, intent: MetaIntent, origin: RowOrigin = 'gesture'): ProposalSet {
   const existing = set.rows.find((row): row is MetaRow => row.kind === 'meta' && row.nodeId === nodeId);
-  if (existing === undefined && set.rows.filter((row) => row.origin !== 'suggestion').length >= ROWS_MAX) return set;
+  if (existing === undefined && isFull(set)) return set;
   const current = declaredOf(state, nodeId);
-  const next: { -readonly [K in keyof MetaRow]: MetaRow[K] } = {
+  const next: MutableMetaRow = {
     kind: 'meta',
-    id: existing?.id ?? `row-${set.nextId}`,
+    id: rowIdFor(set, existing),
     nodeId,
     // A suggestion the writer edits is theirs from then on.
     origin: existing === undefined || existing.origin === 'suggestion' ? origin : existing.origin,
   };
   if (existing?.because !== undefined && origin === 'suggestion') next.because = existing.because;
-  const day = intent.day !== undefined ? scalar(existing?.day, current.day, intent.day) : existing?.day;
-  const duration = intent.duration !== undefined ? scalar(existing?.duration, current.duration, intent.duration) : existing?.duration;
-  const mode = intent.mode !== undefined ? scalar<string>(existing?.mode, current.mode, intent.mode) : existing?.mode;
-  const pov = intent.pov !== undefined ? scalar(existing?.pov, current.pov, intent.pov) : existing?.pov;
-  const part = intent.part !== undefined ? scalar(existing?.part, current.part, intent.part) : existing?.part;
-  if (day !== undefined) next.day = day;
-  if (duration !== undefined) next.duration = duration;
-  if (mode !== undefined) next.mode = mode;
-  if (pov !== undefined) next.pov = pov;
-  if (part !== undefined) next.part = part;
+  withScalars(next, (field) => {
+    const held: Change<unknown> | undefined = existing?.[field];
+    return intent[field] === undefined ? held : scalar<unknown>(held, current[field], intent[field]);
+  });
   const after = afterChange(existing?.after, current.after, intent);
   if (after !== undefined) next.after = after;
-  if (!hasFields(next)) return existing === undefined ? set : replaceRow(set, existing.id, undefined);
-  if (existing === undefined) return { rows: [...set.rows, next], nextId: set.nextId + 1 };
-  return replaceRow(set, existing.id, next);
+  if (!hasFields(next)) return dropRow(set, existing);
+  return upsertRow(set, existing, next);
 }
 
 /** Puts a scene somewhere else in the binder. The base is where the scene is in the project now, kept across later moves of the same scene. */
 export function proposeMove(set: ProposalSet, state: ProjectState, nodeId: string, to: MoveTarget, origin: RowOrigin = 'gesture'): ProposalSet {
   if (to.anchorId === nodeId) return set;
   const existing = set.rows.find((row): row is MoveRow => row.kind === 'move' && row.nodeId === nodeId);
-  if (existing === undefined && set.rows.filter((row) => row.origin !== 'suggestion').length >= ROWS_MAX) return set;
+  if (existing === undefined && isFull(set)) return set;
   const base = existing?.base ?? placeOf(state.manifest.tree, nodeId);
   if (base === undefined) return set;
-  if (to.parentId === base.parentId && to.anchorId === base.predecessorId) return existing === undefined ? set : replaceRow(set, existing.id, undefined);
-  const row: MoveRow = { kind: 'move', id: existing?.id ?? `row-${set.nextId}`, nodeId, origin: existing?.origin ?? origin, base, to };
-  return existing === undefined ? { rows: [...set.rows, row], nextId: set.nextId + 1 } : replaceRow(set, existing.id, row);
+  if (to.parentId === base.parentId && to.anchorId === base.predecessorId) return dropRow(set, existing);
+  return upsertRow(set, existing, { kind: 'move', id: rowIdFor(set, existing), nodeId, origin: existing?.origin ?? origin, base, to });
 }
 
 const setKey = (ids: readonly string[]): string => [...ids].sort().join('\u0000');
@@ -323,12 +341,15 @@ export function proposeShift(set: ProposalSet, state: ProjectState, delta: numbe
   const existing = set.rows.find((row): row is ShiftRow => row.kind === 'shift' && setKey(row.nodeIds) === key);
   const total = (existing?.delta ?? 0) + delta;
   if (existing !== undefined && total === 0) return replaceRow(set, existing.id, undefined);
-  if (existing === undefined && set.rows.filter((row) => row.origin !== 'suggestion').length >= ROWS_MAX) return set;
+  if (existing === undefined && isFull(set)) return set;
+  const baseDays = existing === undefined ? daysOf(state, dated) : { ...existing.baseDays };
+  return upsertRow(set, existing, { kind: 'shift', id: rowIdFor(set, existing), origin: existing?.origin ?? origin, delta: total, nodeIds: dated, baseDays });
+}
+
+/** The day each of the dated scenes `nodeIds` holds now. */
+function daysOf(state: ProjectState, nodeIds: readonly string[]): Record<string, number> {
   const meta = metaOf(state);
-  const baseDays: Record<string, number> = existing?.baseDays === undefined ? {} : { ...existing.baseDays };
-  if (existing === undefined) for (const id of dated) baseDays[id] = meta[id]?.dayOffset as number;
-  const row: ShiftRow = { kind: 'shift', id: existing?.id ?? `row-${set.nextId}`, origin: existing?.origin ?? origin, delta: total, nodeIds: dated, baseDays };
-  return existing === undefined ? { rows: [...set.rows, row], nextId: set.nextId + 1 } : replaceRow(set, existing.id, row);
+  return Object.fromEntries(nodeIds.map((id) => [id, meta[id]?.dayOffset as number]));
 }
 
 /** A pin as the row keeps it: no empty object, and no key holding `undefined`, so two pins compare by their fields. */
@@ -363,12 +384,11 @@ export function proposePin(set: ProposalSet, state: ProjectState, linkId: string
   const link = linkOf(state, linkId);
   if (link === undefined) return set;
   const existing = set.rows.find((row): row is PinRow => row.kind === 'pin' && row.linkId === linkId);
-  if (existing === undefined && set.rows.filter((row) => row.origin !== 'suggestion').length >= ROWS_MAX) return set;
+  if (existing === undefined && isFull(set)) return set;
   const base = existing?.base ?? normalPin(link.when);
   const target = normalPin(to);
-  if (samePin(base, target)) return existing === undefined ? set : replaceRow(set, existing.id, undefined);
-  const row: PinRow = { kind: 'pin', id: existing?.id ?? `row-${set.nextId}`, origin: existing?.origin ?? origin, linkId, assetId: link.assetId, base, to: target };
-  return existing === undefined ? { rows: [...set.rows, row], nextId: set.nextId + 1 } : replaceRow(set, existing.id, row);
+  if (samePin(base, target)) return dropRow(set, existing);
+  return upsertRow(set, existing, { kind: 'pin', id: rowIdFor(set, existing), origin: existing?.origin ?? origin, linkId, assetId: link.assetId, base, to: target });
 }
 
 /** `pin` with its day changed to `day`; the label it had stays. */
@@ -385,12 +405,6 @@ export function setShiftDelta(set: ProposalSet, id: string, delta: number): Prop
   const row = set.rows.find((candidate): candidate is ShiftRow => candidate.kind === 'shift' && candidate.id === id);
   if (row === undefined) return set;
   return !Number.isInteger(delta) || delta === 0 ? replaceRow(set, id, undefined) : replaceRow(set, id, { ...row, delta });
-}
-
-/** The row's own title is the scene's; rows that name more than one scene have none. */
-export function rowNodeIds(row: Row): readonly string[] {
-  if (row.kind === 'pin') return [];
-  return row.kind === 'shift' ? row.nodeIds : [row.nodeId];
 }
 
 /* ------------------------------------------------------------------ *
@@ -421,19 +435,9 @@ export function staleFields(state: ProjectState, row: Row): MetaField[] | 'gone'
     return place !== undefined && place.parentId === row.base.parentId && place.predecessorId === row.base.predecessorId ? [] : 'place';
   }
   const current = declaredOf(state, row.nodeId);
-  const stale: MetaField[] = [];
-  if (row.day !== undefined && row.day.base !== current.day) stale.push('day');
-  if (row.duration !== undefined && row.duration.base !== current.duration) stale.push('duration');
-  if (row.mode !== undefined && row.mode.base !== current.mode) stale.push('mode');
-  if (row.pov !== undefined && row.pov.base !== current.pov) stale.push('pov');
-  if (row.part !== undefined && row.part.base !== current.part) stale.push('part');
+  const stale: MetaField[] = SCALAR_FIELDS.filter((field) => row[field] !== undefined && row[field].base !== current[field]);
   if (row.after !== undefined && !sameList(row.after.base, current.after)) stale.push('after');
   return stale;
-}
-
-export function isStale(state: ProjectState, row: Row): boolean {
-  const stale = staleFields(state, row);
-  return typeof stale === 'string' || stale.length > 0;
 }
 
 /**
@@ -457,25 +461,14 @@ export function rebaseRow(set: ProposalSet, state: ProjectState, id: string): Pr
   if (row.kind === 'shift') {
     const { dated } = datedAmong(state, row.nodeIds);
     if (dated.length === 0) return replaceRow(set, id, undefined);
-    const meta = metaOf(state);
-    const baseDays: Record<string, number> = {};
-    for (const nodeId of dated) baseDays[nodeId] = meta[nodeId]?.dayOffset as number;
-    return replaceRow(set, id, { ...row, nodeIds: dated, baseDays });
+    return replaceRow(set, id, { ...row, nodeIds: dated, baseDays: daysOf(state, dated) });
   }
   if (!state.manifest.tree.some((node) => node.id === row.nodeId)) return replaceRow(set, id, undefined);
   const current = declaredOf(state, row.nodeId);
-  const next: { -readonly [K in keyof MetaRow]: MetaRow[K] } = { kind: 'meta', id: row.id, nodeId: row.nodeId, origin: row.origin };
-  const rebase = <T>(change: Change<T> | undefined, now: T | null): Change<T> | undefined => (change === undefined || change.to === now ? undefined : { base: now, to: change.to });
-  const day = rebase(row.day, current.day);
-  const duration = rebase(row.duration, current.duration);
-  const mode = rebase(row.mode, current.mode);
-  const pov = rebase(row.pov, current.pov);
-  const part = rebase(row.part, current.part);
-  if (day !== undefined) next.day = day;
-  if (duration !== undefined) next.duration = duration;
-  if (mode !== undefined) next.mode = mode;
-  if (pov !== undefined) next.pov = pov;
-  if (part !== undefined) next.part = part;
+  const next = withScalars({ kind: 'meta', id: row.id, nodeId: row.nodeId, origin: row.origin }, (field) => {
+    const change: Change<unknown> | undefined = row[field];
+    return change === undefined || change.to === current[field] ? undefined : { base: current[field], to: change.to };
+  });
   if (row.after !== undefined) {
     const target = listAfter(row.after, null);
     const was = current.after ?? [];
@@ -483,8 +476,7 @@ export function rebaseRow(set: ProposalSet, state: ProjectState, id: string): Pr
     const remove = was.filter((entry) => !target.includes(entry) && (row.after as AfterChange).remove.includes(entry));
     if (add.length > 0 || remove.length > 0) next.after = { base: current.after, add, remove };
   }
-  if (!hasFields(next)) return replaceRow(set, id, undefined);
-  return replaceRow(set, id, next);
+  return replaceRow(set, id, hasFields(next) ? next : undefined);
 }
 
 /* ------------------------------------------------------------------ *
@@ -741,12 +733,6 @@ export function syncSuggestions(set: ProposalSet, state: ProjectState, enabled: 
  * What a row says: the facts a tray row names, without the words
  * ------------------------------------------------------------------ */
 
-/** The part a row leaves a scene in, and the part it was in. A row that does not change the part leaves it where it was. */
-export interface PartFacts {
-  readonly before: ProposalPart;
-  readonly after: ProposalPart;
-}
-
 /** Whether a scene's day sits on the wrong side of the main story for its part (timeline.md §3.4). */
 export function datedInsideMain(part: ProposalPart, day: number | null, main: { readonly start?: number; readonly end?: number } | undefined): boolean {
   if (day === null || main === undefined) return false;
@@ -755,32 +741,20 @@ export function datedInsideMain(part: ProposalPart, day: number | null, main: { 
   return false;
 }
 
+/** The kinds of change the batch's Apply counts, in the order it says them. */
+const BATCH_KINDS = ['days', 'durations', 'modes', 'povs', 'parts', 'orderings', 'moves', 'shifts', 'pins'] as const;
+
 /** The counts the batch's Apply says: "3 days, 1 duration, 1 move". */
 export interface BatchWords {
   readonly total: number;
-  readonly parts: readonly { readonly kind: 'days' | 'durations' | 'modes' | 'povs' | 'parts' | 'orderings' | 'moves' | 'shifts' | 'pins'; readonly count: number }[];
+  readonly parts: readonly { readonly kind: (typeof BATCH_KINDS)[number]; readonly count: number }[];
 }
 
 export function batchWords(projection: TimelineProjection | undefined): BatchWords {
   if (projection === undefined) return { total: 0, parts: [] };
   const { counts } = projection;
-  const all = [
-    { kind: 'days', count: counts.days },
-    { kind: 'durations', count: counts.durations },
-    { kind: 'modes', count: counts.modes },
-    { kind: 'povs', count: counts.povs },
-    { kind: 'parts', count: counts.parts },
-    { kind: 'orderings', count: counts.orderings },
-    { kind: 'moves', count: counts.moves },
-    { kind: 'shifts', count: counts.shifts },
-    { kind: 'pins', count: counts.pins },
-  ] as const;
-  return { total: counts.total, parts: all.filter((entry) => entry.count > 0) };
+  return { total: counts.total, parts: BATCH_KINDS.map((kind) => ({ kind, count: counts[kind] })).filter((entry) => entry.count > 0) };
 }
 
 /** Whether a number is a day the patch accepts, for a cell or a field to check before it proposes. */
-export function isProposableDay(value: number): boolean {
-  return isDayOffset(value);
-}
-
-export { DAY_OFFSET_LIMIT };
+export const isProposableDay: (value: number) => boolean = isDayOffset;

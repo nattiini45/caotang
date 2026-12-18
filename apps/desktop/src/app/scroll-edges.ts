@@ -17,7 +17,7 @@ export function scrollEdges(element: Pick<HTMLElement, 'scrollTop' | 'scrollLeft
 
 export function installScrollEdges(root: HTMLElement): () => void {
   let frame = 0;
-  const watched = new Set<HTMLElement>();
+  let watched = new Set<HTMLElement>();
   let observed = new Set<Element>();
   const refresh = (): void => {
     frame = 0;
@@ -26,13 +26,10 @@ export function installScrollEdges(root: HTMLElement): () => void {
     for (const element of observed) if (!sizes.has(element)) resize.unobserve(element);
     for (const element of sizes) if (!observed.has(element)) resize.observe(element);
     observed = sizes;
-    for (const element of watched) {
-      if (surfaces.has(element)) continue;
-      watched.delete(element);
-    }
+    watched = surfaces;
+    // Every surface is measured before any is marked, so a mark's style cannot change another's reading.
     const states = [...surfaces].map((element) => [element, scrollEdges(element)] as const);
     for (const [element, edges] of states) {
-      watched.add(element);
       if (element.dataset['scrollEdges'] !== edges) element.dataset['scrollEdges'] = edges;
     }
   };

@@ -8,12 +8,12 @@
  */
 
 import { DAY_OFFSET_LIMIT } from '@caotang/bus';
+import { clamp } from '@caotang/ids';
 import type { ProjectState } from '@caotang/store';
 import type { StoryPart, TimelineItem, TimelineModel } from '@caotang/timeline';
 
 import { planDrop, planKeyboardMove } from './binder-model.js';
-import type { Rect } from './timeline-model.js';
-import { moveOfKey } from './timeline-model.js';
+import { moveOfKey, nearestBy, type FocusMove, type Rect } from './timeline-model.js';
 import { treeWithMoves, type MetaIntent, type ProposalPart, type MetaRow, type MoveRow, type MoveTarget, type Row, type ShiftRow } from './timeline-proposals.js';
 
 /** `projectTimeline`'s own defaults for the fixed-width separators; `projectTimeline` is given no other. A test pins them against the drawn boxes. */
@@ -47,7 +47,13 @@ export function dayFrames(model: TimelineModel): DayFrame[] {
   }));
 }
 
-const clampDay = (day: number): number => Math.max(-DAY_OFFSET_LIMIT, Math.min(DAY_OFFSET_LIMIT, Math.round(day)));
+const clampDay = (day: number): number => clamp(Math.round(day), -DAY_OFFSET_LIMIT, DAY_OFFSET_LIMIT);
+
+/** How many days `day` lies outside the run `[from, to)`: zero inside it. */
+export const daysOutside = (from: number, to: number, day: number): number => (day < from ? from - day : day >= to ? day - to + 1 : 0);
+
+/** How far `x` is from the span `[low, high]`: zero inside it. */
+const gapTo = (low: number, high: number, x: number): number => (x < low ? low - x : x > high ? x - high : 0);
 
 /**
  * The unmirrored x of a day in a part. A day inside a run is where the run puts it; a day outside every run of the part is placed by
@@ -58,15 +64,8 @@ export function xOfDay(frames: readonly DayFrame[], part: StoryPart, day: number
   if (frames.length === 0) return undefined;
   const mine = frames.filter((frame) => frame.part === part);
   const pool = mine.length > 0 ? mine : part === 'prologue' ? [frames[0] as DayFrame] : part === 'epilogue' ? [frames[frames.length - 1] as DayFrame] : frames;
-  let best = pool[0] as DayFrame;
-  let gap = Number.POSITIVE_INFINITY;
-  for (const frame of pool) {
-    const distance = day < frame.from ? frame.from - day : day >= frame.to ? day - frame.to + 1 : 0;
-    if (distance < gap) {
-      gap = distance;
-      best = frame;
-    }
-  }
+  // The first run stands when no distance is finite (a day of ±Infinity or NaN).
+  const best = nearestBy(pool, (frame) => daysOutside(frame.from, frame.to, day)) ?? (pool[0] as DayFrame);
   return best.x + (day - best.from) * ppd;
 }
 
@@ -78,16 +77,7 @@ export function dayAtX(frames: readonly DayFrame[], x: number, ppd: number, part
   const pool = part === undefined ? frames : frames.filter((frame) => frame.part === part);
   const use = pool.length > 0 ? pool : frames;
   if (use.length === 0) return undefined;
-  let best = use[0] as DayFrame;
-  let gap = Number.POSITIVE_INFINITY;
-  for (const frame of use) {
-    const end = frame.x + (frame.to - frame.from) * ppd;
-    const distance = x < frame.x ? frame.x - x : x > end ? x - end : 0;
-    if (distance < gap) {
-      gap = distance;
-      best = frame;
-    }
-  }
+  const best = nearestBy(use, (frame) => gapTo(frame.x, frame.x + (frame.to - frame.from) * ppd, x)) ?? (use[0] as DayFrame);
   const index = use.indexOf(best);
   const raw = best.from + (x - best.x) / ppd;
   if (raw < best.from && index > 0) return clampDay(best.from);
@@ -151,32 +141,17 @@ const within = (box: Rect, x: number): boolean => x >= box.x && x < box.x + box.
  */
 export function storyDrop(input: StoryDropInput): StoryDrop {
   const { pointer } = input;
-  const width = Math.max(1, input.zones.reduce((end, zone) => Math.max(end, zone.box.x + zone.box.w), 0));
-  void width;
   const laneId = input.lanes.find((lane) => pointer.y >= lane.box.y && pointer.y < lane.box.y + lane.box.h)?.id;
   const lane = laneId === undefined ? {} : { laneId };
   const fold = input.folds.find((entry) => within(entry.box, pointer.x));
   if (fold !== undefined) return { part: fold.part, region: 'fold', ...lane };
-  const zone = input.zones.find((entry) => within(entry.box, pointer.x)) ?? nearest(input.zones, pointer.x);
+  const zone = input.zones.find((entry) => within(entry.box, pointer.x)) ?? nearestBy(input.zones, (entry) => gapTo(entry.box.x, entry.box.x + entry.box.w, pointer.x));
   const part = zone?.part ?? input.part;
   const gx = input.origin === undefined ? pointer.x : input.origin.x + input.dx;
   const w = input.origin?.w ?? 0;
   const left = unmirroredLeft({ x: gx, w }, input.width, input.direction);
   const day = dayAtX(input.frames, left, input.ppd, zone?.part);
   return { part, region: zone === undefined ? 'none' : 'zone', ...(day === undefined ? {} : { day }), ...lane };
-}
-
-function nearest(zones: readonly DropArea[], x: number): DropArea | undefined {
-  let best: DropArea | undefined;
-  let gap = Number.POSITIVE_INFINITY;
-  for (const zone of zones) {
-    const distance = x < zone.box.x ? zone.box.x - x : x > zone.box.x + zone.box.w ? x - (zone.box.x + zone.box.w) : 0;
-    if (distance < gap) {
-      gap = distance;
-      best = zone;
-    }
-  }
-  return best;
 }
 
 /** Whole days a bar moved by `dx` drawn pixels along the reading direction of the story axis: right is later in a left-to-right book, earlier in the other. */
@@ -241,17 +216,7 @@ export function narrativeDrop(
   pointer: { readonly x: number; readonly y: number },
   direction: 'ltr' | 'rtl',
 ): NarrativeDrop | undefined {
-  let best: { nodeId: string; box: Rect } | undefined;
-  let gap = Number.POSITIVE_INFINITY;
-  for (const chip of chips) {
-    const dy = pointer.y < chip.box.y ? chip.box.y - pointer.y : pointer.y > chip.box.y + chip.box.h ? pointer.y - (chip.box.y + chip.box.h) : 0;
-    const dx = pointer.x < chip.box.x ? chip.box.x - pointer.x : pointer.x > chip.box.x + chip.box.w ? pointer.x - (chip.box.x + chip.box.w) : 0;
-    const distance = dx + dy * 4;
-    if (distance < gap) {
-      gap = distance;
-      best = chip;
-    }
-  }
+  const best = nearestBy(chips, ({ box }) => gapTo(box.x, box.x + box.w, pointer.x) + gapTo(box.y, box.y + box.h, pointer.y) * 4);
   if (best === undefined) return undefined;
   const middle = best.box.x + best.box.w / 2;
   const early = direction === 'ltr' ? pointer.x < middle : pointer.x >= middle;
@@ -323,10 +288,17 @@ export function altChordOf(facts: ChordFacts, axis: 'story' | 'narrative' | 'bra
   const move = moveOfKey(facts.key, false, rtlUi);
   if (move === 'lane-up') return { kind: 'lane', step: -1 };
   if (move === 'lane-down') return { kind: 'lane', step: 1 };
+  const delta = daysOfMove(move, facts.shift);
+  if (delta === null) return null;
+  if (axis === 'narrative') return facts.shift ? null : { kind: 'narrative', step: delta < 0 ? 'up' : 'down' };
+  return { kind: 'day', delta };
+}
+
+/** The days an earlier or later move goes: one, seven with Shift, negative toward the earlier day. `null` for any other move. */
+export function daysOfMove(move: FocusMove | null, shift: boolean): number | null {
   if (move !== 'earlier' && move !== 'later') return null;
-  if (axis === 'narrative') return facts.shift ? null : { kind: 'narrative', step: move === 'earlier' ? 'up' : 'down' };
-  const size = facts.shift ? 7 : 1;
-  return { kind: 'day', delta: move === 'earlier' ? -size : size };
+  const size = shift ? 7 : 1;
+  return move === 'earlier' ? -size : size;
 }
 
 /* ------------------------------------------------------------------ *
@@ -347,7 +319,7 @@ export interface GhostContext {
 }
 
 /** The lane a scene's POV or mode change puts it in, under the grouping drawn. */
-function targetLane(ctx: GhostContext, item: TimelineItem, row: MetaRow): string | undefined {
+function targetLane(ctx: GhostContext, row: MetaRow): string | undefined {
   const key = ctx.model.options.groupBy;
   if (key === 'pov' && row.pov !== undefined) {
     const noneLane = ctx.model.lanes.find((lane) => lane.key === 'pov' && lane.value === undefined);
@@ -357,7 +329,6 @@ function targetLane(ctx: GhostContext, item: TimelineItem, row: MetaRow): string
     const group = LANE_OF_MODE[row.mode.to ?? 'linear'];
     return ctx.model.lanes.find((lane) => lane.key === 'mode' && lane.value === group)?.id;
   }
-  void item;
   return undefined;
 }
 
@@ -373,7 +344,7 @@ export function ghostOfScene(ctx: GhostContext, item: TimelineItem, change: { da
   const left = xOfDay(ctx.frames, part, day, ppd);
   if (left === undefined) return undefined;
   const w = Math.max(duration, 1) * ppd;
-  const laneId = row === undefined ? undefined : targetLane(ctx, item, row);
+  const laneId = row === undefined ? undefined : targetLane(ctx, row);
   const top = laneId === undefined ? undefined : ctx.laneTop(laneId);
   const y = top !== undefined ? top + item.row * ctx.rowPx : (origin?.y ?? 0);
   return { x: ctx.ox + mirroredX(left, w, ctx.width, ctx.direction), y, w, h: origin?.h ?? ctx.rowPx };

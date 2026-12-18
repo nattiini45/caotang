@@ -75,71 +75,48 @@ export type ShellActionHandlers = Readonly<Record<ShellActionId, () => void>>;
 
 /** The list, in order. Save to folder is left out where the browser has no folder picker. */
 export function shellActions(facts: ShellActionFacts, run: ShellActionHandlers): readonly ShellAction[] {
+  /** An action that is enabled and in the narrow layout unless `fields` says otherwise, run by its own handler. */
+  const action = (id: ShellActionId, group: ShellActionGroup, fields: Pick<ShellAction, 'label'> & Partial<ShellAction>): ShellAction => ({
+    id,
+    disabled: false,
+    group,
+    narrow: true,
+    run: run[id],
+    ...fields,
+  });
   const actions: ShellAction[] = [
-    { id: 'projects', label: t`Projects`, disabled: false, group: 'project', narrow: true, run: run.projects },
-    {
-      id: 'details',
+    action('projects', 'project', { label: t`Projects` }),
+    action('details', 'project', {
       label: t`Project details`,
       hint: t`Project details: title, author, language, ISBN and cover`,
-      disabled: false,
-      group: 'project',
-      narrow: true,
-      run: run.details,
-    },
-    {
-      id: 'undo',
+    }),
+    action('undo', 'writing', {
       label: t`Undo`,
       hint: facts.undoLabel === null ? t`Nothing to undo` : t`Undo: ${{ label: facts.undoLabel }}`,
       disabled: facts.undoLabel === null,
       shortcut: 'undo',
-      group: 'writing',
-      narrow: true,
-      run: run.undo,
-    },
-    {
-      id: 'focus',
+    }),
+    action('focus', 'writing', {
       label: facts.focusMode ? t`Leave focus mode` : t`Focus mode`,
       toolbarLabel: t`Focus`,
       hint: t`Focus mode (${{ shortcut: shortcutLabel('focus-mode', facts.keyboardLayout) }})`,
       pressed: facts.focusMode,
-      disabled: false,
       shortcut: 'focus-mode',
-      group: 'writing',
-      narrow: true,
-      run: run.focus,
-    },
-    {
-      id: 'skills',
-      label: t`Skills`,
-      hint: t`Reusable writing instructions for the agent`,
-      disabled: false,
-      group: 'agent',
-      narrow: true,
-      run: run.skills,
-    },
-    {
-      id: 'instructions',
+    }),
+    action('skills', 'agent', { label: t`Skills`, hint: t`Reusable writing instructions for the agent` }),
+    action('instructions', 'agent', {
       label: t`Instructions`,
       hint: t`CAOTANG.md, your standing instructions, and the notes the agent keeps`,
-      disabled: false,
-      group: 'agent',
-      narrow: true,
-      run: run.instructions,
-    },
-    { id: 'compile', label: t`Compile…`, disabled: false, group: 'output', narrow: true, run: run.compile },
-    { id: 'bundle', label: t`Export bundle`, disabled: false, group: 'output', narrow: true, run: run.bundle },
-    { id: 'folder', label: t`Save to folder`, disabled: false, group: 'output', narrow: true, run: run.folder },
-    { id: 'settings', label: t`Settings`, disabled: false, group: 'app', narrow: true, testId: 'open-settings', run: run.settings },
-    {
-      id: 'theme',
+    }),
+    action('compile', 'output', { label: t`Compile…` }),
+    action('bundle', 'output', { label: t`Export bundle` }),
+    action('folder', 'output', { label: t`Save to folder` }),
+    action('settings', 'app', { label: t`Settings`, testId: 'open-settings' }),
+    action('theme', 'app', {
       label: facts.theme === 'dark' ? t`Light theme` : t`Dark theme`,
       ariaLabel: facts.theme === 'dark' ? t`Light theme` : t`Dark theme`,
       hint: facts.theme === 'dark' ? t`Use the light theme` : t`Use the dark theme`,
-      disabled: false,
-      group: 'app',
-      narrow: true,
-      run: run.theme,
-    },
+    }),
   ];
   return facts.folderPicker ? actions : actions.filter((action) => action.id !== 'folder');
 }

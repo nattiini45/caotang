@@ -14,6 +14,7 @@
  */
 import { assertNever, defineMachine, type MachineTable } from '@caotang/machine';
 
+import { localStore, readKey, writeKey } from './local-store.js';
 import { applyModernPreferences } from './modern-preferences.js';
 import { applySkin } from './skin.js';
 
@@ -101,29 +102,9 @@ export function otherCaotangKeys(storage: KeyList | null): boolean {
   return false;
 }
 
-function local(): Storage | null {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
-function storedValue(): string | null {
-  try {
-    return local()?.getItem(INTERFACE_KEY) ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /** Remember an interface for the next visit. A failed store only loses the memory. */
 export function rememberInterface(value: Interface): void {
-  try {
-    local()?.setItem(INTERFACE_KEY, value);
-  } catch {
-    // Not kept: the next visit decides again.
-  }
+  writeKey(localStore(), INTERFACE_KEY, value);
 }
 
 /**
@@ -207,8 +188,9 @@ export function interfacePending(): boolean {
 
 /** Decides what local storage can, before the first render (main.tsx waits for it, so Modern paints with its stylesheet in). */
 export function initInterface(): Promise<unknown> {
-  const stored = storedValue();
-  const value = resolveInterface({ stored, otherKeys: otherCaotangKeys(local()), projects: null, settingsRecord: null });
+  const store = localStore();
+  const stored = readKey(store, INTERFACE_KEY);
+  const value = resolveInterface({ stored, otherKeys: otherCaotangKeys(store), projects: null, settingsRecord: null });
   pending = value === null;
   if (value !== null && value !== stored) rememberInterface(value);
   // While pending only the loading line renders, so the interim data-shell='classic' puts no shell on screen.

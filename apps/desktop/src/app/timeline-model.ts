@@ -60,27 +60,20 @@ export function zoomsOf(axis: TimelineAxis): readonly Zoom[] {
 /** What a zoom shows as blocks (timeline.md §3.1): Day and Week keep scenes, Month and Chapter are chapters, Fit and Act are acts. */
 export type ZoomLevel = 'scene' | 'chapter' | 'act';
 
+const LEVEL_OF_ZOOM: Readonly<Record<Zoom, ZoomLevel>> = { day: 'scene', week: 'scene', scene: 'scene', month: 'chapter', chapter: 'chapter', fit: 'act', act: 'act' };
+
+/** The story-axis zoom that shows a level; on the narrative axis the level is its own zoom. */
+const STORY_ZOOM_OF_LEVEL: Readonly<Record<ZoomLevel, Zoom>> = { scene: 'day', chapter: 'month', act: 'fit' };
+
 export function levelOfZoom(zoom: Zoom): ZoomLevel {
-  switch (zoom) {
-    case 'day':
-    case 'week':
-    case 'scene':
-      return 'scene';
-    case 'month':
-    case 'chapter':
-      return 'chapter';
-    case 'fit':
-    case 'act':
-      return 'act';
-  }
+  return LEVEL_OF_ZOOM[zoom];
 }
 
 /** The zoom an axis uses to show the same level, so a switch between axes keeps what the writer was looking at. */
 export function zoomForAxis(axis: TimelineAxis, zoom: Zoom): Zoom {
   if (zoomsOf(axis).includes(zoom)) return zoom;
   const level = levelOfZoom(zoom);
-  if (axis === 'narrative') return level;
-  return level === 'scene' ? 'day' : level === 'chapter' ? 'month' : 'fit';
+  return axis === 'narrative' ? level : STORY_ZOOM_OF_LEVEL[level];
 }
 
 export function defaultZoom(axis: TimelineAxis): Zoom {
@@ -237,26 +230,6 @@ export function scrollToReveal(box: Rect, viewport: Viewport, margin: { readonly
   return out.x === undefined && out.y === undefined ? undefined : out;
 }
 
-/** The part of the box that is on screen, as a share of the box: how far "off-screen" a scene is. */
-export function isOffscreen(box: Rect, viewport: Viewport): boolean {
-  return !intersects(box, viewport);
-}
-
-/** Where the scene the writer was looking at sat in the viewport, so a change of axis or zoom can put it back. */
-export interface ScrollAnchor {
-  readonly nodeId: string;
-  readonly offsetX: number;
-  readonly offsetY: number;
-}
-
-export function anchorOf(nodeId: string, box: Rect, viewport: Viewport): ScrollAnchor {
-  return { nodeId, offsetX: box.x - viewport.x, offsetY: box.y - viewport.y };
-}
-
-export function scrollForAnchor(anchor: ScrollAnchor, box: Rect): { x: number; y: number } {
-  return { x: Math.max(0, box.x - anchor.offsetX), y: Math.max(0, box.y - anchor.offsetY) };
-}
-
 /** A curve between two boxes, leaving the edge that faces the other: left to right, or right to left once the book is mirrored. */
 export function curveBetween(from: Rect, to: Rect): { d: string; mid: { x: number; y: number } } {
   const forward = from.x + from.w / 2 <= to.x + to.w / 2;
@@ -373,9 +346,7 @@ export function gridOf(model: TimelineModel, blocks: readonly BlockBox[] | undef
     model.items.forEach((item, i) => {
       if (!narrative && item.start === undefined) return;
       at.set(item.key, narrative ? item.readingIndex : i);
-      const list = byLane.get(item.lane);
-      if (list === undefined) byLane.set(item.lane, [item]);
-      else list.push(item);
+      pushTo(byLane, item.lane, item);
     });
     for (const lane of model.lanes) {
       const items = byLane.get(lane.id);
@@ -395,23 +366,17 @@ export type FocusMove = 'earlier' | 'later' | 'lane-up' | 'lane-down' | 'first' 
  * interface's start goes to the earlier cell, whichever way the book is read. Up and Down change lane.
  */
 export function moveOfKey(key: string, ctrl: boolean, rtlUi: boolean): FocusMove | null {
-  switch (key) {
-    case 'ArrowLeft':
-      return rtlUi ? 'later' : 'earlier';
-    case 'ArrowRight':
-      return rtlUi ? 'earlier' : 'later';
-    case 'ArrowUp':
-      return 'lane-up';
-    case 'ArrowDown':
-      return 'lane-down';
-    case 'Home':
-      return ctrl ? 'grid-first' : 'first';
-    case 'End':
-      return ctrl ? 'grid-last' : 'last';
-    default:
-      return null;
-  }
+  return MOVE_OF_KEY.get(key)?.(ctrl, rtlUi) ?? null;
 }
+
+const MOVE_OF_KEY = new Map<string, (ctrl: boolean, rtlUi: boolean) => FocusMove>([
+  ['ArrowLeft', (_ctrl, rtlUi) => (rtlUi ? 'later' : 'earlier')],
+  ['ArrowRight', (_ctrl, rtlUi) => (rtlUi ? 'earlier' : 'later')],
+  ['ArrowUp', () => 'lane-up'],
+  ['ArrowDown', () => 'lane-down'],
+  ['Home', (ctrl) => (ctrl ? 'grid-first' : 'first')],
+  ['End', (ctrl) => (ctrl ? 'grid-last' : 'last')],
+]);
 
 /** The cell a move lands on from `from`, or `undefined` when the grid is empty. A move past an end stays where it is. */
 export function moveFocus(grid: Grid, from: string | undefined, move: FocusMove): string | undefined {
@@ -443,21 +408,26 @@ export function moveFocus(grid: Grid, from: string | undefined, move: FocusMove)
       const target = grid.rows[r];
       if (target === undefined) return from;
       const here = grid.at.get(from as string) ?? 0;
-      let best = target.keys[0] as string;
-      let gap = Number.POSITIVE_INFINITY;
-      for (const key of target.keys) {
-        const d = Math.abs((grid.at.get(key) ?? 0) - here);
-        if (d < gap) {
-          gap = d;
-          best = key;
-        }
-      }
-      return best;
+      return nearestBy(target.keys, (key) => Math.abs((grid.at.get(key) ?? 0) - here));
     }
   }
 }
 
-const PART_RANK: Readonly<Record<StoryPart, number>> = { prologue: 0, main: 1, epilogue: 2 };
+/** The candidate `distance` puts nearest; the first of equals wins, and none for an empty list. */
+export function nearestBy<T>(candidates: readonly T[], distance: (candidate: T) => number): T | undefined {
+  let best: T | undefined;
+  let gap = Number.POSITIVE_INFINITY;
+  for (const candidate of candidates) {
+    const d = distance(candidate);
+    if (d < gap) {
+      gap = d;
+      best = candidate;
+    }
+  }
+  return best;
+}
+
+export const PART_RANK: Readonly<Record<StoryPart, number>> = { prologue: 0, main: 1, epilogue: 2 };
 
 /**
  * The folds a move crosses from one scene to another, in the order they are crossed. A fold lies between two parts, so moving
@@ -563,14 +533,6 @@ export function pairOverlays(model: TimelineModel, boxes: ReadonlyMap<string, Bo
   return out;
 }
 
-/** The fact group a pair finding opens in the Findings panel, found from the finding id. */
-export function groupOfFinding(model: TimelineModel, findingId: string): string | undefined {
-  for (const item of model.items) {
-    for (const finding of item.findings) if (finding.id === findingId) return finding.groupKey;
-  }
-  return undefined;
-}
-
 /**
  * Where "Show on timeline" goes: the first of the finding's documents that the timeline holds, as an item key, with a placed
  * one before an undated one. `undefined` when none is on the timeline (an archived scene, a research note, a scope that
@@ -620,38 +582,37 @@ export function agendaOf(model: TimelineModel, sort: AgendaSort | undefined, pov
   for (const item of model.items) {
     if (seen.has(item.nodeId)) continue;
     seen.add(item.nodeId);
-    const row: AgendaRow = { item, day: item.start, end: item.durationDays !== undefined && item.start !== undefined ? item.start + item.durationDays : item.start };
-    const list = groups.get(item.part);
-    if (list === undefined) groups.set(item.part, [row]);
-    else list.push(row);
+    pushTo(groups, item.part, { item, day: item.start, end: item.durationDays !== undefined && item.start !== undefined ? item.start + item.durationDays : item.start });
   }
   const compare = (a: AgendaRow, b: AgendaRow): number => {
     if (sort === undefined) return 0;
-    const sign = sort.direction === 'ascending' ? 1 : -1;
-    const number = (x: number | undefined, y: number | undefined): number => (x === undefined ? 1 : y === undefined ? -1 : (x - y) * sign);
-    switch (sort.column) {
-      case 'title':
-        return a.item.title.localeCompare(b.item.title) * sign;
-      case 'day':
-        return number(a.day, b.day);
-      case 'end':
-        return number(a.end, b.end);
-      case 'duration':
-        return number(a.item.durationDays, b.item.durationDays);
-      case 'reading':
-        return (a.item.readingIndex - b.item.readingIndex) * sign;
-      case 'mode':
-        return a.item.mode.localeCompare(b.item.mode) * sign;
-      case 'pov':
-        return povName(a.item.pov ?? '').localeCompare(povName(b.item.pov ?? '')) * sign;
-      case 'findings':
-        return (a.item.findings.length - b.item.findings.length) * sign;
-    }
+    return AGENDA_COMPARE[sort.column](a, b, sort.direction === 'ascending' ? 1 : -1, povName);
   };
   return PART_ORDER.filter((part) => groups.has(part)).map((part) => {
     const rows = groups.get(part) as AgendaRow[];
     return { part, rows: sort === undefined ? rows : [...rows].sort((a, b) => compare(a, b) || a.item.readingIndex - b.item.readingIndex) };
   });
+}
+
+/** A number column's order: the sign applies to two values, and a missing value sorts last either way. */
+const byNumber = (x: number | undefined, y: number | undefined, sign: number): number => (x === undefined ? 1 : y === undefined ? -1 : (x - y) * sign);
+
+const AGENDA_COMPARE: Readonly<Record<AgendaColumn, (a: AgendaRow, b: AgendaRow, sign: number, povName: (id: string) => string) => number>> = {
+  title: (a, b, sign) => a.item.title.localeCompare(b.item.title) * sign,
+  day: (a, b, sign) => byNumber(a.day, b.day, sign),
+  end: (a, b, sign) => byNumber(a.end, b.end, sign),
+  duration: (a, b, sign) => byNumber(a.item.durationDays, b.item.durationDays, sign),
+  reading: (a, b, sign) => (a.item.readingIndex - b.item.readingIndex) * sign,
+  mode: (a, b, sign) => a.item.mode.localeCompare(b.item.mode) * sign,
+  pov: (a, b, sign, povName) => povName(a.item.pov ?? '').localeCompare(povName(b.item.pov ?? '')) * sign,
+  findings: (a, b, sign) => (a.item.findings.length - b.item.findings.length) * sign,
+};
+
+/** Appends `value` to the list `map` holds under `key`, starting the list when there is none. */
+function pushTo<K, V>(map: Map<K, V[]>, key: K, value: V): void {
+  const list = map.get(key);
+  if (list === undefined) map.set(key, [value]);
+  else list.push(value);
 }
 
 /* ------------------------------------------------------------------ *
@@ -667,12 +628,7 @@ export interface ScopeOption {
 /** The folders of the manuscript, depth first in binder order, for the scope choice. Documents and the research tree are not scopes. */
 export function scopeOptions(tree: readonly { readonly id: string; readonly parentId: string | null; readonly type: string; readonly title: string; readonly order: number }[]): ScopeOption[] {
   const children = new Map<string, typeof tree[number][]>();
-  for (const node of tree) {
-    if (node.parentId === null) continue;
-    const list = children.get(node.parentId);
-    if (list === undefined) children.set(node.parentId, [node]);
-    else list.push(node);
-  }
+  for (const node of tree) if (node.parentId !== null) pushTo(children, node.parentId, node);
   const out: ScopeOption[] = [];
   const walk = (parentId: string, depth: number): void => {
     const list = [...(children.get(parentId) ?? [])].sort((a, b) => a.order - b.order);
@@ -695,17 +651,3 @@ export interface TimelineFocusRequest {
 
 /** The shelf lists at most this many scenes before it offers the rest in the Agenda, to keep the page inside the DOM budget. */
 export const SHELF_LIMIT = 60;
-
-/* ------------------------------------------------------------------ *
- * Remaining small rules
- * ------------------------------------------------------------------ */
-
-/** Whether the story axis is drawn as an empty call to action: no scene has a day. */
-export function storyAxisIsEmpty(model: TimelineModel): boolean {
-  return model.axis.kind !== 'narrative' && model.stats.scheduled === 0;
-}
-
-/** The direction both axes run, from the project language alone (timeline.md §3.2, D9). */
-export function axisDirection(model: TimelineModel): 'ltr' | 'rtl' {
-  return model.direction;
-}
