@@ -98,11 +98,6 @@ export const GENERAL: SubagentSpec = {
 
 export const SUBAGENT_SPECS: Readonly<Record<SubagentName, SubagentSpec>> = { reader: READER, general: GENERAL };
 
-/** The spec of a built-in agent. */
-export function subagentSpec(name: SubagentName): SubagentSpec {
-  return SUBAGENT_SPECS[name];
-}
-
 /**
  * The agent's tool list: its spec's names intersected with the callable, wired rows the planner's surface would offer, with a read kept only
  * where the registry says `read` and a staged tool only where it says `write-confirm`. Deferral does not apply: the list is closed and
