@@ -6,9 +6,9 @@ import { describe, expect, it } from 'vitest';
 
 import { COMMAND_REGISTRY } from '@caotang/bus';
 
-import { NO_EDITS, defaultCodexAnswer, initialSettings, type ImportPreviewSource, type PreviewPlan } from '../src/import-preview/model.js';
+import { defaultCodexAnswer, type ImportPreviewSource } from '../src/import-preview/model.js';
 import { screenplayPreviewSource } from '../src/import-preview/screenplay-source.js';
-import { commitOf, importProject, setupImportPreview } from './support/import-preview.js';
+import { bytesOf, commitOf, importProject, loadedSource, planOf, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
@@ -27,15 +27,7 @@ const FDX = [
   '</FinalDraft>',
 ].join('\n');
 
-async function loaded(text: string, fileName: string, format: 'fountain' | 'fdx'): Promise<ImportPreviewSource> {
-  const source = screenplayPreviewSource(fileName, new TextEncoder().encode(text), format);
-  await source.load?.(() => undefined, new AbortController().signal);
-  return source;
-}
-
-function planOf(source: ImportPreviewSource): PreviewPlan {
-  return source.plan(initialSettings(source.chips(), source.options()), NO_EDITS.overrides);
-}
+const loaded = (text: string, fileName: string, format: 'fountain' | 'fdx'): Promise<ImportPreviewSource> => loadedSource(screenplayPreviewSource(fileName, bytesOf(text), format));
 
 describe('the screenplay preview source', () => {
   it('makes Fountain sections and scenes into screenplay documents in a valid import tree', async () => {

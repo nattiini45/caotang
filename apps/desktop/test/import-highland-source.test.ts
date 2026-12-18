@@ -8,11 +8,11 @@ import { describe, expect, it } from 'vitest';
 
 import { COMMAND_REGISTRY } from '@caotang/bus';
 
-import { NO_EDITS, initialSettings, type ImportPreviewSource, type PreviewPlan } from '../src/import-preview/model.js';
+import { NO_EDITS, initialSettings, type ImportPreviewSource } from '../src/import-preview/model.js';
 import { HIGHLAND_OPTIONS, highlandPreviewSource } from '../src/import-preview/highland-source.js';
 import { flattenTree } from '../src/import-preview/shape.js';
 import { textZip } from '../../../packages/import-read/test/zip-fixtures.js';
-import { chosenPictures, commitOf, importProject, setupImportPreview } from './support/import-preview.js';
+import { chosenPictures, commitOf, importProject, loadedSource, planOf, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
@@ -41,15 +41,7 @@ function package_(extra: Record<string, string> = {}): Uint8Array {
   });
 }
 
-async function loaded(bytes: Uint8Array, fileName = 'story.highland'): Promise<ImportPreviewSource> {
-  const source = highlandPreviewSource(fileName, bytes);
-  await source.load?.(() => undefined, new AbortController().signal);
-  return source;
-}
-
-function planOf(source: ImportPreviewSource): PreviewPlan {
-  return source.plan(initialSettings(source.chips(), source.options()), NO_EDITS.overrides);
-}
+const loaded = (bytes: Uint8Array, fileName = 'story.highland'): Promise<ImportPreviewSource> => loadedSource(highlandPreviewSource(fileName, bytes));
 
 describe('the Highland preview source', () => {
   it('makes screenplay documents under their sections, and reports the bin as a loss', async () => {

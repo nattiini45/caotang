@@ -9,11 +9,9 @@ import { MAX_TEXT_BYTES } from '@caotang/import-read/text';
 
 import { NO_OVERRIDES, initialSettings, type ImportPreviewSource } from '../src/import-preview/model.js';
 import { htmlPreviewSource, htmlSizeRefusal, htmlZipPreviewSource } from '../src/import-preview/html-source.js';
-import { setupImportPreview } from './support/import-preview.js';
+import { bytesOf, loadedSource, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
-
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 
 /** A PNG with a real signature and IHDR, which is what the store's pipeline sniffs. */
 function pngOf(width = 1, height = 1): Uint8Array {
@@ -22,9 +20,7 @@ function pngOf(width = 1, height = 1): Uint8Array {
 }
 
 async function open(html: string, fileName = 'page.html'): Promise<ImportPreviewSource> {
-  const source = htmlPreviewSource(fileName, bytesOf(html));
-  await source.load?.(() => {}, new AbortController().signal);
-  return source;
+  return loadedSource(htmlPreviewSource(fileName, bytesOf(html)));
 }
 
 describe('the HTML preview source (#299)', () => {

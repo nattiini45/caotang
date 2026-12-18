@@ -9,18 +9,12 @@ import { codexEntry } from '@caotang/store/testing';
 
 import { NO_EDITS, NO_OVERRIDES, codexBatchRefusal, initialSettings, type CommitInput, type PreviewPlan, type PreviewSettings } from '../src/import-preview/model.js';
 import { tablePreviewSource } from '../src/import-preview/table-source.js';
-import { InProcessWorker, commitOf, setupImportPreview } from './support/import-preview.js';
+import { InProcessWorker, bytesOf, commitOf, openedSource, settingsWith, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
-const settingsWith = (base: PreviewSettings, chips: Record<string, string>): PreviewSettings => ({ chips: { ...base.chips, ...chips }, options: { ...base.options } });
-
 async function open(bytes: Uint8Array, fileName = 'table.csv') {
-  const opened = tablePreviewSource(fileName, bytes);
-  if (!opened.ok) throw new Error(opened.message);
-  await opened.source.load?.(() => {}, new AbortController().signal);
-  return opened.source;
+  return openedSource(tablePreviewSource(fileName, bytes));
 }
 
 /** The source's default settings with these chips, read. */

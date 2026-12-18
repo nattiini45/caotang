@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { initialSettings, type PreviewSettings } from '../src/import-preview/model.js';
 import { plottrPreviewSource } from '../src/import-preview/plottr-source.js';
-import { commitOf, setupImportPreview } from './support/import-preview.js';
+import { commitOf, loadedSource, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
@@ -14,8 +14,7 @@ async function openBytes(name: string, bytes: Uint8Array) {
   const opened = plottrPreviewSource(name, bytes);
   expect(opened.ok).toBe(true);
   if (!opened.ok) throw new Error('not opened');
-  await opened.source.load?.(() => {}, new AbortController().signal);
-  return opened.source;
+  return loadedSource(opened.source);
 }
 async function open(name = 'simple-story.pltr') {
   return openBytes(name, fixture(name));

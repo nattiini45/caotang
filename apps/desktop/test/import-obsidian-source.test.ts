@@ -4,16 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { NO_OVERRIDES, initialSettings } from '../src/import-preview/model.js';
 import { flattenTree } from '../src/import-preview/shape.js';
 import { OBSIDIAN_CHIPS, OBSIDIAN_OPTIONS, obsidianPreviewSource } from '../src/import-preview/obsidian-source.js';
-import { setupImportPreview } from './support/import-preview.js';
+import { folderFiles, loadedSource, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
-const open = async (files: Record<string, string>) => {
-  const source = obsidianPreviewSource('vault', Object.entries(files).map(([path, text]) => ({ path, size: bytesOf(text).length, bytes: bytesOf(text) })));
-  await source.load?.(() => {}, new AbortController().signal);
-  return source;
-};
+const open = (files: Record<string, string>) => loadedSource(obsidianPreviewSource('vault', folderFiles(files)));
 
 const index = (draft: number, scene: string, title = 'My Novel'): string => `---
 longform:
