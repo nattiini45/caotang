@@ -367,6 +367,20 @@ describe('destinations', () => {
     expect(imported.document.metadata).toEqual({ title: 'The Lighthouse', author: 'Jane' });
   });
 
+  it.each(['constructor', 'hasOwnProperty', 'isPrototypeOf', 'toString', 'valueOf', 'toLocaleString'])(
+    'treats the body control word \\%s as unknown, keeping the text and adding no metadata',
+    (word) => {
+      const imported = read(doc(`one\\${word} two\\par`));
+      expect(mdOf(imported)).toEqual(['onetwo']);
+      expect(imported.document.metadata).toBeUndefined();
+    },
+  );
+
+  it('keeps an Object.prototype name in an \\info group from writing a metadata key or leaking into a title', () => {
+    expect(read(doc('{\\info{\\constructor x}}Body\\par')).document.metadata).toBeUndefined();
+    expect(read(doc('{\\info{\\title \\toString x}}Body\\par')).document.metadata).toEqual({ title: 'x' });
+  });
+
   it('skips \\bin data outside a picture', () => {
     const bytes = new Uint8Array([...new TextEncoder().encode('{\\rtf1 a{\\*\\x\\bin3 '), 0x7b, 0x7d, 0x5c, ...new TextEncoder().encode('}b\\par}')]);
     expect(mdOf(read(bytes))).toEqual(['ab']);
@@ -437,9 +451,12 @@ describe('malformed input and limits', () => {
         return imported.value.document.blocks.length;
       }
     `;
-    const modules = Object.fromEntries(['codepage', 'destinations', 'group', 'lists', 'markdown', 'pict', 'reader', 'words'].map((name) => [
-      `./${name}.js`, readFileSync(new URL(`../src/${name}.ts`, import.meta.url), 'utf8'),
-    ]));
+    const modules = {
+      ...Object.fromEntries(['codepage', 'destinations', 'group', 'lists', 'markdown', 'pict', 'reader', 'words'].map((name) => [
+        `./${name}.js`, readFileSync(new URL(`../src/${name}.ts`, import.meta.url), 'utf8'),
+      ])),
+      '@caotang/import-core': readFileSync(new URL('../../import-core/src/paths.ts', import.meta.url), 'utf8'),
+    };
     const [small, large] = measureWork<number>(source, [10_000, 40_000].map((count) => ({
       name: 'measuredRead', args: [`{\\rtf1\\ansi\\uc1 ${paragraph.repeat(count)}}`],
     })), modules);
