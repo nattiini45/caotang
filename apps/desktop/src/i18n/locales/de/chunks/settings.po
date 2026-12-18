@@ -84,8 +84,8 @@ msgstr "„{profile}“ ist gespeichert, aber nicht verifiziert: Der Anbieter ha
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #. The MCP catalog. Interpolated values: name and names are text a server supplied; reason is a failure message the server gave; the count is a number.
+#: apps/desktop/src/components/mcp/review-panel.tsx
 #: apps/desktop/src/components/McpCatalog.tsx
-#: apps/desktop/src/components/McpSection.tsx
 msgid "(no description from the server)"
 msgstr "(keine Beschreibung vom Server)"
 
@@ -393,6 +393,7 @@ msgstr "Anbieter hinzufügen"
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
+#: apps/desktop/src/components/mcp/add-server-form.tsx
 #: apps/desktop/src/components/McpSection.tsx
 msgid "Add a server"
 msgstr "Server hinzufügen"
@@ -428,17 +429,17 @@ msgid "Add rule"
 msgstr "Regel hinzufügen"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/add-server-form.tsx
 msgid "Add server"
 msgstr "Server hinzufügen"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/add-server-form.tsx
 msgid "Added “{name}”. It is not connected yet: connect it to review its tools."
 msgstr "„{name}“ wurde hinzugefügt. Es ist noch nicht verbunden: Verbinden Sie es, um seine Werkzeuge zu prüfen."
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/import-export.tsx
 msgid "Added {count}: {names}."
 msgstr "{count} hinzugefügt: {names}."
 
@@ -616,7 +617,7 @@ msgid "Ask"
 msgstr "Fragen"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/tool-rows.tsx
 msgid "Asks first"
 msgstr "Fragt zuerst"
 
@@ -659,12 +660,12 @@ msgstr "Hintergrund"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/add-server-form.tsx
 msgid "Bearer token"
 msgstr "Bearer-Token"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/auth-line.tsx
 msgid "Bearer token for {name}"
 msgstr "Bearer-Token für {name}"
 
@@ -799,7 +800,7 @@ msgid "Check"
 msgstr "Prüfung"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/server-card.tsx
 msgid "Check again"
 msgstr "Erneut prüfen"
 
@@ -834,7 +835,7 @@ msgid "Checking this profile…"
 msgstr "Dieses Profil wird geprüft…"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/auth-line.tsx
 msgid "checking…"
 msgstr "wird geprüft…"
 
@@ -943,7 +944,7 @@ msgid "Configured"
 msgstr "Konfiguriert"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/server-card.tsx
 msgid "Connect"
 msgstr "Verbinden"
 
@@ -973,7 +974,7 @@ msgid "Connecting"
 msgstr "Wird verbunden"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/server-card.tsx
 msgid "Connecting contacts this address. Its tools stay confirm-only until you review them."
 msgstr "Beim Verbinden wird diese Adresse kontaktiert. Ihre Werkzeuge bleiben nur bestätigungspflichtig, bis Sie sie überprüfen."
 
@@ -1183,8 +1184,8 @@ msgstr "Desktop-Fenster"
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #. Private Background model hook settings.
 #. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/mcp/server-card.tsx
 #: apps/desktop/src/components/McpHookSettings.tsx
-#: apps/desktop/src/components/McpSection.tsx
 #: apps/desktop/src/components/ModelHookSettings.tsx
 msgid "Disable"
 msgstr "Deaktivieren"
@@ -1195,7 +1196,7 @@ msgid "Disabled the model hook."
 msgstr "Modell-Hook deaktiviert."
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/server-card.tsx
 msgid "Disconnect"
 msgstr "Trennen"
 
@@ -1301,8 +1302,8 @@ msgstr "Anbieter bearbeiten"
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #. Private Background model hook settings.
 #. Read-only MCP hooks in project Settings.
+#: apps/desktop/src/components/mcp/server-card.tsx
 #: apps/desktop/src/components/McpHookSettings.tsx
-#: apps/desktop/src/components/McpSection.tsx
 #: apps/desktop/src/components/ModelHookSettings.tsx
 msgid "Enable"
 msgstr "Aktivieren"
@@ -1310,7 +1311,7 @@ msgstr "Aktivieren"
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/HookSettings.tsx
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/tool-rows.tsx
 msgid "Enable {name}"
 msgstr "{name} aktivieren"
 
@@ -1503,7 +1504,7 @@ msgid "Follow the system"
 msgstr "System folgen"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/review-panel.tsx
 msgid "Full description of {name}"
 msgstr "Vollständige Beschreibung von {name}"
 
@@ -1593,12 +1594,12 @@ msgid "Images"
 msgstr "Bilder"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/import-export.tsx
 msgid "Import"
 msgstr "Import"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/import-export.tsx
 msgid "Import a list"
 msgstr "Eine Liste importieren"
 
@@ -1973,8 +1974,8 @@ msgstr "Mein Bild"
 #. Read-only MCP hooks in project Settings.
 #: apps/desktop/src/components/HookSettings.tsx
 #: apps/desktop/src/components/MacrosPanel.tsx
+#: apps/desktop/src/components/mcp/add-server-form.tsx
 #: apps/desktop/src/components/McpHookSettings.tsx
-#: apps/desktop/src/components/McpSection.tsx
 #: apps/desktop/src/components/ModelHookSettings.tsx
 #: apps/desktop/src/components/ProfileEditor.tsx
 msgid "Name"
@@ -2067,7 +2068,7 @@ msgid "No requests yet. Usage is counted by day, per profile, model and role, an
 msgstr "Noch keine Anfragen. Die Nutzung wird pro Tag, Profil, Modell und Rolle gezählt und bleibt in diesem Browser."
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/import-export.tsx
 msgid "No server was added."
 msgstr "Es wurde kein Server hinzugefügt."
 
@@ -2079,7 +2080,7 @@ msgstr "Noch keine Server. Fügen Sie unten einen hinzu oder importieren Sie ein
 #. Interpolated values: name, number, event, tool, issuer, document, action, detail
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/HookSettings.tsx
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/add-server-form.tsx
 msgid "None"
 msgstr "Keine"
 
@@ -2147,7 +2148,7 @@ msgstr "Aus. Es wird kein Server kontaktiert, und dem Agenten wird kein externes
 #. Extensions section copy. Interpolated values: name, version, author, reason, count, path.
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/ExtensionsSection.tsx
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/tool-rows.tsx
 msgid "On"
 msgstr "An"
 
@@ -2266,7 +2267,7 @@ msgid "Pictures"
 msgstr "Bilder"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/tool-rows.tsx
 msgid "Pin"
 msgstr "Anheften"
 
@@ -2383,7 +2384,7 @@ msgid "Quick checks the Findings tab’s scan runs"
 msgstr "Schnellprüfungen, die der Scan im Tab Feststellungen ausführt"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/tool-rows.tsx
 msgid "Read"
 msgstr "Lesen"
 
@@ -2448,7 +2449,7 @@ msgid "Refresh session and log size"
 msgstr "Sitzungs- und Protokollgröße aktualisieren"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/import-export.tsx
 msgid "Refused entries"
 msgstr "Verweigerte Einträge"
 
@@ -2459,7 +2460,7 @@ msgstr "Verweigerte Einträge"
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/AgentRulesSettings.tsx
 #: apps/desktop/src/components/ExtensionsSection.tsx
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/server-card.tsx
 #: apps/desktop/src/components/ProviderFormParts.tsx
 #: apps/desktop/src/components/Settings.tsx
 msgid "Remove"
@@ -2521,7 +2522,7 @@ msgid "Removed profile"
 msgstr "Profil entfernt"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/review-panel.tsx
 msgid "Removed since the last review: {names}."
 msgstr "Seit der letzten Prüfung entfernt: {names}."
 
@@ -2619,7 +2620,7 @@ msgid "Review macro…"
 msgstr "Makro prüfen…"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/review-panel.tsx
 msgid "Review of {name}"
 msgstr "Prüfung von {name}"
 
@@ -2649,7 +2650,7 @@ msgid "Revise a reviewed draft once"
 msgstr "Einen geprüften Entwurf einmal überarbeiten"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/tool-rows.tsx
 msgid "Risk"
 msgstr "Risiko"
 
@@ -2773,7 +2774,7 @@ msgid "Save the limits"
 msgstr "Limits speichern"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/auth-line.tsx
 msgid "Save token"
 msgstr "Token speichern"
 
@@ -2919,7 +2920,7 @@ msgid "Sent with every request, and sealed with the key — they are never shown
 msgstr "Wird bei jeder Anfrage gesendet und mit dem Schlüssel versiegelt – sie werden nie wieder angezeigt. Lassen Sie diese Liste unverändert, um den gespeicherten Satz zu behalten; leeren Sie sie, um ihn zu löschen."
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/add-server-form.tsx
 msgid "Server address (https://…, or http://localhost…)"
 msgstr "Serveradresse (https://…, oder http://localhost…)"
 
@@ -2931,23 +2932,23 @@ msgid "Server address (on this computer, ending in /v1)"
 msgstr "Serveradresse (auf diesem Computer, endend auf /v1)"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/server-card.tsx
 msgid "Server details"
 msgstr "Serverdetails"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/import-export.tsx
 msgid "Server list"
 msgstr "Serverliste"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/import-export.tsx
 msgid "Server list as JSON"
 msgstr "Serverliste als JSON"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/import-export.tsx
 msgid "Server list to import"
 msgstr "Zu importierende Serverliste"
 
@@ -3001,7 +3002,7 @@ msgid "Show the key"
 msgstr "Schlüssel anzeigen"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/import-export.tsx
 msgid "Show the list"
 msgstr "Liste anzeigen"
 
@@ -3011,17 +3012,17 @@ msgid "Show token detail"
 msgstr "Token-Details anzeigen"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/add-server-form.tsx
 msgid "Sign-in"
 msgstr "Anmeldung"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/auth-line.tsx
 msgid "Sign-in: bearer token."
 msgstr "Anmeldung: Bearer-Token."
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/auth-line.tsx
 msgid "Sign-in: none needed."
 msgstr "Anmeldung: keine erforderlich."
 
@@ -3215,7 +3216,7 @@ msgid "That zip was not opened: a file in it has a path that does not stay insid
 msgstr "Dieses Zip wurde nicht geöffnet: Eine Datei darin hat einen Pfad, der nicht im Paket bleibt."
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/server-card.tsx
 msgid "The action did not finish: {reason}"
 msgstr "Die Aktion wurde nicht abgeschlossen: {reason}"
 
@@ -3399,7 +3400,7 @@ msgid "The leave-out list below turns the thinking control off, so no level is s
 msgstr "Die Weglassliste unten schaltet die Denkstufen-Einstellung aus, daher wird keine Stufe gesendet."
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/import-export.tsx
 msgid "The list holds names, addresses and enabled tools. It never holds a token, a review or a trust grant."
 msgstr "Die Liste enthält Namen, Adressen und aktivierte Tools. Sie enthält niemals ein Token, eine Prüfung oder eine Vertrauensgewährung."
 
@@ -3472,7 +3473,7 @@ msgid "The server has no tool list at this address. Check the address above, the
 msgstr "Unter dieser Adresse bietet der Server keine Werkzeugliste an. Prüfen Sie die Adresse oben und wählen Sie dann erneut Verbinden."
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/form-message.tsx
 msgid "The server is not connected."
 msgstr "Der Server ist nicht verbunden."
 
@@ -3765,17 +3766,17 @@ msgid "Token"
 msgstr "Token"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/auth-line.tsx
 msgid "Token entered in this browser."
 msgstr "Token in diesem Browser eingegeben."
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/auth-line.tsx
 msgid "Token missing. Enter it again."
 msgstr "Token fehlt. Geben Sie es erneut ein."
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/auth-line.tsx
 msgid "Token saved. Check the connection again to confirm it."
 msgstr "Token gespeichert. Prüfen Sie die Verbindung erneut, um dies zu bestätigen."
 
@@ -3800,7 +3801,7 @@ msgstr "Tokens pro Zug"
 #. Agent rules settings. Interpolated values: text is the rule's own words.
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
 #: apps/desktop/src/components/AgentRulesSettings.tsx
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/tool-rows.tsx
 msgid "Tool"
 msgstr "Tool"
 
@@ -3820,7 +3821,7 @@ msgid "Tools (optional, comma-separated)"
 msgstr "Werkzeuge (optional, durch Kommas getrennt)"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/tool-rows.tsx
 msgid "Tools of {name}"
 msgstr "Tools von {name}"
 
@@ -3840,17 +3841,17 @@ msgid "Trimmed to the limits. The count below is what is left."
 msgstr "Auf die Grenzen gekürzt. Die Zahl unten ist das, was übrig bleibt."
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/server-card.tsx
 msgid "Trusted for reads: {name}"
 msgstr "Für Lesezugriffe vertraut: {name}"
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/server-card.tsx
 msgid "Trusted for reads. Lets read-only tools run without asking, and only tools the server marks read-only."
 msgstr "Für Lesezugriffe vertraut. Lässt Nur-Lese-Tools ohne Nachfrage laufen, und zwar nur Tools, die der Server als Nur-Lese markiert."
 
 #. MCP servers. Interpolated values: name and names are text the writer or a server supplied; reason is a failure message; count is a number.
-#: apps/desktop/src/components/McpSection.tsx
+#: apps/desktop/src/components/mcp/server-card.tsx
 msgid "Trusted for reads. Lets read-only tools run without asking, and only tools the server marks read-only. Review the tool list first; the switch opens after the review."
 msgstr "Für Lesezugriffe vertraut. Lässt Nur-Lese-Tools ohne Nachfrage laufen, und zwar nur Tools, die der Server als Nur-Lese markiert. Prüfen Sie zuerst die Tool-Liste; der Schalter öffnet sich nach der Prüfung."
 
