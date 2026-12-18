@@ -4,7 +4,10 @@
  * dependency. Every href is resolved against the OPF's own folder, so a spine item is an archive path.
  */
 
+import { dirOf } from '@caotang/import-core';
 import { readXml, attr, childElements, firstChild, descendants, textOf, type XmlElement } from '@caotang/import-read/xml';
+
+export { dirOf };
 
 export interface EpubManifestItem {
   id: string;
@@ -47,12 +50,6 @@ export interface EpubOpf {
 }
 
 export type OpfResult = { ok: true; value: EpubOpf } | { ok: false; message: string };
-
-/** The folder a path sits in, `''` at the root. */
-export function dirOf(path: string): string {
-  const cut = path.lastIndexOf('/');
-  return cut < 0 ? '' : path.slice(0, cut);
-}
 
 /** Resolve a manifest or nav href against the folder of the file that wrote it, without a leading `./` or `../`. */
 export function resolveHref(baseDir: string, href: string): string {
