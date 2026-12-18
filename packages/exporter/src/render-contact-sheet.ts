@@ -84,27 +84,20 @@ import {
   type FontLoader,
 } from '@caotang/pdf-fonts';
 import type * as PdfLib from 'pdf-lib';
-import { sniffImage, type PlacedCard, type PlacedText, type SheetPlan } from '@caotang/storyboard';
+import { type PlacedCard, type PlacedText, type SheetPlan } from '@caotang/storyboard';
 
 import type { FontkitFont } from './cid-embedding.js';
 import { CjkEmbedding, CjkFace } from './cjk-font.js';
 import { INDIC_FONT_INFO, type IndicFontLoaders } from './indic-font.js';
-import { isAnimatedWebp } from './image-size.js';
 import { PAPER, writePdfMetadata, type Shade } from './pdf-meta.js';
+import { pdfPictures, type PictureTranscoder } from './pdf-picture.js';
 import { PdfText, fallbackNeeds, type Piece } from './pdf-text.js';
 
 export { fallbackNeeds };
 
 export const PDF_MIME = 'application/pdf';
 
-/** The resolution a picture is kept to on the sheet: its card's box at this many dots per inch. */
-const PICTURE_DPI = 300;
-
-/**
- * Decodes a picture the PDF cannot embed (a WebP) into PNG bytes, scaled down, never up, to `maxPixels` on its longer side when
- * one is given. A rejection is a picture that cannot be drawn: the card shows its caption and the log gives the reason.
- */
-export type PictureTranscoder = (bytes: Uint8Array, format: 'webp', maxPixels?: number) => Promise<Uint8Array>;
+export type { PictureTranscoder } from './pdf-picture.js';
 
 export interface ContactSheetPdfInput {
   readonly plan: SheetPlan;
@@ -320,46 +313,17 @@ export async function drawContactSheet(input: ContactSheetPdfInput): Promise<Con
 
   writePdfMetadata(pdf, { title: input.title, author: input.author, at: input.at });
 
-  // Each picture is embedded once, however many cards point at it, and a picture that cannot be drawn is named once.
-  const embedded = new Map<string, PdfLib.PDFImage | null>();
-  const pictureOf = async (assetId: string, box: { readonly width: number; readonly height: number }): Promise<PdfLib.PDFImage | null> => {
-    const known = embedded.get(assetId);
-    if (known !== undefined) return known;
-    let image: PdfLib.PDFImage | null = null;
-    // A read that fails is a picture that cannot be drawn, like one whose bytes are gone: the card shows its caption.
-    let bytes: Uint8Array | null = null;
-    let readError = '';
-    try {
-      bytes = await input.readPicture(assetId);
-    } catch (error) {
-      readError = ` (${error instanceof Error ? error.message : String(error)})`;
-    }
-    if (bytes === null) {
-      notes.push(`contact sheet: image ${assetId} could not be read${readError}, so its cards show the caption`);
-    } else {
-      const format = sniffImage(bytes);
-      try {
-        if (format === 'png') image = await pdf.embedPng(bytes);
-        else if (format === 'jpeg') image = await pdf.embedJpg(bytes);
-        else if (format === 'webp') {
-          if (input.transcodePicture === undefined) {
-            notes.push(`contact sheet: image ${assetId} is a WebP file, which the PDF cannot embed, so its cards show the caption`);
-          } else {
-            const maxPixels = Math.ceil((Math.max(box.width, box.height) / 72) * PICTURE_DPI);
-            image = await pdf.embedPng(await input.transcodePicture(bytes, 'webp', maxPixels));
-            if (isAnimatedWebp(bytes)) notes.push(`contact sheet: image ${assetId} is an animated WebP; its first frame is drawn`);
-          }
-        } else notes.push(`contact sheet: image ${assetId} is not a PNG or JPEG, so its cards show the caption`);
-      } catch (error) {
-        image = null;
-        notes.push(
-          `contact sheet: image ${assetId} could not be embedded (${error instanceof Error ? error.message : String(error)}), so its cards show the caption`,
-        );
-      }
-    }
-    embedded.set(assetId, image);
-    return image;
-  };
+  // Each picture is embedded once, however many cards point at it, through the shared embedder (pdf-picture.ts).
+  const pictureOf = pdfPictures({
+    lib,
+    pdf,
+    readPicture: input.readPicture,
+    ...(input.transcodePicture === undefined ? {} : { transcodePicture: input.transcodePicture }),
+    note: 'contact sheet',
+    consequence: 'so its cards show the caption',
+    unsupported: 'is not a PNG or JPEG',
+    notes,
+  });
 
   const { width: pageWidth, height: pageHeight, margin, headerHeight } = input.plan.geometry;
   const contentWidth = pageWidth - 2 * margin;
@@ -392,7 +356,7 @@ export async function drawContactSheet(input: ContactSheetPdfInput): Promise<Con
     });
     if (!card.paper) {
       const assetId = input.pictures.get(card.shotId);
-      const image = card.hasImage && assetId !== undefined ? await pictureOf(assetId, box) : null;
+      const image = card.hasImage && assetId !== undefined ? await pictureOf(assetId, Math.max(box.width, box.height)) : null;
       if (image !== null) {
         const fit = containIn(box, image.width, image.height);
         page.drawImage(image, { x: fit.x, y: flip(fit.y + fit.height), width: fit.width, height: fit.height });
