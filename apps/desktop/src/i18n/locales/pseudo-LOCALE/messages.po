@@ -1924,7 +1924,7 @@ msgid "{kilobytes} KB"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "{kind, select, document {Attach an entry to this document} other {Attach an entry to this folder}}"
 msgstr ""
 
@@ -2312,7 +2312,7 @@ msgid "{paramsCut} characters of these parameters were cut to keep the record sm
 msgstr ""
 
 #. The value is the title of the folder above the scene; the choice is the story part that folder declares.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/story-part.tsx
 msgid "{part, select, prologue {Covered by the folder “{folder}”, which is declared prologue.} epilogue {Covered by the folder “{folder}”, which is declared epilogue.} other {Covered by the folder “{folder}”, which is declared the main story.}}"
 msgstr ""
 
@@ -2438,12 +2438,12 @@ msgid "{rate} words per minute"
 msgstr ""
 
 #. The value is a day reading such as “Day −14”.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "{reading}, before day 0."
 msgstr ""
 
 #. The value is a day reading such as “Day 3”.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "{reading}."
 msgstr ""
 
@@ -2818,7 +2818,7 @@ msgid "{steps}, {spend}."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-style-section.tsx
 msgid "{style} (unknown, exported as Normal)"
 msgstr ""
 
@@ -3270,12 +3270,12 @@ msgid "<0/> learns it in <1><2/></1>"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "<0><1/></0> is paid off in <2/>"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "<0><1/></0> is paid off in <2/>: <3/>"
 msgstr ""
 
@@ -3335,7 +3335,7 @@ msgid "1 model call"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "2026-11-15T12:00:00Z"
 msgstr ""
 
@@ -3472,7 +3472,7 @@ msgid "A comic page belongs to a comic book. Move it into one, or choose another
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "A comma-separated list"
 msgstr ""
 
@@ -3487,7 +3487,7 @@ msgid "A comment was not kept."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "A container that is missing"
 msgstr ""
 
@@ -3544,7 +3544,8 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "a document that is gone"
 msgstr ""
 
@@ -3561,7 +3562,7 @@ msgid "A document that is no longer in the project"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "A document with no publish date is a draft: it compiles into a preview but stays out of a feed."
 msgstr ""
 
@@ -3701,7 +3702,7 @@ msgid "A long description in row {line} is shown as an excerpt; its full text is
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/story-part.tsx
 msgid "A long jump into the epilogue or out of the prologue is never reported as a gap."
 msgstr ""
 
@@ -3789,7 +3790,7 @@ msgid "A panel of “{title}”"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/story-part.tsx
 msgid "A part declared here covers the scenes inside, unless a scene declares its own. A long jump into the epilogue or out of the prologue is never reported as a gap."
 msgstr ""
 
@@ -3930,7 +3931,7 @@ msgid "A screenplay character cue matches no codex entry"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "A screenplay scene is compared with its linked dialogue on speakers only."
 msgstr ""
 
@@ -4025,7 +4026,7 @@ msgid "A tag may be at most {max} characters."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "A template name, passed through"
 msgstr ""
 
@@ -4227,7 +4228,7 @@ msgstr ""
 #. Interpolated values: parent, title, amount
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #: apps/desktop/src/app/plan-preview.ts
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Add"
 msgstr ""
 
@@ -4237,12 +4238,12 @@ msgid "Add {kind, select, status {status} label {label} other {status}}"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Add a character to the codex first."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Add a fact in the Knowledge list of the Findings tab first."
 msgstr ""
 
@@ -4288,12 +4289,12 @@ msgid "Add a reference"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Add a scene this follows"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Add a scene this follows…"
 msgstr ""
 
@@ -4307,12 +4308,12 @@ msgid "Add an alias and press Enter"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Add an entry expected here"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Add an entry expected here…"
 msgstr ""
 
@@ -4422,7 +4423,7 @@ msgid "Add the first shot with the button below. Each card takes an image and th
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Add thread"
 msgstr ""
 
@@ -4432,12 +4433,12 @@ msgid "Add to {field}"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Add to Knows"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Add to Learns"
 msgstr ""
 
@@ -4755,7 +4756,7 @@ msgid "An empty placeholder — no art is placed in this panel yet."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "an entry that is gone"
 msgstr ""
 
@@ -5150,7 +5151,7 @@ msgid "Attach"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Attach a codex entry"
 msgstr ""
 
@@ -5170,7 +5171,7 @@ msgid "Attach to this paragraph"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Attached codex entries"
 msgstr ""
 
@@ -5703,8 +5704,8 @@ msgstr ""
 #: apps/desktop/src/components/EncodingDialog.tsx
 #: apps/desktop/src/components/FindingsPanel.tsx
 #: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 #: apps/desktop/src/components/InspectorGoals.tsx
-#: apps/desktop/src/components/InspectorSections.tsx
 #: apps/desktop/src/components/KnowledgeList.tsx
 #: apps/desktop/src/components/PlanOfferCard.tsx
 #: apps/desktop/src/components/RecoveryDialog.tsx
@@ -5779,7 +5780,7 @@ msgid "Cannot resume: "
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "Canonical address"
 msgstr ""
 
@@ -6159,12 +6160,12 @@ msgid "Character"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Character who knows"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Character who learns"
 msgstr ""
 
@@ -6304,7 +6305,7 @@ msgid "Choose a binder document or folder"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Choose a character…"
 msgstr ""
 
@@ -6323,7 +6324,7 @@ msgid "Choose a document, or change the check scope."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Choose a fact…"
 msgstr ""
 
@@ -6366,7 +6367,7 @@ msgid "Choose a scene, episode or document, select the words this shot covers in
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Choose a scene…"
 msgstr ""
 
@@ -6404,7 +6405,7 @@ msgid "Choose an entry to link to."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Choose an entry…"
 msgstr ""
 
@@ -6587,7 +6588,7 @@ msgid "Clear the filter"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Clear the link"
 msgstr ""
 
@@ -6666,7 +6667,7 @@ msgstr ""
 #: apps/desktop/src/app/native-os.ts
 #: apps/desktop/src/app/palette-model.ts
 #: apps/desktop/src/components/CommandComposer.tsx
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 #: apps/desktop/src/components/shell/ClassicShell.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 #: apps/desktop/src/import-preview/preview-sections.tsx
@@ -7372,12 +7373,12 @@ msgid "Day {day}"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Day 0 is the story’s reference day. Use a minus sign for days before it, such as a prologue."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Day offset"
 msgstr ""
 
@@ -7595,7 +7596,7 @@ msgstr ""
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #: apps/desktop/src/app/plan-preview.ts
 #: apps/desktop/src/components/CodexPanel.tsx
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Description"
 msgstr ""
@@ -7611,7 +7612,7 @@ msgid "description: Say when the agent should use this skill, in a sentence or t
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Detach {name}"
 msgstr ""
 
@@ -7675,7 +7676,7 @@ msgstr ""
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 #: apps/desktop/src/media/DialogueView.tsx
 msgid "Dialogue container"
 msgstr ""
@@ -8111,7 +8112,7 @@ msgid "Duration"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Duration in days"
 msgstr ""
 
@@ -8213,8 +8214,8 @@ msgstr ""
 #: apps/desktop/src/components/BinderFooter.tsx
 #: apps/desktop/src/components/CodexReferences.tsx
 #: apps/desktop/src/components/CodexRelations.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 #: apps/desktop/src/components/InspectorGoals.tsx
-#: apps/desktop/src/components/InspectorSections.tsx
 #: apps/desktop/src/components/KnowledgeList.tsx
 #: apps/desktop/src/components/RecurringTasks.tsx
 #: apps/desktop/src/components/skills/skill-list.tsx
@@ -8288,7 +8289,7 @@ msgid "Edit the goal {sentence}"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Edit the thread {name}"
 msgstr ""
 
@@ -8671,7 +8672,7 @@ msgid "Expected character missing"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Expected to appear"
 msgstr ""
 
@@ -8793,7 +8794,7 @@ msgstr ""
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-style-section.tsx
 msgid "Export style"
 msgstr ""
 
@@ -8920,12 +8921,12 @@ msgid "Extra high"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Fact known"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Fact learned"
 msgstr ""
 
@@ -9245,7 +9246,7 @@ msgid "Folder"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Follows these scenes"
 msgstr ""
 
@@ -9663,7 +9664,7 @@ msgid "HTML safety"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "https://example.com/post"
 msgstr ""
 
@@ -10307,12 +10308,12 @@ msgid "Independent review is running"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/story-part.tsx
 msgid "Inherit the part of the folder above ({part})"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/story-part.tsx
 msgid "Inherit this folder’s part ({part})"
 msgstr ""
 
@@ -10973,7 +10974,7 @@ msgstr ""
 #. Knowledge facts. Interpolated values: fact, who, title and about are the writer's own text; declarations is a count.
 #. Knowledge facts. Interpolated values: fact, who, title and about are the writer's own text; declarations is a count.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 #: apps/desktop/src/components/KnowledgeList.tsx
 msgid "Knowledge"
 msgstr ""
@@ -10999,7 +11000,7 @@ msgid "Knowledge facts"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Knows"
 msgstr ""
 
@@ -11090,7 +11091,7 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 #: apps/desktop/src/media/ComicPageView.tsx
 msgid "Layout"
 msgstr ""
@@ -11101,7 +11102,7 @@ msgid "Learn why"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Learns"
 msgstr ""
 
@@ -11756,12 +11757,12 @@ msgid "Memory notes"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Mentioned codex entries"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Mentioned in this document"
 msgstr ""
 
@@ -12418,7 +12419,7 @@ msgid "no checks named"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "No codex entry is mentioned here."
 msgstr ""
 
@@ -12431,7 +12432,7 @@ msgid "No deterministic checks were selected."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "No dialogue container linked"
 msgstr ""
 
@@ -12664,7 +12665,7 @@ msgid "No pictures yet"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "No point of view declared"
 msgstr ""
 
@@ -12931,7 +12932,9 @@ msgstr ""
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "None declared."
 msgstr ""
 
@@ -12961,7 +12964,7 @@ msgid "None: one chapter"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-style-section.tsx
 msgid "Normal"
 msgstr ""
 
@@ -13179,7 +13182,7 @@ msgid "Nothing in the project changed."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Nothing is attached here."
 msgstr ""
 
@@ -13442,7 +13445,7 @@ msgid "Only the screenplay has this speaker"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Only what you declare here is checked. Nothing is inferred from the text."
 msgstr ""
 
@@ -13856,7 +13859,7 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Paid off in"
 msgstr ""
 
@@ -14313,7 +14316,7 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Point of view"
 msgstr ""
 
@@ -14673,7 +14676,7 @@ msgid "Publication date"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "Publish date"
 msgstr ""
 
@@ -14689,7 +14692,7 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "Publishing"
 msgstr ""
 
@@ -15468,7 +15471,7 @@ msgid "Remove the tag {tag}"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Remove the thread {name}"
 msgstr ""
 
@@ -16346,7 +16349,7 @@ msgid "Save the name"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Save thread"
 msgstr ""
 
@@ -16680,7 +16683,7 @@ msgid "scene break “{marker}”"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Scene declarations"
 msgstr ""
 
@@ -16935,12 +16938,12 @@ msgid "harness.progress.sourceSearch.active"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-style-section.tsx
 msgid "Section"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-style-section.tsx
 msgid "Section prints this scene’s title as a heading above it in Word, EPUB, Markdown and plain-text files."
 msgstr ""
 
@@ -17321,7 +17324,7 @@ msgid "Show in Findings"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/codex-section.tsx
 msgid "Show in the codex: {name}, mentioned here {count, plural, one {# time} other {# times}}"
 msgstr ""
 
@@ -17505,7 +17508,7 @@ msgid "Skipped by you."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "Slug"
 msgstr ""
 
@@ -17983,22 +17986,22 @@ msgid "Stop after iterations without progress"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Stop declaring {words} under Knows"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/knowledge-editor.tsx
 msgid "Stop declaring {words} under Learns"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Stop expecting {title}"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Stop following {title}"
 msgstr ""
 
@@ -18056,7 +18059,7 @@ msgstr ""
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/story-part.tsx
 msgid "Story part"
 msgstr ""
 
@@ -18257,7 +18260,7 @@ msgstr ""
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. The AO3 import. Interpolated values: file (the file's name), count (pictures, tags, characters), size (megabytes), name (a tag), limit (the keyword limit)
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 #: apps/desktop/src/import-preview/ao3-source.ts
 #: apps/desktop/src/import-preview/table-source.ts
 #: apps/desktop/src/media/PictureDetails.tsx
@@ -18673,7 +18676,7 @@ msgid "The account returned a different project."
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "The address segment"
 msgstr ""
 
@@ -19654,7 +19657,7 @@ msgid "The latest words are not in browser storage. Export a backup to keep them
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "The linked dialogue container is archived, outside the manuscript or gone, so this scene is not compared with it."
 msgstr ""
 
@@ -20699,7 +20702,7 @@ msgid "The sub-day duration of “{title}” sits in its notes: durations are wh
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/publish-section.tsx
 msgid "The summary a feed item shows"
 msgstr ""
 
@@ -21890,17 +21893,17 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Thread name"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Threads"
 msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "Threads this scene sets up"
 msgstr ""
 
@@ -21978,7 +21981,7 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/scene-meta-section.tsx
 msgid "Timeline mode"
 msgstr ""
 
@@ -22997,7 +23000,7 @@ msgstr ""
 
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/components/InspectorSections.tsx
+#: apps/desktop/src/components/inspector/threads-editor.tsx
 msgid "What the payoff is for"
 msgstr ""
 
