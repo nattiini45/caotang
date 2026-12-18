@@ -318,7 +318,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(render).toContain('if (layout.shapedScripts.length === 0 || support === undefined) return undefined;');
     expect(render).toContain("await import('./rtl-font.js')");
     expect(read('packages/pdf-fonts/src/bidi.ts')).toContain("const RTL_LANGUAGES: ReadonlySet<string> = new Set(['ar', 'fa', 'ur', 'he', 'yi']);");
-    expect(read('packages/screenplay/src/paginate.ts')).toContain('\\u061f\\u06d4\\u061b');
+    expect(read('packages/screenplay/src/paginate/measure.ts')).toContain('\\u061f\\u06d4\\u061b');
     expect(changelog).toContain('machine-verified, not reader-verified');
   });
 
@@ -332,7 +332,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(pdfSection).toContain('needs a `@` in front, as in `@राम`');
     const render = read('packages/screenplay/src/render-pdf.ts');
     expect(render).toContain('rtlFontPrints(base) ?? indicFontPrints(base)');
-    expect(read('packages/screenplay/src/paginate.ts')).toContain('\\u0964\\u0965');
+    expect(read('packages/screenplay/src/paginate/measure.ts')).toContain('\\u0964\\u0965');
     expect(read('packages/pdf-fonts/package.json')).toContain('"fontkit": "2.0.4"');
     expect(read('packages/pdf-fonts/package.json')).toContain('"harfbuzzjs": "1.6.3"');
     expect(guide).toContain('Characters that none of its fonts has, such as Glagolitic, print as `?`');
@@ -375,13 +375,15 @@ describe('the user guide’s reviewed claims match the code', () => {
   it('states the screenplay PDF’s margins, page numbering and recipe controls as the layout and the dialog have them', () => {
     const pdfSection = guide.slice(guide.indexOf('### The screenplay PDF'), guide.indexOf('## Writing dialogue'));
     const paginate = read('packages/screenplay/src/paginate.ts');
+    const layout = read('packages/screenplay/src/paginate/model.ts');
+    const titlePage = read('packages/screenplay/src/paginate/title-page.ts');
     // US Letter at 72 points an inch: 1.5 inches is 108 points, 1 inch is 72. A4 is 210 by 297 mm.
     expect(pdfSection).toContain('sets the script on US Letter or A4 pages');
-    expect(paginate).toContain('pageWidth: 612,');
-    expect(paginate).toContain('pageHeight: 792,');
-    expect(paginate).toContain('A4: Object.freeze({ pageWidth: 595.28, pageHeight: 841.89, marginRight: 55.28, marginBottom: 121.89 })');
+    expect(layout).toContain('pageWidth: 612,');
+    expect(layout).toContain('pageHeight: 792,');
+    expect(layout).toContain('A4: Object.freeze({ pageWidth: 595.28, pageHeight: 841.89, marginRight: 55.28, marginBottom: 121.89 })');
     expect(pdfSection).toContain('The margins are 1.5 inches on the left and 1 inch on the other three sides on Letter.');
-    for (const margin of ['marginLeft: 108,', 'marginRight: 72,', 'marginTop: 72,', 'marginBottom: 72,']) expect(paginate).toContain(margin);
+    for (const margin of ['marginLeft: 108,', 'marginRight: 72,', 'marginTop: 72,', 'marginBottom: 72,']) expect(layout).toContain(margin);
     // The paper and the face are controls of the dialog, in the words the guide uses, and Letter and Courier Prime are what it preselects.
     expect(pdfSection).toContain('**Paper size** is US Letter unless you choose A4 in the recipe.');
     expect(pdfSection).toContain('A4 is taller, and the extra height is white space at the foot of the page.');
@@ -397,9 +399,9 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(read('packages/exporter/src/media/screenplay.ts')).toContain('...(request.scriptFont === undefined ? {} : { scriptFont: request.scriptFont }),');
     expect(pdfSection).toContain('Script pages count from 1. The number is printed at the top right from page 2.');
     expect(paginate).toContain('const all = number >= 2 ? [...lines, pageNumberLine(number)] : [...lines];');
-    expect(paginate).toContain('x: LAYOUT.textRight - text.length * LAYOUT.charWidth,');
-    expect(paginate).toContain('y: LAYOUT.pageNumberY,');
-    expect(paginate).toContain('pageNumberY: 46,');
+    expect(titlePage).toContain('x: LAYOUT.textRight - text.length * LAYOUT.charWidth,');
+    expect(titlePage).toContain('y: LAYOUT.pageNumberY,');
+    expect(layout).toContain('pageNumberY: 46,');
     // The recipe controls, in the words the export dialog shows.
     const dialog = read('apps/desktop/src/components/ExportDialog.tsx');
     expect(pdfSection).toContain('**Scene numbers** can be printed in the left margin, the right margin or both. They are off unless you choose them.');
@@ -730,8 +732,9 @@ describe('the user guide’s reviewed claims match the code', () => {
   });
 
   it('says the AI tool’s codex import is capped at 20 and the app’s own is one step without that cap, whose table window is built', () => {
-    // The agent's tool keeps its cap (codex-import.ts), and the writer's batch command is the app's alone (codex.md §7.1).
-    expect(read('packages/harness/src/tools/codex-import.ts')).toContain('const CODEX_IMPORT_MAX = 20;');
+    // The agent's tool keeps its cap (codex-batch.ts, which codex-import.ts reads), and the writer's batch command is the app's alone (codex.md §7.1).
+    expect(read('packages/harness/src/tools/codex-batch.ts')).toContain('export const CODEX_ENTRIES_MAX = 20;');
+    expect(read('packages/harness/src/tools/codex-import.ts')).toContain('{ minItems: 1, maxItems: CODEX_ENTRIES_MAX }');
     expect(COMMAND_REGISTRY['codex.importBatch'].descriptor.agentRisk).toBe('never');
     expect(COMMAND_REGISTRY['codex.importBatch'].descriptor.undo).toBe('compensable');
     expect(codexImportCommands.CODEX_IMPORT_BATCH_MAX).toBe(5000);
