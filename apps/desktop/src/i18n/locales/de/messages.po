@@ -283,7 +283,7 @@ msgid "“{name}” could not be restored: {error}"
 msgstr "„{name}“ konnte nicht wiederhergestellt werden: {error}"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/leave-suggestion.tsx
 msgid "“{name}” has changes that are not in a bundle yet. A bundle is the copy that does not depend on this browser."
 msgstr "„{name}“ hat Änderungen, die noch nicht in einem Bundle sind. Ein Bundle ist die Kopie, die nicht von diesem Browser abhängt."
 
@@ -615,7 +615,7 @@ msgid "{access} (set on {from})"
 msgstr "{access} (gesetzt auf {from})"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "{action, select, creating {Creating the project} openingProject {Opening the project} makingBundle {Making the bundle} renamingProject {Renaming the project} openingFolder {Opening the folder} importingBundle {Importing the bundle} recovering {Recovering the project} removing {Removing the project} other {That action}} did not finish: {error}"
 msgstr "{action, select, creating {Projekt wird erstellt} openingProject {Projekt wird geöffnet} makingBundle {Bundle wird erstellt} renamingProject {Projekt wird umbenannt} openingFolder {Ordner wird geöffnet} importingBundle {Bundle wird importiert} recovering {Projekt wird wiederhergestellt} removing {Projekt wird entfernt} other {Diese Aktion}} wurde nicht abgeschlossen: {error}"
 
@@ -1482,7 +1482,7 @@ msgid "{documents, plural, one {Import # document} other {Import # documents}}"
 msgstr "{documents, plural, one {# Dokument importieren} other {# Dokumente importieren}}"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "{documents} · {words}"
 msgstr "{documents} · {words}"
 
@@ -5567,7 +5567,7 @@ msgid "Break lines only ({count})"
 msgstr "Nur Trennzeilen ({count})"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/bring-in-section.tsx
 msgid "Bring a project in"
 msgstr "Projekt importieren"
 
@@ -5605,7 +5605,7 @@ msgid "Browsers may remove stored data when a device runs short of space. Asking
 msgstr "Browser können gespeicherte Daten entfernen, wenn ein Gerät wenig Speicher hat. Die Bitte an den Browser, sie zu behalten, senkt dieses Risiko, und der Browser hat sie hier nicht gewährt. {storageSentence} Ein Bundle ist die Kopie, die nicht vom Browser abhängt."
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/bring-in-section.tsx
 msgid "Bundle file"
 msgstr "Bundle-Datei"
 
@@ -5704,7 +5704,7 @@ msgstr "Kampagnen-Übersicht"
 #: apps/desktop/src/components/ElicitationCard.tsx
 #: apps/desktop/src/components/EncodingDialog.tsx
 #: apps/desktop/src/components/FindingsPanel.tsx
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 #: apps/desktop/src/components/inspector/threads-editor.tsx
 #: apps/desktop/src/components/InspectorGoals.tsx
 #: apps/desktop/src/components/KnowledgeList.tsx
@@ -6076,7 +6076,7 @@ msgid "Changes for {file}, file {position} of {count}"
 msgstr "Änderungen an {file}, Datei {position} von {count}"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/leave-suggestion.tsx
 msgid "Changes that are not in a bundle yet"
 msgstr "Änderungen, die noch in keinem Bundle sind"
 
@@ -7156,7 +7156,7 @@ msgid "Create Chapter 1"
 msgstr "Kapitel 1 erstellen"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Create one above, or bring in a bundle you exported before. Projects stay in this browser until you remove them."
 msgstr "Erstellen Sie oben eines oder bringen Sie ein Bundle ein, das Sie zuvor exportiert haben. Projekte bleiben in diesem Browser, bis Sie sie entfernen."
 
@@ -7181,7 +7181,7 @@ msgid "Created in the last"
 msgstr "In den letzten erstellt"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Creating the project"
 msgstr "Das Projekt wird erstellt"
 
@@ -7790,7 +7790,7 @@ msgstr "Auswahl besprechen"
 #: apps/desktop/src/components/BackgroundTasks.tsx
 #: apps/desktop/src/components/BrowserStorageBanner.tsx
 #: apps/desktop/src/components/editor-parts.tsx
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/leave-suggestion.tsx
 #: apps/desktop/src/components/PictureNotices.tsx
 #: apps/desktop/src/components/workspace-status.tsx
 #: apps/desktop/src/media/picture-hooks.tsx
@@ -8695,14 +8695,14 @@ msgstr "Erwartet: <0/>"
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. Modern interface, the top ornament: the project's title capsule and the More (⋯) menu.
 #. The trace panel's rows. Interpolated values: millis, startMs and durationMs are times; chars, cutChars, replyCut, paramsCut and resultCut are character counts; inTokens, outTokens, estimated, calls and tokenCount are token and call counts; messagesSent, toolsDeclared, tools, sent and attempts describe what was sent; records is a record count; statusNote is a run's status; callId is a tool call id.
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 #: apps/desktop/src/components/shell/modern/top-ornament.tsx
 #: apps/desktop/src/components/TracePanel.tsx
 msgid "Export"
 msgstr "Export"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Export {name} as a bundle"
 msgstr "{name} als Bundle exportieren"
 
@@ -8727,7 +8727,7 @@ msgid "Export a backup too if you want a copy outside this browser."
 msgstr "Exportieren Sie auch ein Backup, wenn Sie eine Kopie außerhalb dieses Browsers möchten."
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/leave-suggestion.tsx
 #: apps/desktop/src/components/PictureNotices.tsx
 msgid "Export a bundle"
 msgstr "Ein Bundle exportieren"
@@ -9891,7 +9891,7 @@ msgid "Import as page only"
 msgstr "Nur als Seite importieren"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/bring-in-section.tsx
 msgid "Import bundle (.caotang)"
 msgstr "Bundle importieren (.caotang)"
 
@@ -10202,7 +10202,7 @@ msgid "harness.progress.codexImport.none.active"
 msgstr "Kodex-Einträge werden importiert"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Importing the bundle"
 msgstr "Das Bundle wird importiert"
 
@@ -11480,7 +11480,7 @@ msgid "harness.progress.picturesView.active"
 msgstr "Die Bilder werden angesehen"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Looking for your projects…"
 msgstr "Ihre Projekte werden gesucht…"
 
@@ -11580,7 +11580,7 @@ msgid "make sure the project folder can be read, then compile again"
 msgstr "stellen Sie sicher, dass der Projektordner gelesen werden kann, und kompilieren Sie dann erneut"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Making the bundle"
 msgstr "Das Bundle wird erstellt"
 
@@ -12246,13 +12246,13 @@ msgid "New memory note"
 msgstr "Neue Notiz"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "New name"
 msgstr "Neuer Name"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 #: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "New name for {name}"
 msgstr "Neuer Name für {name}"
@@ -12686,7 +12686,7 @@ msgid "No project is open, so scheduled tasks are paused."
 msgstr "Kein Projekt ist geöffnet, deshalb ruhen geplante Aufgaben."
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "No projects here yet"
 msgstr "Hier noch keine Projekte"
 
@@ -13485,7 +13485,7 @@ msgstr "Öffnen"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #: apps/desktop/src/components/AccountProjects.tsx
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgctxt "project action"
 msgid "Open"
 msgstr "Öffnen"
@@ -13511,7 +13511,7 @@ msgid "Open a document or choose the whole manuscript before setting a goal."
 msgstr "Öffnen Sie ein Dokument oder wählen Sie das ganze Manuskript, bevor Sie ein Ziel setzen."
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/bring-in-section.tsx
 msgid "Open a folder…"
 msgstr "Ordner öffnen…"
 
@@ -13677,7 +13677,7 @@ msgid "Opening allowance…"
 msgstr "Erlaubnis wird geöffnet…"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/bring-in-section.tsx
 msgid "Opening and saving a project folder needs a Chromium-based browser. Bundles work everywhere."
 msgstr "Das Öffnen und Speichern eines Projektordners erfordert einen Chromium-basierten Browser. Bundles funktionieren überall."
 
@@ -13687,12 +13687,12 @@ msgid "Opening does not change the manuscript."
 msgstr "Öffnen ändert das Manuskript nicht."
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Opening the folder"
 msgstr "Ordner wird geöffnet"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Opening the project"
 msgstr "Projekt wird geöffnet"
 
@@ -14562,7 +14562,7 @@ msgid "Projects are kept in this browser’s storage. Check that it is enabled f
 msgstr "Projekte werden im Speicher dieses Browsers aufbewahrt. Prüfen Sie, dass er für diese Seite aktiviert ist, und laden Sie dann neu."
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Projects in this browser"
 msgstr "Projekte in diesem Browser"
 
@@ -15219,7 +15219,7 @@ msgid "Recording: {recordedPrompt} prompt + {recordedBack} back over {recordedCa
 msgstr "Aufzeichnung: {recordedPrompt} Token ein, {recordedBack} aus über {recordedCalls}; Wiederholung: {replayPrompt} Token ein, {replayBack} aus über {replayCalls} ({cost})."
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Recovering the project"
 msgstr "Projekt wird wiederhergestellt"
 
@@ -15376,6 +15376,7 @@ msgstr "Entfernte Bilder"
 #: apps/desktop/src/components/CodexReferences.tsx
 #: apps/desktop/src/components/CodexRelations.tsx
 #: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 #: apps/desktop/src/components/InspectorGoals.tsx
 #: apps/desktop/src/components/KnowledgeList.tsx
 #: apps/desktop/src/components/VocabularyEditor.tsx
@@ -15400,7 +15401,7 @@ msgid "Remove {name}"
 msgstr "{name} entfernen"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Remove {name} from this browser"
 msgstr "{name} aus diesem Browser entfernen"
 
@@ -15549,7 +15550,7 @@ msgid "Removes this task from the queue and Inbox. Published findings stay."
 msgstr "Entfernt diese Aufgabe aus der Warteschlange und dem Posteingang. Veröffentlichte Feststellungen bleiben erhalten."
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Removing the project"
 msgstr "Projekt wird entfernt"
 
@@ -15569,13 +15570,13 @@ msgstr "Das Entfernen kann nicht rückgängig gemacht werden. Eine Datei, die no
 #. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
 #: apps/desktop/src/components/binder/context-menu.ts
 #: apps/desktop/src/components/Corkboard.tsx
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 #: apps/desktop/src/import-preview/preview-sections.tsx
 msgid "Rename"
 msgstr "Umbenennen"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Rename {name}"
 msgstr "{name} umbenennen"
 
@@ -15607,18 +15608,18 @@ msgid "Renamed the project to “{title}”."
 msgstr "Projekt in „{title}“ umbenannt."
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/action-texts.ts
 msgid "Renaming the project"
 msgstr "Projekt wird umbenannt"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 #: apps/desktop/src/components/NativeFolderControls.tsx
 msgid "Reopen folder"
 msgstr "Ordner erneut öffnen"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Reopen folder of {name}"
 msgstr "Ordner von {name} erneut öffnen"
 
@@ -16345,7 +16346,7 @@ msgid "harness.progress.memoryWrite.content"
 msgstr "Die Gedächtnisnotiz „{title}“ speichern"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
-#: apps/desktop/src/components/Home.tsx
+#: apps/desktop/src/components/home/project-list.tsx
 msgid "Save the name"
 msgstr "Namen speichern"
 
