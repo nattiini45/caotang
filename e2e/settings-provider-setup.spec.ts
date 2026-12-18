@@ -1,8 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { endpointRoute, FAKE_ENDPOINT, planThenAnswer } from './endpoint.js';
+import { captureRequests, CORS, switchLanguage } from './provider-profiles-support.js';
 import { openProviderSetup } from './provider-setup-support.js';
-import { chooseInterfaceLanguage, createProject } from './support.js';
+import { closeSettings, createProject, openSettings, reopenProject } from './support.js';
 
 /**
  * Adding a provider is a key and one press (provider-gateway §2, "Adding a provider"): paste a key, the provider is recognised,
@@ -14,18 +15,31 @@ const ANTHROPIC_KEY = 'sk-ant-api03-' + 'A'.repeat(30);
 const SHARED_SHAPE_KEY = 'sk-' + 'ab12'.repeat(8);
 const CLAUDE_MODELS = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'];
 
-async function openSettings(page: Page): Promise<ReturnType<Page['getByTestId']>> {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  return page.getByTestId('settings');
+/** Answers api.anthropic.com from the fake endpoint, listing the three Claude models. */
+async function routeAnthropic(page: Page): Promise<void> {
+  await endpointRoute(page, 'https://api.anthropic.com', planThenAnswer({ reply: 'unused' }), CLAUDE_MODELS);
+}
+
+/** Settings on the projects screen, with the add-a-provider form open. */
+async function setupForm(page: Page): Promise<{ settings: Locator; form: Locator }> {
+  const settings = await openSettings(page, { goto: true });
+  return { settings, form: await openProviderSetup(settings) };
+}
+
+/** The model list for the Claude key. */
+function claudeModels(settings: Locator): Locator {
+  return settings.getByRole('listbox', { name: 'Models you can use with Anthropic (Claude)' });
+}
+
+/** A model in a list, by its id: an option's accessible name carries its facts, so the id is matched as a prefix. */
+function modelOption(models: Locator, name: string): Locator {
+  return models.getByRole('option', { name: new RegExp(`^${name}\\b`) });
 }
 
 test('a pasted key names its provider, offers every model it can use, and any number of them share the one key', async ({ page }) => {
-  await endpointRoute(page, 'https://api.anthropic.com', planThenAnswer({ reply: 'unused' }), CLAUDE_MODELS);
-  const settings = await openSettings(page);
-
+  await routeAnthropic(page);
   // A fresh install opens on the key: nothing else is asked first.
-  const form = await openProviderSetup(settings);
+  const { settings, form } = await setupForm(page);
   await expect(form.getByLabel('Model')).toHaveCount(0);
   await expect(form.getByLabel('Requests at once')).toHaveCount(0);
   await expect(form.getByText('Prompt caching')).toHaveCount(0);
@@ -36,15 +50,14 @@ test('a pasted key names its provider, offers every model it can use, and any nu
   await expect(settings.getByText(/Anthropic \(Claude\).* accepted the key\./)).toBeVisible();
 
   // The recommended model leads the list and starts picked; a model that does not write text would not be there.
-  const models = settings.getByRole('listbox', { name: 'Models you can use with Anthropic (Claude)' });
+  const models = claudeModels(settings);
   await expect(models.getByRole('option')).toHaveCount(3);
   await expect(models.getByRole('option').first()).toContainText('claude-sonnet-5-5');
   await expect(models.getByRole('option').first()).toContainText('Recommended');
   await expect(models.getByRole('option').first()).toContainText('Default');
 
   // Several models under the one key: the first pick is the default, the rest are offered beside it everywhere.
-  // An option's accessible name carries its facts, so the model id is matched as a prefix.
-  const option = (name: string) => models.getByRole('option', { name: new RegExp(`^${name}\\b`) });
+  const option = (name: string): Locator => modelOption(models, name);
   await option('claude-opus-5-5').click();
   await option('claude-haiku-5-5').click();
   await expect(option('claude-opus-5-5')).toHaveAttribute('aria-selected', 'true');
@@ -61,24 +74,21 @@ test('a pasted key names its provider, offers every model it can use, and any nu
 
   // The list, the default and the activation survive a reload; the key is not on the page.
   await page.reload();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const again = page.getByTestId('settings').locator('[data-profile="Anthropic (Claude)"]');
+  const again = (await openSettings(page)).locator('[data-profile="Anthropic (Claude)"]');
   await expect(again).toContainText('Active');
   await expect(again).toContainText('3 models: claude-sonnet-5-5, claude-opus-5-5, claude-haiku-5-5');
 });
 
 test('one picked model is a provider like any other, and the chat window offers it', async ({ page }) => {
-  await endpointRoute(page, 'https://api.anthropic.com', planThenAnswer({ reply: 'unused' }), CLAUDE_MODELS);
+  await routeAnthropic(page);
   // A project first: the chat picker lives in the agent panel's header, and a closed panel shows it too.
   await createProject(page);
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
+  const settings = await openSettings(page, { via: 'testid' });
   const form = await openProviderSetup(settings);
   await form.getByLabel('API key', { exact: true }).fill(ANTHROPIC_KEY);
   await expect(settings.getByRole('heading', { name: 'Choose the models' })).toBeVisible();
 
-  const models = settings.getByRole('listbox', { name: 'Models you can use with Anthropic (Claude)' });
-  const option = (name: string) => models.getByRole('option', { name: new RegExp(`^${name}\\b`) });
+  const option = (name: string): Locator => modelOption(claudeModels(settings), name);
   // Unpicking the recommended model and picking another leaves one model under the key, and it carries the default mark.
   await option('claude-sonnet-5-5').click();
   await expect(option('claude-sonnet-5-5')).not.toHaveAttribute('aria-selected', 'true');
@@ -89,7 +99,7 @@ test('one picked model is a provider like any other, and the chat window offers 
   await settings.getByRole('button', { name: 'Use this model' }).click();
   await expect(settings.getByText('The agent now uses claude-opus-5-5.')).toBeVisible();
   await settings.getByRole('button', { name: 'Done', exact: true }).click();
-  await settings.getByRole('button', { name: 'Close' }).click();
+  await closeSettings(settings);
 
   // The chat window names the model it runs on, and offers the connection's models as a menu.
   const picker = page.getByTestId('agent-model');
@@ -106,14 +116,12 @@ test('one picked model is a provider like any other, and the chat window offers 
   await level.click();
   await page.getByRole('listbox').getByRole('option', { name: 'High', exact: true }).click();
   await expect(level).toHaveText(/High/);
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'The Lighthouse Keeper' }).getByRole('button', { name: 'Open', exact: true }).click();
+  await reopenProject(page, 'The Lighthouse Keeper');
   await expect(page.getByTestId('agent-model').getByRole('combobox', { name: 'Chat thinking level' })).toHaveText(/High/);
 });
 
 test('a key shape several providers share asks which provider, and More providers lists the rest with the desktop-only ones marked', async ({ page }) => {
-  const settings = await openSettings(page);
-  const form = await openProviderSetup(settings);
+  const { settings, form } = await setupForm(page);
 
   // A key being typed is not checked: too short to be a key, nothing is sent and nothing is guessed.
   await form.getByLabel('API key', { exact: true }).fill('sk-ab12');
@@ -136,8 +144,7 @@ test('a key shape several providers share asks which provider, and More provider
 
 test('a provider that needs one more value asks for it beside the key, and lists models from the host those values build', async ({ page }) => {
   await endpointRoute(page, 'https://myws.ap-southeast-1.maas.aliyuncs.com', planThenAnswer({ reply: 'unused' }));
-  const settings = await openSettings(page);
-  const form = await openProviderSetup(settings);
+  const { settings, form } = await setupForm(page);
 
   await form.getByLabel('API key', { exact: true }).fill(SHARED_SHAPE_KEY);
   await form.getByRole('radio', { name: 'Alibaba Cloud Model Studio (Qwen)' }).check();
@@ -162,8 +169,7 @@ test('a refused key says it is the key, keeps what was typed and saves nothing',
   await page.route('https://api.anthropic.com/**', async (route) => {
     await route.fulfill({ status: 401, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'content-type': 'application/json' }, json: { error: { message: 'invalid x-api-key' } } });
   });
-  const settings = await openSettings(page);
-  const form = await openProviderSetup(settings);
+  const { settings, form } = await setupForm(page);
   await form.getByLabel('API key', { exact: true }).fill(ANTHROPIC_KEY);
 
   await expect(form.getByText(/did not accept this key\. Check that you copied all of it, then paste it again\./)).toBeVisible();
@@ -174,15 +180,14 @@ test('a refused key says it is the key, keeps what was typed and saves nothing',
 
   // A corrected key is checked again, without a reload.
   await page.unroute('https://api.anthropic.com/**');
-  await endpointRoute(page, 'https://api.anthropic.com', planThenAnswer({ reply: 'unused' }), CLAUDE_MODELS);
+  await routeAnthropic(page);
   await form.getByLabel('API key', { exact: true }).fill(ANTHROPIC_KEY + 'B');
   await expect(settings.getByRole('heading', { name: 'Choose the models' })).toBeVisible();
 });
 
 test('a network failure is named as the network and not as the key', async ({ page }) => {
   await page.route('https://api.mistral.ai/**', (route) => route.abort('connectionrefused'));
-  const settings = await openSettings(page);
-  const form = await openProviderSetup(settings);
+  const { settings, form } = await setupForm(page);
   await form.getByLabel('API key', { exact: true }).fill('A'.repeat(32));
   await form.getByRole('radio', { name: 'Mistral AI' }).check();
 
@@ -194,12 +199,10 @@ test('a network failure is named as the network and not as the key', async ({ pa
 test('a provider that documents no model list is checked with one real request and offers the models Caotang knows', async ({ page }) => {
   const posts: string[] = [];
   await endpointRoute(page, 'https://api.cohere.ai', planThenAnswer({ reply: 'unused' }));
-  await page.route('https://api.cohere.ai/**', async (route) => {
-    if (route.request().method() === 'POST') posts.push(route.request().url());
-    await route.fallback();
+  await captureRequests(page, 'https://api.cohere.ai/**', (request) => {
+    if (request.method() === 'POST') posts.push(request.url());
   });
-  const settings = await openSettings(page);
-  const form = await openProviderSetup(settings);
+  const { settings, form } = await setupForm(page);
   await form.getByLabel('API key', { exact: true }).fill('A'.repeat(40));
   await form.getByRole('radio', { name: 'Cohere' }).check();
 
@@ -210,13 +213,11 @@ test('a provider that documents no model list is checked with one real request a
 
 test('a custom endpoint lists its models too, and types the model name only when the endpoint cannot list them', async ({ page }) => {
   await page.route(FAKE_ENDPOINT + '/**', async (route) => {
-    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    if (route.request().method() === 'GET') return route.fulfill({ status: 404, headers: cors, body: 'no such route' });
-    return route.fulfill({ status: 200, headers: { ...cors, 'content-type': 'application/json' }, json: { choices: [{ message: { content: '{}' } }] } });
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+    if (route.request().method() === 'GET') return route.fulfill({ status: 404, headers: CORS, body: 'no such route' });
+    return route.fulfill({ status: 200, headers: { ...CORS, 'content-type': 'application/json' }, json: { choices: [{ message: { content: '{}' } }] } });
   });
-  const settings = await openSettings(page);
-  const form = await openProviderSetup(settings);
+  const { settings, form } = await setupForm(page);
   await form.getByRole('button', { name: 'Custom endpoint' }).click();
   const custom = settings.getByRole('form', { name: 'Custom endpoint' });
   await expect(custom.getByLabel('API key (optional — only if the endpoint needs one)')).toBeVisible();
@@ -232,12 +233,11 @@ test('a custom endpoint lists its models too, and types the model name only when
 });
 
 test('the model list moves with the arrow keys without picking, picks on Enter, and Add another provider starts again from an empty key', async ({ page }) => {
-  await endpointRoute(page, 'https://api.anthropic.com', planThenAnswer({ reply: 'unused' }), CLAUDE_MODELS);
-  const settings = await openSettings(page);
-  const form = await openProviderSetup(settings);
+  await routeAnthropic(page);
+  const { settings, form } = await setupForm(page);
   await form.getByLabel('API key', { exact: true }).fill(ANTHROPIC_KEY);
 
-  const models = settings.getByRole('listbox', { name: 'Models you can use with Anthropic (Claude)' });
+  const models = claudeModels(settings);
   await expect(models).toBeVisible();
   await expect(settings.getByRole('heading', { name: 'Choose the models' })).toBeFocused();
   await models.getByRole('option').first().focus();
@@ -256,9 +256,8 @@ test('the model list moves with the arrow keys without picking, picks on Enter, 
 
 test('on a phone the setup fits the screen with no sideways scrolling at every step', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await endpointRoute(page, 'https://api.anthropic.com', planThenAnswer({ reply: 'unused' }), CLAUDE_MODELS);
-  const settings = await openSettings(page);
-  const form = await openProviderSetup(settings);
+  await routeAnthropic(page);
+  const { settings, form } = await setupForm(page);
   const noSideScroll = async (): Promise<void> => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
@@ -290,14 +289,13 @@ test('correcting the key while the check runs lists the new key\'s models, not t
     }
     return route.fulfill({ headers: cors, json: { choices: [{ message: { content: '{}' } }] } });
   });
-  const settings = await openSettings(page);
-  const form = await openProviderSetup(settings);
+  const { settings, form } = await setupForm(page);
   await form.getByLabel('API key', { exact: true }).fill(ANTHROPIC_KEY);
   await seen;
   await form.getByLabel('API key', { exact: true }).fill(ANTHROPIC_KEY + 'B');
   releaseFirst();
 
-  const models = settings.getByRole('listbox', { name: 'Models you can use with Anthropic (Claude)' });
+  const models = claudeModels(settings);
   await expect(models.getByRole('option', { name: /^new-model/ })).toBeVisible();
   await expect(models.getByRole('option', { name: /^old-model/ })).toHaveCount(0);
   await models.getByRole('option', { name: /^new-model/ }).click();
@@ -315,22 +313,14 @@ test('correcting the key while the check runs lists the new key\'s models, not t
  * interface catalogue, and a provider's own words stay isolated in the bdi, never translated in place.
  */
 test('de: a bad base URL and a rejected key answer with German recovery wording', { tag: '@i18n' }, async ({ page }) => {
-  const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS' };
-  await page.route('https://rejected.example.test/v1/**', (route) => {
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    return route.fulfill({ status: 401, headers: cors, json: { error: { message: 'The API key was rejected.' } } });
-  });
-  await page.route('https://flaky.example.test/v1/**', (route) => {
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    return route.fulfill({ status: 500, headers: cors, json: { error: { message: 'Upstream is overloaded.' } } });
-  });
-  await page.goto('/');
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="appearance"]').click();
-  await chooseInterfaceLanguage(page, settings, 'de');
-  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  await settings.locator('[data-section="providers"]').click();
+  for (const [host, status, message] of [['rejected', 401, 'The API key was rejected.'], ['flaky', 500, 'Upstream is overloaded.']] as const) {
+    await page.route(`https://${host}.example.test/v1/**`, (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
+      return route.fulfill({ status, headers: CORS, json: { error: { message } } });
+    });
+  }
+  const settings = await openSettings(page, { goto: true, via: 'testid' });
+  await switchLanguage(page, settings, 'de');
 
   const form = settings.getByRole('form', { name: 'Anbieter hinzufügen' });
   const add = settings.getByRole('button', { name: 'Anbieter hinzufügen', exact: true });

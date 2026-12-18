@@ -7,18 +7,30 @@
  * does), so the tests change the folder's files through the same file API the app writes with.
  */
 
-import { chromium, expect, test, type Page } from '@playwright/test';
+import { chromium, expect, test, type Locator, type Page } from '@playwright/test';
 
-import { binderTitle, createProject, FOLDER_ACCESS_ONLY, waitForSaved, writerText } from './support.js';
+import { binderTitle, closeSettings, createProject, FOLDER_ACCESS_ONLY, openSettings, projectWithScene, waitForSaved, writerText } from './support.js';
 
 test.skip(({ browserName }) => browserName !== 'chromium', FOLDER_ACCESS_ONLY);
 
-/** The folder the stand-in picker hands out in a test: a directory in the page's own storage, named for the test. */
-async function standInFolderPicker(page: Page, folder: string): Promise<void> {
+/**
+ * A stand-in folder picker: it hands out a directory in the page's own storage, `first` until a test names another with `pickFolder`, so
+ * a test can offer one folder and then another, as a writer choosing again would.
+ */
+async function folderPicker(page: Page, first: string): Promise<void> {
   await page.addInitScript((name: string) => {
-    const host = globalThis as unknown as { showDirectoryPicker: () => Promise<unknown> };
-    host.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true });
-  }, folder);
+    const host = globalThis as unknown as { showDirectoryPicker: () => Promise<unknown>; caotangPickFolder?: string };
+    host.caotangPickFolder ??= name;
+    host.showDirectoryPicker = async () =>
+      (await navigator.storage.getDirectory()).getDirectoryHandle(host.caotangPickFolder ?? name, { create: true });
+  }, first);
+}
+
+/** The folder the picker hands out next. */
+async function pickFolder(page: Page, name: string): Promise<void> {
+  await page.evaluate((next: string) => {
+    (globalThis as unknown as { caotangPickFolder?: string }).caotangPickFolder = next;
+  }, name);
 }
 
 /** A file at the top of the folder, read back through the file API, or `null` when the folder does not hold it. */
@@ -36,21 +48,28 @@ async function readFolderFile(page: Page, folder: string, name: string): Promise
   );
 }
 
-/** Writes a file at the top of the folder through the file API, or removes it when `text` is `null`: what another program would do. */
+/**
+ * Writes a file in the folder through the file API (`name` may name a sub-folder, as `docs/n_….md`, which is made when missing), or
+ * removes it when `text` is `null`: what another program would do.
+ */
 async function writeFolderFile(page: Page, folder: string, name: string, text: string | null): Promise<void> {
   await page.evaluate(
-    async ([dir, file, body]: readonly [string, string, string | null]) => {
+    async ([dir, path, body]: readonly [string, string, string | null]) => {
       type Dir = {
+        getDirectoryHandle(child: string, options?: { create: boolean }): Promise<Dir>;
         getFileHandle(child: string, options?: { create: boolean }): Promise<{ createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void> }> }>;
         removeEntry(child: string): Promise<void>;
       };
       // A folder no test has made yet is made, as another program would make it.
-      const folderHandle = (await (await navigator.storage.getDirectory()).getDirectoryHandle(dir, { create: true })) as unknown as Dir;
+      let parent = (await (await navigator.storage.getDirectory()).getDirectoryHandle(dir, { create: true })) as unknown as Dir;
+      const parts = path.split('/');
+      const file = parts.pop() ?? path;
+      for (const part of parts) parent = await parent.getDirectoryHandle(part, { create: true });
       if (body === null) {
-        await folderHandle.removeEntry(file);
+        await parent.removeEntry(file);
         return;
       }
-      const writable = await (await folderHandle.getFileHandle(file, { create: true })).createWritable();
+      const writable = await (await parent.getFileHandle(file, { create: true })).createWritable();
       await writable.write(body);
       await writable.close();
     },
@@ -65,17 +84,6 @@ async function editFolderManifest(page: Page, folder: string, change: (project: 
   const manifest = JSON.parse(text) as Record<string, unknown>;
   change(manifest.project as Record<string, unknown>, manifest);
   await writeFolderFile(page, folder, 'caotang.json', JSON.stringify(manifest, null, 2));
-}
-
-/** A project with one chapter and one scene carrying `text`, in a new project of the given name. */
-async function projectWithWords(page: Page, name: string, text: string): Promise<void> {
-  await createProject(page, name);
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill(text);
-  await waitForSaved(page);
 }
 
 /**
@@ -96,10 +104,43 @@ function wholeLine(text: string, writer?: string): RegExp {
  */
 async function saveToFolder(page: Page, folder?: string): Promise<void> {
   await page.getByRole('button', { name: 'Save to folder' }).click();
-  // The folder name is writer text and is isolated, so the named form is a matcher rather than a string.
+  await expect(savedStatus(page, folder)).toBeVisible();
+}
+
+/** The status line a finished folder save leaves; the folder name is writer text and is isolated, so the named form is a matcher. */
+function savedStatus(page: Page, folder?: string): Locator {
   const saved =
     folder === undefined ? 'Saved the project to the folder' : new RegExp(`Saved the project to the folder “${writerText(folder)}`);
-  await expect(page.getByRole('status').filter({ hasText: saved })).toBeVisible();
+  return page.getByRole('status').filter({ hasText: saved });
+}
+
+/** The question a folder save asks when documents in the folder changed since Caotang last saved them. */
+function changedQuestion(page: Page): Locator {
+  return page.getByRole('dialog').filter({ hasText: 'Some documents in this folder changed since Caotang last saved them' });
+}
+
+/** The question Reopen folder asks when the folder holds a different version of the project named `name`. */
+function differentVersion(page: Page, name: string): Locator {
+  return page.getByRole('dialog').filter({ hasText: new RegExp(`The folder holds a different version of “${writerText(name)}”`) });
+}
+
+/** Opens a folder from the projects screen with the picker, and waits for its binder. */
+async function openFolder(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Open a folder…' }).click();
+  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+}
+
+/** Opens the first project on the projects screen, and waits for its binder. */
+async function openFirstProject(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Open', exact: true }).first().click();
+  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+}
+
+/** A new project named `name` whose scene The Landing holds `text`, saved to the picker's folder `folder`. */
+async function folderProject(page: Page, folder: string, name: string, text: string): Promise<void> {
+  await folderPicker(page, folder);
+  await projectWithScene(page, name, 'The Landing', text);
+  await saveToFolder(page);
 }
 
 /** Removes the project from this browser, from the projects list. */
@@ -113,7 +154,7 @@ async function removeFromBrowser(page: Page, name: string): Promise<void> {
 
 test('a findings folder conflict explains reopening instead of offering a save retry', async ({ page }) => {
   const folder = 'findings-conflict-folder';
-  await standInFolderPicker(page, folder);
+  await folderPicker(page, folder);
   await createProject(page, 'Findings conflict');
   await saveToFolder(page);
   const original = await readFolderFile(page, folder, 'coherence.json');
@@ -127,18 +168,14 @@ test('a findings folder conflict explains reopening instead of offering a save r
   await expect(failure.getByRole('button', { name: 'Try saving findings again' })).toHaveCount(0);
   expect(await readFolderFile(page, folder, 'coherence.json')).toBe(external);
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await page.getByRole('button', { name: 'Open a folder…', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await openFolder(page);
   await page.getByRole('tab', { name: 'Findings' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'changed by another program' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'No findings yet', exact: true })).toBeVisible();
 });
 
 test('a folder made before the identifier and the language existed says what the open made, and counts no field', async ({ page }) => {
-  await standInFolderPicker(page, 'pre-identity-folder');
-  await page.goto('/');
-  await projectWithWords(page, 'Pre Identity', 'Words in the folder.');
-  await saveToFolder(page);
+  await folderProject(page, 'pre-identity-folder', 'Pre Identity', 'Words in the folder.');
   await removeFromBrowser(page, 'Pre Identity');
 
   // The folder as an older Caotang wrote it: the project has no language and no identifier.
@@ -146,8 +183,7 @@ test('a folder made before the identifier and the language existed says what the
     delete project.language;
     delete project.identifier;
   });
-  await page.getByRole('button', { name: 'Open a folder…' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await openFolder(page);
 
   // Each thing the open made is said in its own sentence, and nothing is counted as dropped on a save: no field is dropped.
   // The whole line is asserted, so a notice joined without its capital and full stop, or one in the file's own terms, fails here.
@@ -163,10 +199,7 @@ test('a folder made before the identifier and the language existed says what the
 });
 
 test('a field a save drops is named, and the identity made at open is said beside it, even with the MCP lock file present', async ({ page }) => {
-  await standInFolderPicker(page, 'dropped-field-folder');
-  await page.goto('/');
-  await projectWithWords(page, 'Dropped Field', 'Words kept.');
-  await saveToFolder(page);
+  await folderProject(page, 'dropped-field-folder', 'Dropped Field', 'Words kept.');
   await removeFromBrowser(page, 'Dropped Field');
 
   // An unknown field, which the next save drops, and no identifier, which the open makes. The lock file says another program may be
@@ -176,8 +209,7 @@ test('a field a save drops is named, and the identity made at open is said besid
     manifest.colour = 'teal';
   });
   await writeFolderFile(page, 'dropped-field-folder', '.caotang-mcp.lock', '');
-  await page.getByRole('button', { name: 'Open a folder…' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await openFolder(page);
 
   const status = page.getByRole('status').filter({ hasText: 'The file has a field Caotang keeps but does not use' });
   await expect(status).toBeVisible();
@@ -192,10 +224,7 @@ test('a field a save drops is named, and the identity made at open is said besid
 });
 
 test('a folder whose caotang.json another program removed is asked about before a save writes it back', async ({ page }) => {
-  await standInFolderPicker(page, 'removed-manifest-folder');
-  await page.goto('/');
-  await projectWithWords(page, 'Removed Manifest', 'First words.');
-  await saveToFolder(page);
+  await folderProject(page, 'removed-manifest-folder', 'Removed Manifest', 'First words.');
 
   // Another program removes the folder's caotang.json after Caotang saved it; the tab then makes an edit and saves to the folder again.
   await writeFolderFile(page, 'removed-manifest-folder', 'caotang.json', null);
@@ -214,29 +243,9 @@ test('a folder whose caotang.json another program removed is asked about before 
 
   // The writer's yes writes it back, with this tab's project.
   await question.getByRole('button', { name: 'Write it back' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved the project to the folder' })).toBeVisible();
+  await expect(savedStatus(page)).toBeVisible();
   await expect.poll(() => readFolderFile(page, 'removed-manifest-folder', 'caotang.json')).toContain('Removed Manifest');
 });
-
-/**
- * A stand-in picker that hands out the folder a test names at the moment it is asked (`pickFolder`), so a test can offer one folder and
- * then another, as a writer choosing again would.
- */
-async function switchableFolderPicker(page: Page, first: string): Promise<void> {
-  await page.addInitScript((name: string) => {
-    const host = globalThis as unknown as { showDirectoryPicker: () => Promise<unknown>; caotangPickFolder?: string };
-    host.caotangPickFolder ??= name;
-    host.showDirectoryPicker = async () =>
-      (await navigator.storage.getDirectory()).getDirectoryHandle(host.caotangPickFolder ?? name, { create: true });
-  }, first);
-}
-
-/** The folder the switchable picker hands out next. */
-async function pickFolder(page: Page, name: string): Promise<void> {
-  await page.evaluate((next: string) => {
-    (globalThis as unknown as { caotangPickFolder?: string }).caotangPickFolder = next;
-  }, name);
-}
 
 /** Rewrites the document file in the folder's `docs/` whose text holds `holding`, replacing that text with `text`: another program's edit. */
 async function editFolderDocument(page: Page, folder: string, holding: string, text: string): Promise<void> {
@@ -261,42 +270,12 @@ async function editFolderDocument(page: Page, folder: string, holding: string, t
   );
 }
 
-/** Adds a folder-only document, as another program writing a Markdown file in `docs/` would. */
-async function addFolderDocument(page: Page, folder: string, name: string, text: string): Promise<void> {
-  await page.evaluate(
-    async ([dir, file, body]: readonly [string, string, string]) => {
-      type Writable = { write(data: string): Promise<void>; close(): Promise<void> };
-      type FileHandle = { createWritable(): Promise<Writable> };
-      type Dir = { getDirectoryHandle(child: string, options?: { create: boolean }): Promise<Dir>; getFileHandle(child: string, options: { create: boolean }): Promise<FileHandle> };
-      const root = (await (await navigator.storage.getDirectory()).getDirectoryHandle(dir)) as unknown as Dir;
-      const docs = await root.getDirectoryHandle('docs', { create: true });
-      const writable = await (await docs.getFileHandle(file, { create: true })).createWritable();
-      await writable.write(body);
-      await writable.close();
-    },
-    [folder, name, text] as const,
-  );
-}
-
-/** The document text the folder's `docs/` holds, joined: what the folder's version of the book says. */
-async function folderDocuments(page: Page, folder: string): Promise<string> {
-  return page.evaluate(async (dir: string) => {
-    type FileHandle = { kind: 'file'; getFile(): Promise<{ text(): Promise<string> }> };
-    type Dir = { getDirectoryHandle(child: string): Promise<Dir>; entries(): AsyncIterable<[string, FileHandle | { kind: 'directory' }]> };
-    try {
-      const docs = await ((await (await navigator.storage.getDirectory()).getDirectoryHandle(dir)) as unknown as Dir).getDirectoryHandle('docs');
-      const texts: string[] = [];
-      for await (const [, handle] of docs.entries()) if (handle.kind === 'file') texts.push(await (await handle.getFile()).text());
-      return texts.join('\n');
-    } catch {
-      return '';
-    }
-  }, folder);
-}
-
-/** The text of every file under the folder's `.caotang-backup`, joined, at any depth: what the saves kept of the folder's own version. */
-async function backupText(page: Page, folder: string): Promise<string> {
-  return page.evaluate(async (dir: string) => {
+/**
+ * The text of every file under the folder's sub-folder `under`, joined, at any depth, or `''` when there is none: `docs` is what the
+ * folder's version of the book says, `.caotang-backup` what the saves kept of the folder's own version.
+ */
+async function folderText(page: Page, folder: string, under: 'docs' | '.caotang-backup' = 'docs'): Promise<string> {
+  return page.evaluate(async ([dir, sub]: readonly [string, string]) => {
     type FileHandle = { kind: 'file'; getFile(): Promise<{ text(): Promise<string> }> };
     type Dir = { kind: 'directory'; getDirectoryHandle(child: string): Promise<Dir>; entries(): AsyncIterable<[string, FileHandle | Dir]> };
     const walk = async (directory: Dir): Promise<string[]> => {
@@ -308,29 +287,26 @@ async function backupText(page: Page, folder: string): Promise<string> {
     };
     try {
       const root = (await (await navigator.storage.getDirectory()).getDirectoryHandle(dir)) as unknown as Dir;
-      return (await walk(await root.getDirectoryHandle('.caotang-backup'))).join('\n');
+      return (await walk(await root.getDirectoryHandle(sub))).join('\n');
     } catch {
       return '';
     }
-  }, folder);
+  }, [folder, under] as const);
 }
 
 /** The labels of a dialog's buttons, in the order the dialog shows them. */
-async function buttonLabels(dialog: ReturnType<Page['getByRole']>): Promise<string[]> {
+async function buttonLabels(dialog: Locator): Promise<string[]> {
   return (await dialog.getByRole('button').allTextContents()).map((label) => label.trim());
 }
 
 // The folder question, and a folder holding another project.
 test('documents another program changed are asked about with Save as a new folder…, which takes only an empty folder', async ({ page }) => {
-  await switchableFolderPicker(page, 'changed-docs-folder');
-  await page.goto('/');
-  await projectWithWords(page, 'Changed Docs', 'Words from this tab.');
-  await saveToFolder(page);
+  await folderProject(page, 'changed-docs-folder', 'Changed Docs', 'Words from this tab.');
 
   // Another program changes the scene in the folder; the tab then saves to the folder again.
   await editFolderDocument(page, 'changed-docs-folder', 'Words from this tab.', 'Words from another program.');
   await page.getByRole('button', { name: 'Save to folder' }).click();
-  const question = page.getByRole('dialog').filter({ hasText: 'Some documents in this folder changed since Caotang last saved them' });
+  const question = changedQuestion(page);
   await expect(question).toBeVisible();
   await expect(question.getByRole('listitem')).toContainText(['The Landing']);
   const preview = question.getByRole('region', { name: 'Changes for the document “The Landing”' });
@@ -353,29 +329,26 @@ test('documents another program changed are asked about with Save as a new folde
   // An empty folder takes the project, through the folder save, and becomes the project's folder.
   await pickFolder(page, 'new-empty-folder');
   await notEmpty.getByRole('button', { name: 'Choose another folder…' }).click();
-  await expect(page.getByRole('status').filter({ hasText: new RegExp(`Saved the project to the folder “${writerText('new-empty-folder')}`) })).toBeVisible();
+  await expect(savedStatus(page, 'new-empty-folder')).toBeVisible();
   await expect.poll(() => readFolderFile(page, 'new-empty-folder', 'caotang.json')).toContain('Changed Docs');
-  expect(await folderDocuments(page, 'new-empty-folder')).toContain('Words from this tab.');
+  expect(await folderText(page, 'new-empty-folder')).toContain('Words from this tab.');
   // The first folder keeps the other program's text: nothing was written over it.
-  expect(await folderDocuments(page, 'changed-docs-folder')).toContain('Words from another program.');
+  expect(await folderText(page, 'changed-docs-folder')).toContain('Words from another program.');
   // The next save goes to the new folder, with no question.
   await page.getByRole('textbox', { name: 'Document text' }).fill('Words saved again.');
   await waitForSaved(page);
   await pickFolder(page, 'new-empty-folder');
   await saveToFolder(page);
-  await expect.poll(() => folderDocuments(page, 'new-empty-folder')).toContain('Words saved again.');
+  await expect.poll(() => folderText(page, 'new-empty-folder')).toContain('Words saved again.');
 });
 
 test('folder-only documents with one generic label each receive an exact preview', async ({ page }) => {
-  await switchableFolderPicker(page, 'duplicate-preview-folder');
-  await page.goto('/');
-  await projectWithWords(page, 'Duplicate Preview', 'Words from this tab.');
-  await saveToFolder(page);
-  await addFolderDocument(page, 'duplicate-preview-folder', 'n_B2C3D4E5F6.md', 'First folder-only document.');
-  await addFolderDocument(page, 'duplicate-preview-folder', 'n_C3D4E5F6G7.md', 'Second folder-only document.');
+  await folderProject(page, 'duplicate-preview-folder', 'Duplicate Preview', 'Words from this tab.');
+  await writeFolderFile(page, 'duplicate-preview-folder', 'docs/n_B2C3D4E5F6.md', 'First folder-only document.');
+  await writeFolderFile(page, 'duplicate-preview-folder', 'docs/n_C3D4E5F6G7.md', 'Second folder-only document.');
 
   await page.getByRole('button', { name: 'Save to folder' }).click();
-  const question = page.getByRole('dialog').filter({ hasText: 'Some documents in this folder changed since Caotang last saved them' });
+  const question = changedQuestion(page);
   await expect(question).toBeVisible();
   await expect(question.getByRole('listitem')).toHaveCount(1);
   const first = question.getByRole('region', { name: 'Changes for a document this copy does not hold, file 1 of 2' });
@@ -387,18 +360,15 @@ test('folder-only documents with one generic label each receive an exact preview
 });
 
 test('large folder changes show only a bounded set of previews and explain omissions', async ({ page }) => {
-  await switchableFolderPicker(page, 'bounded-preview-folder');
-  await page.goto('/');
-  await projectWithWords(page, 'Bounded Preview', 'Words from this tab.');
-  await saveToFolder(page);
+  await folderProject(page, 'bounded-preview-folder', 'Bounded Preview', 'Words from this tab.');
   const idPrefix = 'ABCDEFGHJKMNPQRSTUVWXYZ';
   for (let index = 0; index < 14; index += 1) {
     const id = `n_${idPrefix[index]}234567890`;
-    await addFolderDocument(page, 'bounded-preview-folder', `${id}.md`, `Folder-only document ${index}.`);
+    await writeFolderFile(page, 'bounded-preview-folder', `docs/${id}.md`, `Folder-only document ${index}.`);
   }
 
   await page.getByRole('button', { name: 'Save to folder' }).click();
-  const question = page.getByRole('dialog').filter({ hasText: 'Some documents in this folder changed since Caotang last saved them' });
+  const question = changedQuestion(page);
   await expect(question).toBeVisible();
   await expect(question.getByRole('region')).toHaveCount(12);
   await expect(question).toContainText('Detailed comparisons for 2 more files are not shown to keep the question manageable.');
@@ -406,30 +376,24 @@ test('large folder changes show only a bounded set of previews and explain omiss
 });
 
 test('“Save over them” keeps the folder’s version in .caotang-backup, and the status line says where', async ({ page }) => {
-  await switchableFolderPicker(page, 'kept-docs-folder');
-  await page.goto('/');
-  await projectWithWords(page, 'Kept Docs', 'Words from this tab.');
-  await saveToFolder(page);
+  await folderProject(page, 'kept-docs-folder', 'Kept Docs', 'Words from this tab.');
   // A save that asks nothing keeps nothing.
-  expect(await backupText(page, 'kept-docs-folder')).toBe('');
+  expect(await folderText(page, 'kept-docs-folder', '.caotang-backup')).toBe('');
 
   await editFolderDocument(page, 'kept-docs-folder', 'Words from this tab.', 'Words from another program.');
   await page.getByRole('textbox', { name: 'Document text' }).fill('Words from this tab, edited.');
   await waitForSaved(page);
   await page.getByRole('button', { name: 'Save to folder' }).click();
-  const question = page.getByRole('dialog').filter({ hasText: 'Some documents in this folder changed since Caotang last saved them' });
+  const question = changedQuestion(page);
   await question.getByRole('button', { name: 'Save over them' }).click();
-  const saved = page.getByRole('status').filter({ hasText: new RegExp(`Saved the project to the folder “${writerText('kept-docs-folder')}`) });
+  const saved = savedStatus(page, 'kept-docs-folder');
   await expect(saved).toContainText(/What it replaced is kept in \.caotang-backup\/\d{4}-\d{2}-\d{2}T[\d-]+Z\./);
-  await expect.poll(() => folderDocuments(page, 'kept-docs-folder')).toContain('Words from this tab, edited.');
-  expect(await backupText(page, 'kept-docs-folder')).toContain('Words from another program.');
+  await expect.poll(() => folderText(page, 'kept-docs-folder')).toContain('Words from this tab, edited.');
+  expect(await folderText(page, 'kept-docs-folder', '.caotang-backup')).toContain('Words from another program.');
 });
 
 test('a document another program changes while the save writes is named after the save, in words that say the save was written', async ({ page }) => {
-  await switchableFolderPicker(page, 'raced-docs-folder');
-  await page.goto('/');
-  await projectWithWords(page, 'Raced Docs', 'Words from this tab.');
-  await saveToFolder(page);
+  await folderProject(page, 'raced-docs-folder', 'Raced Docs', 'Words from this tab.');
   await page.getByRole('textbox', { name: 'Document text' }).fill('Words from this tab, edited.');
   await waitForSaved(page);
 
@@ -459,19 +423,16 @@ test('a document another program changes while the save writes is named after th
     };
   }, 'raced-docs-folder');
   await page.getByRole('button', { name: 'Save to folder' }).click();
-  const question = page.getByRole('dialog').filter({ hasText: 'Some documents in this folder changed since Caotang last saved them' });
+  const question = changedQuestion(page);
   await expect(question).toContainText('Another program changed these files in the folder while Caotang was saving. The save was written, and the folder now holds that program’s version of them:');
   await expect(question.getByRole('listitem')).toContainText(['The Landing']);
-  expect(await folderDocuments(page, 'raced-docs-folder')).toContain('Words from another program.');
+  expect(await folderText(page, 'raced-docs-folder')).toContain('Words from another program.');
 });
 
 test('a folder holding another project asks with the owner’s words and three choices, and “Save over it” writes this one there', async ({ page }) => {
-  await switchableFolderPicker(page, 'shared-folder');
-  await page.goto('/');
-  await projectWithWords(page, 'First Book', 'Words of the first book.');
-  await saveToFolder(page);
+  await folderProject(page, 'shared-folder', 'First Book', 'Words of the first book.');
   // A second, separate project is saved to the folder the first one is in.
-  await projectWithWords(page, 'Second Book', 'Words of the second book.');
+  await projectWithScene(page, 'Second Book', 'The Landing', 'Words of the second book.');
   await page.getByRole('button', { name: 'Save to folder' }).click();
   const question = page.getByRole('dialog').filter({ hasText: 'This folder already holds another project' });
   await expect(question).toBeVisible();
@@ -483,41 +444,35 @@ test('a folder holding another project asks with the owner’s words and three c
 
   // "Save over it" goes through the folder save: the folder holds the second project, and the first one's caotang.json is the backup.
   await question.getByRole('button', { name: 'Save over it' }).click();
-  await expect(page.getByRole('status').filter({ hasText: new RegExp(`Saved the project to the folder “${writerText('shared-folder')}`) })).toBeVisible();
+  await expect(savedStatus(page, 'shared-folder')).toBeVisible();
   expect(await readFolderFile(page, 'shared-folder', 'caotang.json')).toContain('Second Book');
   expect(await readFolderFile(page, 'shared-folder', 'caotang.json.bak.1')).toContain('First Book');
-  expect(await folderDocuments(page, 'shared-folder')).toContain('Words of the second book.');
+  expect(await folderText(page, 'shared-folder')).toContain('Words of the second book.');
 });
 
 test('this project’s own folder after a reload is not another project: the save goes straight in', async ({ page }) => {
-  await switchableFolderPicker(page, 'own-folder');
-  await page.goto('/');
-  await projectWithWords(page, 'Own Folder', 'Words before the reload.');
-  await saveToFolder(page);
+  await folderProject(page, 'own-folder', 'Own Folder', 'Words before the reload.');
   // After a reload this tab holds no copy of the folder, but the folder is as Caotang last left it, so nothing needs asking.
   await page.reload();
-  await page.getByRole('button', { name: 'Open', exact: true }).first().click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await openFirstProject(page);
   await page.getByRole('treeitem', { name: /The Landing/ }).getByText('The Landing').click();
   await page.getByRole('textbox', { name: 'Document text' }).fill('Words after the reload.');
   await waitForSaved(page);
   await saveToFolder(page);
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect.poll(() => folderDocuments(page, 'own-folder')).toContain('Words after the reload.');
+  await expect.poll(() => folderText(page, 'own-folder')).toContain('Words after the reload.');
 });
 
 test('this project’s earlier save in a folder Caotang has no record of asks in words that name this project', async ({ page }) => {
-  await switchableFolderPicker(page, 'older-folder');
-  await page.goto('/');
-  await projectWithWords(page, 'Earlier Save', 'Words in the older folder.');
+  await folderPicker(page, 'older-folder');
+  await projectWithScene(page, 'Earlier Save', 'The Landing', 'Words in the older folder.');
   await saveToFolder(page, 'older-folder');
   // The project is then saved to a new, empty folder, which is the one Caotang keeps a record of. The reload waits for that save to say
   // it finished: a reload part way through it leaves the record naming the older folder, and the save below then goes straight in.
   await pickFolder(page, 'newer-folder');
   await saveToFolder(page, 'newer-folder');
   await page.reload();
-  await page.getByRole('button', { name: 'Open', exact: true }).first().click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await openFirstProject(page);
   await pickFolder(page, 'older-folder');
   await page.getByRole('button', { name: 'Save to folder' }).click();
   const question = page.getByRole('dialog').filter({ hasText: 'This folder holds an earlier save of this project' });
@@ -528,7 +483,7 @@ test('this project’s earlier save in a folder Caotang has no record of asks in
   );
   expect(await buttonLabels(question)).toEqual(['Cancel', 'Save as a new folder…', 'Save over it']);
   await question.getByRole('button', { name: 'Save over it' }).click();
-  await expect(page.getByRole('status').filter({ hasText: new RegExp(`Saved the project to the folder “${writerText('older-folder')}`) })).toBeVisible();
+  await expect(savedStatus(page, 'older-folder')).toBeVisible();
 });
 
 /**
@@ -566,10 +521,7 @@ const ordinaryProfile = test.extend<{ page: Page }>({
 
 // Linking a copy to its folder.
 ordinaryProfile('a project remembers its folder: Reopen folder opens it in one click, and a folder that differs asks which version to keep', async ({ page }) => {
-  await standInFolderPicker(page, 'remembered-folder');
-  await page.goto('/');
-  await projectWithWords(page, 'Remembered', 'Words in both places.');
-  await saveToFolder(page);
+  await folderProject(page, 'remembered-folder', 'Remembered', 'Words in both places.');
 
   // The same book in the folder and in this browser: one click opens it as the folder's own project, with no copy made.
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
@@ -581,7 +533,7 @@ ordinaryProfile('a project remembers its folder: Reopen folder opens it in one c
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await editFolderDocument(page, 'remembered-folder', 'Words in both places.', 'Words the folder holds.');
   await page.getByRole('button', { name: 'Reopen folder of Remembered' }).click();
-  const question = page.getByRole('dialog').filter({ hasText: new RegExp(`The folder holds a different version of “${writerText('Remembered')}”`) });
+  const question = differentVersion(page, 'Remembered');
   await expect(question).toBeVisible();
   expect(await buttonLabels(question)).toEqual([
     'Cancel',
@@ -592,26 +544,23 @@ ordinaryProfile('a project remembers its folder: Reopen folder opens it in one c
 
   // Keeping this browser's version opens it and saves it to the folder, through the changed-documents question.
   await question.getByRole('button', { name: 'Keep this browser’s version and save it to the folder' }).click();
-  const changed = page.getByRole('dialog').filter({ hasText: 'Some documents in this folder changed since Caotang last saved them' });
+  const changed = changedQuestion(page);
   await expect(changed).toBeVisible();
   await expect(changed.getByRole('listitem')).toContainText(['The Landing']);
-  expect(await folderDocuments(page, 'remembered-folder')).toContain('Words the folder holds.');
+  expect(await folderText(page, 'remembered-folder')).toContain('Words the folder holds.');
   await changed.getByRole('button', { name: 'Save over them' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved the project to the folder' })).toBeVisible();
-  await expect.poll(() => folderDocuments(page, 'remembered-folder')).toContain('Words in both places.');
+  await expect(savedStatus(page)).toBeVisible();
+  await expect.poll(() => folderText(page, 'remembered-folder')).toContain('Words in both places.');
 });
 
 ordinaryProfile('a folder that differs can be taken as it is, or opened as a separate copy with the copy notice', async ({ page }) => {
-  await standInFolderPicker(page, 'differs-folder');
-  await page.goto('/');
-  await projectWithWords(page, 'Differs', 'Words this browser holds.');
-  await saveToFolder(page);
+  await folderProject(page, 'differs-folder', 'Differs', 'Words this browser holds.');
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
   await editFolderDocument(page, 'differs-folder', 'Words this browser holds.', 'Words the folder has now.');
 
   // "Open as a separate copy" is the open as it was before the question: a copy with its own id, and the notice that says so.
   await page.getByRole('button', { name: 'Reopen folder of Differs' }).click();
-  const question = page.getByRole('dialog').filter({ hasText: new RegExp(`The folder holds a different version of “${writerText('Differs')}”`) });
+  const question = differentVersion(page, 'Differs');
   await question.getByRole('button', { name: 'Open as a separate copy' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'the folder opened as a separate copy' })).toBeVisible();
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
@@ -619,42 +568,33 @@ ordinaryProfile('a folder that differs can be taken as it is, or opened as a sep
 
   // "Use the folder's version" puts the folder's text in this browser's project, under its own name, and opens it.
   await page.getByRole('button', { name: 'Reopen folder of Differs' }).first().click();
-  await page
-    .getByRole('dialog')
-    .filter({ hasText: new RegExp(`The folder holds a different version of “${writerText('Differs')}”`) })
-    .getByRole('button', { name: 'Use the folder’s version' })
-    .click();
+  await differentVersion(page, 'Differs').getByRole('button', { name: 'Use the folder’s version' }).click();
   await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
   await binderTitle(page, 'The Landing').click();
   await expect(page.getByRole('textbox', { name: 'Document text' })).toHaveText('Words the folder has now.');
 });
 
 test('the writing history a folder holds comes back when the project is opened from it after it was removed from this browser', async ({ page }) => {
-  await standInFolderPicker(page, 'history-folder');
-  await page.goto('/');
+  await folderPicker(page, 'history-folder');
   // A daily target, so the words of a sitting are counted on the session line the workspace shows.
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Writing' }).click();
+  const settings = await openSettings(page, { goto: true, tab: 'writing' });
   await settings.getByLabel('Daily target, in words (0 for none)').fill('300');
   await settings.getByRole('button', { name: 'Save writing settings' }).click();
   await expect(settings.getByText(/Saved\. The save delay/)).toBeVisible();
-  await settings.getByRole('button', { name: 'Close' }).click();
+  await closeSettings(settings);
 
-  await projectWithWords(page, 'History Folder', 'one two three four five six seven');
+  await projectWithScene(page, 'History Folder', 'The Landing', 'one two three four five six seven');
   await expect(page.getByTestId('session-target')).toContainText('7 / 300 words today');
 
   // Leaving the project ends the sitting, and its line goes into the store's log. Opened again, it is saved to the folder with that line.
   await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await page.getByRole('button', { name: 'Open', exact: true }).first().click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await openFirstProject(page);
   await saveToFolder(page);
   await expect.poll(() => readFolderFile(page, 'history-folder', 'sessions.jsonl')).toContain('"wordsWritten":7');
 
   // The project leaves this browser, with its log. Opening the folder brings the folder's history back into the browser's copy.
   await removeFromBrowser(page, 'History Folder');
-  await page.getByRole('button', { name: 'Open a folder…' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await openFolder(page);
   await binderTitle(page, 'The Landing').click();
   await expect(page.getByTestId('session-target')).toContainText('7 / 300 words today');
   await expect(page.getByRole('textbox', { name: 'Document text' })).toHaveText('one two three four five six seven');

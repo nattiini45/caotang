@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, bodyOf, createProject, idOf, projectIdOf, waitForSaved } from './support.js';
+import { binderTitle, bodyOf, idOf, projectIdOf, projectWithScene, waitForSaved } from './support.js';
 
 /**
  * Typing is not lost to a reload (pending-journal.ts, editor-engine §9). The words typed in the last moment are kept in the browser's
@@ -27,13 +27,6 @@ async function refuseStore(page: Page, on: boolean): Promise<void> {
   }, on);
 }
 
-async function chapterWithScene(page: Page, scene: string): Promise<void> {
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-  await page.keyboard.press('Enter');
-}
-
 async function reopen(page: Page, name: string, scene: string): Promise<void> {
   const row = page.getByRole('listitem').filter({ hasText: name });
   await expect(row).toBeVisible({ timeout: 20_000 });
@@ -42,8 +35,7 @@ async function reopen(page: Page, name: string, scene: string): Promise<void> {
 }
 
 test('text typed and then reloaded within a moment is there after the reload', async ({ page }) => {
-  await createProject(page, 'Quick Reload');
-  await chapterWithScene(page, 'Opening');
+  await projectWithScene(page, 'Quick Reload', 'Opening');
   await waitForSaved(page);
   const surface = page.getByRole('textbox', { name: 'Document text' });
   await surface.click();
@@ -56,10 +48,7 @@ test('text typed and then reloaded within a moment is there after the reload', a
 });
 
 test('text the store never got is kept in the browser at the reload, saved when the project opens, and said', async ({ page }) => {
-  await createProject(page, 'Journal Book');
-  await chapterWithScene(page, 'Opening');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('Saved before the trouble.');
-  await waitForSaved(page);
+  await projectWithScene(page, 'Journal Book', 'Opening', 'Saved before the trouble.');
   const projectId = await projectIdOf(page);
 
   // From here every store write fails, so the typing below can reach only the browser's storage.
@@ -84,10 +73,7 @@ test('text the store never got is kept in the browser at the reload, saved when 
 });
 
 test('text the store has moved past is offered back as a new document, and not written over the newer text', async ({ page }) => {
-  await createProject(page, 'Moved Past');
-  await chapterWithScene(page, 'Opening');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The newer text another tab saved.');
-  await waitForSaved(page);
+  await projectWithScene(page, 'Moved Past', 'Opening', 'The newer text another tab saved.');
   const projectId = await projectIdOf(page);
   const scene = await idOf(page, 'Opening');
 

@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './test.js';
 import type * as SessionModule from '../apps/desktop/src/app/session.js';
-import { createProject, waitForSaved, chooseInterfaceLanguage} from './support.js';
+import { chooseInterfaceLanguage, createProject, openSettings, waitForSaved } from './support.js';
 
 async function holdOpening(page: Page): Promise<void> {
   await page.evaluate(async () => {
@@ -41,11 +41,12 @@ async function expectOpeningInViewport(page: Page, button: Locator): Promise<voi
   await expect(page.getByRole('status').filter({ hasText: /Opening the project|Projekt wird geöffnet/ })).toHaveClass('visually-hidden');
 }
 
-for (const shell of ['classic', 'modern'] as const) {
+for (const shell of ['classic', 'modern'] as const) test.describe(() => {
+  test.use({ shell });
+
   test(`${shell}: a rejected close settle reports the failure and lets another tab open the project`, { tag: shell === 'modern' ? '@modern' : [] }, async ({ page, context }) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.addInitScript((value) => localStorage.setItem('caotang.interface', value), shell);
     await createProject(page, 'A released project');
     await waitForSaved(page);
     await page.evaluate(async () => {
@@ -76,7 +77,7 @@ for (const shell of ['classic', 'modern'] as const) {
       await other.close();
     }
   });
-}
+});
 
 test('demo opening keeps one intent and blocks competing project actions', async ({ page }) => {
   await page.goto('/');
@@ -100,14 +101,12 @@ test('demo opening keeps one intent and blocks competing project actions', async
 for (const shell of ['classic', 'modern'] as const) {
   for (const locale of ['en', 'de'] as const) {
     test.describe(`${shell} ${locale}: opening feedback at 390 px`, () => {
-      test.use({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+      test.use({ shell, viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
       test.beforeEach(async ({ page }) => {
-        await page.addInitScript((value) => localStorage.setItem('caotang.interface', value), shell);
         await page.goto('/');
         await expect(page.locator('.home')).toHaveAttribute('data-state', 'idle');
         if (locale === 'de') {
-          await page.getByTestId('open-settings').click();
-          await page.getByTestId('settings').locator('[data-section="appearance"]').click();
+          await openSettings(page, { via: 'testid', tab: 'appearance' });
           await chooseInterfaceLanguage(page, page, 'de');
           await expect(page.locator('html')).toHaveAttribute('lang', 'de');
           await page.keyboard.press('Escape');

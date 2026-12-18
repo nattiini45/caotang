@@ -1,16 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bodyOf, traceNames, treeOf, waitForSaved } from './support.js';
+import { bodyOf, openSample, openSettings, traceNames, treeOf, waitForSaved } from './support.js';
 
-async function openHooks(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByTestId('settings').getByRole('button', { name: 'Hooks', exact: true }).click();
-}
-
+/** Opens the sample project and Settings › Hooks. */
 async function sample(page: Page): Promise<void> {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Check for continuity problems', exact: true }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
-  await openHooks(page);
+  await openSample(page);
+  await openSettings(page, { tab: 'hooks' });
 }
 
 async function newPattern(page: Page): Promise<void> {
@@ -22,8 +16,7 @@ async function newPattern(page: Page): Promise<void> {
 }
 
 test('Hooks is project-only and explains how to begin without a project', async ({ page }) => {
-  await page.goto('/');
-  await openHooks(page);
+  await openSettings(page, { goto: true, tab: 'hooks' });
   await expect(page.getByText('Open a project to manage its hooks.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add hook', exact: true })).toHaveCount(0);
 });
@@ -91,7 +84,7 @@ test('create, edit, toggle, test and delete a project hook without a provider or
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.reload();
   await page.getByRole('button', { name: 'Open', exact: true }).click();
-  await openHooks(page);
+  await openSettings(page, { tab: 'hooks' });
   await expect(row.getByRole('checkbox')).toBeChecked();
   await row.getByRole('button', { name: /Edit/ }).click();
   await expect(panel.getByLabel('When the check fails')).toHaveValue('block');

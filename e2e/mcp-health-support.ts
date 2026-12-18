@@ -1,5 +1,6 @@
-import { chooseInterfaceLanguage } from './support.js';
 import { expect, type Page } from '@playwright/test';
+
+import { chooseInterfaceLanguage, openSettings } from './support.js';
 
 export async function openHealthCard(page: Page, locale: 'en' | 'de', shell: 'classic' | 'modern' = 'classic') {
   let release!: () => void;
@@ -9,9 +10,7 @@ export async function openHealthCard(page: Page, locale: 'en' | 'de', shell: 'cl
     await route.abort('failed');
   });
   await page.addInitScript((chosen) => { localStorage.setItem('caotang.interface', chosen); }, shell);
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
+  const settings = await openSettings(page, { goto: true });
   if (locale === 'de') {
     await settings.locator('[data-section="appearance"]').click();
     await chooseInterfaceLanguage(page, settings, 'de');

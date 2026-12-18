@@ -11,7 +11,20 @@ import { createGoalScene } from './goal-scene-flow.js';
 import { searchWhileTyping } from './text-search-flow.js';
 import { scanStartupCancellation } from './harness-worker-flow.js';
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
-import { binderTitle, createProject, firstChapter, waitForSaved, chooseInterfaceLanguage, showInkSource } from './support.js';
+import {
+  binderMenu,
+  binderTitle,
+  chooseInterfaceLanguage,
+  closeSettings,
+  compile,
+  createProject,
+  firstChapter,
+  newScene,
+  openSettings,
+  reopenProject,
+  showInkSource,
+  waitForSaved,
+} from './support.js';
 
 /**
  * The production build, smoke-tested. This spec runs only in the `production-preview` project (playwright.config.ts), against
@@ -89,6 +102,12 @@ async function violations(page: Page): Promise<string[]> {
   return page.evaluate(() => window.__cspViolations ?? ['the violation listener was not installed']);
 }
 
+/** Nothing went wrong on the way: no problem `watchForProblems` collected, and no policy violation. */
+async function expectClean(page: Page, problems: readonly string[]): Promise<void> {
+  expect(problems).toEqual([]);
+  expect(await violations(page)).toEqual([]);
+}
+
 test('a source PDF extracts in the built lazy Worker under the production CSP', async ({ page }) => {
   const problems = await watchForProblems(page);
   await page.goto('/');
@@ -120,8 +139,7 @@ test('a source PDF extracts in the built lazy Worker under the production CSP', 
     metadata: { title: 'A Study', authors: ['Jane Doe', 'John Roe'], year: 2020 },
     lines: ['The first line of the page.', 'The second, with a hy-', 'phenated break.'],
   });
-  expect(problems).toEqual([]);
-  expect(await violations(page)).toEqual([]);
+  await expectClean(page, problems);
 });
 
 test('a web-page zip imports in a lazy same-origin Worker under the production CSP', async ({ page }) => {
@@ -148,8 +166,7 @@ test('a web-page zip imports in a lazy same-origin Worker under the production C
   await expect(dialog).toBeHidden();
   await expect(page.getByText('Imported 2 documents in 2 folders from production.zip.', { exact: true })).toBeVisible();
   await waitForSaved(page);
-  expect(await violations(page)).toEqual([]);
-  expect(problems).toEqual([]);
+  await expectClean(page, problems);
 });
 
 test('the goal form and its saved no-turn result work under the production CSP', async ({ page }) => {
@@ -172,21 +189,14 @@ test('the goal form and its saved no-turn result work under the production CSP',
   await expect(page.getByTestId('goal-independent-review')).not.toContainText('Iteration 0');
   await expect(progress.getByRole('cell', { name: /Passed/ })).toBeVisible();
   await expect(page.getByRole('combobox', { name: 'Intent', exact: true })).toHaveValue('Keep the ordinary draft.');
-  expect(problems).toEqual([]);
-  expect(await violations(page)).toEqual([]);
+  await expectClean(page, problems);
 });
 
-/** Compiles the manuscript in the given format and returns the downloaded file's name. */
-async function compile(page: Page, format: RegExp): Promise<string> {
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export' });
-  await dialog.getByRole('radio', { name: format }).check();
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    dialog.getByRole('button', { name: 'Compile', exact: true }).click(),
-  ]);
-  await expect(dialog).toHaveCount(0);
-  return download.suggestedFilename();
+/** Compiles the manuscript in the given format and returns the downloaded file's name, once the dialog has closed. */
+async function compiledName(page: Page, format: RegExp): Promise<string> {
+  const file = await compile(page, { format });
+  await expect(file.dialog).toHaveCount(0);
+  return file.name;
 }
 
 test('the built app opens on the projects screen with no console errors and no failed requests', async ({ page }) => {
@@ -194,8 +204,7 @@ test('the built app opens on the projects screen with no console errors and no f
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Caotang', level: 1 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'No projects here yet' })).toBeVisible();
-  expect(problems).toEqual([]);
-  expect(await violations(page)).toEqual([]);
+  await expectClean(page, problems);
 });
 
 /**
@@ -214,8 +223,7 @@ test('the built app renders the transform witness in English, and a `?pseudo=1` 
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'No projects here yet' })).toBeVisible();
   expect(chunks().filter((name) => name.toLowerCase().includes('pseudo'))).toEqual([]);
-  expect(problems).toEqual([]);
-  expect(await violations(page)).toEqual([]);
+  await expectClean(page, problems);
 
   // The build's output, not just its behaviour: no pseudo catalogue file, and neither pseudo rendering
   // of the witness (the accented padded one, with the RTL override marks) is in any shipped script.
@@ -236,10 +244,7 @@ test('the built app renders the transform witness in English, and a `?pseudo=1` 
 test('the built app lazy-loads German under its policy and restores the saved choice after a reload', async ({ page }) => {
   const problems = await watchForProblems(page);
   const chunks = watchChunks(page);
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Appearance', exact: true }).click();
+  const settings = await openSettings(page, { goto: true, tab: 'appearance' });
   await chooseInterfaceLanguage(page, settings, 'de');
   await expect(settings.locator('input[name="interface-language"][value="de"]')).toBeChecked();
   await expect(settings.locator('h2')).toHaveText('Einstellungen');
@@ -250,15 +255,12 @@ test('the built app lazy-loads German under its policy and restores the saved ch
     'https://github.com/nattiini45/caotang/blob/main/docs/i18n/de/USER-GUIDE.md#einstellungen',
   );
   expect(chunks()).toContain('messages');
-  expect(problems).toEqual([]);
-  expect(await violations(page)).toEqual([]);
+  await expectClean(page, problems);
 
   await page.reload();
-  await page.getByRole('button', { name: 'Einstellungen', exact: true }).click();
-  await expect(page.getByTestId('settings').locator('h2')).toHaveText('Einstellungen');
+  await expect((await openSettings(page, { lang: 'de' })).locator('h2')).toHaveText('Einstellungen');
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  expect(problems).toEqual([]);
-  expect(await violations(page)).toEqual([]);
+  await expectClean(page, problems);
 });
 
 test('a failed production German download changes nothing and choosing Deutsch again retries it', async ({ page }) => {
@@ -271,9 +273,7 @@ test('a failed production German download changes nothing and choosing Deutsch a
     aborted += 1;
     return route.abort('failed');
   });
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Appearance', exact: true }).click();
+  const settings = await openSettings(page, { tab: 'appearance' });
   const german = settings.locator('input[name="interface-language"][value="de"]');
   const system = settings.locator('input[name="interface-language"][value="system"]');
   const notice =
@@ -303,10 +303,7 @@ test('a failed production recovery download can be retried without reloading the
   ] }));
   await useFakeEndpoint(page);
   await createProject(page, 'Recovery Download Retry');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('Opening');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'Opening');
   await waitForSaved(page);
   await page.getByRole('button', { name: 'Agent', exact: true }).click();
   const urls: string[] = [];
@@ -315,13 +312,13 @@ test('a failed production recovery download can be retried without reloading the
     urls.push(route.request().url());
     return route.abort('failed');
   });
-  const intent = page.getByRole('combobox', { name: 'Intent' });
-  const send = page.getByRole('button', { name: 'Send', exact: true });
+  const approveNote = async (): Promise<void> => {
+    await page.getByRole('combobox', { name: 'Intent' }).fill('Add a note to Opening.');
+    await page.getByRole('button', { name: 'Send', exact: true }).click();
+    await page.locator('[data-testid="plan-card"].is-live').getByRole('button', { name: 'Approve plan', exact: true }).click();
+  };
   for (let attempt = 1; attempt <= 3; attempt += 1) {
-    await intent.fill('Add a note to Opening.');
-    await send.click();
-    const plan = page.locator('[data-testid="plan-card"].is-live');
-    await plan.getByRole('button', { name: 'Approve plan', exact: true }).click();
+    await approveNote();
     await expect.poll(() => urls.length).toBe(attempt);
     await expect(page.getByText(/The run’s restore point could not be saved/).last()).toBeVisible();
     await expect(page.getByTestId('checkpoint')).toHaveCount(0);
@@ -329,9 +326,7 @@ test('a failed production recovery download can be retried without reloading the
   }
   expect(new Set(urls).size).toBe(3);
   await page.unroute(recoveryRequest);
-  await intent.fill('Add a note to Opening.');
-  await send.click();
-  await page.locator('[data-testid="plan-card"].is-live').getByRole('button', { name: 'Approve plan', exact: true }).click();
+  await approveNote();
   await expect(page.getByTestId('checkpoint')).toBeVisible();
   await waitForSaved(page);
   expect(await violations(page)).toEqual([]);
@@ -360,8 +355,7 @@ test.describe('the interface', () => {
     await expect(page.getByRole('heading', { name: 'No projects here yet' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.dataset['shell'])).toBe('classic');
     expect(sheets).not.toContain('modern-shell');
-    expect(problems).toEqual([]);
-    expect(await violations(page)).toEqual([]);
+    await expectClean(page, problems);
   });
 });
 
@@ -373,25 +367,16 @@ test('the built app carries its Content-Security-Policy, unchanged', async ({ pa
 
 test('the built app opens Settings, and the MCP & tools section is in the build', async ({ page }) => {
   const problems = await watchForProblems(page);
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'MCP & tools' }).click();
+  const settings = await openSettings(page, { goto: true, tab: 'mcp' });
   await expect(settings.getByRole('heading', { name: 'MCP & tools' })).toBeVisible();
-  expect(problems).toEqual([]);
-  expect(await violations(page)).toEqual([]);
+  await expectClean(page, problems);
 });
 
 test('the built app writes a scene, sets a cover, and compiles Word and EPUB with nothing refused by its policy', async ({ page }) => {
   test.setTimeout(90_000);
   const problems = await watchForProblems(page);
   await createProject(page, 'The Lighthouse Keeper');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The boat came in with the tide. Nobody was on it.');
-  await waitForSaved(page);
+  await newScene(page, 'The Landing', { text: 'The boat came in with the tide. Nobody was on it.' });
 
   await page.getByRole('button', { name: 'The Lighthouse Keeper' }).click();
   const panel = page.getByRole('dialog', { name: 'Project' });
@@ -401,14 +386,13 @@ test('the built app writes a scene, sets a cover, and compiles Word and EPUB wit
   await expect(panel).toHaveCount(0);
   await waitForSaved(page);
 
-  expect(await compile(page, /^Word \(\.docx\)/)).toMatch(/\.docx$/);
-  expect(await compile(page, /^EPUB \(\.epub\)/)).toMatch(/\.epub$/);
+  expect(await compiledName(page, /^Word \(\.docx\)/)).toMatch(/\.docx$/);
+  expect(await compiledName(page, /^EPUB \(\.epub\)/)).toMatch(/\.epub$/);
 
   await page.getByRole('button', { name: 'Agent', exact: true }).click();
   await expect(page.getByTestId('agent-provider')).toHaveText(/^Provider: \u2068?Demo \(no key\)\u2069?$/);
 
-  expect(problems).toEqual([]);
-  expect(await violations(page)).toEqual([]);
+  await expectClean(page, problems);
 });
 
 test('the first load leaves out Settings, the MCP SDK and the table import, and a project with no MCP server never fetches the SDK', async ({ page }) => {
@@ -421,20 +405,17 @@ test('the first load leaves out Settings, the MCP SDK and the table import, and 
   expect(chunks()).not.toContain('table-source');
 
   // Settings loads when it is opened; the MCP section is in it, and showing it contacts nothing and loads no SDK.
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'MCP & tools' }).click();
+  const settings = await openSettings(page, { tab: 'mcp' });
   await expect(settings.getByRole('heading', { name: 'MCP & tools' })).toBeVisible();
   expect(chunks()).toContain('Settings');
-  await settings.getByRole('button', { name: 'Close' }).click();
+  await closeSettings(settings);
 
   // Writing in a project, with no server configured, does not fetch it either.
   await createProject(page, 'No Servers');
   await page.getByRole('button', { name: 'Create Chapter 1' }).click();
   await waitForSaved(page);
   expect(chunks()).not.toContain('wire');
-  expect(problems).toEqual([]);
-  expect(await violations(page)).toEqual([]);
+  await expectClean(page, problems);
 });
 
 test('the agent harness and the exporter are fetched when first used, not with the project', async ({ page }) => {
@@ -442,17 +423,12 @@ test('the agent harness and the exporter are fetched when first used, not with t
   const problems = await watchForProblems(page);
   const chunks = watchChunks(page);
   await createProject(page, 'Lazy Heavy');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
-  await page.getByRole('textbox', { name: 'Document text' }).fill('The boat came in with the tide.');
-  await waitForSaved(page);
+  await newScene(page, 'The Landing', { text: 'The boat came in with the tide.' });
   // The editor, the binder and the rails are up and a scene is saved; the tool registry, the provider gateway's agent loop and the exporter are not.
   expect(chunks()).not.toContain('lazy-harness');
   expect(chunks()).not.toContain('exporter');
 
-  expect(await compile(page, /^Word \(\.docx\)/)).toMatch(/\.docx$/);
+  expect(await compiledName(page, /^Word \(\.docx\)/)).toMatch(/\.docx$/);
   expect(chunks()).toContain('exporter');
   expect(chunks()).not.toContain('lazy-harness');
 
@@ -462,17 +438,13 @@ test('the agent harness and the exporter are fetched when first used, not with t
   await field.fill('Check for continuity problems');
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect.poll(chunks).toContain('lazy-harness');
-  expect(problems).toEqual([]);
-  expect(await violations(page)).toEqual([]);
+  await expectClean(page, problems);
 });
 
 test('connecting a server loads the MCP SDK from the build, under the policy', async ({ page }) => {
   await watchForProblems(page);
   const chunks = watchChunks(page);
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'MCP & tools' }).click();
+  const settings = await openSettings(page, { goto: true, tab: 'mcp' });
   await settings.getByTestId('mcp-master').check();
   const form = settings.getByRole('form', { name: 'Add a server' });
   await form.getByLabel('Name').fill('Local tools');
@@ -510,8 +482,7 @@ test('the shared XML reader is a chunk of its own, fetched when a Final Draft fi
   await preview.getByRole('button', { name: 'Import 1 scene' }).click();
   await expect(page.getByText(/Imported 1 document in 1 folder from .*night\.fdx/)).toBeVisible();
   expect(chunks()).toContain('xml');
-  expect(problems).toEqual([]);
-  expect(await violations(page)).toEqual([]);
+  await expectClean(page, problems);
 });
 
 test('the Ink compiler is a chunk of its own: a project with no dialogue never fetches it, and one with a dialogue container loads it when it opens', async ({ page }) => {
@@ -523,9 +494,7 @@ test('the Ink compiler is a chunk of its own: a project with no dialogue never f
   expect(chunks()).not.toContain('ink-full');
 
   // A dialogue container loads it, from the build, under the policy, and the view then compiles the Ink.
-  await binderTitle(page, await firstChapter(page)).click({ button: 'right' });
-  await page.getByRole('menu', { name: 'Actions for Chapter 1' }).getByRole('menuitem', { name: 'New dialogue here' }).click();
-  await page.keyboard.press('Escape');
+  await binderMenu(page, await firstChapter(page), 'New dialogue here');
   await expect(page.getByRole('region', { name: 'Dialogue: Untitled dialogue' })).toBeVisible();
   expect(chunks()).toContain('ink-full');
   await showInkSource(page);
@@ -535,12 +504,9 @@ test('the Ink compiler is a chunk of its own: a project with no dialogue never f
 
   // Opening the project again fetches it before any container is chosen: the open waits for it.
   const reopened = watchChunks(page);
-  await page.reload();
-  await page.getByRole('listitem').filter({ hasText: 'Branching Tale' }).getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await reopenProject(page, 'Branching Tale');
   expect(reopened()).toContain('ink-full');
-  expect(problems).toEqual([]);
-  expect(await violations(page)).toEqual([]);
+  await expectClean(page, problems);
 });
 
 test('the comic page and its notes load only when a comic opens, under the policy', async ({ page }) => {
@@ -548,10 +514,7 @@ test('the comic page and its notes load only when a comic opens, under the polic
   const chunks = watchChunks(page);
   await createProject(page, 'Comic Room');
   expect(chunks()).not.toContain('ComicPageView');
-  const chapter = await firstChapter(page);
-  await binderTitle(page, chapter).click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'New comic here', exact: true }).click();
-  await page.keyboard.press('Escape');
+  await binderMenu(page, await firstChapter(page), 'New comic here');
   await page.getByRole('button', { name: 'Expand Untitled comic' }).click();
   await binderTitle(page, 'Page 1').click();
   await page.getByRole('radio', { name: 'Editor', exact: true }).click();
@@ -559,8 +522,7 @@ test('the comic page and its notes load only when a comic opens, under the polic
   await expect(note).toHaveText('This panel is empty. Drop, paste or choose a picture to add art.');
   await expect(note).toHaveCSS('display', 'grid');
   expect(chunks()).toContain('ComicPageView');
-  expect(problems).toEqual([]);
-  expect(await violations(page)).toEqual([]);
+  await expectClean(page, problems);
 });
 
 test('Settings that cannot be fetched say so with a way out, and the page stays usable', async ({ page }) => {
@@ -598,25 +560,16 @@ test('the built app compiles a Hindi screenplay PDF: fontkit 2.0.4 and the Devan
     if (/\.ttf$/i.test(name)) fonts.push(name.replace(/-[\w-]{8}(?=\.ttf)/, ''));
   });
   await createProject(page, 'Hindi Room');
-  const parent = await firstChapter(page);
-  await binderTitle(page, parent).click({ button: 'right' });
-  await page.getByRole('menu', { name: `Actions for ${parent}` }).getByRole('menuitem', { name: 'New screenplay scene here' }).click();
-  await page.keyboard.press('Escape');
+  await binderMenu(page, await firstChapter(page), 'New screenplay scene here');
   await page.getByRole('radio', { name: 'Source', exact: true }).click();
   await page.getByRole('textbox', { name: 'Fountain source' }).fill('INT. घर - NIGHT\n\nराम हिन्दी में क्षत्रिय श्रीमान् की बात करता है।\n\n@राम\nमैं हिन्दी बोलता हूँ।\n');
   await waitForSaved(page);
 
   await binderTitle(page, 'Untitled scene').click();
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export' });
-  await dialog.getByRole('radio', { name: /^Only “Untitled scene”/ }).check();
-  await dialog.getByRole('radio', { name: /^Screenplay PDF \(\.pdf\)/ }).check();
-  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Compile', exact: true }).click()]);
-  const pdf = readFileSync(await download.path(), 'latin1');
+  const pdf = (await compile(page, { part: /^Only “Untitled scene”/, format: /^Screenplay PDF \(\.pdf\)/ })).text('latin1');
 
   expect(pdf).toMatch(/\/BaseFont \/[A-Z]{6}\+NotoSansDevanagari-Regular/);
   expect(pdf).toContain('/ActualText <FEFF0939093F0928094D09260940>');
   expect([...new Set(fonts)]).toEqual(['NotoSansDevanagari-Regular.ttf']);
-  expect(problems).toEqual([]);
-  expect(await violations(page)).toEqual([]);
+  await expectClean(page, problems);
 });

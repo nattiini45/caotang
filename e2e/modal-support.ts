@@ -1,9 +1,16 @@
 import { expect, type Page } from '@playwright/test';
 import { ZIP_ENGINE } from '../packages/store/src/index.js';
 
+/** Opens the Skills dialog: from the More menu in Modern, from its own button in Classic. */
+export async function openSkills(page: Page, shell: 'classic' | 'modern'): Promise<void> {
+  if (shell === 'modern') {
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Skills', exact: true }).click();
+  } else await page.getByRole('button', { name: 'Skills', exact: true }).click();
+}
+
 export async function openSkillsReview(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'More', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Skills', exact: true }).click();
+  await openSkills(page, 'modern');
   await importSkillFixture(page);
   await page.getByRole('button', { name: 'Read and approve… close-third' }).click();
   await expect(page.getByRole('heading', { name: /Read.*close-third/ })).toBeVisible();

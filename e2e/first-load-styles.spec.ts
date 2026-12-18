@@ -1,14 +1,14 @@
 /**
  * The sheets the toolbar and the dialogs are styled by must be in the chunk that draws them (vite splits CSS per chunk). The project
- * panel, the Skills panel and the vocabulary editor used to be the only eager importers of `project-dialogs.css` and
- * `skills-dialog.css`; they now load on use, so the workspace keeps the first sheet in the entry and the agent panel keeps the second.
+ * panel, the Skills panel and the vocabulary editor load on use, so the workspace keeps `project-dialogs.css` in the entry and the
+ * agent panel keeps `skills-dialog.css`.
  * Without them the project's name paints as a browser default button, a dialog opens with no backdrop and the compile dialog's field
  * rows lose their grid — none of which a build failure would catch, so this spec reads the computed styles the first paint draws.
  */
 
 import { expect, test } from '@playwright/test';
 
-import { createProject, waitForSaved } from './support.js';
+import { createProject, openExport, waitForSaved } from './support.js';
 
 test('the project name and the dialogs the panels no longer load eagerly are still styled', async ({ page }) => {
   await createProject(page, 'Night Shift');
@@ -30,9 +30,7 @@ test('the project name and the dialogs the panels no longer load eagerly are sti
   await waitForSaved(page);
 
   // The compile dialog draws `.export-field` rows from the same sheet and imports no CSS of its own.
-  await page.getByRole('button', { name: 'Compile…', exact: true }).click();
-  const compile = page.getByRole('dialog', { name: 'Export' });
-  await expect(compile).toBeVisible();
+  const compile = await openExport(page);
   await expect(compile.locator('.export-field').first()).toHaveCSS('display', 'grid');
   await page.keyboard.press('Escape');
   await expect(compile).toBeHidden();
