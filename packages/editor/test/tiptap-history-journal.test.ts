@@ -14,7 +14,7 @@ import {
   type HistoryPort,
   type TiptapEditorInstance,
 } from '../src/tiptap/index.js';
-import { focusDom, mountInto, pressUndo, tiptapOf } from './tiptap-harness.js';
+import { mountInto, pressUndo, typeAtStart } from './tiptap-harness.js';
 
 /** What the app does with a journal: kept as text, read back as a new object. */
 const persisted = (journal: HistoryJournal | null): HistoryJournal => {
@@ -34,12 +34,6 @@ const portWith = (journal?: HistoryJournal): HistoryPort & { told: number } => {
   return port;
 };
 
-/** The writer types at the start of the scene: one Lane 1 transaction. */
-const typeAtStart = (instance: TiptapEditorInstance, text: string): void => {
-  instance.revealRange({ from: 0, to: 0 });
-  instance.insertAtSelection(text);
-};
-
 /** Destroys the editor and opens the same body again with the journal it kept (none, when it kept none): a reload. */
 const reload = async (instance: TiptapEditorInstance, journal: HistoryJournal | null) => {
   const body = instance.getContent();
@@ -48,6 +42,16 @@ const reload = async (instance: TiptapEditorInstance, journal: HistoryJournal | 
   const port = portWith(kept);
   const reopened = await mountInto(body, { history: port });
   return { instance: reopened.instance, host: reopened.host, port };
+};
+
+/** Types `A ` into `Hello.` and closes the editor, keeping its journal and body as the app does. */
+const typedAndClosed = async (): Promise<{ kept: HistoryJournal; body: string }> => {
+  const { instance } = await mountInto('Hello.\n');
+  typeAtStart(instance, 'A ');
+  const kept = persisted(instance.historyJournal());
+  const body = instance.getContent();
+  instance.destroy();
+  return { kept, body };
 };
 
 beforeEach(() => {
@@ -142,10 +146,7 @@ describe('undo survives a reload (§7)', () => {
 
 describe('a journal that cannot be trusted leaves an empty history', () => {
   it('a body that differs from the one the journal replays to discards it, and the app is told so it can drop the record', async () => {
-    const { instance } = await mountInto('Hello.\n');
-    typeAtStart(instance, 'A ');
-    const kept = persisted(instance.historyJournal());
-    instance.destroy();
+    const { kept } = await typedAndClosed();
 
     const port = portWith(kept);
     // The stored body changed outside this tab: the journal's steps no longer lead to it.
@@ -159,11 +160,7 @@ describe('a journal that cannot be trusted leaves an empty history', () => {
   });
 
   it('a journal of another version, or made on another schema, is discarded', async () => {
-    const { instance } = await mountInto('Hello.\n');
-    typeAtStart(instance, 'A ');
-    const kept = persisted(instance.historyJournal());
-    const body = instance.getContent();
-    instance.destroy();
+    const { kept, body } = await typedAndClosed();
 
     for (const changed of [
       { ...kept, version: HISTORY_JOURNAL_VERSION + 1 },
@@ -176,11 +173,7 @@ describe('a journal that cannot be trusted leaves an empty history', () => {
   });
 
   it('a step that does not apply discards the journal, and an unreadable step throws nothing', async () => {
-    const { instance } = await mountInto('Hello.\n');
-    typeAtStart(instance, 'A ');
-    const kept = persisted(instance.historyJournal());
-    const body = instance.getContent();
-    instance.destroy();
+    const { kept, body } = await typedAndClosed();
 
     const apart: HistoryJournal = { ...kept, entries: [{ kind: 'edit', steps: [{ stepType: 'replace', from: 900, to: 950 }], time: 1 }] };
     const nonsense: HistoryJournal = { ...kept, entries: [{ kind: 'edit', steps: [{ stepType: 'no-such-step' }], time: 1 }] };
@@ -237,8 +230,7 @@ describe('an agent apply starts a new ring (§7: Lane 2 never enters Lane 1)', (
 
 describe('the ring is bounded', () => {
   it('past its bound the oldest entries are folded into the base, and the history still rebuilds to the same document', async () => {
-    const { host, instance } = await mountInto('Hello.\n');
-    const editor = tiptapOf(focusDom(host));
+    const { instance, editor } = await mountInto('Hello.\n');
     const typed = HISTORY_MAX_ENTRIES + 100;
     for (let i = 0; i < typed; i += 1) {
       editor.view.dispatch(editor.state.tr.insertText('x', 1 + i));

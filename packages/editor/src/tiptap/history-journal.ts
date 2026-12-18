@@ -1,33 +1,16 @@
 /**
- * [editor-engine.md] §7 — **Lane 1 survives a reload**, rebuilt from a journal Caotang owns.
+ * [editor-engine.md] §7: **Lane 1 survives a reload**, rebuilt from a journal Caotang owns.
  *
- * `prosemirror-history` keeps its stack in a `Branch` that is not public API, and `@tiptap/extensions` wraps it, so serialising it would break on
- * any update of either. This module records the Lane 1 transactions instead, and rebuilds the history by *replaying* them through the public
- * API only: `Step.fromJSON`, `Transaction.setTime`, `undo` and `redo`. Replaying with each transaction's original `time` makes the library group
- * the events exactly as it did the first time (its 500 ms window reads `tr.time`).
+ * The library's history stack is not public API, so the Lane 1 transactions are recorded instead and *replayed* through the public API
+ * (`Step.fromJSON`, `setTime`, `undo`, `redo`); each transaction's original `time` makes the library group the events as it did.
  *
- * ## What is recorded
- *
- * A **ring** holds the document the ring started at (`base`) and, in order, what the writer did since:
- *
- * - `edit`: a user transaction's steps, its `time` and its IME `composition` id. Transactions a plugin appended to it are not recorded: the same
- *   plugins append them again when the edit is replayed.
- * - `undo` / `redo`: the writer's undo or redo. A replay runs the library's own commands, so the redo stack comes back as it was.
- *
- * A **Lane 2** transaction (an agent apply or a restore, `addToHistory: false`) and `resetUndoHistory` **start a new ring** at the document they
- * leave behind. That matches the rules the editor already keeps: agent edits never enter Lane 1, and a reset empties it (`undo-scope.ts`).
- *
- * ## What is checked before the history is trusted
- *
- * A journal rebuilds only when its `version` and `schema` signature are this build's, every step applies, and the document the replay ends at
- * serializes to the text the editor was opened with. Any other outcome throws the journal away and the editor starts with an empty history:
- * a wrong document is never risked for the sake of undo.
- *
- * ## Bounds
- *
- * The ring holds at most {@link HISTORY_MAX_ENTRIES} entries. Past that the oldest quarter is folded into `base` (the replay of those entries is
- * the new base), and the result is replayed and compared with the live document before it is kept; when the comparison fails the ring restarts
- * at the live document. The library keeps 100 events, so older entries only ever reach undo that the library itself would have dropped.
+ * - A **ring** holds its `base` document and, in order, `edit` entries (a user transaction's steps, time and IME composition; appended
+ *   transactions are re-made by the same plugins on replay) and the writer's `undo` / `redo`.
+ * - A Lane 2 transaction and an undo reset **start a new ring** at the document they leave.
+ * - A journal rebuilds only when its version and schema signature are this build's, every step applies, and the replay ends at the
+ *   opened body; otherwise the history starts empty, because a wrong document is never risked for the sake of undo.
+ * - Past {@link HISTORY_MAX_ENTRIES} the oldest quarter is folded into `base`, checked by replay against the live document; the library
+ *   keeps 100 events, so the folded entries are undo it would have dropped anyway.
  */
 import { redo, undo, undoDepth, isHistoryTransaction } from '@tiptap/pm/history';
 import type { Node as PmNode, Schema } from '@tiptap/pm/model';
@@ -80,11 +63,12 @@ export interface HistoryPort {
  * A signature of the schema: its node and mark names with their attribute names. A journal made on another one has steps this build cannot
  * read (for example once the schema gains marks), so it is discarded.
  */
-export const schemaSignature = (schema: Schema): string => {
-  const nodes = Object.entries(schema.nodes).map(([name, type]) => `${name}(${Object.keys(type.spec.attrs ?? {}).join('+')})`);
-  const marks = Object.entries(schema.marks).map(([name, type]) => `${name}(${Object.keys(type.spec.attrs ?? {}).join('+')})`);
-  return `${nodes.join(',')}|${marks.join(',')}`;
-};
+export const schemaSignature = (schema: Schema): string => `${signed(schema.nodes)}|${signed(schema.marks)}`;
+
+const signed = (types: Readonly<Record<string, { readonly spec: { readonly attrs?: object | undefined } }>>): string =>
+  Object.entries(types)
+    .map(([name, type]) => `${name}(${Object.keys(type.spec.attrs ?? {}).join('+')})`)
+    .join(',');
 
 /** What a replay tells the caller about each transaction it applied, so the caller can follow along (the undo scope does). */
 export type ReplayObserver = (transaction: Transaction, appended: readonly Transaction[]) => void;

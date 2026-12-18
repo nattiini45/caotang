@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { defineMachine } from '@caotang/machine';
 import { checkMachine } from '@caotang/machine/testing';
-import { editorSession, editorSessionMachine, stepEditorSession, type EditorSessionEvent } from '../src/tiptap/session.js';
+import { editorSession, editorSessionTable, stepEditorSession, type EditorSessionEvent } from '../src/tiptap/session.js';
+
+const editorSessionMachine = defineMachine(editorSessionTable, stepEditorSession);
 
 describe('the editor session', () => {
   const ready = editorSession('suggestions', false);

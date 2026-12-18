@@ -1,33 +1,10 @@
 /**
- * The live editor's schema is §3's schema — checked on the schema Tiptap builds, not
- * on the list of extensions that is supposed to build it.
+ * The live editor's schema is §3's schema, checked on the schema Tiptap builds from `caotangExtensions()` (with no element, so no
+ * DOM) against `caotangSchema`, field by field: names, mark rank, groups, content, flags and attributes, read from both sides.
  *
- * ## What is compared, and against what
- *
- * `caotangSchema` is the §3 transcription the save path reads (`spec-parity.test.ts`
- * already compares it to the spec file). This file builds a real `@tiptap/core`
- * editor from `caotangExtensions()` with no element, which is enough to construct the
- * schema without a DOM, and compares the two schemas field by field: node and mark
- * names, mark rank, group membership, content expressions, the inline and atom
- * flags, attribute names and whether each attribute has a default. The comparison
- * reads both schemas, so neither side's values are copied into this file.
- *
- * ## The one divergence that is asserted by name
- *
- * `bullet_list` and `ordered_list` carry the group `block list` on the live side
- * and `block` in §3.1. The extra `list` token is what `isList` in `@tiptap/core`
- * requires for the toggle-list commands, and `extensions.ts` explains why it stays.
- * The comparator accepts exactly that superset on exactly those two nodes, and
- * reports any other extra group, so a new divergence cannot hide behind the allowance.
- *
- * ## Controls, in the direction each can fail
- *
- * 1. The stock Tiptap names (`bulletList`, `listItem`) must be reported as not in
- *    §3.1, and §3.1's names as missing. A comparator that passed the stock set would
- *    pass anything.
- * 2. A link at Tiptap's default priority must be reported as a mark-order divergence,
- *    because mark rank is the one property that changes saved bytes and nothing
- *    else in the comparison would notice it.
+ * The one allowance is named: `bullet_list` and `ordered_list` may carry the extra group token `list`, which `isList` in
+ * `@tiptap/core` needs; any other extra group is reported. The controls: the stock Tiptap names must be reported, and a link at
+ * Tiptap's default priority must be reported as a mark-order divergence, since mark rank is what changes saved bytes.
  */
 import { Editor } from '@tiptap/core';
 import type { Schema } from '@tiptap/pm/model';
@@ -63,6 +40,9 @@ const tokens = (group: string | undefined): string[] => (group ?? '').split(' ')
 
 /** Whether an attribute spec carries an own `default`, which is what makes it optional. */
 const hasDefault = (spec: object): boolean => Object.prototype.hasOwnProperty.call(spec, 'default');
+
+/** An attribute spec's default, as JSON. */
+const defaultOf = (spec: object): string | undefined => JSON.stringify((spec as { default?: unknown }).default);
 
 /**
  * Every field the comparison reads, as a list of human-readable divergences. An
@@ -158,8 +138,8 @@ const attrDivergences = (
     const g = got[name]!;
     if (hasDefault(w) !== hasDefault(g)) {
       out.push(`${where}: attr ${name} ${hasDefault(g) ? 'has' : 'lacks'} a default, §3 says ${hasDefault(w) ? 'optional' : 'required'}`);
-    } else if (hasDefault(w) && JSON.stringify((w as { default?: unknown }).default) !== JSON.stringify((g as { default?: unknown }).default)) {
-      out.push(`${where}: attr ${name} default ${JSON.stringify((g as { default?: unknown }).default)} vs §3 ${JSON.stringify((w as { default?: unknown }).default)}`);
+    } else if (hasDefault(w) && defaultOf(w) !== defaultOf(g)) {
+      out.push(`${where}: attr ${name} default ${defaultOf(g)} vs §3 ${defaultOf(w)}`);
     }
   }
   for (const name of Object.keys(got)) if (!(name in want)) out.push(`${where}: attr ${name} not in §3`);
@@ -204,30 +184,15 @@ describe('the live Tiptap schema is §3’s schema', () => {
 
 describe('the focus extension set — what each entry is for', () => {
   it('mounts no character counter, because nothing reads one', () => {
-    // §10 named "CharacterCount (feeds §9)", and §9's counts are computed by
-    // the store's `countBody` over the body projection — one rule, pinned by
-    // `test/tiptap-adapter.test.ts` ("wordCount is the store's count of the
-    // body, not a second copy of its rule").
-    //
-    // CharacterCount was the **second** rule, and a different one: it counts
-    // the PM text, so it misses the body projection's blockquote marker that
-    // §9's pinned reading counts (`> quoted` → 2 words). Nothing ever read
-    // its storage, so the number on screen was `countBody`'s and the plugin's
-    // was discarded — while it recomputed both figures over the whole
-    // document on every transaction, on the hot path, for a value no one
-    // displayed.
-    //
-    // The claim is on the **mounted set**, not on a grep: an extension that is
-    // imported but not mounted costs nothing, and one that is mounted and read
-    // nowhere costs the transaction it runs on.
+    // §9's counts are the store's `countBody` over the body projection, pinned in `tiptap-adapter.test.ts`. CharacterCount was a
+    // second, different rule (it misses the blockquote marker §9 counts) that nobody read, recomputed on every transaction. The
+    // claim is on the mounted set: an extension that is mounted and read nowhere costs the transaction it runs on.
     const names = caotangExtensions({ role: 'focus' }).map((extension) => extension.name);
     expect(names).not.toContain('characterCount');
   });
 
   it('still mounts the extensions §10 does name, so the removal is not a shortcut', () => {
-    // The control for the assertion above: a set that mounted *nothing* would
-    // satisfy it. The interactive half of §10's list is named here so the
-    // removal of one entry cannot be a removal of several.
+    // The control for the assertion above: a set that mounted nothing would satisfy it.
     const names = caotangExtensions({ role: 'focus' }).map((extension) => extension.name);
     for (const expected of [
       'listKeymap',

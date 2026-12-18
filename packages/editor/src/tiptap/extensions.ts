@@ -1,85 +1,26 @@
 /**
- * [editor-engine.md] §10 — the v0.1 Tiptap extension set, aligned to §3's schema.
+ * [editor-engine.md] §10: the v0.1 Tiptap extension set, aligned to §3's schema.
  *
- * ## Why this is more than an import list
+ * `@tiptap/core` builds its schema from the extensions it is given, and the stock names (`bulletList`, `bold`, `codeBlock`, …) are
+ * not §3's, which the §3.3 handler table and `serialize` read. So each extension is renamed to §3's name and given §3's content,
+ * group, attributes and mark rank; `test/tiptap-schema.test.ts` compares the result with `caotangSchema`.
  *
- * §10 names the extensions that mount the editor, and §3 names the schema they
- * have to build. The two do not agree on spelling. `@tiptap/core` builds its
- * schema from whatever extensions it is given (`getSchemaByResolvedExtensions`),
- * and the stock names are `bulletList`, `listItem`, `bold`, `italic`, `codeBlock`,
- * `horizontalRule` and `hardBreak`. Every one of those names is read by the §3.3
- * handler table and by `serialize`, so an editor built from the stock set would
- * hand the save path a document it cannot write. `schema.ts` says the same thing
- * about StarterKit: it is not what builds this schema.
+ * - **Mark rank.** §3.2's order `em, strong, strike, code, link` decides whether nested marks save as `_**x**_` or `**_x_**`. The
+ *   list order below is that rank; `Link` defaults higher than the rest, so it is lowered.
+ * - **`link`** requires `href`, keeps an optional `title`, and is not inclusive. **`code`** excludes only itself and drops the
+ *   `code` flag (an undefined override would fall back to Tiptap's `'_'`). **`image`** is inline with `src`, `alt` and `title`.
+ *   **`list_item`** takes `block+` and the `listitem` group; **`ordered_list`** carries `start` only.
+ * - **The one kept divergence**: lists are in the groups `block list`, because `isList` in `@tiptap/core` looks for `list`; the
+ *   parity test asserts membership.
  *
- * So each extension below is renamed to §3's name and given §3's content
- * expression, group, attributes and mark rank. `test/tiptap-schema.test.ts`
- * compares the schema this set builds against `caotangSchema` and fails on the first
- * divergence, in the direction the contract gives: the code is wrong until the
- * spec says otherwise.
- *
- * ## The overrides, and the one divergence that is kept on purpose
- *
- * - **Mark rank.** §3.2's order is `em, strong, strike, code, link` and it is
- *   load-bearing: a text run carrying `em` and `strong` is nested in the order its
- *   marks sort into, so the rank decides whether a save writes `_**x**_` or
- *   `**_x_**`. Tiptap sorts extensions by `priority`, and `Link` defaults higher than
- *   everything else, so `Link` is lowered and the rest keep the order they are listed in.
- * - **`link`** takes §3.2's `href` as *required* (`isRequired`, so no default is
- *   written into the spec) and `title` as optional; Tiptap's own `target`, `rel`
- *   and `class` are rendering attributes this schema does not carry. It is not
- *   inclusive, so typing at the end of a link does not extend it.
- * - **`code`** excludes only itself, which is what ProseMirror does when a mark
- *   names no exclusions, and what §3.2 implies by saying nothing. Tiptap's code mark
- *   excludes every other mark, which would make `**`a`**` lose its strong on load,
- *   and it sets the mark's `code` flag, which §3 does not. The exclusion is written
- *   as `'code'` rather than left `undefined`: an undefined override falls back to
- *   the parent's `'_'` in `@tiptap/core`, which is the failure the parity test caught.
- * - **`image`** is inline with `src` required and only `alt` and `title` as
- *   attributes, where Tiptap defaults to a block with `width` and `height` too.
- * - **`list_item`** takes §3.1's content `block+` and its `listitem` group, where
- *   Tiptap requires a leading paragraph. Not defining, as §3.1 does not say so.
- * - **`ordered_list`** carries `start` only, not Tiptap's `type`.
- * - **`footnote_reference` / `footnote_definition`** (#270) have no stock Tiptap
- *   extension; `footnotes.ts` writes them to §3.1, and adds the behaviour (the
- *   canonical numbering, the chord, the tooltip) to the focus editor only.
- * - **The one kept divergence: the list group.** §3.1 says `block`. The live lists
- *   are `block list`, because `isList` in `@tiptap/core` decides whether a node is a
- *   list by looking for the group name `list`, and the toggle-list commands depend
- *   on that. The group is a superset that still contains `block`, so every content
- *   expression that says `block` still matches a list, and the parity test asserts
- *   membership rather than the string. The divergence is named where it is asserted.
- *
- * ## What is not in the schema, and why it is not a gap
- *
- * The interactive extensions — history, the list keymap, drop and gap cursors and
- * the placeholder — contribute behaviour and no node or mark. The read-only ghost
- * preview (§8) takes the same schema without them: it shares the document model,
- * not the keymap, and it has no undo lane for anything to enter.
- *
- * **And the one that is not here at all: the character count.** §10 named
- * "CharacterCount (feeds §9)", and nothing fed §9 from it. §9's counts are
- * computed by the store's `countBody` over the body projection — one rule, with
- * one implementation, which `test/tiptap-adapter.test.ts` pins ("wordCount is
- * the store's count of the body, not a second copy of its rule") and
- * `packages/store`'s own tests pin again.
- *
- * CharacterCount was the **second** rule and a different one: it counts the PM
- * text, so it misses the body projection's blockquote marker that §9's reading
- * counts (`> quoted` → 2 words). Its storage was never read, so the number on
- * screen was `countBody`'s and the plugin's was discarded — while it
- * recomputed both figures over the whole document on every transaction, on the
- * hot path, for a value nobody displayed. §10's parenthetical is the one line
- * of the spec this change leaves to be corrected.
- *
- * Node names in the list are §3.1's. Lane 1's history is `UndoRedo` from
- * `@tiptap/extensions` (extension name `undoRedo`), and its depth and coalescing
- * window are the library defaults, 100 steps and 500 ms, which §7 calls the engine
- * default.
+ * The interactive extensions add behaviour and no node or mark, so the ghost (§8) takes the shape alone. There is no character count:
+ * §9's counts are the store's `countBody` over the body projection, one rule with one implementation. Lane 1's history is `UndoRedo`
+ * with the library defaults, 100 steps and 500 ms, which §7 calls the engine default.
  */
 import { Extension } from '@tiptap/core';
 import type { Extensions } from '@tiptap/core';
 import { Plugin, PluginKey, Selection, TextSelection } from '@tiptap/pm/state';
+import type { PluginSpec } from '@tiptap/pm/state';
 import Blockquote from '@tiptap/extension-blockquote';
 import Bold from '@tiptap/extension-bold';
 import BulletList from '@tiptap/extension-bullet-list';
@@ -109,53 +50,50 @@ import { slashMenu } from './slash-menu.js';
 import { FootnoteBehaviour, footnoteNodes } from './footnotes.js';
 import type { FootnoteOrphan } from './footnotes.js';
 
+/** The meta an accept of review marks carries, so the update it causes is not mistaken for the writer's edit (§15). */
+export const REVIEW_ACCEPT = 'caotangReviewAccept';
+
 /** The marks a container may carry on its children when the review layer is on (editor-engine §15, the library's README). */
 const REVIEW_BLOCK_MARKS = 'insertion modification deletion';
 
 /** §3.1's list item name. Tiptap's list extensions look it up by option, not by name. */
 const LIST_ITEM = 'list_item';
 
+/** An attribute the document carries for the save path (source provenance) that is never rendered nor read from HTML. */
+const HIDDEN = { default: undefined, rendered: false, parseHTML: () => undefined };
+
 export { isAppLocalSource } from './local-source.js';
 
-/**
- * §10's paste policy (§10 names it as a v0.1 scope item). The transform runs on the HTML
- * before ProseMirror parses it, so no block or image the clipboard carries reaches the
- * schema. Only the focus document pastes, so the ghost does not carry it.
- */
-const CaotangPaste = Extension.create({
-  name: 'caotangPaste',
-  addProseMirrorPlugins() {
-    return [
-      new Plugin({
-        key: new PluginKey('caotangPaste'),
-        props: { transformPastedHTML: plainPasteHtml },
-      }),
-    ];
-  },
-});
+type PluginProps = NonNullable<PluginSpec<unknown>['props']>;
 
-const DocumentBoundaryKeys = Extension.create({
-  name: 'caotangDocumentBoundaryKeys',
-  addProseMirrorPlugins() {
-    return [new Plugin({
-      key: new PluginKey('caotangDocumentBoundaryKeys'),
-      props: {
-        handleKeyDown(view, event) {
-          if (event.isComposing || view.composing || !event.ctrlKey || event.metaKey || event.altKey) return false;
-          if (event.key !== 'Home' && event.key !== 'End') return false;
-          const { state } = view;
-          const boundary = event.key === 'Home' ? Selection.atStart(state.doc) : Selection.atEnd(state.doc);
-          const selection = event.shiftKey ? TextSelection.between(state.selection.$anchor, boundary.$head) : boundary;
-          const moved = !selection.eq(state.selection);
-          view.dispatch(state.tr.setSelection(selection).scrollIntoView());
-          // A transaction that leaves the model's selection where it was writes nothing to the DOM, and the DOM caret can
-          // still be where a native click put it while the library has not read that click yet. The handler has taken the
-          // command over, so it puts the DOM caret at the boundary itself rather than leaving the writer's key undone (#665).
-          if (!moved) view.focus();
-          return true;
-        },
-      },
-    })];
+/** A plugin that adds only props, keyed by `name`. */
+const propsPlugin = (name: string, props: PluginProps): Plugin => new Plugin({ key: new PluginKey(name), props });
+
+/** An extension that adds nothing but that plugin. */
+const propsExtension = (name: string, props: PluginProps): Extension =>
+  Extension.create({ name, addProseMirrorPlugins: () => [propsPlugin(name, props)] });
+
+/**
+ * §10's paste policy. The transform runs on the HTML before ProseMirror parses it, so no block or image the clipboard carries reaches
+ * the schema. Only the focus document pastes, so the ghost does not carry it.
+ */
+const CaotangPaste = propsExtension('caotangPaste', { transformPastedHTML: plainPasteHtml });
+
+/** Ctrl+Home and Ctrl+End (with Shift, extending the selection) go to the document's ends. */
+const DocumentBoundaryKeys = propsExtension('caotangDocumentBoundaryKeys', {
+  handleKeyDown(view, event) {
+    if (event.isComposing || view.composing || !event.ctrlKey || event.metaKey || event.altKey) return false;
+    if (event.key !== 'Home' && event.key !== 'End') return false;
+    const { state } = view;
+    const boundary = event.key === 'Home' ? Selection.atStart(state.doc) : Selection.atEnd(state.doc);
+    const selection = event.shiftKey ? TextSelection.between(state.selection.$anchor, boundary.$head) : boundary;
+    const moved = !selection.eq(state.selection);
+    view.dispatch(state.tr.setSelection(selection).scrollIntoView());
+    // A transaction that leaves the model's selection where it was writes nothing to the DOM, and the DOM caret can
+    // still be where a native click put it while the library has not read that click yet. The handler has taken the
+    // command over, so it puts the DOM caret at the boundary itself rather than leaving the writer's key undone (#665).
+    if (!moved) view.focus();
+    return true;
   },
 });
 
@@ -171,17 +109,14 @@ const CaotangPictures = (controller: PictureController, labels: EditorLabels): E
         ...controller.plugins(),
         aloneImages(),
         slashMenu(controller, labels),
-        new Plugin({
-          key: new PluginKey('caotangPictureKeys'),
-          props: {
-            handleKeyDown(view, event) {
-              const { selection } = view.state;
-              if (event.key !== 'Enter' || !('node' in selection)) return false;
-              const picked = (selection as { node: { type: { name: string } } }).node;
-              if (picked.type.name !== 'image') return false;
-              view.nodeDOM(selection.from)?.dispatchEvent(new Event(EDIT_PICTURE_EVENT));
-              return true;
-            },
+        propsPlugin('caotangPictureKeys', {
+          handleKeyDown(view, event) {
+            const { selection } = view.state;
+            if (event.key !== 'Enter' || !('node' in selection)) return false;
+            const picked = (selection as { node: { type: { name: string } } }).node;
+            if (picked.type.name !== 'image') return false;
+            view.nodeDOM(selection.from)?.dispatchEvent(new Event(EDIT_PICTURE_EVENT));
+            return true;
           },
         }),
       ];
@@ -244,7 +179,7 @@ export const caotangExtensions = (options: CaotangExtensionOptions = {}): Extens
       content: 'block+ footnote_definition*',
       ...blockMarks,
       addAttributes() {
-        return { provenance: { default: undefined, rendered: false, parseHTML: () => undefined } };
+        return { provenance: HIDDEN };
       },
     }),
     Paragraph,
@@ -273,7 +208,7 @@ export const caotangExtensions = (options: CaotangExtensionOptions = {}): Extens
       priority: 50,
       inclusive: false,
       addAttributes() {
-        return { href: { isRequired: true }, title: { default: null }, prov: { default: undefined, rendered: false, parseHTML: () => undefined } };
+        return { href: { isRequired: true }, title: { default: null }, prov: HIDDEN };
       },
     }).configure({ openOnClick: false, autolink: false, linkOnPaste: false }),
     Image.extend({
@@ -282,7 +217,7 @@ export const caotangExtensions = (options: CaotangExtensionOptions = {}): Extens
           src: { isRequired: true },
           alt: { default: null },
           title: { default: null },
-          prov: { default: undefined, rendered: false, parseHTML: () => undefined },
+          prov: HIDDEN,
         };
       },
       // With a picture port the view resolves the bytes, so a picture the project holds shows and one it does not has a placeholder.

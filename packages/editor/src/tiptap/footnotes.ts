@@ -1,41 +1,17 @@
 /**
- * Footnotes in the live editor (#270): the two nodes, the rule that keeps their
- * numbering and order canonical while the writer edits, and the keyboard and pointer
- * affordances.
+ * Footnotes in the live editor (#270): the two nodes, the rule that keeps their numbering and order canonical while the writer
+ * edits, and the keyboard and pointer affordances ([editor-engine.md] §3.1).
  *
- * ## What the writer can do, and how
+ * - **Insert**: Ctrl+Shift+6 (`^` is Shift+6 on a US keyboard, and `[^1]` is how Markdown spells a footnote) puts a marker at the
+ *   caret, an empty note at the end of the document, and the caret in the note.
+ * - **Go to a note and back**: the same chord inside a note returns to just after its first marker; with a marker selected, or on a
+ *   click on one, it goes to that marker's note.
+ * - **Delete**: removing a marker keeps the note and tells the app (`onOrphaned`), which asks whether the note goes too.
+ * - **Renumber**: after every change the rule in `../footnotes.ts` puts the notes in reading order and re-flows numeric labels. It
+ *   runs as `appendTransaction`, the one hook that sees every change, and so joins its root's undo event and lane (§7).
  *
- * - **Insert** — Ctrl+Shift+6 (Cmd+Shift+6 on a Mac; `^` is Shift+6 on a US
- *   keyboard, and `[^1]` is how Markdown spells a footnote) puts a marker at the
- *   caret, adds an empty note at the end of the document and moves the caret into
- *   it. The app's editor bar has the same command as a button.
- * - **Go to a note and back** — the same chord inside a note returns to the text,
- *   just after the note's first marker. With a marker selected (Shift+Arrow over it,
- *   or a click), it goes to that marker's note. A click on a marker does the same.
- * - **Edit** — a note is ordinary text at the end of the document.
- * - **Delete** — Backspace or Delete over a marker removes it. The note is kept and
- *   the editor tells the app (`onOrphaned`), which asks the writer whether the note
- *   goes too. A note whose marker is gone round-trips as a definition nothing
- *   references, so keeping it loses nothing.
- * - **Renumber** — automatic. After every change the rule in `../footnotes.ts` puts
- *   the notes in reading order and re-flows numeric labels, in the same undo step.
- *
- * ## Why the canonical rule runs as `appendTransaction`
- *
- * The rule has to hold for every way the document changes (typing, paste, undo, an
- * agent's rewrite), and an appended transaction is ProseMirror's one hook that sees
- * all of them. It inherits the lane of the change that caused it: an appended
- * transaction joins its root's undo event in `prosemirror-history`, and one caused by
- * an agent change carries `addToHistory: false` like its root (§7). The history
- * journal records root transactions only, and its replay re-runs this plugin, so the
- * replay reaches the same document.
- *
- * ## Accessibility
- *
- * A marker is a `<sup role="doc-noteref">` with an `aria-label` ("Footnote 2" in English;
- * the app's translated `footnoteReference` label otherwise), and
- * its note's text is its `title`, so hovering shows the note and a screen reader
- * announces the marker by name. A note is a `role="note"` region labelled the same way.
+ * A marker is a `<sup role="doc-noteref">` named "Footnote 2" (the app's `footnoteReference` label) with its note's text as its
+ * `title`; a note is a `role="note"` region named the same way.
  */
 import { Extension, Node as TiptapNode } from '@tiptap/core';
 import { isHistoryTransaction } from '@tiptap/pm/history';
@@ -47,7 +23,6 @@ import {
   definedFootnoteKeys,
   footnoteKey,
   footnoteTail,
-  isNumericLabel,
   planPmFootnotes,
   referencedFootnoteKeys,
 } from '../footnotes.js';
@@ -73,13 +48,15 @@ export interface FootnoteOrphan {
  * The words the editor puts on a marker and a note for assistive technology: the two footnote entries of the editor's
  * labels port (`labels.ts`), so the app translates them with the rest and a headless caller gets the English defaults.
  */
-export type FootnoteWords = Pick<EditorLabels, 'footnoteReference' | 'footnoteNote'>;
+type FootnoteWords = Pick<EditorLabels, 'footnoteReference' | 'footnoteNote'>;
 
 /** How far a note's text is shown in a marker's tooltip. */
 const PREVIEW_CHARS = 200;
 
+const labelOf = (node: PmNode): string => node.attrs.label as string;
+
 /** A note's text as one line, for a tooltip or a question. */
-export const noteText = (note: PmNode): string => {
+const noteText = (note: PmNode): string => {
   const text = note.textBetween(0, note.content.size, ' ', ' ').replace(/\s+/g, ' ').trim();
   return text.length > PREVIEW_CHARS ? `${text.slice(0, PREVIEW_CHARS - 1)}…` : text;
 };
@@ -99,7 +76,7 @@ type Rebuilt = ReadonlyArray<readonly [before: PmNode, after: PmNode]>;
  * first note for a key; a second definition renamed apart is not in it). Records each
  * rebuilt note's before → after node on `tr` (`footnoteReflowKey`).
  */
-export const applyFootnoteFix = (tr: Transaction): Map<string, string> => {
+const applyFootnoteFix = (tr: Transaction): Map<string, string> => {
   const fix = planPmFootnotes(tr.doc);
   if (fix === null) return new Map();
   for (const { pos, label } of fix.relabel) {
@@ -118,19 +95,26 @@ export const applyFootnoteFix = (tr: Transaction): Map<string, string> => {
   return fix.mapping;
 };
 
-/** The note for `label`, with its position, or `null`. */
-const findNote = (doc: PmNode, label: string): { node: PmNode; pos: number } | null => {
-  const key = footnoteKey(label);
-  let found: { node: PmNode; pos: number } | null = null;
-  let pos = 0;
-  doc.forEach((child) => {
-    if (found === null && child.type.name === 'footnote_definition' && footnoteKey(child.attrs.label as string) === key) {
-      found = { node: child, pos };
-    }
-    pos += child.nodeSize;
+interface Placed {
+  readonly node: PmNode;
+  readonly pos: number;
+}
+
+/** The notes at the top level of `doc` that `test` accepts, with their positions. */
+const notesWhere = (doc: PmNode, test: (note: PmNode) => boolean): Placed[] => {
+  const found: Placed[] = [];
+  doc.forEach((child, pos) => {
+    if (child.type.name === 'footnote_definition' && test(child)) found.push({ node: child, pos });
   });
   return found;
 };
+
+/** The note for `label`, with its position, or `null`. */
+const findNote = (doc: PmNode, label: string): Placed | null =>
+  notesWhere(doc, (note) => footnoteKey(labelOf(note)) === footnoteKey(label))[0] ?? null;
+
+/** A selection at the start of the note `note`. */
+const intoNote = (tr: Transaction, note: Placed): Transaction => tr.setSelection(TextSelection.near(tr.doc.resolve(note.pos + 1)));
 
 /** The first marker for `label` in the document (the text, then the notes), with its position, or `null`. */
 const findReference = (doc: PmNode, label: string): number | null => {
@@ -138,7 +122,7 @@ const findReference = (doc: PmNode, label: string): number | null => {
   let found: number | null = null;
   doc.descendants((child, pos) => {
     if (found !== null) return false;
-    if (child.type.name === 'footnote_reference' && footnoteKey(child.attrs.label as string) === key) {
+    if (child.type.name === 'footnote_reference' && footnoteKey(labelOf(child)) === key) {
       found = pos;
       return false;
     }
@@ -184,10 +168,7 @@ type Dispatch = ((tr: Transaction) => void) | undefined;
 const goToNote = (state: EditorState, dispatch: Dispatch, label: string): boolean => {
   const note = findNote(state.doc, label);
   if (note === null) return false;
-  if (dispatch) {
-    const tr = state.tr.setSelection(TextSelection.near(state.doc.resolve(note.pos + 1))).scrollIntoView();
-    dispatch(tr);
-  }
+  if (dispatch) dispatch(intoNote(state.tr, note).scrollIntoView());
   return true;
 };
 
@@ -215,7 +196,7 @@ export const insertFootnote = (state: EditorState, dispatch: Dispatch): boolean 
     const mapping = applyFootnoteFix(tr);
     const final = mapping.get(footnoteKey(label)) ?? label;
     const note = findNote(tr.doc, final);
-    if (note !== null) tr.setSelection(TextSelection.near(tr.doc.resolve(note.pos + 1)));
+    if (note !== null) intoNote(tr, note);
     dispatch(tr.scrollIntoView());
   }
   return true;
@@ -225,10 +206,10 @@ export const insertFootnote = (state: EditorState, dispatch: Dispatch): boolean 
  * Ctrl+Shift+6 when it does not insert: from a note back to its first marker, or from
  * a selected marker to its note. `false` when neither applies.
  */
-export const jumpFootnote = (state: EditorState, dispatch: Dispatch): boolean => {
+const jumpFootnote = (state: EditorState, dispatch: Dispatch): boolean => {
   const note = noteAround(state);
   if (note !== null) {
-    const ref = findReference(state.doc, note.attrs.label as string);
+    const ref = findReference(state.doc, labelOf(note));
     if (ref === null) return false;
     if (dispatch) {
       dispatch(state.tr.setSelection(TextSelection.create(state.doc, ref + 1)).scrollIntoView());
@@ -236,12 +217,12 @@ export const jumpFootnote = (state: EditorState, dispatch: Dispatch): boolean =>
     return true;
   }
   const marker = selectedReference(state);
-  if (marker !== null) return goToNote(state, dispatch, marker.attrs.label as string);
+  if (marker !== null) return goToNote(state, dispatch, labelOf(marker));
   return false;
 };
 
 /** The chord's whole behaviour: jump when there is somewhere to jump, insert otherwise. */
-export const footnoteChord = (state: EditorState, dispatch: Dispatch): boolean =>
+const footnoteChord = (state: EditorState, dispatch: Dispatch): boolean =>
   jumpFootnote(state, dispatch) || insertFootnote(state, dispatch);
 
 /** What answering "delete the note too" did. */
@@ -299,11 +280,8 @@ const followRebuilt = (tracked: readonly TrackedOrphan[], rebuilt: Rebuilt): rea
  * nodes. None (removed, edited, or replaced by a note that only looks the same) or more
  * than one (the same node pasted twice) is `null`: a wrong note is never deleted.
  */
-const resolveTracked = (doc: PmNode, tracked: TrackedOrphan): { node: PmNode; pos: number } | null => {
-  const found: { node: PmNode; pos: number }[] = [];
-  doc.forEach((child, pos) => {
-    if (child.type.name === 'footnote_definition' && tracked.nodes.includes(child)) found.push({ node: child, pos });
-  });
+const resolveTracked = (doc: PmNode, tracked: TrackedOrphan): Placed | null => {
+  const found = notesWhere(doc, (note) => tracked.nodes.includes(note));
   return found.length === 1 ? found[0]! : null;
 };
 
@@ -318,7 +296,7 @@ export const deleteOrphanNote = (state: EditorState, dispatch: Dispatch, orphan:
   if (tracked === undefined) return 'gone';
   const note = resolveTracked(state.doc, tracked);
   if (note === null) return 'gone';
-  if (referencedFootnoteKeys(state.doc).has(footnoteKey(note.node.attrs.label as string))) return 'referenced';
+  if (referencedFootnoteKeys(state.doc).has(footnoteKey(labelOf(note.node)))) return 'referenced';
   if (dispatch) dispatch(state.tr.delete(note.pos, note.pos + note.node.nodeSize));
   return 'deleted';
 };
@@ -348,6 +326,12 @@ const referenceDom = (words: FootnoteWords) =>
     label,
   ];
 
+/** The label attribute both nodes carry, and the element attribute it is read back from. */
+const labelled = (tag: string, attribute: string) => ({
+  addAttributes: () => ({ label: { isRequired: true } }),
+  parseHTML: () => [{ tag: `${tag}[${attribute}]`, getAttrs: (el: HTMLElement | string) => ({ label: (el as HTMLElement).getAttribute(attribute) }) }],
+});
+
 /** The two nodes, aligned to §3.1. `blockMarks` is the review layer's, as for the other containers. */
 export const footnoteNodes = (blockMarks: { marks?: string }, words: FootnoteWords = DEFAULT_EDITOR_LABELS) => {
   const dom = referenceDom(words);
@@ -358,17 +342,12 @@ export const footnoteNodes = (blockMarks: { marks?: string }, words: FootnoteWor
       inline: true,
       atom: true,
       selectable: true,
-      addAttributes() {
-        return { label: { isRequired: true } };
-      },
-      parseHTML() {
-        return [{ tag: 'sup[data-footnote-ref]', getAttrs: (el) => ({ label: (el as HTMLElement).getAttribute('data-footnote-ref') }) }];
-      },
+      ...labelled('sup', 'data-footnote-ref'),
       renderHTML({ node }) {
-        return dom(node.attrs.label as string);
+        return dom(labelOf(node));
       },
       renderText({ node }) {
-        return `[^${node.attrs.label as string}]`;
+        return `[^${labelOf(node)}]`;
       },
     }),
     TiptapNode.create({
@@ -377,14 +356,9 @@ export const footnoteNodes = (blockMarks: { marks?: string }, words: FootnoteWor
       defining: true,
       isolating: true,
       ...blockMarks,
-      addAttributes() {
-        return { label: { isRequired: true } };
-      },
-      parseHTML() {
-        return [{ tag: 'div[data-footnote]', getAttrs: (el) => ({ label: (el as HTMLElement).getAttribute('data-footnote') }) }];
-      },
+      ...labelled('div', 'data-footnote'),
       renderHTML({ node }) {
-        const label = node.attrs.label as string;
+        const label = labelOf(node);
         return [
           'div',
           { 'data-footnote': label, class: 'caotang-footnote', role: 'note', 'aria-label': words.footnoteNote(label) },
@@ -444,10 +418,10 @@ export const FootnoteBehaviour = Extension.create<FootnoteBehaviourOptions>({
           if (lostKeys.length > 0) {
             const orphans: FootnoteOrphan[] = [];
             const tracked: TrackedOrphan[] = [];
-            const labelOf = new Map<string, string>();
-            for (const def of footnoteTail(newState.doc).defs) labelOf.set(footnoteKey(def.attrs.label as string), def.attrs.label as string);
+            const labels = new Map<string, string>();
+            for (const def of footnoteTail(newState.doc).defs) labels.set(footnoteKey(labelOf(def)), labelOf(def));
             for (const key of lostKeys) {
-              const label = mapping.get(key) ?? labelOf.get(key);
+              const label = mapping.get(key) ?? labels.get(key);
               const note = label === undefined ? null : findNote(tr.doc, label);
               if (label !== undefined && note !== null) {
                 const id = nextOrphanId++;
@@ -474,14 +448,14 @@ export const FootnoteBehaviour = Extension.create<FootnoteBehaviourOptions>({
           decorations(state) {
             const notes = new Map<string, string>();
             const defs = footnoteTail(state.doc).defs;
-            for (const def of defs) notes.set(footnoteKey(def.attrs.label as string), noteText(def));
+            for (const def of defs) notes.set(footnoteKey(labelOf(def)), noteText(def));
             // No notes, nothing to walk: every keystroke in a scene without footnotes stays as cheap as before. A marker always has a
             // note (the canonical rule adds one), so no marker goes unnamed.
             if (defs.length === 0) return null;
             const words = options.words?.();
             const decorations: Decoration[] = [];
             state.doc.descendants((node, pos) => {
-              const label = node.attrs.label as string;
+              const label = labelOf(node);
               if (node.type.name === 'footnote_reference') {
                 const text = notes.get(footnoteKey(label));
                 const attrs: Record<string, string> = {};
@@ -498,12 +472,10 @@ export const FootnoteBehaviour = Extension.create<FootnoteBehaviourOptions>({
           // A click on a marker goes to its note.
           handleClickOn(view, _pos, node) {
             if (node.type.name !== 'footnote_reference') return false;
-            return goToNote(view.state, view.dispatch, node.attrs.label as string);
+            return goToNote(view.state, view.dispatch, labelOf(node));
           },
         },
       }),
     ];
   },
 });
-
-export { isNumericLabel };

@@ -14,31 +14,72 @@ import type { EditorView } from '@tiptap/pm/view';
 import type { EditorLabels } from './labels.js';
 import type { PictureController } from './pictures.js';
 
-/** What a typed query is matched against. The menu has one item today; the shape is a list so a second item needs no new keys. */
-interface SlashItem {
-  readonly id: string;
-  readonly keywords: readonly string[];
-  readonly title: (labels: EditorLabels) => string;
-  readonly hint: (labels: EditorLabels) => string;
-}
-
-const ITEMS: readonly SlashItem[] = [
-  { id: 'picture', keywords: ['picture', 'image', 'photo'], title: (labels) => labels.insertPicture, hint: (labels) => labels.slashPictureHint },
-];
-
-interface Open {
+interface Slash {
   readonly from: number;
   readonly to: number;
   readonly query: string;
 }
 
+/** What a typed query is matched against, and what choosing it does. A second item needs no new keys. */
+interface SlashItem {
+  readonly id: string;
+  readonly keywords: readonly string[];
+  readonly title: (labels: EditorLabels) => string;
+  readonly hint: (labels: EditorLabels) => string;
+  readonly run: (controller: PictureController, view: EditorView, slash: Slash) => void;
+}
+
+const ITEMS: readonly SlashItem[] = [
+  {
+    id: 'picture',
+    keywords: ['picture', 'image', 'photo'],
+    title: (labels) => labels.insertPicture,
+    hint: (labels) => labels.slashPictureHint,
+    // The place is tracked: the text after the slash can change while the chooser is open and the files are stored.
+    run: (controller, view, slash) => void controller.choose(view, controller.track(view, slash.from, slash.to)),
+  },
+];
+
+/** The menu's state. A slash the writer dismissed (or chose from) stays dismissed until it is a different slash. */
+type SlashState =
+  | { readonly kind: 'closed'; readonly dismissedAt: number | null }
+  | { readonly kind: 'open'; readonly dismissedAt: number | null; readonly slash: Slash; readonly active: number };
+
+type SlashEvent =
+  /** The slash before the caret after a view update (`null` when there is none), how many items match it, and whether it was typed. */
+  | { readonly type: 'found'; readonly slash: Slash | null; readonly count: number; readonly typed: boolean }
+  | { readonly type: 'move'; readonly by: 1 | -1; readonly count: number }
+  /** Escape, or a choice. */
+  | { readonly type: 'dismiss' }
+  /** The document lost focus. */
+  | { readonly type: 'close' };
+
+const step = (state: SlashState, event: SlashEvent): SlashState => {
+  switch (event.type) {
+    case 'found': {
+      if (event.slash === null || event.count === 0) return { kind: 'closed', dismissedAt: null };
+      if (state.dismissedAt === event.slash.from) return state;
+      // A menu that is not open opens from typing, not from the caret arriving beside a slash that was already there.
+      if (state.kind === 'closed') return event.typed ? { ...state, kind: 'open', slash: event.slash, active: 0 } : state;
+      const active = state.slash.query === event.slash.query ? Math.min(state.active, event.count - 1) : 0;
+      return { ...state, slash: event.slash, active };
+    }
+    case 'move':
+      return state.kind === 'open' ? { ...state, active: (state.active + (event.by === 1 ? 1 : event.count - 1)) % event.count } : state;
+    case 'dismiss':
+      return state.kind === 'open' ? { kind: 'closed', dismissedAt: state.slash.from } : state;
+    case 'close':
+      return state.kind === 'open' ? { kind: 'closed', dismissedAt: state.dismissedAt } : state;
+  }
+};
+
 /** The slash and query before the caret, or `null`. */
-const slashBefore = (state: EditorState): Open | null => {
+const slashBefore = (state: EditorState): Slash | null => {
   const { selection } = state;
   if (!selection.empty) return null;
   const $pos = selection.$from;
   if (!$pos.parent.isTextblock || $pos.parent.type.spec.code === true) return null;
-  const before = $pos.parent.textBetween(0, $pos.parentOffset, undefined, '\ufffc');
+  const before = $pos.parent.textBetween(0, $pos.parentOffset, undefined, '￼');
   const match = /(^|\s)\/([^\s/]{0,24})$/.exec(before);
   if (match === null) return null;
   const query = match[2] ?? '';
@@ -52,32 +93,17 @@ const matching = (query: string): SlashItem[] => {
 
 const isInputMethodKey = (event: KeyboardEvent): boolean => event.isComposing || event.keyCode === 229;
 
+const MOVES = new Map<string, 1 | -1>([
+  ['ArrowDown', 1],
+  ['ArrowUp', -1],
+]);
+
 export const slashMenu = (controller: PictureController, labels: EditorLabels): Plugin => {
+  let state: SlashState = { kind: 'closed', dismissedAt: null };
   let menu: HTMLElement | null = null;
-  let current: Open | null = null;
-  let active = 0;
-  /** A slash the writer dismissed stays dismissed until it is a different slash. */
-  let dismissedAt: number | null = null;
   let counter = 0;
 
-  const close = (view: EditorView): void => {
-    menu?.remove();
-    menu = null;
-    current = null;
-    view.dom.removeAttribute('aria-activedescendant');
-    view.dom.removeAttribute('aria-controls');
-  };
-
-  const choose = (view: EditorView, item: SlashItem): void => {
-    const open = current;
-    close(view);
-    if (open === null || item.id !== 'picture') return;
-    dismissedAt = open.from;
-    // The place is tracked: the text after the slash can change while the chooser is open and the files are stored.
-    void controller.choose(view, controller.track(view, open.from, open.to));
-  };
-
-  const render = (view: EditorView, open: Open, items: readonly SlashItem[]): void => {
+  const render = (view: EditorView, open: Extract<SlashState, { kind: 'open' }>): void => {
     const doc = view.dom.ownerDocument;
     if (menu === null) {
       menu = doc.createElement('div');
@@ -88,49 +114,61 @@ export const slashMenu = (controller: PictureController, labels: EditorLabels): 
       menu.addEventListener('mousedown', (event) => event.preventDefault());
       doc.body.append(menu);
     }
+    const items = matching(open.slash.query);
+    const id = menu.id;
     menu.setAttribute('aria-label', labels.slashMenu);
-    active = Math.min(active, items.length - 1);
     menu.replaceChildren(
       ...items.map((item, index) => {
+        const span = (className: string, text: string): HTMLElement => {
+          const el = doc.createElement('span');
+          el.className = className;
+          el.textContent = text;
+          return el;
+        };
         const row = doc.createElement('div');
         row.className = 'caotang-slash-item';
-        row.id = `${menu!.id}-${item.id}`;
+        row.id = `${id}-${item.id}`;
         row.setAttribute('role', 'option');
-        row.setAttribute('aria-selected', index === active ? 'true' : 'false');
-        const title = doc.createElement('span');
-        title.className = 'caotang-slash-title';
-        title.textContent = item.title(labels);
-        const hint = doc.createElement('span');
-        hint.className = 'caotang-slash-hint';
-        hint.textContent = item.hint(labels);
-        row.append(title, hint);
+        row.setAttribute('aria-selected', index === open.active ? 'true' : 'false');
+        row.append(span('caotang-slash-title', item.title(labels)), span('caotang-slash-hint', item.hint(labels)));
         row.addEventListener('click', () => choose(view, item));
         return row;
       }),
     );
-    view.dom.setAttribute('aria-controls', menu.id);
-    view.dom.setAttribute('aria-activedescendant', `${menu.id}-${items[active]!.id}`);
-    const caret = view.coordsAtPos(open.from);
+    view.dom.setAttribute('aria-controls', id);
+    view.dom.setAttribute('aria-activedescendant', `${id}-${items[open.active]!.id}`);
+    const caret = view.coordsAtPos(open.slash.from);
     menu.style.position = 'fixed';
     menu.style.left = `${caret.left}px`;
     menu.style.top = `${caret.bottom + 4}px`;
-    current = open;
+  };
+
+  /** Steps the state, and brings the DOM into line with it. */
+  const send = (view: EditorView, event: SlashEvent): void => {
+    const next = step(state, event);
+    if (next === state) return;
+    state = next;
+    if (next.kind === 'open') {
+      render(view, next);
+      return;
+    }
+    menu?.remove();
+    menu = null;
+    view.dom.removeAttribute('aria-activedescendant');
+    view.dom.removeAttribute('aria-controls');
+  };
+
+  const choose = (view: EditorView, item: SlashItem): void => {
+    if (state.kind !== 'open') return;
+    const slash = state.slash;
+    send(view, { type: 'dismiss' });
+    item.run(controller, view, slash);
   };
 
   const refresh = (view: EditorView, typed: boolean): void => {
     if (view.composing || view.isDestroyed) return;
-    const found = slashBefore(view.state);
-    const items = found === null ? [] : matching(found.query);
-    if (found === null || items.length === 0) {
-      dismissedAt = null;
-      if (current !== null) close(view);
-      return;
-    }
-    if (dismissedAt === found.from) return;
-    // A menu that is not open opens from typing, not from the caret arriving beside a slash that was already there.
-    if (current === null && !typed) return;
-    if (current !== null && current.query !== found.query) active = 0;
-    render(view, found, items);
+    const slash = slashBefore(view.state);
+    send(view, { type: 'found', slash, count: slash === null ? 0 : matching(slash.query).length, typed });
   };
 
   return new Plugin({
@@ -146,22 +184,21 @@ export const slashMenu = (controller: PictureController, labels: EditorLabels): 
     }),
     props: {
       handleKeyDown(view, event) {
-        if (current === null || isInputMethodKey(event)) return false;
-        const items = matching(current.query);
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          active = (active + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
-          render(view, current, items);
+        if (state.kind !== 'open' || isInputMethodKey(event)) return false;
+        const items = matching(state.slash.query);
+        const by = MOVES.get(event.key);
+        if (by !== undefined) {
+          send(view, { type: 'move', by, count: items.length });
           return true;
         }
         if (event.key === 'Enter' || event.key === 'Tab') {
-          const item = items[active];
+          const item = items[state.active];
           if (item === undefined) return false;
           choose(view, item);
           return true;
         }
         if (event.key === 'Escape') {
-          dismissedAt = current.from;
-          close(view);
+          send(view, { type: 'dismiss' });
           return true;
         }
         return false;
@@ -173,7 +210,7 @@ export const slashMenu = (controller: PictureController, labels: EditorLabels): 
           return false;
         },
         blur(view) {
-          if (current !== null) close(view);
+          send(view, { type: 'close' });
           return false;
         },
       },

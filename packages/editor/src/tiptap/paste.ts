@@ -1,24 +1,10 @@
 /**
- * [editor-engine.md] §10 — "paste as plain text + basic inline marks", a v0.1 scope item.
+ * [editor-engine.md] §10: "paste as plain text + basic inline marks".
  *
- * ## Why this is a transform and not a schema
- *
- * ProseMirror's default paste keeps whatever the clipboard's HTML maps onto the schema.
- * The schema has headings, lists, blockquotes, code blocks and images, so a paste from a
- * web page put all of them into a manuscript, and the image's `src` was an arbitrary
- * network reference. §10 says what a paste is in v0.1, and this module is that sentence.
- *
- * The transform runs on the HTML **before** ProseMirror parses it (`transformPastedHTML`),
- * and it emits only `<p>` elements holding text and the §3.2 marks (`strong`, `em`,
- * `s`, `code`, and `a` with a safe `href`). Every other element is either a paragraph
- * boundary, a line break, or dropped. Images are dropped: §3.1 gives `image` no insert
- * path in v0.1, so a pasted image has nowhere to go that a writer could see.
- *
- * ## Safety of the parse
- *
- * `DOMParser` builds an inert document, so a pasted `<script>` or `onerror` attribute is
- * never run or loaded. The output is serialized from elements this module creates, so no
- * attribute from the source survives except the one `href` checked below.
+ * The transform runs on the HTML before ProseMirror parses it (`transformPastedHTML`), so no heading, list, block or network image
+ * the clipboard carries reaches the schema. It emits only `<p>` elements holding text and the §3.2 marks (`strong`, `em`, `s`, `code`,
+ * and `a` with a safe `href`); every other element is a paragraph boundary, a line break, or dropped. `DOMParser` builds an inert
+ * document, and the output is built from elements this module creates, so nothing from the source runs or survives but that `href`.
  */
 
 /** Element name → the §3.2 mark it becomes. `B` and `I` are presentational, so they are checked below. */

@@ -4,8 +4,9 @@
  * The editor package renders three strings a writer reads or a screen reader announces: the empty-scene hint, the accessible
  * name of the agent's ghost preview, and the note beside a stream that stopped. A fourth stands in for an image whose source
  * the page may not load: its alt text, or "Image" when it has none. A footnote's marker and its note carry an accessible name
- * ("Footnote 2") too. The package ships English defaults for the headless and test callers (the CLI and the MCP server among them), and the app hands a translated set through the mount options. Nothing here imports Lingui or React: the app
- * owns the messages and passes their rendered words in.
+ * ("Footnote 2") too. The package ships English defaults for the headless and test callers (the CLI and the MCP server among
+ * them), and the app hands a translated set through the mount options. Nothing here imports Lingui or React: the app owns the
+ * messages and passes their rendered words in.
  */
 
 export interface EditorLabels {
