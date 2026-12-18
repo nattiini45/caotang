@@ -1,17 +1,63 @@
 /**
- * [editor-engine.md] §4 — the Tiptap adapter: `EditorApi.mount` on a DOM element, and the live half of §6, §7, §8 and §9.
+ * [editor-engine.md] §4 — the Tiptap adapter: `EditorApi.mount` on a DOM element,
+ * and the live half of §6, §7, §8 and §9 that the headless seam could not exercise.
  *
- * It needs an engine, a DOM and a store, so it is exported from its own entry point (`@caotang/editor/tiptap`), never from the
- * headless barrel. Every rule that decides what a Markdown body *is* runs on the headless modules over a `caotangSchema` copy of the
- * live document (`instance/snapshot.ts`); the adapter adds only what needs a view. The parts of an instance live in `instance/`.
+ * ## Where this sits
  *
- * - **Lanes are read from the transaction's meta.** {@link markLane} is the only writer of `addToHistory: false`, so a transaction
- *   carrying it is an agent apply or a restore, and anything else (an undo included) is the user's.
- * - **Autosave is the store's clock** (`instance/save-track.ts`): the editor forwards user edits and reads the status.
- * - **An agent apply never replaces unsaved user edits** (§8, §9): `setContent` refuses with {@link UnsavedEditsError} and leaves the
- *   document and the ghost as they were. A restore says it may discard them with `discardUnsaved` (§7 rule 3).
- * - **The primitives read their text as body Markdown** (`insertionOf`), and an agent edit that overlaps the span the user's undo can
- *   reach empties that undo (`undo-scope.ts`, §7 rule 1).
+ * `src/index.ts` is the headless surface and must stay importable without an engine,
+ * a DOM or a store. This module is the one that needs all three, so it is exported
+ * from its own entry point (`@caotang/editor/tiptap`) and not from the barrel. Nothing
+ * in the headless modules imports it. The parts of an instance live in `instance/`
+ * (the DOM, Lane 1's history, the save track, the derived snapshot, the public types),
+ * and `instance/types.ts` holds the option and instance shapes this file used to declare.
+ *
+ * ## What the adapter is built on, and what it is not allowed to decide
+ *
+ * The document is a `@tiptap/core` editor whose schema is §3's
+ * ({@link caotangExtensions} is the proof). Every rule that decides what a Markdown
+ * body *is* — parsing, serializing, the projection map, the lanes, the dialect
+ * notices — runs on the headless modules, on a `caotangSchema` copy of the live
+ * document (`instance/snapshot.ts`). The adapter adds only what needs a view: the
+ * DOM, the selection the view reports, and the transactions the view receives.
+ *
+ * ## The decisions that are not obvious from the spec
+ *
+ * 1. **Serialization runs on a `caotangSchema` copy, transactions run on the live
+ *    schema.** `remark-prosemirror` compares node types by identity against the
+ *    node's own schema, and the live schema is a different instance. The copy is
+ *    made from the document's JSON, which has §3's names by construction, so the
+ *    headless code sees exactly what the headless tests see.
+ * 2. **The body is derived on demand; the offset map only when an offset is asked
+ *    for.** A flush or a keystroke needs the body string and nothing else, so `body()`
+ *    serializes and stops. The projection map is built only by the members that take or
+ *    return offsets (`getSelection`, `captureAnchor`, `revealRange`, and the primitives).
+ *    Both are cached per document state. Before this split a flush built the map, which
+ *    is the quadratic step.
+ * 3. **Lane 1 and Lane 2 are told apart by the transaction's own meta, not by which
+ *    method was called.** {@link markLane} is the only writer of `addToHistory: false`,
+ *    and every lane decision in this file reads that meta back from the transaction. So
+ *    a transaction carrying it is an agent apply or a restore, and anything else is the
+ *    user's. That is what makes the autosave pipeline's "user edits only" rule hold for
+ *    undo as well: an undo is the user's.
+ * 4. **Autosave is the store's clock, not a second one.** The caller creates the
+ *    store's `createAutosave` and passes it in. The store owns the 800 ms debounce, the
+ *    one write in flight, the failure and conflict states, the dirty flag and the
+ *    revision a write is based on. This file forwards every user edit to `noteEdit`,
+ *    reads `status`, and has no timer, no flush and no constant of its own. Without a
+ *    store there is no acknowledgement, so the editor keeps its own dirty flag
+ *    (`instance/save-track.ts`).
+ * 5. **An agent apply never replaces unsaved user edits.** §8 and §9 say an apply over
+ *    the user's mid-keystroke body is a conflict with the ghost preserved, and that a
+ *    conflict is not data loss. So `setContent` refuses with
+ *    {@link UnsavedEditsError} while edits are unsaved, and leaves the document and the
+ *    ghost as they were. A restore is the one replacement that may discard them, and it
+ *    says so with `discardUnsaved`, which is §7 rule 3's explicit confirmation.
+ * 6. **The primitives read their text as body Markdown, and an agent edit cannot reach
+ *    the user's undo.** `replaceRange` and `insertAtSelection` parse their text with
+ *    `insertionOf`, so `*x*` saves as `_x_`. An agent edit that overlaps
+ *    the span the user's undo can reach empties that undo (`undo-scope.ts`, §7 rule 1),
+ *    because `prosemirror-history` would otherwise rebase the user's inverse steps over
+ *    the agent's text.
  */
 import { Editor } from '@tiptap/core';
 import { NodeSelection, TextSelection } from '@tiptap/pm/state';
@@ -58,9 +104,13 @@ import type {
 } from './instance/types.js';
 
 /**
- * The mount was refused because the store has moved the document past the body it was given and holds no unsaved body the editor
- * could show instead: a write was still in flight, or a write landed that this caller does not have. Nothing is mounted and the store
- * keeps its work. Reload the document from the store, then mount again with that body and revision.
+ * The mount was refused because the store has moved the document past the body it was given, and holds
+ * no unsaved body the editor could show instead: a write was still in flight, or a write
+ * landed that this caller does not have. Taking the body would show a state the store has moved past,
+ * and the next keystroke would replace the store's work with it. Nothing is mounted, and the store keeps
+ * its work. Reload the document from the store, then mount again with that body and revision.
+ *
+ * An unsaved keystroke is not a reason to refuse: the mount shows it (see `settleStoreWork`).
  */
 export class StaleMountError extends Error {
   constructor(readonly docId: string) {
@@ -73,9 +123,20 @@ export class StaleMountError extends Error {
 }
 
 /**
- * The mount was refused because the store holds unsaved text it could not read (the producer of the editor's text failed). The store
- * has not moved on, but the editor cannot show a body it could not read. Nothing is mounted and the store keeps its text; mounting
- * again asks the producer once more.
+ * The mount was refused because the store holds unsaved text it could not read:
+ * the producer that yields the editor's own text failed.
+ *
+ * This is not the refusal {@link StaleMountError} names. The store has not moved
+ * on, and it does hold unsaved work — the editor's text — but the editor cannot
+ * show a body it could not read, and mounting over it would replace the store's
+ * work with a body that does not have it. Nothing is mounted, and the store keeps
+ * its text.
+ *
+ * The remedy is a mount again, because the flush a mount makes asks a failed
+ * producer once more: a text that can be read now is stored, and the document is
+ * then at a new revision — so reload it from the store and mount again, as
+ * {@link StaleMountError} says. A text that still cannot be read is still the
+ * store's to keep, and the failure is named here so the writer is told why.
  */
 export class UnreadablePendingBodyError extends Error {
   constructor(
@@ -90,10 +151,14 @@ export class UnreadablePendingBodyError extends Error {
   }
 }
 
+/** A failure in words, for a message that names it. */
 const describeFailure = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-/** An agent apply was refused because the user has unsaved edits. The document is unchanged, so the edits and the ghost survive. */
+/**
+ * An agent apply was refused because the user has unsaved edits in the document. The
+ * document is unchanged, so the edits and the ghost survive (§8, §9).
+ */
 export class UnsavedEditsError extends Error {
   constructor(readonly docId: string) {
     super(
@@ -133,14 +198,25 @@ interface MountSeed {
 }
 
 /**
- * Settles the store's outstanding work before a mount takes its body, so the mount shows the body the store holds. A mount that took
- * the given body while the store held a keystroke not in it would replace the store's work on the next keystroke. `flush` waits out a
- * write in flight and sends a pending body; then:
+ * Before a mount takes its body, the store's outstanding work for the
+ * document is settled, and the mount shows the body the store holds rather than the one it was given.
  *
- * - unsaved keystrokes the store still holds are what the editor shows, at the store's revision (none is lost);
- * - unsaved text the store could not read is refused with {@link UnreadablePendingBodyError};
- * - a flush that stored the unsaved body leaves it as the store's body, shown at the revision the flush produced;
- * - a write still running, or a revision that moved without an unsaved body, is refused with {@link StaleMountError}.
+ * A mount that took the body it was given would show a stored body while the store held a keystroke
+ * that was not in it, and the next keystroke would replace the store's work with the stored body. So
+ * the work is settled first. `flush` waits out a write in flight and sends a pending body, which leaves
+ * the store clean, failed, or holding a body the flush could not send. Then:
+ *
+ * - **Unsaved keystrokes the store still holds** (a failed flush, or an edit that arrived while flushing)
+ *   are what the editor shows, at the store's revision. The mount is not refused: the store keeps the
+ *   keystrokes, so none is lost, and the editor shows them rather than an older body.
+ * - **Unsaved text the store could not read** (a producer that failed) is refused with
+ *   {@link UnreadablePendingBodyError}: the editor cannot show a body it could not read, and mounting
+ *   over it would replace the store's work with a body that does not have it.
+ * - **A flush that stored the unsaved body** leaves that body as the one the store holds, so the editor
+ *   shows it at the revision the flush produced.
+ * - **A write still running** has a body this caller cannot know yet, so the mount is refused.
+ * - **A revision that moved without an unsaved body** was stored by a write the caller does not have,
+ *   so the mount is refused rather than guessed at. The app reloads the document and mounts again.
  */
 const settleStoreWork = async (
   autosave: Autosave,
@@ -156,7 +232,11 @@ const settleStoreWork = async (
   const pending = autosave.pendingBodyOf(docId);
   if (pending !== null) return { body: pending, revision: after.revision };
   if (after.dirty) {
-    // A body the store cannot show: the producer failed, and the store recorded why.
+    // The store still holds a body, and it is not one it can show: the producer
+    // that yields the editor's text failed, and the failure is what the store
+    // recorded. That is not the refusal `StaleMountError` names — the store has
+    // not moved on, and it does hold unsaved work — so the cause is named
+    // instead, and the store keeps the text.
     if (after.lastError !== null) throw new UnreadablePendingBodyError(docId, after.lastError);
     throw new StaleMountError(docId);
   }
@@ -165,7 +245,10 @@ const settleStoreWork = async (
   throw new StaleMountError(docId);
 };
 
-/** The Tiptap implementation of §4's `EditorApi`. Parsing is async (§5), so `mount` is too; after it only `setContent` is. */
+/**
+ * The Tiptap implementation of §4's `EditorApi`. Parsing is async, as §5 says, so
+ * `mount` is too; everything after it is synchronous except `setContent`.
+ */
 export const createTiptapEditorApi = (): TiptapEditorApi => ({
   async mount(host: HTMLElement, opts: TiptapMountOptions): Promise<TiptapEditorInstance> {
     const element = assertElement(host);
@@ -179,13 +262,14 @@ export const createTiptapEditorApi = (): TiptapEditorApi => ({
         ? await settleStoreWork(opts.autosave, opts.docId, { body: opts.initialBody, revision: opts.revision })
         : { body: opts.initialBody, revision: opts.revision };
     const loaded = await parseWithDiagnostics(seed.body);
-    // The document the kept history started at, parsed here because the parse is asynchronous and the instance is built synchronously.
+    // The document the kept history started at, parsed here because the parse is asynchronous (§5) and the instance is built synchronously.
     const journal = opts.history?.journal;
     const historyBase =
       journal !== undefined && journal.version === HISTORY_JOURNAL_VERSION && journal.entries.length > 0
         ? await parseWithDiagnostics(journal.baseBody).catch(() => null)
         : null;
-    // §15: the review layer is a separate chunk. One that cannot load leaves the editor in ghost mode.
+    // §15: the review layer is a separate chunk, fetched only by an editor that asks for it. A chunk that cannot load leaves the
+    // editor in ghost mode, where `showAgentEdit` replaces the text.
     const layer =
       opts.agentEditMode === 'suggestions'
         ? await (opts.loadReviewLayer ?? (() => import('./suggestions.js').then((module) => module.loadSuggestionLayer())))().catch((error: unknown) => {
@@ -261,14 +345,16 @@ const createInstance = (
         );
   const restore = restoreOnFocus(editor.view);
 
-  /** A selection's body offsets. The end takes the earlier run at a markup boundary, so a range stops before the markup closing it. */
+  /** A selection's body offsets. The end takes the earlier run at a markup boundary, so the range stops before the markup
+ *  that closes the run it selected (seam.ts, PmAssoc). */
   const offsetsOf = (selection: Selection): EditorSelection => {
     const map = snapshot.projection();
     const from = bodyOffsetFromPmPos(map, snapshot.toProjected(selection.from, 1), 'start');
     return { from, to: selection.empty ? from : bodyOffsetFromPmPos(map, snapshot.toProjected(selection.to, -1), 'end') };
   };
 
-  /** Body offsets as live positions, in order: found in the projection, then mapped past any review marks on screen. */
+  /** Body offsets as live positions, in order: found in the projection, then mapped past any review marks on screen.
+   *  While marks are on screen the range is found in the live document (`toLive`). */
   const liveRange = (sel: EditorSelection): readonly [number, number] | null => {
     const map = snapshot.projection();
     const from = textPositionFor(map, sel.from);
@@ -292,7 +378,8 @@ const createInstance = (
 
   /**
    * Every transaction the adapter makes goes through here, after its lane is marked. A change that is not the user's takes the
-   * user's pending body first, while the document still holds it (§9), and one that reaches the user's undo scope empties that undo.
+   * user's pending body first, while the document still holds it (§9), and one that reaches the user's undo scope empties that undo
+   * after it lands, so the user's Ctrl+Z cannot rebase its inverse over the agent's text (§7 rule 1).
    */
   const commit = (tr: Transaction): void => {
     if (isDestroyed()) return;
@@ -326,7 +413,9 @@ const createInstance = (
 
   editor.on('update', ({ transaction }) => {
     if (isDestroyed()) return;
-    // Lane 2 is already the store's, and an accept removes marks without changing stored text (§15); everything else is the user's.
+    // Lane 2 is an agent apply or a restore. The store already holds it, so it is not
+    // a user edit and schedules nothing. Everything else is the user's, undo included.
+    // An accept removes marks and changes no text the store holds (§15), so it is not an edit to save.
     if (transaction.getMeta('addToHistory') !== false && transaction.getMeta(REVIEW_ACCEPT) !== true) track.noteEdit();
     opts.onChange?.();
   });
@@ -354,8 +443,9 @@ const createInstance = (
         .setDocAttribute('provenance', replacement.attrs['provenance']),
       setOpts,
     );
-    // The store's body is in the editor, so discarded edits are no longer unsaved. Cleared before the commit, because a user
-    // replacement is itself an edit and its update must be the one that sets the flag.
+    // The replacement puts the store's body in the editor, so the user's unsaved edits, if
+    // any were discarded, are no longer unsaved. Cleared before the commit, because a user
+    // replacement is itself an edit and the update event must be the one that sets the flag.
     if (laneOf(setOpts) === 'agent') track.clearLocal();
     commit(tr);
     noteLoad(next);
@@ -383,12 +473,21 @@ const createInstance = (
     try {
       const next = await parseWithDiagnostics(text);
       checkCurrent();
+      // The lane is read from the options by the one reader there is (`laneOf`), the same one `markLane` uses.
       const agent = session.kind === 'loading' && session.lane === 'agent';
-      // §8 and §9: an apply over the user's mid-keystroke body is a conflict, and nothing is replaced.
+      // §8 and §9: an apply over the user's mid-keystroke body is a conflict. Nothing is
+      // replaced, so the keystrokes and the ghost both survive, and the apply can be made
+      // again once the edits are stored or the writer confirms the restore.
       if (agent && track.unsaved() && setOpts?.discardUnsaved !== true) throw new UnsavedEditsError(docId);
       if (agent && track.reseat !== undefined) {
-        // Awaited before the replacement, so an edit typed during the wait is replaced along with the rest; a later load or a
-        // teardown that began during the wait supersedes this one.
+        // The store is rebased onto the body this apply puts in the editor, so the two agree. The
+        // rebase drops unsaved edits. A plain apply has none left to drop (the check above refused
+        // them), so only a restore with `discardUnsaved` changes anything here. It is awaited before
+        // the replacement, so an edit typed during the wait is replaced along with the rest. The base
+        // moves with the body when the caller names its revision. Without one, the base read here is
+        // the one the store reported when the replacement was made; a write in flight that settles during
+        // the wait has a newer revision, and `reseat` keeps that one, since it never moves the base back.
+        // A later load, or a teardown, that began during the wait supersedes this one.
         await track.reseat(serialize(next.doc), setOpts?.revision);
         checkCurrent();
       }
@@ -403,12 +502,13 @@ const createInstance = (
   };
 
   /**
-   * §15's entry path. The store already holds `text`, so this only shows the difference, and falls back to `setContent` whenever the
-   * marks could be wrong. Unsaved typing is read first, because the replacement's reseat drops it; it is reported as `unsaved` even
-   * when the layer is also missing, so the writer is told about the loss.
+   * §15's entry path. The store already holds `text`, so this only shows the difference. It falls back to `setContent` whenever
+   * the marks could be wrong: the projection of the marked document must serialize to exactly the body the store holds.
    */
   const showAgentEdit = async (text: string, info: AgentEditInfo): Promise<AgentEditOutcome> => {
     const replaceOpts: SetContentOptions = { historyExcluded: true, discardUnsaved: true, revision: info.revision };
+    // Read before the replacement: its reseat drops the unsaved typing, so afterwards the store reads clean. Typing that is
+    // dropped is reported as `unsaved` even when the layer is also missing, so the writer is told about the loss.
     const dirty = track.unsaved();
     try {
       if (session.mode !== 'suggestions' || dirty) {
@@ -431,9 +531,14 @@ const createInstance = (
 
     captureAnchor: (): TextAnchor | null => {
       const selection = getSelection();
-      // edit-anchors §2 bounds `exact`, so a longer target could never resolve; the caller splits it into anchored steps.
+      // A target longer than the bound is not captured, because edit-anchors §2 bounds `exact` and
+      // the resolver refuses a longer one, so the anchor could never resolve. The caller splits the
+      // target into anchored steps.
       if (selection === null || selection.to - selection.from > MAX_EXACT_CHARS) return null;
-      // While keystrokes are unsaved the body is not the one the revision names, so the capture waits for the write.
+      // `exact` is read from the body, so the anchor must describe the body its revision
+      // names. While the user's keystrokes are unsaved the body is not that body, and an
+      // anchor would quote text the stored document does not contain. The capture waits for
+      // the write (edit-anchors §2).
       if (track.unsaved()) return null;
       const captured = track.revision();
       if (captured === undefined) return null;
@@ -526,7 +631,9 @@ const createInstance = (
     redo: live(false, () => editor.commands.redo()),
 
     destroy: live(undefined, (): void => {
-      // §9: a pending edit is not lost by teardown; the store starts the write now and keeps the body if it fails.
+      // The teardown's own store writes are not this editor's to report, so the listener goes first.
+      // §9: a pending edit is not lost by teardown. The store starts the write now, and keeps
+      // the body if the write fails, so the edit is still the store's to retry.
       track.close();
       // Read while the view still exists, so `getContent` answers after teardown with what the document held.
       lastBody = body();

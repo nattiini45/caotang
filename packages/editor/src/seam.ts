@@ -49,13 +49,18 @@ export {
 } from './projection.js';
 export type { PmAssoc, ProjectionBlock, ProjectionMap, ProjectionRun, RunMatch } from './projection.js';
 
-/** Offsets are body-projection char offsets (UTF-16 code units, 0-indexed, `to` exclusive) — edit-anchors.md §2. */
+/** §4's two interfaces that are pure data. Offsets are body-projection char offsets
+ *  (UTF-16 code units, 0-indexed, `to` exclusive) — edit-anchors.md §2. */
 export interface EditorSelection {
   from: number;
   to: number;
 }
 
-/** edit-anchors.md §2's `TextAnchor`, which §4's `captureAnchor` returns. */
+/**
+ * edit-anchors.md §2's `TextAnchor`, declared there and re-exported here
+ * unchanged. §4's `captureAnchor` returns one, and this file is the seam that
+ * has to name it.
+ */
 export interface TextAnchor {
   from: number;
   to: number;
@@ -65,7 +70,14 @@ export interface TextAnchor {
   capturedRevision: number;
 }
 
-/** §8's `GhostController`: the two methods §4's `EditorInstance` needs. */
+/**
+ * §8's `GhostController` — the *shape* §4's `EditorInstance` needs, which is the
+ * two methods §8 names. The ghost region itself (a separate read-only
+ * `EditorInstance`, tinted, rendered below the focus doc) is §8's slice; a
+ * controller declared here and implemented nowhere would be the declaration
+ * without behaviour this repo keeps paying for, so the minimum is stated and the
+ * rest is left to the row that owns it.
+ */
 export interface GhostController {
   /** §8: "harness receives chunks → `ghost.append(delta)`". Never in Lane 1. */
   append(delta: string): void;
@@ -74,9 +86,26 @@ export interface GhostController {
 }
 
 /**
- * §4's carrier: `ParseResult` without its `doc`. `warnings` is the very array the parse produced
- * (no merging, reordering or dedupe) and `dialect` travels beside it. Presentation is
- * `groupLossWarnings`, which the carrier never calls.
+ * §4's carrier. **The diagnostics half of `ParseResult`, passed through
+ * untouched** — and that is the whole contract.
+ *
+ * This carrier's shape settles §4's
+ * ambiguity — *"the carrier is named, its shape is not"* — with two requirements
+ * that pull against each other in their spelling: the carrier "carries exactly
+ * the per-node `LossWarning[]` that `parseWithDiagnostics` returns — same array,
+ * same length, same `position` values, no merging, no reordering, no dedupe", and
+ * `DialectNotice[]` "travels as a separate field beside it rather than merged
+ * into it". One argument cannot be both a bare array and an object with a field
+ * beside the array, so the object is the only shape satisfying both:
+ * `warnings` **is** the array §3.3 produced, by reference, and `dialect` sits
+ * next to it.
+ *
+ * So `LoadDiagnostics` is `ParseResult` without its `doc`: the seam hands the
+ * parse's reporting half to the banner and keeps the document. Presentation is
+ * `groupLossWarnings` below, a **separate call the carrier never makes** — the
+ * carrier is the one layer a caller cannot bypass (`parse` itself refuses
+ * nothing), so interpreting the list there would make §3.3's taxonomy a function
+ * of who is listening.
  */
 export interface LoadDiagnostics {
   warnings: LossWarning[];
@@ -217,21 +246,51 @@ export interface EditorApi {
   mount(host: HTMLElement, opts: EditorMountOptions): Promise<EditorInstance>;
 }
 
-/** One banner entry: the members merged, and how many (`nodes`), so a group never under-reports the input. */
+/**
+ * One banner entry: the members merged, and **how many**. A group that
+ * reports '1' where two nodes warned is a lie about the input, so `nodes` is
+ * not optional and the corpus test sums it against the input length.
+ */
 export interface LossWarningGroup {
   code: LossWarning['code'];
   mdastType: string;
-  /** The line, or `null` when the members carried no position. */
+  /** The line, or `null` when the members carried no position (mdast's own
+   *  `position` is optional, and inventing a line would be a claim about a
+   *  location rather than about a loss). */
   line: number | null;
   nodes: number;
   warnings: LossWarning[];
 }
 
 /**
- * §4's banner, grouped by `(code, mdastType, line)` — sound because §3.3 assigns one code per type.
- * Groups keep the input's order of first appearance, which is handlers-then-structural (the merged
- * run warnings are appended after the compile), not document order: grouping must not reorder
- * (`test/merged-runs.test.ts`).
+ * §4's banner, grouped for display. **Not called by the carrier** — see
+ * {@link LoadDiagnostics}.
+ *
+ * The key is `(code, mdastType, line)`, and it is sound rather than convenient
+ * because §3.3's table assigns **one code per mdast type**: within a group, every
+ * member really is the same event reported per node. The rejected
+ * `mdastType`-only key would merge two different codes on one line; dropping
+ * `code` from the key is that failure one layer out.
+ *
+ * Order is the input's order of first appearance, verbatim — **which is not
+ * document order, and used to be read as if it were.**
+ *
+ * It does **not** read top to bottom in the order the constructs were met:
+ * §3.3's merged-inline-run warnings are appended
+ * **after** the compile (`pipeline.ts`, deliberately: one ordering rule for one
+ * list). The array is therefore handlers-then-structural, and a document whose
+ * merged-run loss sits *above* a degrade construct hands the banner the higher
+ * line last. Measured on `_gone and _struck_ together_` + a `<div>` three lines
+ * below: the array is `[unsupported-node:html@5, lossy-structure:emphasis@1]` and
+ * the groups read **5, 1**. A sort is not missing by
+ * accident and not a bug here — **grouping must not reorder**, because the warning
+ * carrier contract is "no merging, no reordering, no dedupe" — so whether the
+ * *product* wants a top-to-bottom banner is a separate decision, not this function's.
+ *
+ * What is pinned here instead is the true rule, so the next reader inherits a
+ * fact rather than a wish: the order is preserved exactly as given
+ * (`test/merged-runs.test.ts`, "the array is handlers-then-structural, and the
+ * banner shows it").
  */
 export const groupLossWarnings = (warnings: readonly LossWarning[]): LossWarningGroup[] => {
   const groups: LossWarningGroup[] = [];

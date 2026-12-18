@@ -76,6 +76,11 @@ import type { ProvenanceCapture, ReferenceForm } from './source-provenance.js';
  * (`list` with an `ordered` flag, `thematicBreak`, `break`, `code`). The two
  * namespaces differ; §3.1 is the contract and the schema follows it.
  *
+ * The table is one object because the library dispatches a single table: the
+ * exact-class factories and the degrade handlers are spread into
+ * `createParseHandlers` together. The pre-compile merged-run walk and the
+ * degrade helpers live beside it because they are the same §3.3 contract.
+ *
  * The return type is spelled out rather than left as `ReturnType<…>`: the
  * library's handler signature mentions a `State` type it does not export, so an
  * inferred return type would make this module's own declarations unnamed
@@ -438,13 +443,23 @@ type Resolved = { url: string; title?: string | null };
  * named the construct would leave the reader to guess which half survived.
  */
 const createDegradeHandlers = (schema: Schema, sink: LossWarning[], capture: ProvenanceCapture | undefined) => {
-  /** The definition a reference names, and its one-line source spelling when the capture can keep it. */
+  /**
+   * The definition a reference names, and its one-line source spelling when the
+   * capture can keep it. The lookup is by the identifier upper-cased, which is
+   * how the library's own `createState` keys `definitionById` (see `PmState`);
+   * the raw spelling is only keepable when the source wrote the reference on one
+   * line, because a line break in it would not stay inside the reference's span.
+   */
   const resolveReference = (node: ImageReference | LinkReference, state: PmState) => {
     const definition = state.definitionById.get(String(node.identifier).toUpperCase());
     const raw = definition === undefined ? null : capture?.rawOf(node) ?? null;
     return { definition, raw: raw !== null && !raw.includes('\n') ? raw : null };
   };
-  /** Records a kept reference spelling (source-provenance.ts) and returns its id. */
+  /**
+   * Records a kept reference spelling (source-provenance.ts) and returns its id.
+   * The id goes on the image node's or link mark's `prov` attr, and the
+   * serializer writes the raw source back only for a node that still carries it.
+   */
   const keep = (kind: 'image' | 'link', node: ImageReference | LinkReference, raw: string, text: string, definition: Resolved): string =>
     capture!.add({
       kind,
@@ -455,6 +470,12 @@ const createDegradeHandlers = (schema: Schema, sink: LossWarning[], capture: Pro
       url: definition.url,
       title: definition.title ?? null,
     });
+  /**
+   * Warns for a reference that was expanded (the definition existed, the reference
+   * form is not kept) or that could not be resolved (kept as literal text) — the
+   * two detail sentences in `REFERENCE_DETAIL`. Never throws: an unresolvable
+   * reference is exactly the case the degrade class exists to keep loading.
+   */
   const warnReference = (node: ImageReference | LinkReference, kind: 'image' | 'link', definition: Resolved | undefined): void =>
     warn(sink, node, 'lossy-attribute', REFERENCE_DETAIL[kind][definition ? 'expanded' : 'unresolved']);
 
@@ -592,6 +613,7 @@ const createDegradeHandlers = (schema: Schema, sink: LossWarning[], capture: Pro
  * single-parse test.
  */
 export const createParseHandlers = (schema: Schema, sink: LossWarning[], capture?: ProvenanceCapture): ParseHandlers => ({
+  // --- container nodes: the exported factories do the work ----------------
   paragraph: toPmNode(schema.nodes.paragraph!),
   heading: toPmNode(schema.nodes.heading!, (node: Heading) => ({ level: node.depth })),
   blockquote: toPmNode(schema.nodes.blockquote!),
@@ -605,6 +627,7 @@ export const createParseHandlers = (schema: Schema, sink: LossWarning[], capture
   break: toPmNode(schema.nodes.hard_break!),
   thematicBreak: toPmNode(schema.nodes.horizontal_rule!),
 
+  // --- marks ---------------------------------------------------------------
   emphasis: toPmMark(schema.marks.em!),
   strong: toPmMark(schema.marks.strong!),
   delete: toPmMark(schema.marks.strike!),
@@ -614,6 +637,9 @@ export const createParseHandlers = (schema: Schema, sink: LossWarning[], capture
   })),
 
   // --- the two `value`-carrying leaves, hand-written ------------------------
+  // They are hand-written because the factories build from and emit `children`,
+  // and `inlineCode` / `code` carry `value` (handlers.ts's header has the
+  // measured consequence on the serialize side).
   // `inlineCode` is a text node carrying the `code` MARK (§3.2 makes inline
   // code a mark, not a node).
   inlineCode: (node: InlineCode) => [schema.text(node.value, [schema.marks.code!.create()])],
@@ -653,6 +679,6 @@ export const createParseHandlers = (schema: Schema, sink: LossWarning[], capture
       state.all(node) as never,
     ),
 
-  // The degrade class is spread last so every name above is still §3.3's.
+  // --- the degrade class, spread last so every name above is still §3.3's ----
   ...createDegradeHandlers(schema, sink, capture),
 });

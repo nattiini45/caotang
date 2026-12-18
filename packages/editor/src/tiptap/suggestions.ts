@@ -1,13 +1,25 @@
 /**
- * [editor-engine.md] §15: **apply-then-review**. The review marks, the accepted projection and the accept and reject helpers; the
- * diff is `instance/review-diff.ts`. Everything that needs `@handlewithcare/prosemirror-suggest-changes` lives here, imported
- * dynamically only by an editor mounted with `agentEditMode: 'suggestions'`.
+ * [editor-engine.md] §15 — **apply-then-review**: the review marks, the accepted projection, the diff that makes the marks, and the
+ * accept and reject helpers. Everything that needs `@handlewithcare/prosemirror-suggest-changes` lives here, and this module is imported
+ * dynamically, only by an editor mounted with `agentEditMode: 'suggestions'`, so the ghost editor and every default mount never load it.
+ * The diff document helpers live in `instance/review-diff.ts`, the one part of the layer that does not need the library's runtime.
  *
- * - The store is the authority: an approved agent edit is already stored, so the marks only show the difference, and the adapter
- *   serializes the all-accepted projection ({@link SuggestionLayer.project}) and nothing else.
- * - {@link SuggestionLayer.trackAgentEdit} turns the minimal hunks into one transaction through `transformToSuggestionTransaction`;
- *   the library's dispatch decorator is never installed, so the writer's own keystrokes are never tracked.
- * - Suggestion ids are local, `${turn}.${n}`; the tool call of a turn is in the adapter's own map, never in a mark.
+ * ## What the marks are for, and what they are not
+ *
+ * The store is the authority. An approved agent edit has already been written to it when the editor hears of it, so the marks only SHOW
+ * the difference between the text on screen and the text the store holds. The stored body is always the all-accepted text:
+ * {@link SuggestionLayer.project} builds that text from the live document (the library's public `applySuggestions` run on a scratch
+ * state), and the adapter serializes the projection and nothing else. The mdast handler table does not map the marks.
+ *
+ * ## Entry path
+ *
+ * {@link SuggestionLayer.trackAgentEdit} takes the live state and the document the store now holds and returns one transaction of minimal
+ * replace steps, run through `transformToSuggestionTransaction` (the library's dispatch decorator is never installed, so a writer's own
+ * keystrokes are never tracked). It diffs block by block, then word by word inside a changed paragraph, with diff-match-patch over word
+ * tokens (`instance/review-diff.ts`), so an unchanged paragraph carries no mark and a rewritten sentence carries marks on the words that changed.
+ *
+ * Suggestion ids are local: `${turn}.${n}`, a per-editor turn number and a counter. The tool call that made a turn is looked up in the
+ * adapter's own map, so no id a provider supplies is ever part of a mark.
  */
 import { Extension, Mark } from '@tiptap/core';
 import type { Extensions } from '@tiptap/core';
@@ -90,7 +102,10 @@ export interface SuggestionLayer {
  * Marks
  * ------------------------------------------------------------------ */
 
-/** The three review marks: the tag each renders as, the marks it excludes, and the library's attributes it carries beside `id`. */
+/**
+ * The three review marks: the tag each renders as, the marks it excludes, and the library's attributes it carries beside `id`. Every
+ * mark carries an `id`; a modification also carries the library's `type`, `attrName`, `previousValue` and `newValue`.
+ */
 const REVIEW_MARKS = new Map<string, { readonly tag: string; readonly excludes: string; readonly attrs?: readonly string[] }>([
   ['insertion', { tag: 'ins', excludes: 'deletion modification insertion' }],
   ['deletion', { tag: 'del', excludes: 'insertion modification deletion' }],
@@ -513,7 +528,7 @@ export const createReview = (layer: Omit<SuggestionLayer, 'createReview'>, host:
   return { api, land };
 };
 
-/** Loads the review layer: the library, the diff engine and the helpers over them. */
+/** Loads the review layer: the library, the diff engine and the helpers over them. The lazy module is this package's review boundary. */
 export const loadSuggestionLayer = async (diff?: DiffEngine): Promise<SuggestionLayer> => {
   const engine = diff ?? (await loadEngine());
   const resolveWith = (state: EditorState, ids: readonly string[], mode: 'accept' | 'reject'): Transaction | null =>

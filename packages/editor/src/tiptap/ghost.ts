@@ -1,15 +1,40 @@
 /**
- * [editor-engine.md] §8 and [edit-anchors.md] §5: the ghost preview.
+ * [editor-engine.md] §8 and [edit-anchors.md] §5 — the ghost preview.
  *
- * The streamed agent text goes in a separate read-only editor below the focus document, built from the same §3 schema
- * ({@link caotangExtensions}, role `ghost`) and never wired to the focus document's events: decorations in the main editor would
- * churn on every delta and couple the preview to the live selection, and a second instance is trivially discardable.
+ * ## What the ghost is, and why it is a second editor
  *
- * - Every ghost transaction carries `addToHistory: false` and `closeHistory` ({@link markLane}), and the instance has no history:
- *   "ghost text is never in Lane 1, and the ghost turn is a boundary in it".
- * - Apply hands the streamed body to the caller and does not clear the ghost; the caller clears it when the store notification
- *   lands, so there is no gap between "applied" and "present". Retry and Discard clear it first, then notify.
- * - A failed stream ({@link GhostPreview.fail}) keeps its partial text and an error note, cannot be applied, and ignores later appends.
+ * §8 puts the streamed agent text in a **separate read-only `EditorInstance`**,
+ * rendered as a region below the focus document, and rejects decorations in the
+ * main editor. The reasons are the spec's own: streamed insertions as decorations
+ * churn the focus document's decoration set on every delta and couple the preview
+ * to live selection, whereas a second instance is trivially discardable. So this
+ * module owns a Tiptap editor of its own, built from the same §3 schema
+ * ({@link caotangExtensions}, role `ghost`) and never wired to the focus document's
+ * change, selection or autosave events.
+ *
+ * ## Lanes: the ghost is in neither
+ *
+ * Every ghost transaction goes through {@link markLane} with `historyExcluded`, so it
+ * carries `addToHistory: false` **and** `closeHistory` — the same pair §7 rule 1
+ * measured as necessary for an agent turn. The instance also has no history plugin,
+ * so there is no undo stack for a ghost transaction to enter in the first place; the
+ * meta is what keeps that true if the extension set ever gains one. §8 states the
+ * same rule: "ghost text is never in Lane 1, and the ghost turn is a boundary in it".
+ *
+ * ## Apply, Retry and Discard are callbacks, not writes
+ *
+ * §8 makes the buttons render-only and the write the harness's: Apply issues a bus
+ * command, and the ghost is cleared only after the store notification lands. So
+ * {@link GhostPreview.apply} hands the streamed body to the caller and does **not**
+ * clear the ghost, because clearing before the write would show the user a gap
+ * between "applied" and "present". Retry and Discard clear the ghost first, as §8
+ * says, and then notify, because the doc is untouched by either.
+ *
+ * ## A failed stream keeps its text and cannot be applied
+ *
+ * §8's abort path is {@link GhostPreview.fail}: the partial text stays, an error note says why,
+ * Apply is unavailable, and a later append is ignored. The harness calls it when the gateway
+ * aborts or errors, so the ghost never shows a stream that has stopped as if it were complete.
  */
 import { Editor, Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
