@@ -76,7 +76,13 @@
   {
     "name": "export-dialog",
     "include": [
-      "apps/desktop/src/components/ExportDialog.tsx"
+      "apps/desktop/src/components/ExportDialog.tsx",
+      "apps/desktop/src/components/export/compile-helpers.ts",
+      "apps/desktop/src/components/export/fields.tsx",
+      "apps/desktop/src/components/export/format-groups.ts",
+      "apps/desktop/src/components/export/format-picker.tsx",
+      "apps/desktop/src/components/export/recipe-options.ts",
+      "apps/desktop/src/components/export/recipe-settings.tsx"
     ]
   },
   {
