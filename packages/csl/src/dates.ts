@@ -38,7 +38,7 @@ export function dateOf(date: CslDate): ReadDate {
 /** Where each part sits in `date-parts`. */
 const PART_INDEX: Readonly<Record<DatePart['name'], number>> = { year: 0, month: 1, day: 2 };
 
-/** The parts a `date-parts` attribute limits a localized date to; any other value keeps all three. */
+/** The parts a `date-parts` attribute limits a localized date to (`year`, `year-month`, `year-month-day`); any other value keeps all three. */
 const LIMITS: ReadonlyMap<string, readonly string[]> = new Map([['year', ['year']], ['year-month', ['year', 'month']]]);
 
 function partValue(part: DatePart['name'], date: ReadDate, which: 'start' | 'end'): number | undefined {
