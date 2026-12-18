@@ -39,7 +39,12 @@
       "apps/desktop/src/components/Settings.tsx",
       "apps/desktop/src/components/UsagePanel.tsx",
       "apps/desktop/src/components/WallpaperSettings.tsx",
-      "apps/desktop/src/components/provider-probe-message.ts"
+      "apps/desktop/src/components/provider-probe-message.ts",
+      "apps/desktop/src/components/providers/done-step.tsx",
+      "apps/desktop/src/components/providers/key-form.tsx",
+      "apps/desktop/src/components/providers/models-step.tsx",
+      "apps/desktop/src/components/providers/setup-config.ts",
+      "apps/desktop/src/components/providers/use-provider-setup.ts"
     ]
   },
   {

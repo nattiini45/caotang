@@ -90,7 +90,7 @@ msgid "(no description from the server)"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/models-step.tsx
 msgid "{acceptedBy} accepted the key."
 msgstr ""
 
@@ -157,7 +157,7 @@ msgid "{destination} thinking level"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/done-step.tsx
 msgid "{doneName} is ready"
 msgstr ""
 
@@ -167,7 +167,7 @@ msgid "{field, select, maxModelCalls {Model calls per turn} maxActiveMinutes {Mi
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "{field} (optional)"
 msgstr ""
 
@@ -192,7 +192,7 @@ msgid "{plainCount, plural, one {# resource listed by this server.} other {# res
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "{product} documentation"
 msgstr ""
 
@@ -202,7 +202,7 @@ msgid "{prompt} in, {completion} out per 1,000 tokens"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "{provider} — Desktop app or hosted only"
 msgstr ""
 
@@ -385,7 +385,7 @@ msgstr ""
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 #: apps/desktop/src/components/Settings.tsx
 msgid "Add a provider"
 msgstr ""
@@ -399,7 +399,7 @@ msgid "Add a server"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/done-step.tsx
 msgid "Add another provider"
 msgstr ""
 
@@ -545,12 +545,12 @@ msgid "Another program is already using this folder, such as an MCP server you s
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "API key"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "API key (optional — only if the endpoint needs one)"
 msgstr ""
 
@@ -649,7 +649,7 @@ msgid "Back"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Back to a key from a provider"
 msgstr ""
 
@@ -738,13 +738,14 @@ msgstr ""
 #: apps/desktop/src/components/McpHookSettings.tsx
 #: apps/desktop/src/components/ModelHookSettings.tsx
 #: apps/desktop/src/components/ProfileEditor.tsx
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
+#: apps/desktop/src/components/providers/models-step.tsx
 #: apps/desktop/src/components/Settings.tsx
 msgid "Cancel"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Caotang recognises the provider from the key. The key is encrypted in this browser and never written into a project."
 msgstr ""
 
@@ -810,17 +811,17 @@ msgid "Check instructions"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Check key"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Checking the key with {provider}…"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Checking the key…"
 msgstr ""
 
@@ -897,7 +898,7 @@ msgid "Choose the folder the rule covers."
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/models-step.tsx
 msgid "Choose the models"
 msgstr ""
 
@@ -949,7 +950,7 @@ msgid "Connect"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Connect and list models"
 msgstr ""
 
@@ -1067,12 +1068,12 @@ msgstr ""
 
 #. Interpolated values: model, name, provider, total
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Custom endpoint"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Custom URL"
 msgstr ""
 
@@ -1171,7 +1172,7 @@ msgstr ""
 
 #. Interpolated values: DEBOUNCE_MAX_MS, DEBOUNCE_MIN_MS, DEMO_PROFILE_NAME, checkpointCap, checkpointDays, completion, entryCount, error, field, keptCount, keptDocuments, max, min, model, note, number, problem, product, profile, prompt, provider, requestsTotal, role, size
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 #: apps/desktop/src/components/Settings.tsx
 msgid "Desktop app or hosted only"
 msgstr ""
@@ -1211,7 +1212,7 @@ msgid "Documents touched per turn"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/done-step.tsx
 msgid "Done"
 msgstr ""
 
@@ -1349,12 +1350,12 @@ msgstr ""
 #. Interpolated values: model, name, provider, total
 #. Interpolated values: model, profile
 #: apps/desktop/src/components/ProfileEditor.tsx
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Endpoint (the base URL, ending in /v1)"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Endpoint type"
 msgstr ""
 
@@ -1405,7 +1406,7 @@ msgid "Every model picked here shares this key and appears in the chat window’
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/done-step.tsx
 msgid "Every one of these {doneCount} models is ready to pick from in the chat window: <0>{doneModelList}</0>."
 msgstr ""
 
@@ -1552,7 +1553,7 @@ msgstr ""
 #. Interpolated values: model, name, provider, total
 #. Interpolated values: model, profile
 #: apps/desktop/src/components/ProfileEditor.tsx
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Hide"
 msgstr ""
 
@@ -1793,7 +1794,7 @@ msgid "Loading the models…"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Looks like a key from <0>{detectedName}</0>."
 msgstr ""
 
@@ -1916,7 +1917,7 @@ msgstr ""
 #. Interpolated values: model, name, provider, total
 #. Interpolated values: model, profile
 #: apps/desktop/src/components/ProfileEditor.tsx
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Model name the endpoint expects"
 msgstr ""
 
@@ -1928,7 +1929,7 @@ msgstr ""
 #. Interpolated values: model, name, provider, total
 #. Interpolated values: model, profile
 #: apps/desktop/src/components/ProfileEditor.tsx
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/models-step.tsx
 msgid "Models you can use with {provider}"
 msgstr ""
 
@@ -1949,7 +1950,7 @@ msgstr ""
 
 #. Interpolated values: model, name, provider, total
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "More providers"
 msgstr ""
 
@@ -2095,7 +2096,7 @@ msgid "Not connected this session. Connect it to list its tools; nothing is sear
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Not right? Choose a provider"
 msgstr ""
 
@@ -2227,7 +2228,7 @@ msgid "Passed"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Paste your API key"
 msgstr ""
 
@@ -2257,7 +2258,7 @@ msgid "Permission mode"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/models-step.tsx
 msgid "Pick every model you want to use with this key. They all share it, and each one appears in the chat window’s picker. The first one you pick is where a new conversation starts."
 msgstr ""
 
@@ -2927,7 +2928,7 @@ msgstr ""
 #. Interpolated values: model, name, provider, total
 #. Interpolated values: model, profile
 #: apps/desktop/src/components/ProfileEditor.tsx
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Server address (on this computer, ending in /v1)"
 msgstr ""
 
@@ -2953,7 +2954,7 @@ msgid "Server list to import"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/models-step.tsx
 msgid "Setting up…"
 msgstr ""
 
@@ -2980,7 +2981,7 @@ msgstr ""
 #. Interpolated values: model, name, provider, total
 #. Interpolated values: model, profile
 #: apps/desktop/src/components/ProfileEditor.tsx
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Show"
 msgstr ""
 
@@ -2997,7 +2998,7 @@ msgstr ""
 #. Interpolated values: model, name, provider, total
 #. Interpolated values: model, profile
 #: apps/desktop/src/components/ProfileEditor.tsx
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Show the key"
 msgstr ""
 
@@ -3125,7 +3126,7 @@ msgstr ""
 #. Interpolated values: model, name, provider, total
 #. Interpolated values: model, profile
 #: apps/desktop/src/components/ProfileEditor.tsx
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/use-provider-setup.ts
 msgid "Temperature must be a number from 0 to 2."
 msgstr ""
 
@@ -3260,7 +3261,7 @@ msgid "The agent must ask me first"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/done-step.tsx
 msgid "The agent now uses <0>{doneModel}</0>."
 msgstr ""
 
@@ -3360,7 +3361,7 @@ msgid "the extension storage of this browser cannot be written, so nothing was i
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "The first time, Chrome and Edge ask whether this site may connect to apps on your device. Choose Allow; if you decline, requests are blocked until you allow them in the site settings. Safari is unverified."
 msgstr ""
 
@@ -3717,7 +3718,7 @@ msgid "This project’s server"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/models-step.tsx
 msgid "This provider documents no model list, so these are the models Caotang knows for it."
 msgstr ""
 
@@ -3918,7 +3919,7 @@ msgid "Usage on this device"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/models-step.tsx
 msgid "Use a different key"
 msgstr ""
 
@@ -3941,13 +3942,14 @@ msgid "Use my own picture…"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/models-step.tsx
 msgid "Use these {pickedCount} models"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
+#: apps/desktop/src/components/providers/models-step.tsx
 msgid "Use this model"
 msgstr ""
 
@@ -4013,7 +4015,7 @@ msgid "When you apply an agent edit"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Which provider is this key from?"
 msgstr ""
 
@@ -4093,6 +4095,6 @@ msgid "Your text stays on this computer"
 msgstr ""
 
 #. Interpolated values: model, name, provider, total
-#: apps/desktop/src/components/ProviderSetup.tsx
+#: apps/desktop/src/components/providers/key-form.tsx
 msgid "Your text stays on this computer."
 msgstr ""
