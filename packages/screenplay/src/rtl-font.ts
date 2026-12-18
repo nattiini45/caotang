@@ -99,7 +99,7 @@ export interface RtlSupport {
 }
 
 /** A parsed font. Loaded once per loader. */
-const loadRtlFont = fontCache();
+const loadRtlFont = /* @__PURE__ */ fontCache();
 
 /** The whole columns an advance (font units) takes at the grid's size: never fewer than one. */
 function columnsOf(advance: number, unitsPerEm: number): number {

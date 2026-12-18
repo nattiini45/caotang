@@ -37,7 +37,7 @@ export const NOTO_EMOJI_POSTSCRIPT_NAME = 'NotoEmoji-Regular';
  */
 export const EMOJI_SIZE = 10;
 
-const loadFile = fontCache();
+const loadFile = /* @__PURE__ */ fontCache();
 
 /** The parsed emoji font, from the common file when `units` are all in it and the full font otherwise. Loaded once per file. */
 export function loadNotoEmoji(load: FontLoader, units: Iterable<string>): Promise<Font> {

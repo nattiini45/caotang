@@ -26,7 +26,7 @@ import { charColumns } from './width.js';
 /** The PostScript name the font's `name` table gives. */
 export const NOTO_CJK_POSTSCRIPT_NAME = 'NotoSansMonoCJKsc-Regular';
 
-const loadFile = fontCache();
+const loadFile = /* @__PURE__ */ fontCache();
 
 /** The parsed fallback font, from the common file when `characters` are all in it and the full font otherwise. Loaded once per file. */
 export function loadNotoCjk(load: FontLoader, characters: Iterable<string>): Promise<Font> {
