@@ -1,9 +1,9 @@
-import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
 
+import { fsUrl } from './import-worker-csp.js';
 import { createProject, loose } from './support.js';
 
-const fixtureUrl = `/@fs/${fileURLToPath(new URL('./import-preview-fixture.ts', import.meta.url)).replaceAll('\\', '/').replace(/^\/+/, '')}`;
+const fixtureUrl = fsUrl('./import-preview-fixture.ts');
 
 async function openCommit(page: Page, mode: 'reject' | 'hold' | 'hold-reject'): Promise<void> {
   await page.evaluate(async ({ fixtureUrl, mode }) => {
@@ -31,6 +31,22 @@ async function openCommit(page: Page, mode: 'reject' | 'hold' | 'hold-reject'): 
   }, { fixtureUrl, mode });
 }
 
+/** Opens a second request over the first, the fixture retitled; resolves to its dialog. */
+async function openNewer(page: Page) {
+  await page.evaluate(async (fixtureUrl) => {
+    const { lighthouseSource } = await import(/* @vite-ignore */ fixtureUrl);
+    const store = '/src/import-preview/requests.ts';
+    const { openImportPreview } = await import(/* @vite-ignore */ store);
+    openImportPreview({ source: { ...lighthouseSource(), title: 'The newer import' } });
+  }, fixtureUrl);
+  return page.getByRole('dialog', { name: 'The newer import' });
+}
+
+/** What the held commit's onClose saw: one entry per close, true when it had committed. */
+async function closesOf(page: Page): Promise<boolean[]> {
+  return page.evaluate(() => (globalThis as unknown as { ui12: { closes: boolean[] } }).ui12.closes);
+}
+
 test('UI-12 a rejected custom commit shows its error and allows retry', async ({ page }) => {
   await createProject(page, 'UI12 retry');
   await openCommit(page, 'reject');
@@ -56,20 +72,14 @@ test('UI-12 Escape cannot cancel an irreversible commit', async ({ page }) => {
   await expect(dialog).toHaveAttribute('data-state', 'committing');
   await page.evaluate(() => (globalThis as unknown as { ui12: { release(): void } }).ui12.release());
   await expect(dialog).toBeHidden();
-  expect(await page.evaluate(() => (globalThis as unknown as { ui12: { closes: boolean[] } }).ui12.closes)).toEqual([true]);
+  expect(await closesOf(page)).toEqual([true]);
 });
 
 test('UI-12 an old commit completion cannot close a newer request', async ({ page }) => {
   await createProject(page, 'UI12 replacement');
   await openCommit(page, 'hold');
   await page.getByRole('dialog').getByRole('button', { name: 'Import 3 chapters' }).click();
-  await page.evaluate(async (fixtureUrl) => {
-    const { lighthouseSource } = await import(/* @vite-ignore */ fixtureUrl);
-    const store = '/src/import-preview/requests.ts';
-    const { openImportPreview } = await import(/* @vite-ignore */ store);
-    openImportPreview({ source: { ...lighthouseSource(), title: 'The newer import' } });
-  }, fixtureUrl);
-  const newer = page.getByRole('dialog', { name: 'The newer import' });
+  const newer = await openNewer(page);
   await expect(newer).toBeVisible();
   const stillOpen = await page.evaluate(async () => {
     const state = (globalThis as unknown as { ui12: { release(): void; pending: Promise<unknown> } }).ui12;
@@ -81,7 +91,7 @@ test('UI-12 an old commit completion cannot close a newer request', async ({ pag
   });
   expect(stillOpen).toBe(true);
   await expect(newer).toBeVisible();
-  expect(await page.evaluate(() => (globalThis as unknown as { ui12: { closes: boolean[] } }).ui12.closes)).toEqual([false]);
+  expect(await closesOf(page)).toEqual([false]);
   await newer.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: loose('Imported “The Lighthouse Keeper.docx”.') })).toBeVisible();
 });
@@ -91,13 +101,7 @@ test('UI-12 an old rejected commit reports its failure without changing the newe
   await openCommit(page, 'hold-reject');
   await page.getByRole('dialog').getByRole('button', { name: 'Import 3 chapters' }).click();
   await expect(page.getByRole('dialog')).toHaveAttribute('data-state', 'committing');
-  await page.evaluate(async (fixtureUrl) => {
-    const { lighthouseSource } = await import(/* @vite-ignore */ fixtureUrl);
-    const store = '/src/import-preview/requests.ts';
-    const { openImportPreview } = await import(/* @vite-ignore */ store);
-    openImportPreview({ source: { ...lighthouseSource(), title: 'The newer import' } });
-  }, fixtureUrl);
-  const newer = page.getByRole('dialog', { name: 'The newer import' });
+  const newer = await openNewer(page);
   await expect(newer).toHaveAttribute('data-state', 'ready');
   await page.evaluate(async () => {
     const state = (globalThis as unknown as { ui12: { release(): void; pending: Promise<unknown> } }).ui12;
@@ -132,13 +136,7 @@ test('UI-12 a replaced binder import still reports the tree it committed', async
   }, fixtureUrl);
   await page.getByRole('dialog').getByRole('button', { name: 'Import 3 chapters' }).click();
   await expect(page.getByRole('dialog')).toHaveAttribute('data-state', 'committing');
-  await page.evaluate(async (fixtureUrl) => {
-    const { lighthouseSource } = await import(/* @vite-ignore */ fixtureUrl);
-    const store = '/src/import-preview/requests.ts';
-    const { openImportPreview } = await import(/* @vite-ignore */ store);
-    openImportPreview({ source: { ...lighthouseSource(), title: 'The newer import' } });
-  }, fixtureUrl);
-  const newer = page.getByRole('dialog', { name: 'The newer import' });
+  const newer = await openNewer(page);
   await expect(newer).toHaveAttribute('data-state', 'ready');
   await page.evaluate(() => (globalThis as unknown as { ui12Binder: { release(): void } }).ui12Binder.release());
   await expect(newer).toHaveAttribute('data-state', 'ready');

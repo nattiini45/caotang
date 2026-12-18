@@ -1,6 +1,8 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { binderRow, createProject } from './support.js';
+import { addGoal, chapterWithScenes as chapterOf } from './binder-flow.js';
+import { binderRow } from './support.js';
+import { expect, test } from './test.js';
 
 /**
  * The furniture's UI behaviour: the keyword and date criteria in the filter bar, the filter
@@ -8,18 +10,8 @@ import { binderRow, createProject } from './support.js';
  * and the Alt+arrow reorder in the binder. Each assertion is on what the writer sees.
  */
 
-/** A chapter with two scenes, built from the binder the way a writer would (as binder-furniture.spec.ts does). */
-async function chapterWithScenes(page: Page): Promise<void> {
-  await createProject(page, 'Furniture Filters');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await expect(binderRow(page, 'Chapter 1')).toBeVisible();
-  for (const scene of ['The Lamp', 'The Harbour']) {
-    await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-    await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-    await page.keyboard.press('Enter');
-    await expect(binderRow(page, scene)).toBeVisible();
-  }
-}
+/** A chapter with two scenes, built from the binder the way a writer would. */
+const chapterWithScenes = (page: Page): Promise<void> => chapterOf(page, 'Furniture Filters', ['The Lamp', 'The Harbour']);
 
 test('a keyword the scenes do not carry matches nothing, and a window of days matches what was changed within it', async ({ page }) => {
   await chapterWithScenes(page);
@@ -72,8 +64,7 @@ test('a folder has a goals section in the inspector, where a goal is added and r
   await binderRow(page, 'Chapter 1').click();
   const goals = page.getByTestId('inspector-goals');
   await expect(goals).toBeVisible();
-  await goals.getByRole('spinbutton', { name: 'Inspector goal words' }).fill('500');
-  await goals.getByRole('button', { name: 'Add goal' }).click();
+  await addGoal(goals, '500');
   await expect(goals.locator('[data-goal]')).toHaveCount(1);
   await goals.getByRole('button', { name: /^Remove the goal/ }).click();
   await expect(goals.locator('[data-goal]')).toHaveCount(0);
@@ -134,8 +125,7 @@ test('a goal set in the inspector is changed there, and the goal keeps its one p
   await chapterWithScenes(page);
   await binderRow(page, 'Chapter 1').click();
   const goals = page.getByTestId('inspector-goals');
-  await goals.getByRole('spinbutton', { name: 'Inspector goal words' }).fill('500');
-  await goals.getByRole('button', { name: 'Add goal' }).click();
+  await addGoal(goals, '500');
   await expect(goals.locator('[data-goal]')).toHaveCount(1);
 
   await goals.getByRole('button', { name: /^Edit the goal/ }).click();
@@ -154,8 +144,7 @@ test('the footer keeps one line for the nearest goal, and a click on it opens th
   await chapterWithScenes(page);
   await binderRow(page, 'Chapter 1').click();
   const goals = page.getByTestId('inspector-goals');
-  await goals.getByRole('spinbutton', { name: 'Inspector goal words' }).fill('500');
-  await goals.getByRole('button', { name: 'Add goal' }).click();
+  await addGoal(goals, '500');
   await expect(goals.locator('[data-goal]')).toHaveCount(1);
 
   // A scene is selected, so the inspector shows the scene and not the goal's folder.

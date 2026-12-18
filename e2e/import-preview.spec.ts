@@ -7,13 +7,15 @@
  * request store, as a reader's Import action does. The readers themselves land with their own issues.
  */
 
-import { fileURLToPath } from 'node:url';
+import type { Page } from '@playwright/test';
 
-import { expect, test, type Page } from '@playwright/test';
+import { previewOf, undoNewestActivity } from './import-flow.js';
+import { chooseFile, expectCancelWritesNothing, expectOneStepImport } from './import-support.js';
+import { fsUrl } from './import-worker-csp.js';
+import { bodyOf, codexOf, createProject, projectIdOf, sceneMetaOf, traceNames, treeOf, waitForSaved } from './support.js';
+import { expect, test } from './test.js';
 
-import { bodyOf, createProject, traceNames, treeOf, waitForSaved } from './support.js';
-
-const fixtureUrl = `/@fs/${fileURLToPath(new URL('./import-preview-fixture.ts', import.meta.url)).replaceAll('\\', '/').replace(/^\/+/, '')}`;
+const fixtureUrl = fsUrl('./import-preview-fixture.ts');
 
 async function openFixture(page: Page, which: 'lighthouseSource' | 'longSource' | 'stuckSource', words = 0): Promise<void> {
   await page.evaluate(
@@ -27,11 +29,15 @@ async function openFixture(page: Page, which: 'lighthouseSource' | 'longSource' 
   );
 }
 
+/** Opens the DOCX-like fixture; resolves to its preview. */
+async function openLighthouse(page: Page) {
+  await openFixture(page, 'lighthouseSource');
+  return page.getByRole('dialog', { name: 'Import “The Lighthouse Keeper.docx”' });
+}
+
 test('a DOCX-like file: split reasons, a removed split, a rule change that asks, and Cancel writes nothing', async ({ page }) => {
   await createProject(page, 'Lighthouse Import');
-  await openFixture(page, 'lighthouseSource');
-
-  const dialog = page.getByRole('dialog', { name: 'Import “The Lighthouse Keeper.docx”' });
+  const dialog = await openLighthouse(page);
   await expect(dialog).toBeVisible();
   const detected = dialog.locator('.import-preview-detected');
   await expect(detected).toHaveText('Detected: 39 words · 3 chapters · 5 scenes · 1 image · 3 codex rows');
@@ -69,17 +75,13 @@ test('a DOCX-like file: split reasons, a removed split, a rule change that asks,
   // A codex row that collides with an earlier row starts as Skip.
   await expect(dialog.getByRole('combobox', { name: 'What to do with mara', exact: true })).toHaveValue('skip');
 
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  expect(await traceNames(page)).not.toContain('binder.importTree');
+  await expectCancelWritesNothing(page, dialog);
   expect((await treeOf(page)).some((node) => node.title === 'Chapter 1: The Landing')).toBe(false);
 });
 
 test('Tab at either end of the dialog cycles back inside it', async ({ page }) => {
   await createProject(page, 'Import Focus');
-  await openFixture(page, 'lighthouseSource');
-
-  const dialog = page.getByRole('dialog', { name: 'Import “The Lighthouse Keeper.docx”' });
+  const dialog = await openLighthouse(page);
   await expect(dialog).toBeVisible();
   const cancel = dialog.getByRole('button', { name: 'Cancel' });
   await cancel.focus();
@@ -101,9 +103,7 @@ test('Tab at either end of the dialog cycles back inside it', async ({ page }) =
 test('Import writes the tree, the codex rows and the picture as one undo step, and Undo takes it all back', async ({ page }) => {
   await createProject(page, 'Lighthouse Commit');
   const before = await treeOf(page);
-  await openFixture(page, 'lighthouseSource');
-
-  const dialog = page.getByRole('dialog', { name: 'Import “The Lighthouse Keeper.docx”' });
+  const dialog = await openLighthouse(page);
   // Rename a chapter in the binder pane (F2), and leave the third one out (Space).
   const tree = dialog.getByRole('tree', { name: 'Binder (proposed)' });
   await tree.getByText('Chapter 1: The Landing', { exact: true }).click();
@@ -125,7 +125,7 @@ test('Import writes the tree, the codex rows and the picture as one undo step, a
   expect(after.some((node) => node.title === 'Chapter 3: The Lantern')).toBe(false);
   const scene = after.find((node) => node.title === 'Chapter 1: The Landing · 2');
   expect(scene).toBeDefined();
-  const body = await page.evaluate((id) => (globalThis as unknown as { __caotang: { body(id: string): string | null } }).__caotang.body(id), scene?.id ?? '');
+  const body = await bodyOf(page, scene?.id ?? '');
   expect(body).toMatch(/!\[The harbour\]\(\.\.\/assets\/a_[0-9A-Z]{10}\.png\)/);
 
   // One undo takes back the whole import.
@@ -138,55 +138,39 @@ test('Import writes the tree, the codex rows and the picture as one undo step, a
 
 test('POV and day field mappings validate against the codex and name their losses (#392)', async ({ page }) => {
   await createProject(page, 'Lighthouse Mapping');
-  await openFixture(page, 'lighthouseSource');
-
-  const dialog = page.getByRole('dialog', { name: 'Import “The Lighthouse Keeper.docx”' });
+  const dialog = await openLighthouse(page);
   await dialog.getByRole('combobox', { name: 'Field POV character becomes' }).selectOption('pov');
   await dialog.getByRole('combobox', { name: 'Field Story day becomes' }).selectOption('day');
   const losses = dialog.getByRole('list', { name: 'What the import cannot keep' });
   await expect(losses).toContainText('POV “Nobody” is not in the codex, so it stays out of the import.');
   await expect(losses).toContainText('Day “tomorrow” is not a whole number of days, so it stays out of the import.');
 
-  await dialog.getByRole('button', { name: 'Import 3 chapters' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-
-  const state = await page.evaluate(() => {
-    const hook = (globalThis as unknown as { __caotang: { tree(): { id: string; title: string }[]; codex(): readonly { id: string; name: string }[]; sceneMeta(): Record<string, { pov?: string; dayOffset?: number }> } }).__caotang;
-    return { tree: hook.tree(), codex: hook.codex(), sceneMeta: hook.sceneMeta() };
-  });
-  const valid = state.tree.find((node) => node.title === 'Chapter 1: The Landing · 1');
-  const invalid = state.tree.find((node) => node.title === 'Chapter 1: The Landing · 2');
-  const mara = state.codex.find((entry) => entry.name === 'Mara');
+  const tree = await expectOneStepImport(page, dialog, { button: 'Import 3 chapters' });
+  const valid = tree.find((node) => node.title === 'Chapter 1: The Landing · 1');
+  const invalid = tree.find((node) => node.title === 'Chapter 1: The Landing · 2');
+  const mara = (await codexOf(page)).find((entry) => entry.name === 'Mara');
   expect(valid).toBeDefined();
   expect(invalid).toBeDefined();
   expect(mara).toBeDefined();
-  expect(state.sceneMeta[valid?.id ?? '']).toMatchObject({ pov: mara?.id, dayOffset: 3 });
-  expect(state.sceneMeta[invalid?.id ?? '']?.pov).toBeUndefined();
-  expect(state.sceneMeta[invalid?.id ?? '']?.dayOffset).toBeUndefined();
+  const sceneMeta = await sceneMetaOf(page);
+  expect(sceneMeta[valid?.id ?? '']).toMatchObject({ pov: mara?.id, dayOffset: 3 });
+  expect(sceneMeta[invalid?.id ?? '']?.pov).toBeUndefined();
+  expect(sceneMeta[invalid?.id ?? '']?.dayOffset).toBeUndefined();
 });
 
 test('Import can create a new project in this browser as one undo step (#391)', async ({ page }) => {
   await createProject(page, 'Import Source');
-  const originalId = await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId());
-  await openFixture(page, 'lighthouseSource');
-
-  const dialog = page.getByRole('dialog', { name: 'Import “The Lighthouse Keeper.docx”' });
+  const originalId = await projectIdOf(page);
+  const dialog = await openLighthouse(page);
   await dialog.getByRole('combobox', { name: 'Into' }).selectOption('new-browser');
   await dialog.getByRole('textbox', { name: 'Project name' }).fill('Imported Lighthouse');
-  await dialog.getByRole('button', { name: 'Import 3 chapters' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
+  const after = await expectOneStepImport(page, dialog, { button: 'Import 3 chapters' });
 
-  const newId = await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId());
-  expect(newId).not.toBe(originalId);
-  const after = await treeOf(page);
+  expect(await projectIdOf(page)).not.toBe(originalId);
   expect(after.some((node) => node.title === 'Chapter 1: The Landing')).toBe(true);
   expect(after.find((node) => node.title === 'Chapter 1: The Landing · 1')?.status).toBe('draft');
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
 
-  await page.getByRole('tab', { name: 'Activity' }).click();
-  await page.getByRole('list', { name: 'Activity' }).getByRole('listitem').first().getByRole('button', { name: 'Undo' }).click();
+  await undoNewestActivity(page);
   await expect.poll(async () => (await treeOf(page)).some((node) => node.title === 'Chapter 1: The Landing')).toBe(false);
 });
 
@@ -197,19 +181,14 @@ test('Import can create a new folder project in Chromium (#391)', async ({ page,
     host.showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('imported-folder-project', { create: true });
   });
   await createProject(page, 'Folder Import Source');
-  const originalId = await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId());
-  await openFixture(page, 'lighthouseSource');
-
-  const dialog = page.getByRole('dialog', { name: 'Import “The Lighthouse Keeper.docx”' });
+  const originalId = await projectIdOf(page);
+  const dialog = await openLighthouse(page);
   await dialog.getByRole('combobox', { name: 'Into' }).selectOption('new-folder');
   await dialog.getByRole('textbox', { name: 'Project name' }).fill('Folder Lighthouse');
-  await dialog.getByRole('button', { name: 'Import 3 chapters' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
+  const after = await expectOneStepImport(page, dialog, { button: 'Import 3 chapters' });
 
-  expect(await page.evaluate(() => (globalThis as unknown as { __caotang: { projectId(): string | null } }).__caotang.projectId())).not.toBe(originalId);
-  expect((await treeOf(page)).some((node) => node.title === 'Chapter 1: The Landing')).toBe(true);
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
+  expect(await projectIdOf(page)).not.toBe(originalId);
+  expect(after.some((node) => node.title === 'Chapter 1: The Landing')).toBe(true);
   await expect.poll(async () => page.evaluate(async () => {
     const root = await navigator.storage.getDirectory();
     const project = await root.getDirectoryHandle('imported-folder-project');
@@ -239,8 +218,7 @@ test('a 200,000-word file opens with a progress line, and the text pane renders 
   await dialog.getByRole('tree', { name: 'Binder (proposed)' }).getByText('Chapter 2', { exact: true }).click();
   await expect(dialog.getByText(/^Paragraph101 /)).toBeVisible();
 
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  expect(await traceNames(page)).not.toContain('binder.importTree');
+  await expectCancelWritesNothing(page, dialog);
 });
 
 test('Cancel while the file is still being read closes the preview and writes nothing', async ({ page }) => {
@@ -248,11 +226,8 @@ test('Cancel while the file is still being read closes the preview and writes no
   await openFixture(page, 'stuckSource');
   const dialog = page.getByRole('dialog', { name: 'Import “Stuck.docx”' });
   await expect(dialog.getByRole('status')).toHaveText('Reading Stuck.docx… 10%');
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  expect(await traceNames(page)).not.toContain('binder.importTree');
+  await expectCancelWritesNothing(page, dialog);
 });
-
 
 test('a Fountain file imports through the shared preview as screenplay scenes in one binder tree command (#389)', async ({ page }) => {
   await createProject(page, 'Fountain Preview');
@@ -268,10 +243,9 @@ test('a Fountain file imports through the shared preview as screenplay scenes in
     '',
     'Rain falls.',
   ].join('\n');
-  await page.locator('input[type="file"][aria-label="Script file"]').setInputFiles({ name: 'night.fountain', mimeType: 'text/plain', buffer: Buffer.from(fountain) });
+  await chooseFile(page, 'Script file', { name: 'night.fountain', mimeType: 'text/plain', buffer: Buffer.from(fountain) });
 
-  const dialog = page.getByRole('dialog', { name: 'Import “night.fountain”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'night.fountain');
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 scenes');
   await expect(dialog.getByRole('note', { name: /Split: scene/ })).toHaveCount(2);
   await dialog.getByRole('button', { name: 'Import 2 scenes' }).click();
@@ -301,10 +275,9 @@ test('an FDX file imports through the shared preview with its report, codex choi
     '  <SmartType><Characters><Character>ANNA</Character></Characters></SmartType>',
     '</FinalDraft>',
   ].join('\n');
-  await page.locator('input[type="file"][aria-label="Script file"]').setInputFiles({ name: 'station.fdx', mimeType: 'application/xml', buffer: Buffer.from(fdx) });
+  await chooseFile(page, 'Script file', { name: 'station.fdx', mimeType: 'application/xml', buffer: Buffer.from(fdx) });
 
-  const dialog = page.getByRole('dialog', { name: 'Import “station.fdx”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'station.fdx');
   await expect(dialog.getByRole('list', { name: 'What the import does' })).toContainText('1 scene title used as binder title');
   const anna = dialog.getByRole('combobox', { name: 'What to do with ANNA' });
   await expect(anna).toHaveValue('skip');

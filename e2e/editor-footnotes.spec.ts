@@ -1,26 +1,23 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { bodyOf, createProject, idOf, waitForSaved } from './support.js';
+import { bodyOf, createProject, idOf, newScene, waitForSaved } from './support.js';
 
 /**
  * Footnotes in the editor (editor-engine §3.4, #270), with the keyboard and the Add footnote button: add one, write its note, go
  * back to the text, delete the number and answer the question about its note, either way. The stored body is the GFM spelling.
  */
 
-async function chapterWithScene(page: Page, scene: string): Promise<void> {
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(scene);
-  await page.keyboard.press('Enter');
+/** A new project `name` with the empty scene `scene` open and the editor clicked into; resolves to the scene's id. */
+async function sceneToType(page: Page, name: string, scene: string): Promise<string> {
+  await createProject(page, name);
+  await newScene(page, scene);
+  const docId = await idOf(page, scene);
+  await page.getByRole('textbox', { name: 'Document text' }).click();
+  return docId;
 }
 
 test('Ctrl+Shift+6 adds a footnote, the note is typed at the end, and the same keys go back to the text', async ({ page }) => {
-  await createProject(page, 'Footnote Book');
-  await chapterWithScene(page, 'Harbour');
-  const docId = await idOf(page, 'Harbour');
-
-  const surface = page.getByRole('textbox', { name: 'Document text' });
-  await surface.click();
+  const docId = await sceneToType(page, 'Footnote Book', 'Harbour');
   await page.keyboard.type('The ferry was late');
   await page.keyboard.press('Control+Shift+6');
   await page.keyboard.type('The Marta.');
@@ -29,6 +26,7 @@ test('Ctrl+Shift+6 adds a footnote, the note is typed at the end, and the same k
   await waitForSaved(page);
 
   expect(await bodyOf(page, docId)).toBe('The ferry was late[^1], as always.\n\n[^1]: The Marta.\n');
+  const surface = page.getByRole('textbox', { name: 'Document text' });
   // What a screen reader is given: the number is a named note reference, its note a named region.
   await expect(surface.locator('sup[role="doc-noteref"]')).toHaveAttribute('aria-label', 'Footnote 1');
   await expect(surface.locator('sup[role="doc-noteref"]')).toHaveAttribute('title', 'The Marta.');
@@ -36,12 +34,7 @@ test('Ctrl+Shift+6 adds a footnote, the note is typed at the end, and the same k
 });
 
 test('the Add footnote button numbers in reading order, and deleting a number asks about its note', async ({ page }) => {
-  await createProject(page, 'Footnote Order');
-  await chapterWithScene(page, 'Order');
-  const docId = await idOf(page, 'Order');
-
-  const surface = page.getByRole('textbox', { name: 'Document text' });
-  await surface.click();
+  const docId = await sceneToType(page, 'Footnote Order', 'Order');
   await page.keyboard.type('Second');
   await page.keyboard.press('Control+Shift+6');
   await page.keyboard.type('Note B.');
@@ -66,12 +59,7 @@ test('the Add footnote button numbers in reading order, and deleting a number as
 });
 
 test('answering Keep the note closes the question and leaves the note, after the others', async ({ page }) => {
-  await createProject(page, 'Footnote Keep');
-  await chapterWithScene(page, 'Keep');
-  const docId = await idOf(page, 'Keep');
-
-  const surface = page.getByRole('textbox', { name: 'Document text' });
-  await surface.click();
+  const docId = await sceneToType(page, 'Footnote Keep', 'Keep');
   await page.keyboard.type('Only');
   await page.keyboard.press('Control+Shift+6');
   await page.keyboard.type('Kept note.');

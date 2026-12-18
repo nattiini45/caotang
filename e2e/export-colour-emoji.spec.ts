@@ -5,11 +5,11 @@
  * The PDF is read as text for the fonts it embeds: a colour emoji is a Type 3 font, a black-and-white one the Noto Emoji subset.
  */
 
-import { readFileSync } from 'node:fs';
+import type { Page } from '@playwright/test';
 
-import { expect, test, type Locator, type Page } from '@playwright/test';
-
-import { binderTitle, createProject, firstChapter, waitForSaved } from './support.js';
+import { compileText as compile, CONTACT_SHEET, exportOnly, openScriptDialog, screenplayScene, storyboardWithShot } from './export-support.js';
+import { createProject } from './support.js';
+import { expect, test } from './test.js';
 
 const COLOUR = /^Colour emoji/;
 
@@ -23,37 +23,10 @@ function watchColourFile(page: Page): string[] {
   return seen;
 }
 
-async function makeUnder(page: Page, parent: string, item: string): Promise<void> {
-  await binderTitle(page, parent).click({ button: 'right' });
-  await page.getByRole('menu', { name: `Actions for ${parent}` }).getByRole('menuitem', { name: item }).click();
-  await page.keyboard.press('Escape');
-}
-
-async function makeScene(page: Page, source: string): Promise<void> {
-  await makeUnder(page, await firstChapter(page), 'New screenplay scene here');
-  await page.getByRole('radio', { name: 'Source', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Fountain source' }).fill(source);
-  await waitForSaved(page);
-}
-
-async function openScriptDialog(page: Page) {
-  await binderTitle(page, 'Untitled scene').click();
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export' });
-  await dialog.getByRole('radio', { name: /^Only “Untitled scene”/ }).check();
-  await dialog.getByRole('radio', { name: /^Screenplay PDF \(\.pdf\)/ }).check();
-  return dialog;
-}
-
-async function compile(page: Page, dialog: Locator): Promise<string> {
-  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Compile', exact: true }).click()]);
-  return readFileSync(await download.path(), 'latin1');
-}
-
 test('the screenplay PDF is black and white until Colour emoji is turned on, and then prints each emoji as a colour picture', async ({ page }) => {
   const files = watchColourFile(page);
   await createProject(page, 'Lamp Room');
-  await makeScene(page, 'INT. KITCHEN - NIGHT\n\nA thumbs up 👍🏽 and a flag 🏳️‍🌈.\n');
+  await screenplayScene(page, 'INT. KITCHEN - NIGHT\n\nA thumbs up 👍🏽 and a flag 🏳️‍🌈.\n');
 
   const dialog = await openScriptDialog(page);
   const colour = dialog.getByRole('checkbox', { name: COLOUR });
@@ -87,22 +60,8 @@ test('the screenplay PDF is black and white until Colour emoji is turned on, and
 });
 
 test('the contact sheet is in colour by default, keeps an explicit off, and prints the black-and-white font then', async ({ page }) => {
-  await createProject(page, 'Picture Book');
-  await makeUnder(page, await firstChapter(page), 'New storyboard here');
-  await makeUnder(page, 'Storyboard', 'New shot here');
-  const card = page.getByRole('article', { name: 'Shot 1: New shot' });
-  await card.getByRole('button', { name: 'Edit the fields of shot 1' }).click();
-  await page.getByRole('textbox', { name: 'Action', exact: true }).fill('Cut to 👍🏽 and 🇩🇪 and 🎬');
-  await page.getByRole('button', { name: 'Save shot' }).click();
-
-  const open = async () => {
-    await binderTitle(page, 'Storyboard').click();
-    await page.getByRole('button', { name: 'Compile…' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Export' });
-    await dialog.getByRole('radio', { name: /^Only “Storyboard”/ }).check();
-    await dialog.getByRole('radio', { name: /^Storyboard contact sheet \(\.pdf\)/ }).check();
-    return dialog;
-  };
+  await storyboardWithShot(page, 'Picture Book', { action: 'Cut to 👍🏽 and 🇩🇪 and 🎬' });
+  const open = () => exportOnly(page, 'Storyboard', CONTACT_SHEET);
 
   const first = await open();
   await expect(first.getByRole('checkbox', { name: COLOUR })).toBeChecked();

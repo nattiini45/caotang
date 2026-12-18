@@ -8,11 +8,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 import { ZIP_ENGINE } from '../packages/store/src/index.js';
 
-import { binderTitle, bodyOf, chooseInterfaceLanguage, createProject, freezeClock, traceNames, treeOf, waitForSaved } from './support.js';
+import { cancelThenChooseAgain, importAndSave, PNG, previewOf, switchToGerman, undoAndSave } from './import-flow.js';
+import { chaptersOf, chooseFile, expectOneStepImport, scenesOf } from './import-support.js';
+import { binderTitle, bodyOf, codexOf, createProject, freezeClock, picturesOf, sceneMetaOf, traceNames, treeOf, waitForSaved } from './support.js';
+import { expect, test } from './test.js';
 
 const MARKDOWN = [
   '---',
@@ -38,15 +41,8 @@ const MARKDOWN = [
   'The letter arrived on a Tuesday.',
 ].join('\n');
 
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
-
-const chooseFile = async (page: Page, bytes: string | Uint8Array = MARKDOWN, name = 'novel.md', mimeType = 'text/markdown'): Promise<void> => {
-  await page.locator('input[aria-label="Markdown file or zip"]').setInputFiles({ name, mimeType, buffer: Buffer.from(bytes) });
-};
-
-async function sceneMetaOf(page: Page): Promise<Record<string, { pov?: string; dayOffset?: number }>> {
-  return page.evaluate(() => (globalThis as unknown as { __caotang?: { sceneMeta(): Record<string, never> } }).__caotang?.sceneMeta() ?? {});
-}
+const chooseMarkdown = (page: Page, bytes: string | Uint8Array = MARKDOWN, name = 'novel.md', mimeType = 'text/markdown'): Promise<void> =>
+  chooseFile(page, 'Markdown file or zip', { name, mimeType, buffer: Buffer.from(bytes) });
 
 async function codexCharacter(page: Page, name: string): Promise<void> {
   await page.getByRole('tab', { name: 'Codex' }).click();
@@ -59,38 +55,26 @@ async function codexCharacter(page: Page, name: string): Promise<void> {
 }
 
 async function codexIdOf(page: Page, name: string): Promise<string | undefined> {
-  return page.evaluate((wanted) => (globalThis as unknown as { __caotang?: { codex(): { id: string; name: string }[] } }).__caotang?.codex().find((entry) => entry.name === wanted)?.id, name);
+  return (await codexOf(page)).find((entry) => entry.name === name)?.id;
 }
 
-async function picturesOf(page: Page): Promise<readonly unknown[]> {
-  return page.evaluate(() => (globalThis as unknown as { __caotang?: { pictures(): { records: unknown[] } } }).__caotang?.pictures().records ?? []);
+async function pictureRecords(page: Page): Promise<readonly unknown[]> {
+  return (await picturesOf(page)).records;
 }
 
 test('a Markdown file opens split at its headings, keeps front matter, and Import writes one step', async ({ page }) => {
   await createProject(page, 'Markdown Import');
   await codexCharacter(page, 'Elena');
-  await chooseFile(page);
+  await chooseMarkdown(page);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “novel.md”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'novel.md');
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 chapters');
 
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  expect(await traceNames(page)).not.toContain('binder.importTree');
-
-  await chooseFile(page);
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Import 2 chapters' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-  const tree = await treeOf(page);
-  const chapters = tree.filter((node) => node.parentId === 'manuscript' && node.type === 'folder').map((node) => node.title);
-  expect(chapters).toEqual(expect.arrayContaining(['Chapter One', 'Chapter Two']));
+  await cancelThenChooseAgain(page, dialog, () => chooseMarkdown(page));
+  const tree = await expectOneStepImport(page, dialog, { button: 'Import 2 chapters' });
+  expect(chaptersOf(tree)).toEqual(expect.arrayContaining(['Chapter One', 'Chapter Two']));
   const one = tree.find((node) => node.title === 'Chapter One');
-  const scenes = tree.filter((node) => node.parentId === one?.id && node.type === 'document');
+  const scenes = scenesOf(tree, 'Chapter One');
   expect(scenes).toHaveLength(2);
   expect(scenes[0]).toMatchObject({ synopsis: 'Elena comes back.' });
   expect(await bodyOf(page, scenes[0]?.id ?? '')).toContain('The ferry came at noon.');
@@ -99,30 +83,18 @@ test('a Markdown file opens split at its headings, keeps front matter, and Impor
   expect(one).not.toMatchObject({ synopsis: 'Elena comes back.' });
   expect(scenes[1]?.synopsis).not.toBe('Elena comes back.');
   expect((await sceneMetaOf(page))[scenes[1]?.id ?? '']).toBeUndefined();
-  const two = tree.find((node) => node.title === 'Chapter Two');
-  const later = tree.filter((node) => node.parentId === two?.id && node.type === 'document');
-  expect(later[0]?.synopsis).not.toBe('Elena comes back.');
+  expect(scenesOf(tree, 'Chapter Two')[0]?.synopsis).not.toBe('Elena comes back.');
 
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
+  await undoAndSave(page);
   expect((await treeOf(page)).some((node) => node.title === 'Chapter One')).toBe(false);
 });
 
 test('a stored import activity row renders in German after the interface language switches (#951)', async ({ page }) => {
   await createProject(page, 'Markdown Activity German');
-  await chooseFile(page);
-  const dialog = page.getByRole('dialog', { name: 'Import “novel.md”' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Import 2 chapters' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
+  await chooseMarkdown(page);
+  await expectOneStepImport(page, await previewOf(page, 'novel.md'), { button: 'Import 2 chapters' });
 
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="appearance"]').click();
-  await chooseInterfaceLanguage(page, settings, 'de');
-  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  await page.keyboard.press('Escape');
+  await switchToGerman(page);
 
   await page.getByRole('tab', { name: 'Aktivität' }).click();
   const newest = page.getByRole('list', { name: 'Aktivität' }).getByRole('listitem').first();
@@ -130,21 +102,13 @@ test('a stored import activity row renders in German after the interface languag
   await expect(newest.getByRole('button', { name: 'Rückgängig: 3 Dokumente, 2 Ordner importiert' })).toBeVisible();
 });
 
-
 test('foreign Markdown spelling is normalized inside the import’s one undo step (#950)', async ({ page }) => {
   await page.clock.install();
   await createProject(page, 'Markdown Canonical Import');
-  await chooseFile(page, '# Chapter One\n\nSee *door* now.\n\n* one\n* two\n\n# Chapter Two\n\nLater.\n');
+  await chooseMarkdown(page, '# Chapter One\n\nSee *door* now.\n\n* one\n* two\n\n# Chapter Two\n\nLater.\n');
 
-  const dialog = page.getByRole('dialog', { name: 'Import “novel.md”' });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: 'Import 2 chapters' }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-
-  const tree = await treeOf(page);
-  const chapter = tree.find((node) => node.title === 'Chapter One');
-  const scene = tree.find((node) => node.parentId === chapter?.id && node.type === 'document');
+  const tree = await expectOneStepImport(page, await previewOf(page, 'novel.md'), { button: 'Import 2 chapters' });
+  const scene = scenesOf(tree, 'Chapter One')[0];
   expect(scene).toBeDefined();
   expect(await bodyOf(page, scene?.id ?? '')).toBe('See _door_ now.\n\n- one\n- two\n');
 
@@ -155,8 +119,7 @@ test('foreign Markdown spelling is normalized inside the import’s one undo ste
   expect((await traceNames(page)).filter((name) => name === 'doc.write')).toEqual([]);
   await page.clock.resume();
 
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
+  await undoAndSave(page);
   expect((await treeOf(page)).some((node) => node.title === 'Chapter One')).toBe(false);
 });
 
@@ -182,17 +145,13 @@ test('a Markdown folder orders files naturally, imports relative pictures and wr
   await codexCharacter(page, 'Elena');
   await page.locator('input[aria-label="Markdown folder"]').setInputFiles(root);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “Book”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'Book');
   await expect(dialog.locator('.import-preview-detected')).toContainText('3 chapters');
   await expect(dialog.locator('.import-preview-textpane')).toContainText('The pier stood ahead. The pier');
   await expect(dialog.locator('.import-preview-textpane')).not.toContainText('import:');
-  await dialog.getByRole('button', { name: /Import/ }).last().click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
+  const tree = await importAndSave(page, dialog);
 
   expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-  const tree = await treeOf(page);
   const book = tree.find((node) => node.title === 'Book');
   const opening = tree.find((node) => node.title === 'Opening');
   const closing = tree.find((node) => node.title === 'Closing');
@@ -200,14 +159,13 @@ test('a Markdown folder orders files naturally, imports relative pictures and wr
   expect(closing?.parentId).toBe(book?.id);
   const scenes = tree.filter((node) => node.parentId === opening?.id).map((node) => node.title);
   expect(scenes).toEqual(['First', 'Middle', 'Last']);
-  expect(await picturesOf(page)).toHaveLength(1);
+  expect(await pictureRecords(page)).toHaveLength(1);
   const first = tree.find((node) => node.title === 'First');
   expect((await sceneMetaOf(page))[first?.id ?? '']).toMatchObject({ pov: await codexIdOf(page, 'Elena'), dayOffset: 2 });
 
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
+  await undoAndSave(page);
   expect((await treeOf(page)).some((node) => node.title === 'First')).toBe(false);
-  expect(await picturesOf(page)).toHaveLength(0);
+  expect(await pictureRecords(page)).toHaveLength(0);
 });
 
 test('a Markdown zip reports internet pictures and other files without downloading anything', async ({ page }) => {
@@ -225,17 +183,13 @@ test('a Markdown zip reports internet pictures and other files without downloadi
   });
 
   await createProject(page, 'Markdown Zip');
-  await chooseFile(page, zip, 'book.zip', 'application/zip');
+  await chooseMarkdown(page, zip, 'book.zip', 'application/zip');
 
-  const dialog = page.getByRole('dialog', { name: 'Import “book.zip”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'book.zip');
   await expect(dialog.getByRole('list', { name: 'Named on the internet' })).toContainText('https://example.com/far.png');
   await expect(dialog.getByRole('list', { name: 'Files that are neither Markdown nor pictures' })).toContainText('readme.txt');
 
-  await dialog.getByRole('button', { name: /Import/ }).last().click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  const tree = await treeOf(page);
+  const tree = await importAndSave(page, dialog);
   expect(tree.map((node) => node.title)).toEqual(expect.arrayContaining(['One', 'Two', 'Only']));
   expect(tree.find((node) => node.title === 'Only')?.synopsis).toBe('Only a heading.');
   expect(requested).toEqual([]);

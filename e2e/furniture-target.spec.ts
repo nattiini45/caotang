@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { createProject, waitForSaved } from './support.js';
+import { reopenToTree, setDailyTarget } from './binder-flow.js';
+import { createProject, newScene, openSettings, waitForSaved } from './support.js';
 
 /**
  * The daily target's notice (goals-progress §2.1): the writing that crosses today's target says so once, in the status line, and
@@ -8,20 +9,10 @@ import { createProject, waitForSaved } from './support.js';
  */
 
 test('the daily target is announced when today’s words reach it, and not before', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
-  await settings.getByRole('button', { name: 'Writing' }).click();
-  await settings.getByLabel('Daily target, in words (0 for none)').fill('300');
-  await settings.getByRole('button', { name: 'Save writing settings' }).click();
-  await expect(settings.getByText(/Saved\. The save delay/)).toBeVisible();
-  await settings.getByRole('button', { name: 'Close' }).click();
+  await setDailyTarget(page, 300);
 
   await createProject(page, 'Target Notice');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'The Landing');
 
   const notice = page.locator('.status-line', { hasText: 'Today’s target is met.' });
   const words = (count: number): string => Array.from({ length: count }, (_, index) => `word${index}`).join(' ');
@@ -43,10 +34,7 @@ test('the editor quick-set saves the daily target: the status line and the foote
   page,
 }) => {
   await createProject(page, 'Quick Target');
-  await page.getByRole('button', { name: 'Create Chapter 1' }).click();
-  await page.getByRole('toolbar', { name: 'Binder actions' }).getByRole('button', { name: 'New document' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill('The Landing');
-  await page.keyboard.press('Enter');
+  await newScene(page, 'The Landing');
 
   // With no target set, the status line is the quick-set's button, and the button says how to set one.
   const status = page.getByTestId('session-target');
@@ -69,20 +57,16 @@ test('the editor quick-set saves the daily target: the status line and the foote
   await expect(page.getByTestId('binder-totals')).toContainText('0 / 1,234 words today');
 
   // The setting is kept, so Settings reads the same target.
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const settings = page.getByTestId('settings');
+  const settings = await openSettings(page);
   await settings.getByRole('button', { name: 'Writing' }).click();
   await expect(settings.getByLabel('Daily target, in words (0 for none)')).toHaveValue('1234');
   await settings.getByRole('button', { name: 'Close' }).click();
 
   // And it is still there after a reload: the footer shows it, and Settings reads it back.
   await waitForSaved(page);
-  await page.reload();
-  await page.locator('.project-row', { hasText: 'Quick Target' }).getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  await reopenToTree(page, 'Quick Target');
   await expect(page.getByTestId('binder-totals')).toContainText('0 / 1,234 words today');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  const reloaded = page.getByTestId('settings');
+  const reloaded = await openSettings(page);
   await reloaded.getByRole('button', { name: 'Writing' }).click();
   await expect(reloaded.getByLabel('Daily target, in words (0 for none)')).toHaveValue('1234');
 });

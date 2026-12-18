@@ -4,9 +4,12 @@
  * written: cancelling leaves the project as it was, and confirming makes the containers in one step.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { createProject, bodyOf, traceNames, treeOf, waitForSaved, writerText } from './support.js';
+import { importAndSave } from './import-flow.js';
+import { chooseFile } from './import-support.js';
+import { createProject, bodyOf, traceNames, waitForSaved, writerText } from './support.js';
+import { expect, test } from './test.js';
 
 const PROJECT = 'Inklewriter Import';
 
@@ -38,15 +41,15 @@ const STORY = JSON.stringify({
   },
 });
 
-async function chooseStory(page: Page, name: string, text: string): Promise<void> {
-  await page.locator('input[type="file"][aria-label="Inklewriter story file"]').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text) });
+/** A new project with the story `text` chosen in it as `name`; resolves to its preview. */
+async function previewStory(page: Page, name: string, text: string) {
+  await createProject(page, PROJECT);
+  await chooseFile(page, 'Inklewriter story file', { name, mimeType: 'application/json', buffer: Buffer.from(text) });
+  return page.getByRole('dialog', { name: `Import “${name}”` });
 }
 
 test('an Inklewriter story shows its containers, losses and images before anything is written, and cancelling writes nothing', async ({ page }) => {
-  await createProject(page, PROJECT);
-  await chooseStory(page, 'door.json', STORY);
-
-  const dialog = page.getByRole('dialog', { name: 'Import “door.json”' });
+  const dialog = await previewStory(page, 'door.json', STORY);
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('list', { name: 'What the import cannot keep' })).toContainText('Inklewriter editor data (stitch positions) not imported');
   await expect(dialog.getByRole('list', { name: 'Images, listed by address; the import does not download them' })).toContainText('https://example.com/door.png');
@@ -58,10 +61,7 @@ test('an Inklewriter story shows its containers, losses and images before anythi
 });
 
 test('confirming the preview makes the dialogue containers in one step', async ({ page }) => {
-  await createProject(page, PROJECT);
-  await chooseStory(page, 'door.json', STORY);
-
-  const dialog = page.getByRole('dialog', { name: 'Import “door.json”' });
+  const dialog = await previewStory(page, 'door.json', STORY);
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: /^Import \d+ container/ }).click();
   await expect(dialog).toBeHidden();
@@ -85,10 +85,7 @@ const UNNAMED = JSON.stringify({
 });
 
 test('a section label ink cannot name is renamed, said so, and imported as a real knot', async ({ page }) => {
-  await createProject(page, PROJECT);
-  await chooseStory(page, 'unnamed.json', UNNAMED);
-
-  const dialog = page.getByRole('dialog', { name: 'Import “unnamed.json”' });
+  const dialog = await previewStory(page, 'unnamed.json', UNNAMED);
   await expect(dialog).toBeVisible();
   const notes = dialog.getByRole('list', { name: 'Notes' });
   await expect(notes).toContainText('The section “第一章”');
@@ -98,11 +95,7 @@ test('a section label ink cannot name is renamed, said so, and imported as a rea
   // The planner's own note: the entry the story starts at is not a container, so the writer has to recreate it.
   await expect(notes).toContainText('recreate it in the project');
 
-  await dialog.getByRole('button', { name: /^Import \d+ container/ }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-
-  const tree = await treeOf(page);
+  const tree = await importAndSave(page, dialog, /^Import \d+ container/);
   const container = tree.find((node) => node.type === 'dialogue');
   expect(container).toBeDefined();
   const body = await bodyOf(page, container?.id ?? '');
@@ -113,11 +106,8 @@ test('a section label ink cannot name is renamed, said so, and imported as a rea
 });
 
 test('a story with no stitches is refused in the dialog, and nothing is written', async ({ page }) => {
-  await createProject(page, PROJECT);
   const empty = JSON.stringify({ title: 'Empty', data: { initial: 'start', stitches: {}, editorData: { playPoint: 'start' } } });
-  await chooseStory(page, 'empty.json', empty);
-
-  const dialog = page.getByRole('dialog', { name: 'Import “empty.json”' });
+  const dialog = await previewStory(page, 'empty.json', empty);
   await expect(dialog).toHaveAttribute('data-state', 'failed');
   await expect(dialog.getByRole('alert')).toContainText('the story holds no stitches');
   expect(await traceNames(page)).not.toContain('dialogue.importInk');

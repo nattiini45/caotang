@@ -4,40 +4,15 @@
  * (A4 preselected) and has no Font. The PDF is read as text for its page boxes and fonts.
  */
 
-import { readFileSync } from 'node:fs';
-
-import { expect, test, type Locator, type Page } from '@playwright/test';
-
-import { binderTitle, createProject, firstChapter, waitForSaved } from './support.js';
-
-async function makeScene(page: Page, source: string): Promise<void> {
-  await binderTitle(page, await firstChapter(page)).click({ button: 'right' });
-  await page.getByRole('menu', { name: /^Actions for / }).getByRole('menuitem', { name: 'New screenplay scene here' }).click();
-  await page.keyboard.press('Escape');
-  await page.getByRole('radio', { name: 'Source', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Fountain source' }).fill(source);
-  await waitForSaved(page);
-}
-
-async function openScriptDialog(page: Page) {
-  await binderTitle(page, 'Untitled scene').click();
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export' });
-  await dialog.getByRole('radio', { name: /^Only “Untitled scene”/ }).check();
-  await dialog.getByRole('radio', { name: /^Screenplay PDF \(\.pdf\)/ }).check();
-  return dialog;
-}
-
-async function compile(page: Page, dialog: Locator): Promise<string> {
-  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Compile', exact: true }).click()]);
-  return readFileSync(await download.path(), 'latin1');
-}
+import { compileText as compile, CONTACT_SHEET, openScriptDialog, screenplayScene } from './export-support.js';
+import { createProject } from './support.js';
+import { expect, test } from './test.js';
 
 const boxes = (pdf: string): string[] => [...new Set([...pdf.matchAll(/\/MediaBox \[([^\]]+)\]/g)].map((match) => match[1] ?? ''))];
 
 test('the screenplay PDF offers Paper size and Font, keeps A4 and Cousine in the recipe, and writes them to the file', async ({ page }) => {
   await createProject(page, 'Lamp Room');
-  await makeScene(page, 'INT. KITCHEN - NIGHT\n\nA lamp turns.\n');
+  await screenplayScene(page, 'INT. KITCHEN - NIGHT\n\nA lamp turns.\n');
 
   const dialog = await openScriptDialog(page);
   const paper = dialog.getByRole('combobox', { name: 'Paper size' });
@@ -71,11 +46,11 @@ test('the screenplay PDF offers Paper size and Font, keeps A4 and Cousine in the
 
 test('the Paper size control is the contact sheet’s too, with A4 preselected there, and Font is the screenplay PDF’s alone', async ({ page }) => {
   await createProject(page, 'Lamp Room');
-  await makeScene(page, 'INT. KITCHEN - NIGHT\n\nA lamp turns.\n');
+  await screenplayScene(page, 'INT. KITCHEN - NIGHT\n\nA lamp turns.\n');
 
   const dialog = await openScriptDialog(page);
   await expect(dialog.getByRole('combobox', { name: 'Font' })).toBeVisible();
-  await dialog.getByRole('radio', { name: /^Storyboard contact sheet \(\.pdf\)/ }).check();
+  await dialog.getByRole('radio', { name: CONTACT_SHEET }).check();
   await expect(dialog.getByRole('combobox', { name: 'Paper size' })).toHaveValue('A4');
   await expect(dialog.getByRole('combobox', { name: 'Font' })).toHaveCount(0);
   await dialog.getByRole('radio', { name: /^Markdown/ }).check();

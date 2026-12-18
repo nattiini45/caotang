@@ -2,9 +2,12 @@
  * **Import Plottr…** (#290): a `.pltr` outline opens in the shared preview through the real reader Worker, imports cards,
  * plotlines, codex rows, notes and an embedded picture in one `binder.importTree`, and one Undo takes it back.
  */
-import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { bodyOf, createProject, traceNames, treeOf, waitForSaved } from './support.js';
+import { undoAndSave } from './import-flow.js';
+import { chooseFile, expectOneStepImport } from './import-support.js';
+import { bodyOf, codexOf, createProject, sceneMetaOf, treeOf } from './support.js';
+import { expect, test } from './test.js';
 
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 const file = {
@@ -25,25 +28,19 @@ const file = {
   images: { '1': { id: 1, name: 'Harbour picture', data: `data:image/png;base64,${png}` } },
 };
 
-async function sceneMetaOf(page: Parameters<typeof treeOf>[0]): Promise<Record<string, { expectedPresent?: string[]; locations?: string[]; threads?: { id: string; payoff: string }[] }>> {
-  return page.evaluate(() => (globalThis as unknown as { __caotang?: { sceneMeta(): Record<string, never> } }).__caotang?.sceneMeta() ?? {});
-}
+const choosePlottr = (page: Page, name: string, outline: unknown): Promise<void> =>
+  chooseFile(page, 'Plottr file', { name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(outline), 'utf8') });
 
 test('a Plottr outline imports as synopsis scenes, codex rows, research notes and one undo step', async ({ page }) => {
   await createProject(page, 'Plottr Import');
-  await page.locator('input[type="file"][aria-label="Plottr file"]').setInputFiles({ name: 'fixture.pltr', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file), 'utf8') });
+  await choosePlottr(page, 'fixture.pltr', file);
 
   const dialog = page.getByRole('dialog').last();
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Plottr cards have no prose');
   await expect(dialog).toContainText('Opening');
   await expect(dialog.getByRole('button', { name: /Import .*scenes/ })).toBeVisible();
-  await dialog.getByRole('button', { name: /Import .*scenes/ }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-
-  const tree = await treeOf(page);
+  const tree = await expectOneStepImport(page, dialog, { button: /Import .*scenes/ });
   const act = tree.find((node) => node.title === 'Act 1');
   const opening = tree.find((node) => node.title === 'Opening' && node.parentId === act?.id);
   const payoff = tree.find((node) => node.title === 'Payoff' && node.parentId === act?.id);
@@ -54,7 +51,7 @@ test('a Plottr outline imports as synopsis scenes, codex rows, research notes an
   expect(await bodyOf(page, opening?.id ?? '')).toContain('assets/');
   expect(await bodyOf(page, note?.id ?? '')).toContain('Read the tide tables.');
 
-  const codex = await page.evaluate(() => (globalThis as unknown as { __caotang?: { codex(): { id: string; name: string; type: string; attachments?: string[]; visualRefs?: string[] }[] } }).__caotang?.codex() ?? []);
+  const codex = await codexOf(page);
   const ada = codex.find((entry) => entry.name === 'Ada');
   const harbour = codex.find((entry) => entry.name === 'Harbour');
   expect(ada?.type).toBe('character');
@@ -67,10 +64,9 @@ test('a Plottr outline imports as synopsis scenes, codex rows, research notes an
   expect(harbour?.attachments).toContain(note?.id);
   expect(meta[opening?.id ?? '']?.threads?.[0]).toMatchObject({ id: 'Main plot', payoff: payoff?.id });
 
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
+  await undoAndSave(page);
   expect((await treeOf(page)).some((node) => node.title === 'Opening')).toBe(false);
-  expect((await page.evaluate(() => (globalThis as unknown as { __caotang?: { codex(): unknown[] } }).__caotang?.codex() ?? [])).length).toBe(0);
+  expect(await codexOf(page)).toHaveLength(0);
 });
 
 test('an over-large Plottr selection cannot commit independent codex rows', async ({ page }) => {
@@ -82,7 +78,7 @@ test('an over-large Plottr selection cannot commit independent codex rows', asyn
     characters: [{ id: 1, name: 'Ada', description: 'The navigator' }],
   };
   await createProject(page, 'Plottr Limit');
-  await page.locator('input[type="file"][aria-label="Plottr file"]').setInputFiles({ name: 'too-large.pltr', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(tooLarge), 'utf8') });
+  await choosePlottr(page, 'too-large.pltr', tooLarge);
 
   const dialog = page.getByRole('dialog').last();
   await expect(dialog).toBeVisible();

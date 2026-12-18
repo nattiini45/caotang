@@ -4,43 +4,23 @@
  * checked for a CSP violation as well as for the picture in the file.
  */
 
-import { readFileSync } from 'node:fs';
-
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 import { webpFixture } from '../packages/exporter/test/webp-fixtures.js';
-import { binderTitle, createProject, firstChapter } from './support.js';
+import { compileText, CONTACT_SHEET, exportOnly, storyboardWithShot } from './export-support.js';
+import { expect, test } from './test.js';
 
 const PROJECT = 'Picture Book';
 const fixture = (name: 'lossy' | 'alpha'): Buffer => Buffer.from(webpFixture(name));
 
-async function makeUnder(page: Page, under: string, item: string): Promise<void> {
-  const parent = under === 'Manuscript' ? await firstChapter(page) : under;
-  await binderTitle(page, parent).click({ button: 'right' });
-  await page.getByRole('menu', { name: `Actions for ${parent}` }).getByRole('menuitem', { name: item }).click();
-  await page.keyboard.press('Escape');
-}
-
 /** A storyboard with one shot whose picture is `file`, chosen from the desktop. */
 async function storyboardWithPicture(page: Page, name: string, mimeType: string, buffer: Buffer): Promise<void> {
-  await createProject(page, PROJECT);
-  await makeUnder(page, 'Manuscript', 'New storyboard here');
-  await makeUnder(page, 'Storyboard', 'New shot here');
-  const card = page.getByRole('article', { name: 'Shot 1: New shot' });
-  await card.getByRole('button', { name: 'Edit the fields of shot 1' }).click();
-  await page.getByLabel('Choose an image file for shot 1').setInputFiles({ name, mimeType, buffer });
-  await expect(card.locator('img')).toBeVisible();
+  await storyboardWithShot(page, PROJECT, { picture: { name, mimeType, buffer } });
 }
 
 /** Compiles the storyboard as a contact sheet and gives the file as text, every byte of it ASCII. */
 async function compileSheet(page: Page): Promise<string> {
-  await binderTitle(page, 'Storyboard').click();
-  await page.getByRole('button', { name: 'Compile…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Export' });
-  await dialog.getByRole('radio', { name: /^Only “Storyboard”/ }).check();
-  await dialog.getByRole('radio', { name: /^Storyboard contact sheet \(\.pdf\)/ }).check();
-  const [download] = await Promise.all([page.waitForEvent('download'), dialog.getByRole('button', { name: 'Compile', exact: true }).click()]);
-  return readFileSync(await download.path(), 'latin1');
+  return compileText(page, await exportOnly(page, 'Storyboard', CONTACT_SHEET));
 }
 
 test('a WebP picture on a shot is drawn on the contact sheet as one image, with no change to the CSP', async ({ page }) => {

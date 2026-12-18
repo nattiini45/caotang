@@ -5,9 +5,12 @@
  * that is not a yWriter project is refused.
  */
 
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
-import { chooseInterfaceLanguage, createProject, traceNames, treeOf, waitForSaved } from './support.js';
+import { cancelThenChooseAgain, previewOf, switchToGerman, undoAndSave } from './import-flow.js';
+import { expectOneStepImport } from './import-support.js';
+import { codexOf, createProject, sceneMetaOf, traceNames, treeOf } from './support.js';
+import { expect, test } from './test.js';
 
 // yWriter 7's own file shape, with invented text.
 const PROJECT = `<?xml version="1.0" encoding="UTF-8"?>
@@ -85,25 +88,17 @@ const PROJECT = `<?xml version="1.0" encoding="UTF-8"?>
 </YWRITER7>
 `;
 
+/** Chooses `xml` as the yWriter file `name` (the picker is found by what it accepts). */
+const chooseYw7 = (page: Page, name: string, xml: string): Promise<void> =>
+  page.locator('input[type="file"][accept*=".yw7"]').setInputFiles({ name, mimeType: 'text/xml', buffer: Buffer.from(xml) });
 
-async function codexOf(page: Page): Promise<{ id: string; name: string; type: string; attachments: string[] }[]> {
-  return page.evaluate(() => (globalThis as unknown as { __caotang?: { codex(): { id: string; name: string; type: string; attachments: string[] }[] } }).__caotang?.codex() ?? []);
-}
-
-async function sceneMetaOf(page: Page): Promise<Record<string, { dayOffset?: number; durationDays?: number; pov?: string; expectedPresent?: string[] }>> {
-  return page.evaluate(() => (globalThis as unknown as { __caotang?: { sceneMeta(): Record<string, never> } }).__caotang?.sceneMeta() ?? {});
-}
-
-const choose = async (page: Page): Promise<void> => {
-  await page.locator('input[type="file"][accept*=".yw7"]').setInputFiles({ name: 'demo.yw7', mimeType: 'text/xml', buffer: Buffer.from(PROJECT) });
-};
+const choose = (page: Page): Promise<void> => chooseYw7(page, 'demo.yw7', PROJECT);
 
 test('a yWriter project offers its chapters, cast and notes, and Import writes them as one step', async ({ page }) => {
   await createProject(page, 'yWriter Import');
   await choose(page);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “demo.yw7”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'demo.yw7');
   const carried = dialog.getByRole('list', { name: 'What the project carried' });
   await expect(carried).toContainText('2 scenes');
   await expect(carried).toContainText('1 chapter');
@@ -113,19 +108,8 @@ test('a yWriter project offers its chapters, cast and notes, and Import writes t
   await expect(codex).toContainText('Mara');
   await expect(codex).toContainText('The Harbour');
 
-  // Cancel writes nothing.
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await expect(dialog).toBeHidden();
-  expect(await traceNames(page)).not.toContain('binder.importTree');
-
-  await choose(page);
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole('button', { name: /Import \d+ document/ }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-  const tree = await treeOf(page);
+  await cancelThenChooseAgain(page, dialog, () => choose(page));
+  const tree = await expectOneStepImport(page, dialog, { button: /Import \d+ document/ });
   const titles = tree.map((node) => node.title);
   expect(titles).toContain('Part One');
   expect(titles).toContain('Chapter One');
@@ -151,8 +135,7 @@ test('a yWriter project offers its chapters, cast and notes, and Import writes t
   expect(meta[landing?.id ?? '']).toMatchObject({ dayOffset: 4, durationDays: 2, pov: mara?.id, expectedPresent: [mara?.id] });
 
   // One Undo takes the whole import back.
-  await page.getByRole('button', { name: 'Undo', exact: true }).first().click();
-  await waitForSaved(page);
+  await undoAndSave(page);
   const after = await treeOf(page);
   expect(after.some((node) => node.title === 'The Landing')).toBe(false);
   expect(await sceneMetaOf(page)).toEqual({});
@@ -165,36 +148,25 @@ test('a yWriter project with only codex entries commits their pages without a ma
   <CHARACTERS><CHARACTER><ID>1</ID><Title>Mara</Title><Desc>The captain.</Desc></CHARACTER></CHARACTERS>
   <LOCATIONS><LOCATION><ID>1</ID><Title>The Harbour</Title><Desc>A rocky shore.</Desc></LOCATION></LOCATIONS>
 </YWRITER7>`;
-  await page.locator('input[type="file"][accept*=".yw7"]').setInputFiles({ name: 'codex.yw7', mimeType: 'text/xml', buffer: Buffer.from(codexOnly) });
+  await chooseYw7(page, 'codex.yw7', codexOnly);
 
-  const dialog = page.getByRole('dialog', { name: 'Import “codex.yw7”' });
-  await expect(dialog).toBeVisible();
+  const dialog = await previewOf(page, 'codex.yw7');
   await expect(dialog.locator('.import-preview-detected')).toContainText('2 codex rows');
-  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await waitForSaved(page);
-
-  expect((await traceNames(page)).filter((name) => name === 'binder.importTree')).toHaveLength(1);
-  const tree = await treeOf(page);
+  const tree = await expectOneStepImport(page, dialog, { button: /^Import$/ });
   expect(tree.filter((node) => node.parentId === 'research' && node.type === 'document').map((node) => node.title)).toEqual(['Mara', 'The Harbour']);
   expect(tree.filter((node) => node.parentId === 'manuscript')).toEqual([]);
 });
 
 test('a file that is not a yWriter project is refused with a plain message', async ({ page }) => {
   await createProject(page, 'yWriter Refusal');
-  await page.locator('input[type="file"][accept*=".yw7"]').setInputFiles({ name: 'notes.yw7', mimeType: 'text/xml', buffer: Buffer.from('<root/>') });
+  await chooseYw7(page, 'notes.yw7', '<root/>');
   await expect(page.getByText('This is not a yWriter project.')).toBeVisible();
   expect(await traceNames(page)).not.toContain('binder.importTree');
 });
 
 test('the yWriter preview speaks German', async ({ page }) => {
   await createProject(page, 'yWriter Deutsch');
-  await page.getByTestId('open-settings').click();
-  const settings = page.getByTestId('settings');
-  await settings.locator('[data-section="appearance"]').click();
-  await chooseInterfaceLanguage(page, settings, 'de');
-  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  await page.keyboard.press('Escape');
+  await switchToGerman(page);
 
   await choose(page);
   const dialog = page.getByRole('dialog');
