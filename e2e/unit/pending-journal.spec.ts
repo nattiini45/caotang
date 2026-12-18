@@ -1,5 +1,3 @@
-import { expect, test } from '@playwright/test';
-
 import { MemoryIndexedDb, getBody, getRevision, openRuntimeStore, writeProjectState } from '../../packages/store/src/index.js';
 import { shadowOf } from '../../apps/desktop/src/app/persistence-plan.js';
 import {
@@ -17,38 +15,14 @@ import {
 import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { readUnsentEntries, type UnsentStorage } from '../../apps/desktop/src/app/unsent-copy.js';
 
-import { IDS, project } from './fixtures.js';
+import { expect, IDS, project, test, type Closable } from './fixtures.js';
+import { mapStorage, type MapStorage } from './map-storage.js';
+import { standInPageEvents } from './page-events.js';
 
 /**
  * The pending journal (pending-journal.ts): the typing not yet saved, kept in the browser's storage so a reload cannot take it. The storage
- * is a plain map here, with switches that make it refuse a write the way a full quota does.
+ * is a plain map here (map-storage.ts).
  */
-
-function mapStorage(): UnsentStorage & { rows: Map<string, string>; broken: boolean } {
-  const rows = new Map<string, string>();
-  const storage = {
-    rows,
-    broken: false,
-    get length(): number {
-      return rows.size;
-    },
-    key(index: number): string | null {
-      return [...rows.keys()][index] ?? null;
-    },
-    getItem(key: string): string | null {
-      return rows.get(key) ?? null;
-    },
-    setItem(key: string, value: string): void {
-      if (storage.broken) throw new Error('quota exceeded');
-      rows.set(key, value);
-    },
-    removeItem(key: string): void {
-      if (storage.broken) throw new Error('storage is blocked');
-      rows.delete(key);
-    },
-  };
-  return storage;
-}
 
 const PROJECT = 'p_PENDING001';
 const NOW = '2026-10-22T10:00:00.000Z';
@@ -90,23 +64,36 @@ function journalOf(storage: UnsentStorage | undefined, source: PendingSource): P
   return new PendingJournal(storage, PROJECT, source, () => NOW);
 }
 
+/** A journal over a map storage and a fresh source. */
+function journalRig(): { storage: MapStorage; source: TestSource; journal: PendingJournal } {
+  const storage = mapStorage();
+  const source = aSource();
+  return { storage, source, journal: journalOf(storage, source) };
+}
+
+/** A session over a project the store holds, as a reopened project is, closed when the test ends. */
+async function reopened(track: <T extends Closable>(value: T) => T): Promise<ProjectSession> {
+  const state = project();
+  const store = await openRuntimeStore(new MemoryIndexedDb());
+  await writeProjectState(store, state);
+  return track(new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: shadowOf(state) }));
+}
+
 test.describe('what the journal keeps, and when', () => {
   test('keep writes, synchronously, the unsaved body of a document with the store revision it is based on', () => {
-    const storage = mapStorage();
-    const source = aSource();
+    const { storage, source, journal } = journalRig();
     source.unsaved.set('a', 'Stored A, and more');
 
-    journalOf(storage, source).keep();
+    journal.keep();
 
     expect(readPending(storage, PROJECT)).toEqual([{ docId: 'a', body: 'Stored A, and more', baseRevision: 3, at: NOW }]);
   });
 
   test('a body the session holds in memory but the store does not is kept too, once the autosave has handed it over', () => {
-    const storage = mapStorage();
-    const source = aSource();
+    const { storage, source, journal } = journalRig();
     source.bodies.set('b', 'Stored B, written to memory');
 
-    journalOf(storage, source).keep();
+    journal.keep();
 
     expect(readPending(storage, PROJECT).map((entry) => [entry.docId, entry.body, entry.baseRevision])).toEqual([
       ['b', 'Stored B, written to memory', 0],
@@ -114,20 +101,17 @@ test.describe('what the journal keeps, and when', () => {
   });
 
   test('nothing unsaved writes nothing, and a document the store has not got is left to the persistence pass', () => {
-    const storage = mapStorage();
-    const source = aSource();
+    const { storage, source, journal } = journalRig();
     source.bodies.set('new', 'A document only the session has');
 
-    journalOf(storage, source).keep();
+    journal.keep();
 
     expect(storage.rows.size).toBe(0);
   });
 
   test('an entry leaves the journal once the store holds that body, and the key goes with the last entry', () => {
-    const storage = mapStorage();
-    const source = aSource();
+    const { storage, source, journal } = journalRig();
     source.unsaved.set('a', 'Typed');
-    const journal = journalOf(storage, source);
     journal.keep();
     expect(readPending(storage, PROJECT)).toHaveLength(1);
 
@@ -143,9 +127,7 @@ test.describe('what the journal keeps, and when', () => {
   });
 
   test('a newer body replaces the older one for the same document, and keeps one entry', () => {
-    const storage = mapStorage();
-    const source = aSource();
-    const journal = journalOf(storage, source);
+    const { storage, source, journal } = journalRig();
     source.unsaved.set('a', 'One');
     journal.keep();
     source.unsaved.set('a', 'One, two');
@@ -155,10 +137,8 @@ test.describe('what the journal keeps, and when', () => {
   });
 
   test('a stopped session writes no journal, and its key is cleared once the unsent copy landed', () => {
-    const storage = mapStorage();
-    const source = aSource();
+    const { storage, source, journal } = journalRig();
     source.unsaved.set('a', 'Typed');
-    const journal = journalOf(storage, source);
     journal.keep();
     expect(storage.rows.has(pendingKey(PROJECT))).toBe(true);
 
@@ -176,10 +156,8 @@ test.describe('what the journal keeps, and when', () => {
 
 test.describe('a browser that will not keep the journal', () => {
   test('a refused write (a full quota) is reported, the session carries on, and the next write that lands clears the report', () => {
-    const storage = mapStorage();
-    const source = aSource();
+    const { storage, source, journal } = journalRig();
     source.unsaved.set('a', 'Typed');
-    const journal = journalOf(storage, source);
     let told = 0;
     journal.subscribe(() => (told += 1));
 
@@ -204,10 +182,8 @@ test.describe('a browser that will not keep the journal', () => {
   });
 
   test('past the cap nothing is written, and the failure says it is the size', () => {
-    const storage = mapStorage();
-    const source = aSource();
+    const { storage, source, journal } = journalRig();
     source.unsaved.set('a', 'x'.repeat(PENDING_CAP_CHARS));
-    const journal = journalOf(storage, source);
 
     journal.keep();
 
@@ -259,36 +235,19 @@ test.describe('what an open decides for each entry (planRecovery)', () => {
 });
 
 test.describe('recovery on open (recoverPending)', () => {
-  const globals = globalThis as unknown as Record<string, unknown>;
-  let previous: { document: unknown; window: unknown } | null = null;
+  standInPageEvents();
 
-  test.beforeAll(() => {
-    previous = { document: globals['document'], window: globals['window'] };
-    globals['document'] = new EventTarget();
-    globals['window'] = new EventTarget();
-  });
-  test.afterAll(() => {
-    if (previous === null) return;
-    globals['document'] = previous.document;
-    globals['window'] = previous.window;
-  });
-
-  /** A session over a project the store holds, as a reopened project is. */
-  async function reopened(): Promise<ProjectSession> {
-    const state = project();
-    const store = await openRuntimeStore(new MemoryIndexedDb());
-    await writeProjectState(store, state);
-    return new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: shadowOf(state) });
+  /** A map storage whose journal for `session` holds `entries`. */
+  function journaled(session: ProjectSession, ...entries: PendingEntry[]): MapStorage {
+    const storage = mapStorage();
+    storage.rows.set(pendingKey(session.projectId), JSON.stringify(entries));
+    return storage;
   }
 
-  test('words the store never got are saved as the writer’s own edit, announced, and the journal is gone', async () => {
-    const session = await reopened();
-    const storage = mapStorage();
+  test('words the store never got are saved as the writer’s own edit, announced, and the journal is gone', async ({ track }) => {
+    const session = await reopened(track);
     const revision = getRevision(session.state, IDS.sceneA);
-    storage.rows.set(
-      pendingKey(session.projectId),
-      JSON.stringify([{ docId: IDS.sceneA, body: 'Four little words here, typed just before', baseRevision: revision, at: NOW }]),
-    );
+    const storage = journaled(session, { docId: IDS.sceneA, body: 'Four little words here, typed just before', baseRevision: revision, at: NOW });
 
     const outcome = await recoverPending(session, storage);
 
@@ -300,16 +259,11 @@ test.describe('recovery on open (recoverPending)', () => {
     // An ordinary user write: one undo group, issued by the writer.
     const rows = session.log.entries().filter((row) => row.command === 'doc.write');
     expect(rows.map((row) => row.issuedBy)).toEqual(['user']);
-    await session.close();
   });
 
-  test('words the store has moved past are offered as a copy, never written over the newer text', async () => {
-    const session = await reopened();
-    const storage = mapStorage();
-    storage.rows.set(
-      pendingKey(session.projectId),
-      JSON.stringify([{ docId: IDS.sceneB, body: 'Typed against an older save', baseRevision: 7, at: NOW }]),
-    );
+  test('words the store has moved past are offered as a copy, never written over the newer text', async ({ track }) => {
+    const session = await reopened(track);
+    const storage = journaled(session, { docId: IDS.sceneB, body: 'Typed against an older save', baseRevision: 7, at: NOW });
 
     const outcome = await recoverPending(session, storage);
 
@@ -323,16 +277,11 @@ test.describe('recovery on open (recoverPending)', () => {
     ]);
     expect(storage.rows.has(pendingKey(session.projectId))).toBe(false);
     expect(recoveryNotice(outcome)).toContain('binder footer');
-    await session.close();
   });
 
-  test('words the store already holds are dropped without a word, and without a write', async () => {
-    const session = await reopened();
-    const storage = mapStorage();
-    storage.rows.set(
-      pendingKey(session.projectId),
-      JSON.stringify([{ docId: IDS.sceneB, body: 'Two words', baseRevision: 0, at: NOW }]),
-    );
+  test('words the store already holds are dropped without a word, and without a write', async ({ track }) => {
+    const session = await reopened(track);
+    const storage = journaled(session, { docId: IDS.sceneB, body: 'Two words', baseRevision: 0, at: NOW });
     const before = getRevision(session.state, IDS.sceneB);
 
     const outcome = await recoverPending(session, storage);
@@ -341,62 +290,43 @@ test.describe('recovery on open (recoverPending)', () => {
     expect(getRevision(session.state, IDS.sceneB)).toBe(before);
     expect(storage.rows.has(pendingKey(session.projectId))).toBe(false);
     expect(recoveryNotice(outcome)).toBeNull();
-    await session.close();
   });
 
-  test('a copy the browser will not take keeps the journal, so the words are offered again at the next open', async () => {
-    const session = await reopened();
-    const storage = mapStorage();
-    storage.rows.set(
-      pendingKey(session.projectId),
-      JSON.stringify([{ docId: IDS.sceneB, body: 'Typed against an older save', baseRevision: 7, at: NOW }]),
-    );
+  test('a copy the browser will not take keeps the journal, so the words are offered again at the next open', async ({ track }) => {
+    const session = await reopened(track);
+    const storage = journaled(session, { docId: IDS.sceneB, body: 'Typed against an older save', baseRevision: 7, at: NOW });
     storage.broken = true;
 
     await recoverPending(session, storage);
 
     expect(storage.rows.has(pendingKey(session.projectId))).toBe(true);
-    await session.close();
   });
 });
 
 test.describe('a session writes the journal on the lifecycle events', () => {
-  const globals = globalThis as unknown as Record<string, unknown>;
-  let previous: { document: unknown; window: unknown; localStorage: PropertyDescriptor | undefined } | null = null;
+  const page = standInPageEvents();
   const storage = mapStorage();
-  const win = new EventTarget();
-  const doc = new EventTarget();
+  let previousStorage: PropertyDescriptor | undefined;
 
   test.beforeAll(() => {
-    previous = {
-      document: globals['document'],
-      window: globals['window'],
-      localStorage: Object.getOwnPropertyDescriptor(globalThis, 'localStorage'),
-    };
-    globals['document'] = doc;
-    globals['window'] = win;
+    previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
     Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true, writable: true });
   });
   test.afterAll(() => {
-    if (previous === null) return;
-    globals['document'] = previous.document;
-    globals['window'] = previous.window;
-    if (previous.localStorage === undefined) delete globals['localStorage'];
-    else Object.defineProperty(globalThis, 'localStorage', previous.localStorage);
+    if (previousStorage === undefined) delete (globalThis as { localStorage?: Storage }).localStorage;
+    else Object.defineProperty(globalThis, 'localStorage', previousStorage);
   });
 
   for (const signal of ['beforeunload', 'pagehide', 'visibilitychange']) {
-    test(`${signal} writes the typing not yet saved before the handler returns`, async () => {
+    test(`${signal} writes the typing not yet saved before the handler returns`, async ({ track }) => {
       storage.rows.clear();
-      const state = project();
-      const store = await openRuntimeStore(new MemoryIndexedDb());
-      await writeProjectState(store, state);
-      const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: shadowOf(state) });
+      const session = await reopened(track);
+      const state = session.state;
       session.autosave.open(IDS.sceneA, { body: getBody(state, IDS.sceneA), revision: getRevision(state, IDS.sceneA) });
       // A producer, as the editor offers: the text is read when the journal needs it.
       session.autosave.noteEdit(IDS.sceneA, () => 'Four little words here, typed in the last moment');
 
-      (signal === 'visibilitychange' ? doc : win).dispatchEvent(new Event(signal));
+      (signal === 'visibilitychange' ? page.document : page.window).dispatchEvent(new Event(signal));
 
       // Read at once, with no await between the event and the read: this is what a page that is going away leaves behind.
       expect(readPending(storage, session.projectId).map((e) => [e.docId, e.body, e.baseRevision])).toEqual([

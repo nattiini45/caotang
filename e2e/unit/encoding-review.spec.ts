@@ -1,21 +1,18 @@
-import { expect, test } from '@playwright/test';
 import { withoutIsolates } from '../support.js';
 
 import {
   MANIFEST_FILE,
   MemoryArtifactFs,
-  MemoryIndexedDb,
   addDocument,
-  createEmptyManifest,
-  createProjectState,
   listProjectIds,
-  openRuntimeStore,
   writeProject,
   writeProjectState,
+  type ArtifactFs,
   type EncodingIssue,
   type ProjectState,
   ZIP_ENGINE,
 } from '../../packages/store/src/index.js';
+import { concatBytes } from '../../packages/ids/src/index.js';
 
 import {
   applyEncodingDecisions,
@@ -34,9 +31,10 @@ import {
   type PendingEncoding,
 } from '../../apps/desktop/src/app/lifecycle.js';
 import { ProviderService } from '../../apps/desktop/src/app/providers.js';
-import type { AppDb } from '../../apps/desktop/src/app/app-db.js';
 
-import { filesIn, memoryFolder, textOf, type Directory } from './memory-folder.js';
+import { emptyProject, expect, expectKind, memoryDb, test } from './fixtures.js';
+import { standInPageEvents } from './page-events.js';
+import { filesIn, folderTree, memoryFolderNamed, textOf, type Directory } from './memory-folder.js';
 
 /**
  * The non-UTF-8 review an open pauses on, run without a browser: a folder or bundle whose load
@@ -51,22 +49,7 @@ const NOW = new Date('2026-10-02T15:00:00.000Z');
 const ENC = new TextEncoder();
 const BODY = 'The ferry was late.';
 
-// An opened session listens for the DOM's flush signals; the unit run has none, so
-// `document` and `window` stand in as plain event targets for the duration of the file.
-const globals = globalThis as unknown as Record<string, unknown>;
-let previousGlobals: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previousGlobals = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previousGlobals === null) return;
-  globals['document'] = previousGlobals.document;
-  globals['window'] = previousGlobals.window;
-});
+standInPageEvents();
 
 /* ------------------------------------------------------------------ *
  * Fixtures
@@ -92,49 +75,42 @@ function utf16le(text: string): Uint8Array {
 function withWindows1252Body(text: string, body = BODY): Uint8Array {
   const at = text.indexOf(body);
   if (at < 0) throw new Error('the fixture body is not in the file');
-  const head = ENC.encode(text.slice(0, at));
-  const tail = ENC.encode(text.slice(at + body.length));
   const bytes = Uint8Array.from([...ENC.encode('Caf'), 0xe9, ...ENC.encode(' au lait.')]);
-  const out = new Uint8Array(head.length + bytes.length + tail.length);
-  out.set(head, 0);
-  out.set(bytes, head.length);
-  out.set(tail, head.length + bytes.length);
-  return out;
-}
-
-/**
- * The in-memory folder, with `isSameEntry` added: the open's baseline checks compare folder handles
- * the way the File System Access API does, which the bare helper does not offer. A handle compares
- * equal to another built over the same tree, as a second pick of one folder does.
- */
-const folderTrees = new WeakMap<DirectoryHandleLike, Directory>();
-
-function trackedFolder(name: string): { handle: DirectoryHandleLike; tree: Directory } {
-  const { handle, tree } = memoryFolder();
-  const tracked: DirectoryHandleLike = {
-    ...handle,
-    name,
-    isSameEntry: (other: DirectoryHandleLike) => Promise.resolve(folderTrees.get(other) === tree),
-  } as DirectoryHandleLike;
-  folderTrees.set(tracked, tree);
-  return { handle: tracked, tree };
+  return concatBytes([ENC.encode(text.slice(0, at)), bytes, ENC.encode(text.slice(at + body.length))]);
 }
 
 /** A project state with one document, and the id of it. */
-function bookState(title = 'The Lighthouse Keeper', body = BODY): { state: ProjectState; docId: string } {
-  const state = createProjectState(createEmptyManifest(title, NOW, { locale: 'en-US' }), { now: NOW });
+function bookState(body = BODY): { state: ProjectState; docId: string } {
+  const state = emptyProject('The Lighthouse Keeper', NOW, { now: NOW });
   const node = addDocument(state, { parentId: 'manuscript', title: 'The Landing', body, now: NOW });
   return { state, docId: node.id };
 }
 
-/** A project folder on a memory disk, written by the real writer. */
-async function writtenFolder(
-  body = BODY,
-): Promise<{ root: DirectoryHandleLike; tree: Directory; state: ProjectState; docId: string }> {
-  const { handle, tree } = trackedFolder('Fixture Book');
-  const { state, docId } = bookState('The Lighthouse Keeper', body);
-  await writeProject(folderArtifactFs(handle), state, { now: NOW });
-  return { root: handle, tree, state, docId };
+/** A project folder on a memory disk, written by the real writer; its handles compare as the File System Access API's do. */
+async function writtenFolder(body = BODY): Promise<{ root: DirectoryHandleLike; tree: Directory; state: ProjectState; docId: string }> {
+  const root = memoryFolderNamed('Fixture Book');
+  const { state, docId } = bookState(body);
+  await writeProject(folderArtifactFs(root), state, { now: NOW });
+  return { root, tree: folderTree(root), state, docId };
+}
+
+/** The written folder with its document's body saved as Windows-1252 bytes: the `original` the folder now holds at `path`, and its issue. */
+async function windowsFolder(body = BODY) {
+  const written = await writtenFolder(body);
+  const path = `docs/${written.docId}.md`;
+  const original = withWindows1252Body(textOf(folderBytes(written.tree, path)), body);
+  await plantBytes(written.root, path, original);
+  const issue: EncodingIssue = { path, kind: 'document', size: original.length, encoding: 'windows-1252' };
+  return { ...written, path, original, issue };
+}
+
+/** `fs`, refusing every write under the encoding backup folder as a full disk does. */
+function refusingBackups(fs: ArtifactFs): ArtifactFs {
+  return {
+    ...fs,
+    writeBytesAtomic: (p: string, b: Uint8Array) =>
+      p.startsWith(encodingBackupPath('')) ? Promise.reject(new Error('the disk is full')) : fs.writeBytesAtomic(p, b),
+  };
 }
 
 /** The bytes a folder file now holds. */
@@ -160,8 +136,7 @@ async function zipBytesOf(zip: Uint8Array, path: string): Promise<Uint8Array> {
 
 /** The pending an open pauses on, failing the test when it did not pause. */
 function expectEncoding(outcome: OpenOutcome): PendingEncoding {
-  expect(outcome.kind).toBe('encoding');
-  if (outcome.kind !== 'encoding') throw new Error('expected an encoding pause');
+  expectKind(outcome, 'encoding', 'expected an encoding pause');
   return outcome.encoding;
 }
 
@@ -176,11 +151,7 @@ function backupsIn(tree: Directory): string[] {
 
 test.describe('applyEncodingDecisions', () => {
   test('a convert backs up the original bytes, then rewrites the file as decodable text', async () => {
-    const { root, tree, docId } = await writtenFolder();
-    const path = `docs/${docId}.md`;
-    const original = withWindows1252Body(textOf(folderBytes(tree, path)));
-    await plantBytes(root, path, original);
-    const issue: EncodingIssue = { path, kind: 'document', size: original.length, encoding: 'windows-1252' };
+    const { root, tree, path, original, issue } = await windowsFolder();
 
     const result = await applyEncodingDecisions(folderArtifactFs(root), [issue], [{ path, action: 'convert' }]);
 
@@ -193,19 +164,9 @@ test.describe('applyEncodingDecisions', () => {
   });
 
   test('a backup that cannot be written leaves the file untouched, and no file is made', async () => {
-    const { root, tree, docId } = await writtenFolder();
-    const path = `docs/${docId}.md`;
-    const original = withWindows1252Body(textOf(folderBytes(tree, path)));
-    await plantBytes(root, path, original);
-    const issue: EncodingIssue = { path, kind: 'document', size: original.length, encoding: 'windows-1252' };
-    const fs = folderArtifactFs(root);
-    const refusing = {
-      ...fs,
-      writeBytesAtomic: (p: string, b: Uint8Array) =>
-        p.startsWith(encodingBackupPath('')) ? Promise.reject(new Error('the disk is full')) : fs.writeBytesAtomic(p, b),
-    };
+    const { root, tree, path, original, issue } = await windowsFolder();
 
-    const result = await applyEncodingDecisions(refusing, [issue], [{ path, action: 'convert' }]);
+    const result = await applyEncodingDecisions(refusingBackups(folderArtifactFs(root)), [issue], [{ path, action: 'convert' }]);
 
     expect(result.converted).toEqual([]);
     expect(result.failed).toEqual([{ path, reason: 'its backup copy could not be written — the disk is full' }]);
@@ -214,11 +175,7 @@ test.describe('applyEncodingDecisions', () => {
   });
 
   test('a decode that fails under the picked encoding leaves the file untouched, and no backup is written', async () => {
-    const { root, tree, docId } = await writtenFolder();
-    const path = `docs/${docId}.md`;
-    const original = withWindows1252Body(textOf(folderBytes(tree, path)));
-    await plantBytes(root, path, original);
-    const issue: EncodingIssue = { path, kind: 'document', size: original.length, encoding: 'windows-1252' };
+    const { root, tree, path, original, issue } = await windowsFolder();
 
     const result = await applyEncodingDecisions(
       folderArtifactFs(root),
@@ -233,14 +190,11 @@ test.describe('applyEncodingDecisions', () => {
   });
 
   test('a leave is a no-op, an unknown kind converts the same, and a stray decision is ignored', async () => {
-    const { root, tree, docId } = await writtenFolder();
-    const path = `docs/${docId}.md`;
-    const original = withWindows1252Body(textOf(folderBytes(tree, path)));
-    await plantBytes(root, path, original);
+    const { root, tree, path, original, issue } = await windowsFolder();
     const odd = 'odd/scene.txt';
     await plantBytes(root, odd, CP1252);
     const issues: EncodingIssue[] = [
-      { path, kind: 'document', size: original.length, encoding: 'windows-1252' },
+      issue,
       { path: odd, kind: 'unknown', size: CP1252.length, encoding: 'windows-1252' },
     ];
 
@@ -263,36 +217,27 @@ test.describe('applyEncodingDecisions', () => {
  * ------------------------------------------------------------------ */
 
 test.describe('a folder whose files are not UTF-8 pauses the open', () => {
-  test('the open reports the files and writes nothing before the writer answers', async () => {
-    const { root, tree, docId } = await writtenFolder();
-    const path = `docs/${docId}.md`;
-    const original = withWindows1252Body(textOf(folderBytes(tree, path)));
-    await plantBytes(root, path, original);
-    const store = await openRuntimeStore(new MemoryIndexedDb());
+  test('the open reports the files and writes nothing before the writer answers', async ({ store }) => {
+    const { root, tree, path, original, issue } = await windowsFolder();
 
     const outcome = await openFolder(store, root);
 
     const pending = expectEncoding(outcome);
     expect(pending.name).toBe('Fixture Book');
-    expect(pending.issues).toEqual([{ path, kind: 'document', size: original.length, encoding: 'windows-1252' }]);
+    expect(pending.issues).toEqual([issue]);
     expect(pending.cancelNote).toBe('');
     // The open made no decisions: the file is untouched, and nothing was adopted.
     expect(folderBytes(tree, path)).toEqual(original);
     expect(await listProjectIds(store)).toEqual([]);
   });
 
-  test('leaving every file opens the project with the document still held, byte-identical', async () => {
-    const { root, tree, docId } = await writtenFolder();
-    const path = `docs/${docId}.md`;
-    const original = withWindows1252Body(textOf(folderBytes(tree, path)));
-    await plantBytes(root, path, original);
-    const store = await openRuntimeStore(new MemoryIndexedDb());
+  test('leaving every file opens the project with the document still held, byte-identical', async ({ store }) => {
+    const { root, tree, docId, path, original } = await windowsFolder();
     const pending = expectEncoding(await openFolder(store, root));
 
     const outcome = await completeEncodingReview(store, pending, [{ path, action: 'leave' }]);
 
-    expect(outcome.kind).toBe('opened');
-    if (outcome.kind !== 'opened') return;
+    expectKind(outcome, 'opened');
     expect(folderBytes(tree, path)).toEqual(original);
     expect(outcome.opened.session.state.declinedDocFiles.has(`${docId}.md`)).toBe(true);
     expect(outcome.opened.session.state.documents.has(docId)).toBe(false);
@@ -301,18 +246,13 @@ test.describe('a folder whose files are not UTF-8 pauses the open', () => {
     await outcome.opened.session.close();
   });
 
-  test('a converted document opens with its text, its original bytes kept, and the notice names it', async () => {
-    const { root, tree, docId } = await writtenFolder();
-    const path = `docs/${docId}.md`;
-    const original = withWindows1252Body(textOf(folderBytes(tree, path)));
-    await plantBytes(root, path, original);
-    const store = await openRuntimeStore(new MemoryIndexedDb());
+  test('a converted document opens with its text, its original bytes kept, and the notice names it', async ({ store }) => {
+    const { root, tree, docId, path, original } = await windowsFolder();
     const pending = expectEncoding(await openFolder(store, root));
 
     const outcome = await completeEncodingReview(store, pending, [{ path, action: 'convert' }]);
 
-    expect(outcome.kind).toBe('opened');
-    if (outcome.kind !== 'opened') return;
+    expectKind(outcome, 'opened');
     // The converted file is the document's body now — the re-read imported it as plain text.
     expect(outcome.opened.session.state.documents.get(docId)?.body).toContain('Café au lait.');
     expect(outcome.opened.session.state.declinedDocFiles.size).toBe(0);
@@ -323,65 +263,48 @@ test.describe('a folder whose files are not UTF-8 pauses the open', () => {
     await outcome.opened.session.close();
   });
 
-  test('a UTF-16 document converts and is read as text', async () => {
+  test('a UTF-16 document converts and is read as text', async ({ store }) => {
     const { root, tree, docId } = await writtenFolder();
     const path = `docs/${docId}.md`;
     const bytes = utf16le(textOf(folderBytes(tree, path)));
     await plantBytes(root, path, bytes);
-    const store = await openRuntimeStore(new MemoryIndexedDb());
     const pending = expectEncoding(await openFolder(store, root));
     expect(pending.issues[0]?.encoding).toBe('utf-16le');
 
     const outcome = await completeEncodingReview(store, pending, [{ path, action: 'convert' }]);
 
-    expect(outcome.kind).toBe('opened');
-    if (outcome.kind !== 'opened') return;
+    expectKind(outcome, 'opened');
     expect(outcome.opened.session.state.documents.get(docId)?.body).toBe(BODY);
     expect(folderBytes(tree, encodingBackupPath(path))).toEqual(bytes);
     await outcome.opened.session.close();
   });
 
-  test('a codex file converts too, and its entry is read in', async () => {
+  test('a codex file converts too, and its entry is read in', async ({ store }) => {
     const { root, tree } = await writtenFolder();
     // A codex redundancy file the manifest does not name, saved by a Windows tool: `Elena Vossé`
     // with the é as a single Windows-1252 byte.
     const path = 'codex/c_5H8QK2M9RT.md';
     const bytes = Uint8Array.from([...ENC.encode('---\nid: c_5H8QK2M9RT\nname: Elena Voss'), 0xe9, ...ENC.encode('\n---\n')]);
     await plantBytes(root, path, bytes);
-    const store = await openRuntimeStore(new MemoryIndexedDb());
     const pending = expectEncoding(await openFolder(store, root));
     expect(pending.issues).toEqual([{ path, kind: 'codex', size: bytes.length, encoding: 'windows-1252' }]);
 
     const outcome = await completeEncodingReview(store, pending, [{ path, action: 'convert' }]);
 
-    expect(outcome.kind).toBe('opened');
-    if (outcome.kind !== 'opened') return;
+    expectKind(outcome, 'opened');
     expect(outcome.opened.session.state.manifest.codex?.map((entry) => entry.name)).toContain('Elena Vossé');
     expect(folderBytes(tree, encodingBackupPath(path))).toEqual(bytes);
     await outcome.opened.session.close();
   });
 
-  test('a backup failure opens the project anyway, the file held, with the failure said plainly', async () => {
-    const { root, tree, docId } = await writtenFolder();
-    const path = `docs/${docId}.md`;
-    const original = withWindows1252Body(textOf(folderBytes(tree, path)));
-    await plantBytes(root, path, original);
-    const store = await openRuntimeStore(new MemoryIndexedDb());
+  test('a backup failure opens the project anyway, the file held, with the failure said plainly', async ({ store }) => {
+    const { root, tree, docId, path, original } = await windowsFolder();
     const pending = expectEncoding(await openFolder(store, root));
-    const fs = pending.fs;
-    const refusing: PendingEncoding = {
-      ...pending,
-      fs: {
-        ...fs,
-        writeBytesAtomic: (p: string, b: Uint8Array) =>
-          p.startsWith(encodingBackupPath('')) ? Promise.reject(new Error('the disk is full')) : fs.writeBytesAtomic(p, b),
-      },
-    };
+    const refusing: PendingEncoding = { ...pending, fs: refusingBackups(pending.fs) };
 
     const outcome = await completeEncodingReview(store, refusing, [{ path, action: 'convert' }]);
 
-    expect(outcome.kind).toBe('opened');
-    if (outcome.kind !== 'opened') return;
+    expectKind(outcome, 'opened');
     expect(folderBytes(tree, path)).toEqual(original);
     expect(outcome.opened.session.state.declinedDocFiles.has(`${docId}.md`)).toBe(true);
     expect(outcome.opened.notices.some((line) => line.includes('could not be converted') && line.includes('backup'))).toBe(
@@ -390,22 +313,17 @@ test.describe('a folder whose files are not UTF-8 pauses the open', () => {
     await outcome.opened.session.close();
   });
 
-  test('a folder this browser already keeps opens as its own once the file is converted', async () => {
+  test('a folder this browser already keeps opens as its own once the file is converted', async ({ store }) => {
     // The book's document is 'Café au lait.'; on disk the é is a Windows-1252 byte. The stored
     // copy holds the same state the conversion restores, so the open is the folder's own.
-    const { root, tree, state, docId } = await writtenFolder('Café au lait.');
-    const path = `docs/${docId}.md`;
-    const original = withWindows1252Body(textOf(folderBytes(tree, path)), 'Café au lait.');
-    await plantBytes(root, path, original);
-    const store = await openRuntimeStore(new MemoryIndexedDb());
+    const { root, state, path } = await windowsFolder('Café au lait.');
     await writeProjectState(store, state);
 
     const pending = expectEncoding(await openFolder(store, root));
     const outcome = await completeEncodingReview(store, pending, [{ path, action: 'convert' }]);
 
     // The same book opens as the folder's own session — same id, no differs question — because the conversion is measured first.
-    expect(outcome.kind).toBe('opened');
-    if (outcome.kind !== 'opened') return;
+    expectKind(outcome, 'opened');
     expect(outcome.opened.session.projectId).toBe(state.manifest.project.id);
     expect(outcome.opened.copiedFrom).toBeNull();
     await outcome.opened.session.close();
@@ -430,9 +348,8 @@ test.describe('a bundle import applies the answers to the unpacked copy before i
     return { bytes, path, docId };
   }
 
-  test('the import pauses, and a convert lands the document’s text in the opened copy', async () => {
+  test('the import pauses, and a convert lands the document’s text in the opened copy', async ({ store }) => {
     const { bytes, path, docId } = await bundleWithWindows1252Doc();
-    const store = await openRuntimeStore(new MemoryIndexedDb());
 
     const outcome = await importBundle(store, bytes, 'Fixture.caotang');
 
@@ -441,23 +358,20 @@ test.describe('a bundle import applies the answers to the unpacked copy before i
     expect(await listProjectIds(store)).toEqual([]);
 
     const done = await completeEncodingReview(store, pending, [{ path, action: 'convert' }]);
-    expect(done.kind).toBe('opened');
-    if (done.kind !== 'opened') return;
+    expectKind(done, 'opened');
     expect(done.opened.session.state.documents.get(docId)?.body).toContain('Café au lait.');
     // The backup landed on the unpacked copy before the adopt: the bytes the bundle carried.
     expect(await pending.fs.readBytes(encodingBackupPath(path))).toEqual(await zipBytesOf(bytes, path));
     await done.opened.session.close();
   });
 
-  test('leaving the file opens the bundle with the document still held', async () => {
+  test('leaving the file opens the bundle with the document still held', async ({ store }) => {
     const { bytes, docId } = await bundleWithWindows1252Doc();
-    const store = await openRuntimeStore(new MemoryIndexedDb());
     const pending = expectEncoding(await importBundle(store, bytes, 'Fixture.caotang'));
 
     const done = await completeEncodingReview(store, pending, []);
 
-    expect(done.kind).toBe('opened');
-    if (done.kind !== 'opened') return;
+    expectKind(done, 'opened');
     expect(done.opened.session.state.declinedDocFiles.has(`${docId}.md`)).toBe(true);
     expect(done.opened.session.state.documents.has(docId)).toBe(false);
     await done.opened.session.close();
@@ -468,7 +382,7 @@ test.describe('a bundle import applies the answers to the unpacked copy before i
  * A recovery that ends on the encoding pause
  * ------------------------------------------------------------------ */
 
-test('an accepted recovery whose copy still holds non-UTF-8 files pauses for them, and converts before opening', async () => {
+test('an accepted recovery whose copy still holds non-UTF-8 files pauses for them, and converts before opening', async ({ store }) => {
   const { root, tree, state, docId } = await writtenFolder();
   const fs = folderArtifactFs(root);
   // A second write rotates caotang.json to a good backup; the manifest itself is then torn.
@@ -477,22 +391,18 @@ test('an accepted recovery whose copy still holds non-UTF-8 files pauses for the
   const original = withWindows1252Body(textOf(folderBytes(tree, path)));
   await plantBytes(root, path, original);
   await fs.writeAtomic(MANIFEST_FILE, '{"formatVersion": 1, "project": ');
-  const store = await openRuntimeStore(new MemoryIndexedDb());
 
   const outcome = await openFolder(store, root);
-  expect(outcome.kind).toBe('recover');
-  if (outcome.kind !== 'recover') return;
+  expectKind(outcome, 'recover');
 
   const accepted = await completeRecovery(store, outcome.recovery);
   // The recovery write ran; the writer now answers for the file it left non-UTF-8.
-  expect(accepted.kind).toBe('encoding');
-  if (accepted.kind !== 'encoding') return;
+  expectKind(accepted, 'encoding');
   expect(accepted.encoding.cancelNote).toContain('recovery was written');
   expect(folderBytes(tree, path)).toEqual(original);
 
   const done = await completeEncodingReview(store, accepted.encoding, [{ path, action: 'convert' }]);
-  expect(done.kind).toBe('opened');
-  if (done.kind !== 'opened') return;
+  expectKind(done, 'opened');
   expect(done.opened.session.state.documents.get(docId)?.body).toContain('Café au lait.');
   expect(folderBytes(tree, encodingBackupPath(path))).toEqual(original);
   await done.opened.session.close();
@@ -501,27 +411,6 @@ test('an accepted recovery whose copy still holds non-UTF-8 files pauses for the
 /* ------------------------------------------------------------------ *
  * Ask the AI
  * ------------------------------------------------------------------ */
-
-/** The app database's contract, held in a Map (the providers.spec.ts pattern). */
-function memoryDb(): AppDb & { rows: Map<string, unknown> } {
-  const rows = new Map<string, unknown>();
-  return {
-    rows,
-    async get<T>(key: string): Promise<T | undefined> {
-      return rows.has(key) ? (structuredClone(rows.get(key)) as T) : undefined;
-    },
-    async put(key: string, value: unknown): Promise<void> {
-      rows.set(key, structuredClone(value));
-    },
-    async list<T>(prefix: string) {
-      return [...rows.entries()].filter(([key]) => key.startsWith(prefix)).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, value]) => ({ key, value: structuredClone(value) as T }));
-    },
-    async delete(key: string): Promise<void> {
-      rows.delete(key);
-    },
-    close(): void {},
-  };
-}
 
 const ENDPOINT = 'https://127.0.0.1:5999/v1';
 

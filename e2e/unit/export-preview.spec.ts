@@ -1,12 +1,10 @@
-import { expect, test } from '@playwright/test';
-
-import { MemoryIndexedDb, openRuntimeStore } from '../../packages/store/src/index.js';
 import type { FlatBlock } from '../../packages/exporter/src/index.js';
 
-import { ProjectSession } from '../../apps/desktop/src/app/session.js';
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
 import { PREVIEW_SCENE_CAP, countPhrase, draftListing, holdsOf } from '../../apps/desktop/src/components/export-preview-model.js';
 import { PROOF_CHAR_CAP, proofExcerpt } from '../../apps/desktop/src/components/export-proof-model.js';
+import { expect, sessionFor, test } from './fixtures.js';
+import { standInPageEvents } from './page-events.js';
 
 /**
  * The export dialog's Preview (exporter.md §4, the Draft and the Proof): the rows the Draft lists and its cap
@@ -14,20 +12,7 @@ import { PROOF_CHAR_CAP, proofExcerpt } from '../../apps/desktop/src/components/
  * `proofExport`, which are reads: they write nothing, run no command and leave no undo entry.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInPageEvents();
 
 const scene = (n: number, title: string, body: string): FlatBlock => ({ kind: 'scene', docId: `n_SCENE${String(n).padStart(5, '0')}`, title, body, number: n });
 
@@ -106,8 +91,7 @@ test('the words for a compile’s counts are the format’s own', () => {
 
 test('session.previewExport reads the project and writes nothing: no file, no command, no undo entry, no compile log row', async () => {
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
+  const session = await sessionFor(state);
   await session.exportsReady();
   const logged = session.log.length;
   const groups = session.undo.groups().length;
@@ -146,8 +130,7 @@ test('a Proof shows a short file whole, and cuts a long one at a line end near t
 
 test('session.proofExport is the file the compile would write for a text format, none for a binary one, and writes nothing', async () => {
   const state = sampleProjectState();
-  const store = await openRuntimeStore(new MemoryIndexedDb());
-  const session = new ProjectSession({ store, projectId: state.manifest.project.id, state, shadow: null });
+  const session = await sessionFor(state);
   await session.exportsReady();
   const logged = session.log.length;
   const groups = session.undo.groups().length;

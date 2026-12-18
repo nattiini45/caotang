@@ -1,33 +1,12 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-
 import { expect, test } from '@playwright/test';
+
+import { bodyOf, parseColour, ratio, readSource } from './css-tokens.js';
 
 /**
  * The muted text, and the warning colour the filter chips use, meet 4.5:1 on the token surfaces they sit on, in the light theme and in
  * both dark blocks (WCAG 2.2 1.4.3; ui-modules §0 item 5). The ratios come from the stylesheet's own tokens, so an edit that drops a
  * token below the bar fails here. The rendered page is scanned separately by axe-core (e2e/a11y-surfaces.spec.ts).
  */
-
-const STYLES = fileURLToPath(new URL('../../apps/desktop/src/styles.css', import.meta.url));
-/** Classic's token blocks (modern-interface.md §5.2): the :root blocks moved out of styles.css. */
-const TOKENS = fileURLToPath(new URL('../../apps/desktop/src/tokens/classic.css', import.meta.url));
-
-/** The body of the rule whose selector text is `marker`, from its opening brace to the matching close. */
-function bodyOf(css: string, marker: string): string {
-  const start = css.indexOf(marker);
-  if (start < 0) throw new Error(`no rule "${marker}" in the stylesheet`);
-  const open = css.indexOf('{', start);
-  let depth = 0;
-  for (let at = open; at < css.length; at += 1) {
-    if (css[at] === '{') depth += 1;
-    if (css[at] === '}') {
-      depth -= 1;
-      if (depth === 0) return css.slice(open + 1, at);
-    }
-  }
-  throw new Error(`rule "${marker}" is not closed`);
-}
 
 /** The hex colour tokens a block declares, by name. */
 function tokensOf(block: string): Record<string, string> {
@@ -39,26 +18,12 @@ function tokensOf(block: string): Record<string, string> {
   return tokens;
 }
 
-function channel(value: number): number {
-  const c = value / 255;
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
-
-/** WCAG relative luminance of a `#rrggbb` colour. */
-function luminance(hex: string): number {
-  const n = parseInt(hex.slice(1), 16);
-  return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
-}
-
 /** WCAG contrast ratio of two `#rrggbb` colours, from 1 to 21. */
-function contrastOf(a: string, b: string): number {
-  const la = luminance(a);
-  const lb = luminance(b);
-  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
-}
+const contrastOf = (a: string, b: string): number => ratio(parseColour(a).rgb, parseColour(b).rgb);
 
-const css = readFileSync(STYLES, 'utf8');
-const tokenCss = readFileSync(TOKENS, 'utf8');
+const css = readSource('styles.css');
+/** Classic's token blocks (modern-interface.md §5.2): the :root blocks moved out of styles.css. */
+const tokenCss = readSource('tokens/classic.css');
 const THEMES: readonly { readonly name: string; readonly tokens: Record<string, string> }[] = [
   { name: 'light', tokens: tokensOf(bodyOf(tokenCss, '\n:root {')) },
   { name: 'dark (system)', tokens: tokensOf(bodyOf(tokenCss, ":root:not([data-theme='light']) {")) },

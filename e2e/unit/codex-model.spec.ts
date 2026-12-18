@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 
-import { setBody, type CodexEntry } from '../../packages/store/src/index.js';
+import { setBody } from '../../packages/store/src/index.js';
+import { codexEntry } from '../../packages/store/src/testing.js';
 
 import {
   CodexMentions,
@@ -16,21 +17,7 @@ import {
 import { IDS, project } from './fixtures.js';
 
 /** A codex entry with every field the store gives one, so a test states only what it is about. */
-function entry(overrides: Partial<CodexEntry> & { id: string; name: string }): CodexEntry {
-  return {
-    aliases: [],
-    type: 'character',
-    description: '',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    ...overrides,
-  };
-}
+const entry = codexEntry;
 
 test('entries are grouped by type in the codex order, each group in alphabetical order, and an unknown type comes last', () => {
   const groups = groupByType(

@@ -32,6 +32,12 @@ function inventoryRows(): { readonly section: string; readonly surface: string }
   return rows;
 }
 
+/** Whether a route's last step is something the writer sees: a sight, an offer, a menu item or a download. */
+function endsInSight(steps: readonly Step[]): boolean {
+  const last = steps.at(-1);
+  return last !== undefined && ('see' in last || 'offers' in last || 'menuHas' in last || ('download' in last && last.download === true));
+}
+
 /** Every chord the keymap resolves. A `Record` over `KeyAction`, so a new chord fails type-checking until it is listed here. */
 const CHORDS: Readonly<Record<KeyAction, true>> = {
   'new-document': true,
@@ -86,9 +92,7 @@ test('every home has at least one route, every route ends in something seen, and
     const titles = home.routes.map((route) => route.via);
     expect(new Set(titles).size, `${home.id}: route titles are unique`).toBe(titles.length);
     for (const route of home.routes) {
-      const last: Step | undefined = route.steps.at(-1);
-      const ends = last !== undefined && ('see' in last || 'offers' in last || 'menuHas' in last || ('download' in last && last.download === true));
-      expect(ends, `${home.id}: ${route.via} ends in what the writer sees`).toBe(true);
+      expect(endsInSight(route.steps), `${home.id}: ${route.via} ends in what the writer sees`).toBe(true);
       if (route.pending !== undefined) expect(route.why, `${home.id}: ${route.via} says why it is pending`).toBeTruthy();
     }
   }
@@ -108,9 +112,7 @@ test('every home has its windowed column, every windowed route ends in something
     const titles = routes.map((route) => route.via);
     expect(new Set(titles).size, `${home.id}: windowed route titles are unique`).toBe(titles.length);
     for (const route of routes) {
-      const last: Step | undefined = route.steps.at(-1);
-      const ends = last !== undefined && ('see' in last || 'offers' in last || 'menuHas' in last || ('download' in last && last.download === true));
-      expect(ends, `${home.id}: ${route.via} ends in what the writer sees`).toBe(true);
+      expect(endsInSight(route.steps), `${home.id}: ${route.via} ends in what the writer sees`).toBe(true);
       expect(route.pending, `${home.id}: ${route.via} is not pending`).toBeUndefined();
     }
   }

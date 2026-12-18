@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { emptyCoherenceFile, type CoherenceFile, type KnowledgeFact } from '../../packages/coherence/src/index.js';
 
 import { binderScenes, characterCandidates, knowledgeRows, pairWords } from '../../apps/desktop/src/app/knowledge-model.js';
-import type { CodexEntry } from '../../packages/store/src/index.js';
+import { codexEntry } from '../../packages/store/src/testing.js';
 import { IDS, project } from './fixtures.js';
 import { withoutIsolates } from '../support.js';
 
@@ -11,24 +11,7 @@ const ANNA = 'c_ANNA000001';
 const BEN = 'c_BEN0000001';
 const HEIR = 'k_SECRET0001';
 
-function entry(id: string, name: string, type = 'character'): CodexEntry {
-  return {
-    id,
-    name,
-    aliases: [],
-    type,
-    description: '',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    createdAt: NOW,
-    updatedAt: NOW,
-  };
-}
+const entry = (id: string, name: string, type = 'character') => codexEntry({ id, name, type, createdAt: NOW, updatedAt: NOW });
 
 const fact: KnowledgeFact = { id: HEIR, text: 'Mara is the heir', createdAt: NOW, updatedAt: NOW };
 

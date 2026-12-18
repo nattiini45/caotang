@@ -1,9 +1,8 @@
-import { expect, test } from '@playwright/test';
-
 import { emptyCoherenceFile, type CoherenceFile } from '../../packages/coherence/src/index.js';
 import { projectTimelineBatch, type SceneMetaRecord } from '../../packages/bus/src/index.js';
 import type { AssetLink, AssetRecord, ReadAssetLink, ReadAssetRecord } from '../../packages/pictures/src/index.js';
-import { addDocument, addFolder, createEmptyManifest, createProjectState, emptyCoherenceState, type CodexEntry, type ProjectState } from '../../packages/store/src/index.js';
+import { addDocument, addFolder, emptyCoherenceState, type CodexEntry, type ProjectState } from '../../packages/store/src/index.js';
+import { codexEntry } from '../../packages/store/src/testing.js';
 import { buildTimeline } from '../../packages/timeline/src/index.js';
 
 import { dayFrames } from '../../apps/desktop/src/app/timeline-edit-model.js';
@@ -24,6 +23,8 @@ import {
   thumbsFit,
 } from '../../apps/desktop/src/app/timeline-pictures.js';
 import { EMPTY_PROPOSALS, buildBatch, proposePin, pinWithDay, rebaseRow, staleFields, type PinRow } from '../../apps/desktop/src/app/timeline-proposals.js';
+
+import { emptyProject, expect, test } from './fixtures.js';
 
 /**
  * The pictures on the timeline (timeline.md §9.1): the thumbnails a bar carries, the day pins above the axis and the zone each stands
@@ -49,7 +50,7 @@ interface Scene {
 }
 
 function book(scenes: readonly Scene[], records: readonly ReadAssetRecord[] = [], links: readonly ReadAssetLink[] = []): ProjectState {
-  const state = createProjectState(createEmptyManifest('Pictures', NOW, { locale: 'en-US' }), { now: NOW });
+  const state = emptyProject('Pictures', NOW, { now: NOW });
   state.coherence = emptyCoherenceState();
   addFolder(state, { id: 'ch1', parentId: 'manuscript', title: 'ch1', now: NOW });
   for (const scene of scenes) {
@@ -218,6 +219,12 @@ test.describe('moving a pin', () => {
   const pinned = (when: AssetLink['when'] = { dayOffset: 12 }): ProjectState =>
     book([{ id: 'a', meta: { dayOffset: 0, durationDays: 30 } }], [bridge], [link(bridge.id, { kind: 'project' }, { when })]);
   const rowOf = (set: typeof EMPTY_PROPOSALS): PinRow => set.rows.find((row): row is PinRow => row.kind === 'pin')!;
+  const everyRow = (set: typeof EMPTY_PROPOSALS): Set<string> => new Set(set.rows.map((row) => row.id));
+  const pinLinkId = (state: ProjectState): string => state.manifest.assetLinks![0]!.id;
+  /** Moves the pin in the project, as another surface would. */
+  const setPinDay = (state: ProjectState, dayOffset: number): void => {
+    state.manifest.assetLinks![0] = { ...state.manifest.assetLinks![0]!, when: { dayOffset } };
+  };
 
   test('the arrows move a marked pin by a day, Shift by seven, and an unmarked pin only with Alt', () => {
     const facts = { key: 'ArrowRight', shift: false, alt: false, ctrl: false, meta: false, selected: true };
@@ -250,7 +257,7 @@ test.describe('moving a pin', () => {
     const set = proposePin(EMPTY_PROPOSALS, state, link.id, pinWithDay({ dayOffset: 12, label: 'The bridge falls' }, 15));
     expect(set.rows).toHaveLength(1);
     expect(rowOf(set)).toMatchObject({ kind: 'pin', linkId: link.id, assetId: bridge.id, base: { dayOffset: 12, label: 'The bridge falls' }, to: { dayOffset: 15, label: 'The bridge falls' } });
-    const built = buildBatch(state, set.rows, new Set(set.rows.map((row) => row.id)));
+    const built = buildBatch(state, set.rows, everyRow(set));
     expect(built.ops).toEqual([
       { op: 'picture-when', linkId: link.id, when: { dayOffset: 15, label: 'The bridge falls' }, expect: { when: { dayOffset: 12, label: 'The bridge falls' } } },
     ]);
@@ -262,7 +269,7 @@ test.describe('moving a pin', () => {
 
   test('a second move joins the row with the first base kept, and a return to the pin the project holds drops it', () => {
     const state = pinned();
-    const id = state.manifest.assetLinks![0]!.id;
+    const id = pinLinkId(state);
     let set = proposePin(EMPTY_PROPOSALS, state, id, { dayOffset: 13 });
     set = proposePin(set, state, id, { dayOffset: 20 });
     expect(set.rows).toHaveLength(1);
@@ -273,16 +280,16 @@ test.describe('moving a pin', () => {
 
   test('a pin given to a picture with none has a null base, and clearing one is a null target', () => {
     const state = book([{ id: 'a' }], [bridge], [link(bridge.id, NODE('a'))]);
-    const id = state.manifest.assetLinks![0]!.id;
+    const id = pinLinkId(state);
     const set = proposePin(EMPTY_PROPOSALS, state, id, { dayOffset: 3 });
     expect(rowOf(set)).toMatchObject({ base: null, to: { dayOffset: 3 } });
-    const built = buildBatch(state, set.rows, new Set(set.rows.map((row) => row.id)));
+    const built = buildBatch(state, set.rows, everyRow(set));
     expect(built.ops[0]).toMatchObject({ op: 'picture-when', when: { dayOffset: 3 }, expect: { when: null } });
 
     const held = pinned();
-    const cleared = proposePin(EMPTY_PROPOSALS, held, held.manifest.assetLinks![0]!.id, null);
+    const cleared = proposePin(EMPTY_PROPOSALS, held, pinLinkId(held), null);
     expect(rowOf(cleared)).toMatchObject({ base: { dayOffset: 12 }, to: null });
-    const clearBatch = buildBatch(held, cleared.rows, new Set(cleared.rows.map((row) => row.id)));
+    const clearBatch = buildBatch(held, cleared.rows, everyRow(cleared));
     expect(clearBatch.ops[0]).toMatchObject({ when: null, expect: { when: { dayOffset: 12 } } });
   });
 
@@ -292,15 +299,15 @@ test.describe('moving a pin', () => {
 
   test('a row whose pin changed since it was proposed is stale, is refused, and the bus refuses its op too', () => {
     const state = pinned();
-    const id = state.manifest.assetLinks![0]!.id;
+    const id = pinLinkId(state);
     const set = proposePin(EMPTY_PROPOSALS, state, id, { dayOffset: 15 });
-    const before = buildBatch(state, set.rows, new Set(set.rows.map((row) => row.id)));
+    const before = buildBatch(state, set.rows, everyRow(set));
     expect(before.ops).toHaveLength(1);
 
     // Another surface moved the pin to day 14 after the row read day 12.
-    state.manifest.assetLinks![0] = { ...state.manifest.assetLinks![0]!, when: { dayOffset: 14 } };
+    setPinDay(state, 14);
     expect(staleFields(state, rowOf(set))).toBe('pin');
-    const refused = buildBatch(state, set.rows, new Set(set.rows.map((row) => row.id)));
+    const refused = buildBatch(state, set.rows, everyRow(set));
     expect(refused.ops).toHaveLength(0);
     expect(refused.status.get(rowOf(set).id)?.state).toBe('stale');
 
@@ -311,22 +318,22 @@ test.describe('moving a pin', () => {
 
   test('Read again re-bases a stale pin row onto what the project holds, and drops it when the project already says so', () => {
     const state = pinned();
-    const id = state.manifest.assetLinks![0]!.id;
+    const id = pinLinkId(state);
     const set = proposePin(EMPTY_PROPOSALS, state, id, { dayOffset: 15 });
-    state.manifest.assetLinks![0] = { ...state.manifest.assetLinks![0]!, when: { dayOffset: 14 } };
+    setPinDay(state, 14);
     const rebased = rebaseRow(set, state, rowOf(set).id);
     expect(rowOf(rebased)).toMatchObject({ base: { dayOffset: 14 }, to: { dayOffset: 15 } });
     expect(staleFields(state, rowOf(rebased))).toEqual([]);
-    const batch = buildBatch(state, rebased.rows, new Set(rebased.rows.map((row) => row.id)));
+    const batch = buildBatch(state, rebased.rows, everyRow(rebased));
     expect(batch.ops[0]).toMatchObject({ expect: { when: { dayOffset: 14 } }, when: { dayOffset: 15 } });
 
-    state.manifest.assetLinks![0] = { ...state.manifest.assetLinks![0]!, when: { dayOffset: 15 } };
+    setPinDay(state, 15);
     expect(rebaseRow(rebased, state, rowOf(rebased).id).rows).toHaveLength(0);
   });
 
   test('a row for a placement that was deleted is gone, and re-basing removes it', () => {
     const state = pinned();
-    const id = state.manifest.assetLinks![0]!.id;
+    const id = pinLinkId(state);
     const set = proposePin(EMPTY_PROPOSALS, state, id, { dayOffset: 15 });
     state.manifest.assetLinks = [];
     expect(staleFields(state, rowOf(set))).toBe('gone');
@@ -335,31 +342,17 @@ test.describe('moving a pin', () => {
 
   test('a pin row and a scene row apply as one batch, and the pin never touches a scene day', () => {
     const state = pinned();
-    const id = state.manifest.assetLinks![0]!.id;
+    const id = pinLinkId(state);
     let set = proposePin(EMPTY_PROPOSALS, state, id, { dayOffset: 15 });
     set = { ...set, rows: [...set.rows] };
-    const built = buildBatch(state, set.rows, new Set(set.rows.map((row) => row.id)));
+    const built = buildBatch(state, set.rows, everyRow(set));
     expect(built.projection?.counts).toMatchObject({ pins: 1, days: 0 });
     expect(built.projection?.sceneMeta.size).toBe(0);
   });
 });
 
 test.describe('character portraits', () => {
-  const entry = (patch: Partial<CodexEntry>): CodexEntry => ({
-    id: 'c1',
-    name: 'Anna',
-    aliases: [],
-    type: 'character',
-    description: '',
-    includePolicy: 'always',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    ...patch,
-  });
+  const entry = (patch: Partial<CodexEntry>): CodexEntry => codexEntry({ id: 'c1', name: 'Anna', includePolicy: 'always', ...patch });
 
   test('the portrait is the first visual reference the registry has a record for', () => {
     const state = book([{ id: 'a' }], [record('a_0000000002')]);

@@ -1,14 +1,12 @@
 import { expect, test } from '@playwright/test';
 import { contextPreviewOf } from '../../apps/desktop/src/app/context-preview.js';
 import { NEW_ENTRY_FROM, stepPreviewOf } from '../../apps/desktop/src/app/plan-preview.js';
+import { codexEntry } from '../../packages/store/src/testing.js';
 import { IDS, project } from './fixtures.js';
 
 test('the prompt preview includes an Always entry without its detail values or labels', () => {
   const state = project();
-  state.manifest.codex = [{
-    id: 'c_0000000001', name: 'Fenn', aliases: [], type: 'Guest', description: 'A keeper of the tide logs.',
-    includePolicy: 'always', caseSensitive: false, exclude: [], attachments: [], keywords: [], origin: 'manual', sources: [],
-  }];
+  state.manifest.codex = [codexEntry({ id: 'c_0000000001', name: 'Fenn', type: 'Guest', description: 'A keeper of the tide logs.', includePolicy: 'always' })];
   const budgets = { layerBudgets: {} };
   const baseline = contextPreviewOf(state, IDS.sceneA, budgets);
   expect(baseline.kind).toBe('prompt');
