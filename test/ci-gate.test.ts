@@ -114,9 +114,10 @@ describe('the required pull-request CI gate', () => {
       expect(Number.isFinite(seconds) && seconds >= 0, file).toBe(true);
     }
     // A tooling fault must not fail a green suite, so no plan runs Playwright's count-based shard without saying so.
-    const tool = read('tools/ci/chromium-shards.mjs');
+    const tool = read('tools/ci/shard-plan.mjs');
     expect(tool).toContain('nativeShard(index');
     expect(tool).toContain('--shard=${index}/${SHARDS}');
+    expect(read('tools/ci/chromium-shards.mjs')).toContain('runShardCli({');
   });
 
   it('merges Chromium reports without consuming or overwriting Firefox/WebKit artifacts', () => {
@@ -264,10 +265,11 @@ describe.each([
   });
 
   it("falls back to Playwright's own sharding when no plan can be built", () => {
-    const tool = read(`tools/ci/${browser}-shards.mjs`);
+    const tool = read('tools/ci/shard-plan.mjs');
     expect(tool).toContain('nativeShard(index');
     expect(tool).toContain('--shard=${index}/${SHARDS}');
     expect(tool).toContain('catch (error) {');
+    expect(read(`tools/ci/${browser}-shards.mjs`)).toContain('runShardCli({');
   });
 });
 
