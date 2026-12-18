@@ -81,6 +81,11 @@ export async function smallTargets(page: Page, scope = 'body'): Promise<string[]
   }, scope);
 }
 
+/** How many pixels the page scrolls sideways, as the narrow-layout specs report it. */
+export async function sidewaysOverflow(page: Page): Promise<number> {
+  return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+}
+
 /** Whether the page fits its window: nothing scrolls sideways (a pixel of rounding allowed). */
 export async function fitsWidth(page: Page): Promise<boolean> {
   return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);

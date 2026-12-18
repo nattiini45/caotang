@@ -1,22 +1,17 @@
 import { writeFileSync } from 'node:fs';
 
-import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { expect, test, type TestInfo } from '@playwright/test';
 
 import { ZIP_ENGINE } from '../packages/store/src/index.js';
 
-import { binderRow, bodyOf, downloadOf, hasTitle, idOf, projectWithScene } from './support.js';
+import { exportedBundle } from './export-support.js';
+import { binderRow, bodyOf, hasTitle, idOf, projectWithScene } from './support.js';
 
 /**
  * project-format §5, through the app: a bundle whose `caotang.json` will not load is offered its recovery, and nothing is written
  * until the writer says yes. The damaged bundles are the app's own export, changed on disk the way a damaged file is: the manifest
  * is cut short, and a copy of the good one is put beside it when the test says so.
  */
-
-/** The bundle the app exports for the open project, as bytes. */
-async function exportedBundle(page: Page): Promise<Uint8Array> {
-  const bundle = await downloadOf(page, () => page.getByRole('button', { name: 'Export bundle', exact: true }).click());
-  return new Uint8Array(bundle.bytes);
-}
 
 /** The bundle with its manifest cut short, and with or without an older good copy of the manifest beside it. */
 async function damagedBundle(testInfo: TestInfo, bytes: Uint8Array, backup: boolean): Promise<string> {

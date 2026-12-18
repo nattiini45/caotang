@@ -97,3 +97,9 @@ export async function compileText(page: Page, dialog: Locator): Promise<string> 
 
 /** Export opened on the screenplay scene ("Untitled scene") alone, as a screenplay PDF. */
 export const openScriptDialog = (page: Page): Promise<Locator> => exportOnly(page, 'Untitled scene', SCREENPLAY_PDF);
+
+/** The app's own bundle of the open project, as bytes. */
+export async function exportedBundle(page: Page): Promise<Uint8Array> {
+  const bundle = await downloadOf(page, () => page.getByRole('button', { name: 'Export bundle', exact: true }).click());
+  return new Uint8Array(bundle.bytes);
+}

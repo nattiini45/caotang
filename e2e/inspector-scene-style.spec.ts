@@ -1,15 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, compile, countOf, createProject, projectWithScene } from './support.js';
+import { binderTitle, compile, countOf, createProject, inspector, projectWithScene } from './support.js';
 
 /**
  * exporter.md §2, Per-scene styling: a document's Export style is Normal or Section. Section prints the scene's title as a heading in
  * the exports; Normal clears it. Each change is one `binder.setMeta`, so it is undoable.
  */
-
-function inspector(page: Page) {
-  return page.getByRole('complementary', { name: 'Inspector' });
-}
 
 /** A chapter with one scene that has words in it, the scene selected. */
 async function selectedScene(page: Page): Promise<void> {

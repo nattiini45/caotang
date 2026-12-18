@@ -9,6 +9,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
+import { saveToFolder, writeFolderFile } from './folder-support.js';
 import { clearBrowserPictures } from './pictures-support.js';
 import { binderTitle, createProject, downloadOf, FOLDER_ACCESS_ONLY, makeUnder, reopenProject, waitForSaved } from './support.js';
 import { PNG, storyboardWithShot } from './storyboard-support.js';
@@ -22,12 +23,6 @@ const FOLDER = 'picture-book-folder';
  * a shot given the cover's bytes would share its file; distinct bytes keep the cover and the shot two pictures.
  */
 const FRAME = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC', 'base64');
-
-/** Saves the project to the folder the stand-in picker hands out, and waits for the app to say so. */
-async function saveToFolder(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Save to folder' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Saved the project to the folder' })).toBeVisible();
-}
 
 /** Chooses a picture for shot 1 from the desktop, as the image slot takes it. */
 async function choosePicture(page: Page, card: Locator): Promise<void> {
@@ -142,24 +137,6 @@ test('a project opened from a folder keeps its pictures when it is opened again 
   await expect(page.getByText('was dropped when the project opened')).toHaveCount(0);
 });
 
-/** Writes a text file into the folder, under a directory it creates, as another program would. */
-async function writeFolderFile(page: Page, directory: string, name: string, text: string): Promise<void> {
-  await page.evaluate(
-    async ([folder, dir, file, body]: readonly [string, string, string, string]) => {
-      type Writable = { write(data: string): Promise<void>; close(): Promise<void> };
-      type Dir = {
-        getDirectoryHandle(child: string, options?: { create: boolean }): Promise<Dir>;
-        getFileHandle(child: string, options?: { create: boolean }): Promise<{ createWritable(): Promise<Writable> }>;
-      };
-      const root = (await (await navigator.storage.getDirectory()).getDirectoryHandle(folder)) as unknown as Dir;
-      const writable = await (await (await root.getDirectoryHandle(dir, { create: true })).getFileHandle(file, { create: true })).createWritable();
-      await writable.write(body);
-      await writable.close();
-    },
-    [FOLDER, directory, name, text] as const,
-  );
-}
-
 test('a folder whose attach is refused still lends its pictures: the browser’s version keeps the shot’s image', async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', FOLDER_ACCESS_ONLY);
   await pictureProjectWithPicker(page);
@@ -170,7 +147,7 @@ test('a folder whose attach is refused still lends its pictures: the browser’s
   await makeUnder(page, 'Storyboard', 'New shot here');
   await waitForSaved(page);
   await clearBrowserPictures(page);
-  await writeFolderFile(page, 'exports', 'compile-log.json', '{}');
+  await writeFolderFile(page, FOLDER, 'exports/compile-log.json', '{}');
 
   await page.reload();
   await page.getByRole('button', { name: 'Open a folder…' }).click();

@@ -9,10 +9,11 @@ import {
   downloadOf,
   FOLDER_ACCESS_ONLY,
   idbGet,
-  idbPut,
   idOf,
   projectIdOf,
   projectWithScene,
+  secondTab,
+  storeNewerText,
   waitForSaved,
 } from './support.js';
 
@@ -21,13 +22,6 @@ import {
  * tabs do. A second tab cannot open a project the first has open, and a tab whose text the store refuses stops and keeps its words,
  * without writing over the newer text. A stopped tab keeps its words in this browser (unsent-copy.ts), and a reload is asked for twice.
  */
-
-/** A page of the same browser context: it shares the browser's storage with the first, as a second tab does. */
-async function secondTab(page: Page): Promise<Page> {
-  const other = await page.context().newPage();
-  await other.goto('/');
-  return other;
-}
 
 interface DocumentRow {
   readonly projectId: string;
@@ -41,15 +35,6 @@ async function storedDocument(other: Page, projectId: string | null, sceneId: st
   const row = await idbGet<DocumentRow>(other, 'caotang', 'documents', [projectId ?? '', sceneId]);
   if (row === undefined) throw new Error(`the store holds no document ${sceneId}`);
   return row;
-}
-
-/**
- * Another writer stores newer text for the scene, at the revision the stale tab holds: the store's own write, as a second writer
- * would make it.
- */
-async function storeNewerText(other: Page, projectId: string | null, sceneId: string): Promise<void> {
-  const row = await storedDocument(other, projectId, sceneId);
-  await idbPut(other, 'caotang', 'documents', { ...row, body: 'Written in another tab.\n', revision: row.revision + 1 });
 }
 
 /** Types `text` at the end of the open scene. */

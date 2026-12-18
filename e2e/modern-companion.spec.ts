@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { test } from './test.js';
 
+import { requestOf } from './agent-run-support.js';
 import { NO_PIN } from './classic-pin.js';
 import { fakeEndpoint, useFakeEndpoint, type FakeReply } from './endpoint.js';
 import { leaveBinder, openBinder } from './modern-support.js';
@@ -193,15 +194,6 @@ test('under reduced motion the window fades in place and the page does not reced
   // Closed at once, with no shrink; the role query no longer finds the hidden window, so read it by id.
   await expect(companionElement(page)).toHaveAttribute('data-morph', 'none');
 });
-
-/** The text after "Request: " in the request's user messages, up to the line's end. */
-function requestOf(user: string): string {
-  const at = user.indexOf('Request: ');
-  if (at === -1) return '';
-  const rest = user.slice(at + 'Request: '.length);
-  const end = rest.indexOf('\n');
-  return end === -1 ? rest : rest.slice(0, end);
-}
 
 const echo: FakeReply = (request) => {
   if (request.system.startsWith('You are drafting prose')) return 'A drafted synopsis.';

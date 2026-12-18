@@ -371,6 +371,38 @@ export async function waitForShell(page: Page, shell: 'classic' | 'modern'): Pro
   await expect(page.getByTestId('shell')).toHaveAttribute('data-state', shell);
 }
 
+/** The Classic shell's Inspector panel. */
+export function inspector(page: Page): Locator {
+  return page.getByRole('complementary', { name: 'Inspector' });
+}
+
+/** The synopsis of a binder node, as the project holds it now. */
+export async function synopsisOf(page: Page, title: string): Promise<string> {
+  return (await treeOf(page)).find((row) => row.title === title)?.synopsis ?? '';
+}
+
+/** The first-run card's button for one demo, by its label. */
+export function demoButton(page: Page, label: string): Locator {
+  return page.getByRole('button', { name: label, exact: true });
+}
+
+/** A page of the same browser context: it shares the browser's storage with the first, as a second tab does. */
+export async function secondTab(page: Page): Promise<Page> {
+  const other = await page.context().newPage();
+  await other.goto('/');
+  return other;
+}
+
+/**
+ * Another writer stores newer text for the scene at the revision the tab holds: the store's own write, as a second writer
+ * would make it.
+ */
+export async function storeNewerText(other: Page, projectId: string | null, sceneId: string): Promise<void> {
+  const row = await idbGet<{ projectId: string; id: string; body: string; revision: number }>(other, 'caotang', 'documents', [projectId ?? '', sceneId]);
+  if (row === undefined) throw new Error(`the store holds no document ${sceneId}`);
+  await idbPut(other, 'caotang', 'documents', { ...row, body: 'Written in another tab.\n', revision: row.revision + 1 });
+}
+
 /** Show the raw Ink source in a dialogue container whose edit pane defaults to its line editor. */
 export async function showInkSource(page: Page): Promise<void> {
   const mode = page.locator('.dlg-edit-mode').getByRole('radio').nth(1);

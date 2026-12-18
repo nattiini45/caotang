@@ -9,6 +9,7 @@
 
 import { chromium, expect, test, type Locator, type Page } from '@playwright/test';
 
+import { savedStatus, saveToFolder, writeFolderFile } from './folder-support.js';
 import { binderTitle, closeSettings, createProject, FOLDER_ACCESS_ONLY, openSettings, projectWithScene, waitForSaved, writerText } from './support.js';
 
 test.skip(({ browserName }) => browserName !== 'chromium', FOLDER_ACCESS_ONLY);
@@ -48,35 +49,6 @@ async function readFolderFile(page: Page, folder: string, name: string): Promise
   );
 }
 
-/**
- * Writes a file in the folder through the file API (`name` may name a sub-folder, as `docs/n_….md`, which is made when missing), or
- * removes it when `text` is `null`: what another program would do.
- */
-async function writeFolderFile(page: Page, folder: string, name: string, text: string | null): Promise<void> {
-  await page.evaluate(
-    async ([dir, path, body]: readonly [string, string, string | null]) => {
-      type Dir = {
-        getDirectoryHandle(child: string, options?: { create: boolean }): Promise<Dir>;
-        getFileHandle(child: string, options?: { create: boolean }): Promise<{ createWritable(): Promise<{ write(data: string): Promise<void>; close(): Promise<void> }> }>;
-        removeEntry(child: string): Promise<void>;
-      };
-      // A folder no test has made yet is made, as another program would make it.
-      let parent = (await (await navigator.storage.getDirectory()).getDirectoryHandle(dir, { create: true })) as unknown as Dir;
-      const parts = path.split('/');
-      const file = parts.pop() ?? path;
-      for (const part of parts) parent = await parent.getDirectoryHandle(part, { create: true });
-      if (body === null) {
-        await parent.removeEntry(file);
-        return;
-      }
-      const writable = await (await parent.getFileHandle(file, { create: true })).createWritable();
-      await writable.write(body);
-      await writable.close();
-    },
-    [folder, name, text] as const,
-  );
-}
-
 /** The folder's `caotang.json` as an object, with `change` applied and written back: a folder an older build wrote, for instance. */
 async function editFolderManifest(page: Page, folder: string, change: (project: Record<string, unknown>, manifest: Record<string, unknown>) => void): Promise<void> {
   const text = await readFolderFile(page, folder, 'caotang.json');
@@ -95,23 +67,6 @@ function wholeLine(text: string, writer?: string): RegExp {
   // A writer value in the sentence may carry the FSI/PDI pair (i18n.md §5.3); allow it where named.
   const body = writer === undefined ? escaped : escaped.replace(writer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), writerText(writer));
   return new RegExp(`^${body}(Dismiss)?$`);
-}
-
-/**
- * Saves the open project to the folder, and waits for the save to say so. The workspace shows one status line, and a save before this one
- * left "Saved the project to the folder “…”" in it, so a test that saves into a second folder names that folder: the wait then holds
- * until this save has finished, rather than passing on the line the earlier save left.
- */
-async function saveToFolder(page: Page, folder?: string): Promise<void> {
-  await page.getByRole('button', { name: 'Save to folder' }).click();
-  await expect(savedStatus(page, folder)).toBeVisible();
-}
-
-/** The status line a finished folder save leaves; the folder name is writer text and is isolated, so the named form is a matcher. */
-function savedStatus(page: Page, folder?: string): Locator {
-  const saved =
-    folder === undefined ? 'Saved the project to the folder' : new RegExp(`Saved the project to the folder “${writerText(folder)}`);
-  return page.getByRole('status').filter({ hasText: saved });
 }
 
 /** The question a folder save asks when documents in the folder changed since Caotang last saved them. */

@@ -99,6 +99,15 @@ export async function recordedSample(page: Page, reply: FakeReply): Promise<Fake
   return seen;
 }
 
+/** The text after "Request: " in the request's user messages, up to the line's end. */
+export function requestOf(user: string): string {
+  const at = user.indexOf('Request: ');
+  if (at === -1) return '';
+  const rest = user.slice(at + 'Request: '.length);
+  const end = rest.indexOf('\n');
+  return end === -1 ? rest : rest.slice(0, end);
+}
+
 /** A plain answer of `text` on the request's own wire: a native reply when it declares tools, else the JSON envelope. */
 export function plainAnswer(request: FakeRequest, text: string): string | FakeAnswer {
   return request.tools !== undefined ? { text } : JSON.stringify({ reply: text });

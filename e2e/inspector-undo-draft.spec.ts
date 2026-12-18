@@ -1,17 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { openDeclarations } from './scene-declarations.js';
-import { binderTitle, countOf, projectWithScene } from './support.js';
+import { binderTitle, countOf, inspector, projectWithScene } from './support.js';
 
 /**
  * The inspector's number fields follow the project (coherence.md §5.2): a field shows what the
  * project holds, so a value the project took back leaves the field showing nothing, and leaving the
  * field writes nothing.
  */
-
-function inspector(page: Page) {
-  return page.getByRole('complementary', { name: 'Inspector' });
-}
 
 /** A chapter with one scene in it, the scene selected, and its scene declarations open. */
 async function selectedScene(page: Page): Promise<void> {

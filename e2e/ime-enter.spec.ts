@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { binderRow, binderTitle, composeAndConfirm, createProject, projectWithScene, trace } from './support.js';
+import { binderRow, binderTitle, composeAndConfirm, createProject, inspector, projectWithScene, trace } from './support.js';
 
 /**
  * i18n §7.3, issue #188: a writer typing Chinese, Japanese or Korean confirms a candidate with Enter, and that Enter reaches the
@@ -11,10 +11,6 @@ import { binderRow, binderTitle, composeAndConfirm, createProject, projectWithSc
  * candidate typed in (`input` while composing), the confirming Enter (`isComposing`, or only `keyCode` 229 as Safari reports the
  * last one), then `compositionend`. The agent's Intent box and a queued message's edit field are in agent-stop-queue.spec.ts.
  */
-
-function inspector(page: Page): Locator {
-  return page.getByRole('complementary', { name: 'Inspector' });
-}
 
 /** A chapter with one scene in it, the scene selected, so the inspector shows a document. */
 async function selectedScene(page: Page): Promise<void> {
