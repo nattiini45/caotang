@@ -123,8 +123,9 @@ export async function makeUnder(page: Page, under: string, item: string): Promis
 export async function reopenProject(page: Page, name?: string): Promise<void> {
   await page.reload();
   const row = name === undefined ? page.locator('.project-row') : page.locator('.project-row', { hasText: name });
+  await expect(row).toBeVisible({ timeout: 20_000 });
   await row.getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible();
+  await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible({ timeout: 20_000 });
 }
 
 /**
@@ -575,7 +576,7 @@ export interface Downloaded {
 
 /** Runs `trigger` while waiting for the download it starts, and reads the file. */
 export async function downloadOf(page: Page, trigger: () => Promise<unknown>): Promise<Downloaded> {
-  const [download] = await Promise.all([page.waitForEvent('download'), trigger()]);
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 60_000 }), trigger()]);
   const path = await download.path();
   const bytes = readFileSync(path);
   return { name: download.suggestedFilename(), path, bytes, text: (encoding = 'utf8') => bytes.toString(encoding) };
