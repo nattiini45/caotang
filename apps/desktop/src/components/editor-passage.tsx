@@ -1,0 +1,123 @@
+/**
+ * The editor's Discuss-selection menu (sources-and-evidence.md §4.1): its open state, the quote and offsets captured while
+ * the selection is still live, its anchor beside the selection, Cut and Copy through the editor's own selection, and the
+ * host div's context-menu and key handlers. `EditorPane.tsx` feeds it each caret from the editor's selection listener.
+ *
+ * The menu itself is lazy (`EditorPassageMenu.tsx`): the editor is first-load code, so the menu arrives only when the writer
+ * first opens it. The handlers live on the host div, because the trigger element must never be swapped out from under the
+ * mounted editor. Nothing here writes to the project.
+ */
+
+import { useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
+import type { ManuscriptPassageAttachment } from '@caotang/harness';
+import type { TiptapEditorInstance } from '@caotang/editor/tiptap';
+
+import type { EditorCaret } from '../app/editor-selection.js';
+import { LazyBoundary, lazyView } from './lazy-view.js';
+
+const EditorPassageMenuLazy = lazyView(() => import('./EditorPassageMenu.js'));
+
+export interface PassageMenuOptions {
+  readonly editor: TiptapEditorInstance | null;
+  readonly host: RefObject<HTMLDivElement | null>;
+  readonly docId: string;
+  readonly onDiscussPassage: ((attachment: ManuscriptPassageAttachment) => void) | undefined;
+}
+
+export interface PassageMenu {
+  /** The host div's handlers: a right-click opens the menu at the pointer; the Menu key or Shift+F10 at the selection. */
+  readonly hostHandlers: {
+    readonly onContextMenu: (event: MouseEvent<HTMLDivElement>) => void;
+    readonly onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+  };
+  /** A caret reported by the editor: marks whether a passage is selected and captures its quote and offsets while live. */
+  readonly noteSelection: (caret: EditorCaret | null) => void;
+  /** The open menu, or null while it is closed or the shell offers no Discuss gesture. */
+  readonly menu: ReactNode;
+}
+
+/** The passage menu's state, capture and handlers for one editor. */
+export function usePassageMenu({ editor, host, docId, onDiscussPassage }: PassageMenuOptions): PassageMenu {
+  // Whether the writer has a passage selected, which is what the Discuss-selection menu opens on (sources-and-evidence.md §4.1).
+  const [hasPassage, setHasPassage] = useState(false);
+  const [open, setOpen] = useState(false);
+  // The passage's text, captured while the selection is being made: opening the menu moves focus into it, which collapses
+  // the editor's selection before the menu's action could read it, so the action reads this capture instead.
+  const quote = useRef('');
+  // The passage's offsets, captured beside the text: Cut and Copy put the selection back before running through the editor,
+  // so the clipboard and undo behave as the keyboard shortcut's would.
+  const selection = useRef<{ readonly from: number; readonly to: number } | null>(null);
+  // Where the menu was asked for: the pointer for a right-click, or `null` for the keyboard, which anchors at the selection.
+  const point = useRef<{ readonly x: number; readonly y: number } | null>(null);
+
+  const noteSelection = (caret: EditorCaret | null): void => {
+    const expanded = caret !== null && caret.from !== caret.to;
+    setHasPassage(expanded);
+    if (caret === null || !expanded) return;
+    selection.current = { from: caret.from, to: caret.to };
+    const dom = document.getSelection();
+    const surface = host.current?.querySelector('.ProseMirror') ?? null;
+    if (dom !== null && dom.anchorNode !== null && surface !== null && surface.contains(dom.anchorNode)) quote.current = dom.toString();
+  };
+
+  // The menu opens beside the selected passage itself: the live selection's first rectangle, read when the menu positions.
+  // The rectangle is read when the menu positions, not while rendering: the point or the selection it was opened on.
+  const anchor = {
+    getBoundingClientRect: () => {
+      const at = point.current;
+      if (at !== null) return new DOMRect(at.x, at.y, 1, 1);
+      const dom = document.getSelection();
+      if (dom === null || dom.rangeCount === 0) return host.current?.getBoundingClientRect() ?? new DOMRect();
+      const rect = dom.getRangeAt(0).getBoundingClientRect();
+      return rect.width === 0 && rect.height === 0 ? (host.current?.getBoundingClientRect() ?? rect) : rect;
+    },
+  };
+
+  /**
+   * Cut or Copy from the passage menu: the selection is put back and the command runs through the editor, exactly as the keyboard's
+   * would, so a cut's deletion is the editor's own input and undo and the clipboard behave the same (sources-and-evidence.md §4.1).
+   */
+  const runOnPassage = (command: 'cut' | 'copy'): void => {
+    const captured = selection.current;
+    if (captured === null || editor === null) return;
+    editor.focus();
+    editor.revealRange(captured);
+    document.execCommand(command);
+  };
+
+  const hostHandlers = {
+    onContextMenu: (event: MouseEvent<HTMLDivElement>): void => {
+      if (onDiscussPassage === undefined || !hasPassage) return;
+      event.preventDefault();
+      point.current = { x: event.clientX, y: event.clientY };
+      setOpen(true);
+    },
+    onKeyDown: (event: KeyboardEvent<HTMLDivElement>): void => {
+      if (onDiscussPassage === undefined) return;
+      if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+      if (!hasPassage) return;
+      event.preventDefault();
+      point.current = null;
+      setOpen(true);
+    },
+  };
+
+  const menu = onDiscussPassage === undefined || !open ? null : (
+    <LazyBoundary label={null} variant="notice">
+      <EditorPassageMenuLazy
+        open={open}
+        onOpenChange={setOpen}
+        anchor={anchor}
+        onCut={() => runOnPassage('cut')}
+        onCopy={() => runOnPassage('copy')}
+        onDiscuss={() => {
+          const selected = quote.current;
+          if (selected.trim() === '') return;
+          onDiscussPassage({ kind: 'manuscript-passage', docId, quote: selected });
+        }}
+      />
+    </LazyBoundary>
+  );
+
+  return { hostHandlers, noteSelection, menu };
+}

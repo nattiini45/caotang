@@ -3613,8 +3613,8 @@ msgstr ""
 msgid "a folder that is gone"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. The editor's status line, below the ghost bar.
+#: apps/desktop/src/components/editor-status.tsx
 msgid "A footnote can’t be added here. Put the caret in the text, outside a note, and try again."
 msgstr ""
 
@@ -4246,8 +4246,8 @@ msgstr ""
 msgid "Add a fact in the Knowledge list of the Findings tab first."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. The editor's status line, below the ghost bar.
+#: apps/desktop/src/components/editor-status.tsx
 msgid "Add a footnote at the caret (Ctrl+Shift+6). The same keys in a note go back to the text."
 msgstr ""
 
@@ -4334,8 +4334,8 @@ msgstr ""
 msgid "Add fact"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. The editor's status line, below the ghost bar.
+#: apps/desktop/src/components/editor-status.tsx
 msgid "Add footnote"
 msgstr ""
 
@@ -7878,8 +7878,8 @@ msgstr ""
 msgid "Document"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. The editor's status line, below the ghost bar.
+#: apps/desktop/src/components/editor-status.tsx
 msgid "Document status"
 msgstr ""
 
@@ -10358,12 +10358,12 @@ msgstr ""
 msgid "Insert"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "Insert into the scene"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #. Words the editor shows or announces. Interpolated values: reason is a failure message; name is a picture's file name; label is a footnote's label (a number or a name)
 #: apps/desktop/src/components/editor-labels.ts
 #: apps/desktop/src/components/EditorPane.tsx
@@ -12167,7 +12167,7 @@ msgstr ""
 msgid "New card"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "New chapter"
 msgstr ""
@@ -12185,7 +12185,7 @@ msgid "New dialogue here"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "New document"
@@ -12433,7 +12433,7 @@ msgstr ""
 msgid "No dialogue container linked"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "No document open"
 msgstr ""
@@ -13019,8 +13019,8 @@ msgstr ""
 msgid "Not saved to the project folder. Check the folder, or export a backup before leaving."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. The editor's status line, below the ghost bar.
+#: apps/desktop/src/components/editor-status.tsx
 #: apps/desktop/src/media/screenplay-model.ts
 msgid "Not saved yet. Your words are in this tab; they will be written again on the next change."
 msgstr ""
@@ -13575,12 +13575,12 @@ msgstr ""
 msgid "Open the binder"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "Open the binder and choose a document. Scenes are written here."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "Open the binder and choose a document. Scenes are written here. A scene goes in a chapter, so make the chapter first."
 msgstr ""
@@ -16369,8 +16369,8 @@ msgstr ""
 msgid "Save your edits before reading the account copy."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. The editor's status line, below the ghost bar.
+#: apps/desktop/src/components/editor-status.tsx
 msgid "Saved"
 msgstr ""
 
@@ -16548,9 +16548,9 @@ msgstr ""
 #. Interpolated values: calls
 #. Interpolated values: fieldCount, fields, name, parts, times, unsaid
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. The editor's status line, below the ghost bar.
 #: apps/desktop/src/app/integrity-model.ts
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-status.tsx
 #: apps/desktop/src/components/HostedSaveNotice.tsx
 #: apps/desktop/src/components/RecurringTasks.tsx
 #: apps/desktop/src/media/screenplay-model.ts
@@ -16982,12 +16982,12 @@ msgstr ""
 msgid "Select a document"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "Select a document in the binder, then press {shortcut} or choose Open in editor. Scenes are written here."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "Select a document in the binder, then press {shortcut} or choose Open in editor. Scenes are written here. A scene goes in a chapter, so make the chapter first."
 msgstr ""
@@ -17805,8 +17805,8 @@ msgstr ""
 msgid "Start the review"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. Shown as the editor's placeholder in a new scene.
+#: apps/desktop/src/components/editor-mount.ts
 msgid "Start the scene. Your words are saved in this browser as you go."
 msgstr ""
 
@@ -19173,7 +19173,7 @@ msgstr ""
 msgid "The earliest dated scene"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "The editor could not open this document"
 msgstr ""
@@ -20781,7 +20781,7 @@ msgstr ""
 msgid "The text between the two lines of dashes at the top gives the skill its name and says when to use it. Everything after it is what the agent reads. Saving a change means you approve the skill again before the agent can use it."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.

@@ -23,6 +23,9 @@
  * An agent apply the controller recorded (`consumeApply`) is the one replacement that can take another road: with Settings > Writing set to
  * mark the changes for review, the editor shows it as marks over the saved text (`showAgentEdit`, editor-engine §15) and the review bar
  * resolves them. The store already holds the text when the marks appear.
+ *
+ * The mount and teardown (`editor-mount.ts`), the passage menu (`editor-passage.tsx`) and the status line (`editor-status.tsx`)
+ * live in modules of their own.
  */
 
 import { messageOf } from '@caotang/ids';
@@ -30,41 +33,36 @@ import type { ManuscriptPassageAttachment } from '@caotang/harness';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
 import { lazy, Suspense, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { LazyBoundary, lazyView } from './lazy-view.js';
 import { t } from '@lingui/core/macro';
-import { documentSaveState, saveConflictWords } from '../app/save-conflict.js';
+import { documentSaveState } from '../app/save-conflict.js';
 import { keyboardLayoutStore, shortcutLabel } from '../app/keymap.js';
 import {
-  createTiptapEditorApi,
   LoadSupersededError,
   type FootnoteOrphan,
   type LoadResult,
   type TiptapEditorInstance,
-  type KeptCaret,
 } from '@caotang/editor/tiptap';
 import { countBody, getBody, getRevision } from '@caotang/store';
 
 import { activeAppDb } from '../app/app-db.js';
-import { hostedTargetFor } from '../app/hosted-target-registry.js';
 import { nodeById } from '../app/binder-model.js';
 import { publishEditorCaret, type EditorCaret } from '../app/editor-selection.js';
 import { publishEditorReady } from '../app/editor-ready.js';
-import type { StoredMark } from '../app/store-rebase.js';
 import type { AgentController, AgentSnapshot } from '../app/agent.js';
 import { takePending } from '../app/review-notice.js';
 import { pendingNotice } from '../app/review-text.js';
 import type { ProjectSession } from '../app/session.js';
-import { createHistorySaver, loadHistoryJournal } from '../app/history-store.js';
 import type { AgentEditMode } from '../app/settings.js';
 import { registerSelectionReader } from '../app/test-hook.js';
 import type { TargetProgress } from '../app/session-progress.js';
 import { ImportNotice, usePictureImporter } from '../media/picture-hooks.js';
 import type { ImportReport } from '../media/picture-board-model.js';
-import { EmptyState, useReport, useSession, wordsLabel } from './shared.js';
-import { TargetQuickSet } from './TargetQuickSet.js';
+import { EmptyState, useReport, useSession } from './shared.js';
 import { editorLabels } from './editor-labels.js';
 import { FootnoteQuestion, GhostBar, LoadBanner, footnoteKeptNotice, labelSurface } from './editor-parts.js';
-import { createPicturesPort } from './editor-pictures.js';
+import { mountEditor, takeKeptCaret } from './editor-mount.js';
+import { usePassageMenu } from './editor-passage.js';
+import { EditorStatus } from './editor-status.js';
 import { useNarrow } from './narrow.js';
 import { PageShown } from './page-shown.js';
 import { useStoreRebase } from './use-store-rebase.js';
@@ -72,12 +70,8 @@ import { useStoreRebase } from './use-store-rebase.js';
 /** The review bar and the hold on the marks are fetched only by an editor in review mode (Settings > Writing), so the default path does not carry them. */
 const ReviewSide = lazy(() => import('./ReviewSide.js').then((module) => ({ default: module.ReviewSide })));
 
-/* lingui-set comment="Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note" */
+/* lingui-set comment="Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label." */
 
-/** One API for every mount: it holds no state of its own (the instance does). */
-const editorApi = createTiptapEditorApi();
-
-/** A passage the shell asked the editor to show: the document, and the body-projection range to scroll to and select. */
 export interface RevealRequest {
   readonly docId: string;
   readonly from: number;
@@ -117,11 +111,6 @@ export interface EditorPaneProps {
   /** Attaches the selected passage to the agent panel without sending it, when the shell offers the gesture (sources-and-evidence.md §4.1). */
   readonly onDiscussPassage?: ((attachment: ManuscriptPassageAttachment) => void) | undefined;
 }
-
-/** The last caret of each document whose editor unmounted with `keepsCaret`, for its next mount in this tab only (never saved). */
-const keptCarets = new Map<string, KeptCaret>();
-
-const EditorPassageMenuLazy = lazyView(() => import('./EditorPassageMenu.js'));
 
 export function EditorPane({
   session,
@@ -263,21 +252,9 @@ function DocumentEditor({
   // The selection the editor last reported, republished when a save lands so the strip's attach control sees a fresh dirty
   // flag. The visibility is read through a ref because the mount effect runs once per document.
   const lastSelection = useRef<EditorCaret | null>(null);
-  // Whether the writer has a passage selected, which is what the Discuss-selection menu opens on (sources-and-evidence.md §4.1).
-  const [hasPassage, setHasPassage] = useState(false);
-  const [passageMenuOpen, setPassageMenuOpen] = useState(false);
-  // The passage's text, captured while the selection is being made: opening the menu moves focus into it, which collapses
-  // the editor's selection before the menu's action could read it, so the action reads this capture instead.
-  const passageQuote = useRef('');
-  // The passage's offsets, captured beside the text: Cut and Copy put the selection back before running through the editor,
-  // so the clipboard and undo behave as the keyboard shortcut's would.
-  const passageSelection = useRef<{ readonly from: number; readonly to: number } | null>(null);
-  // Where the menu was asked for: the pointer for a right-click, or `null` for the keyboard, which anchors at the selection.
-  const passagePoint = useRef<{ readonly x: number; readonly y: number } | null>(null);
-  // The last range the writer made in this document, kept for the window that reopens it, because the caret read while a window
-  // closes is the closing window's and not the writer's (#1039, window-manager §5.6).
-  const range = useRef<KeptCaret | null>(null);
   const visibleRef = useRef(visible);
+  // The Discuss-selection menu, its capture of the live selection and the host's handlers (sources-and-evidence.md §4.1).
+  const passage = usePassageMenu({ editor, host, docId, onDiscussPassage });
 
   useEffect(() => {
     visibleRef.current = visible;
@@ -344,123 +321,28 @@ function DocumentEditor({
   useEffect(() => {
     const element = host.current;
     if (element === null) return;
-    let alive = true;
-    let mounted: TiptapEditorInstance | null = null;
-    let opened: StoredMark | null = null;
-    const pictures = createPicturesPort(session, () => latestImporter.current, (done) => {
-      // A retry would store the pictures but not place them in the scene, so the notice offers none; the writer inserts again.
-      const { retry: _retry, ...shown } = done;
-      if (alive) setNotice(shown);
+    return mountEditor({
+      session,
+      docId,
+      element,
+      modeAtOpen,
+      keepsCaret,
+      agentRef,
+      latestImporter,
+      visibleRef,
+      lastSelection,
+      seedRebase,
+      onNotice: setNotice,
+      onOrphans: (found) => setOrphans((queued) => [...queued, ...found]),
+      onSelection: passage.noteSelection,
+      onMounted: (instance) => {
+        setLoad(instance.loadResult());
+        setEditor(instance);
+      },
+      onFailed: setFailure,
     });
-    // The undo the writer's last visit left (history-store.ts) is read first, and the body and revision after it, so the editor opens on
-    // what the store holds at the moment it mounts. The editor rebuilds the undo only if it replays to that body.
-    const saver = createHistorySaver(session.projectId, docId);
-    const caretKey = `${session.projectId}:${docId}`;
-    /** Publishes one selection, or `null` while the editor is hidden or gone (a hidden editor publishes nothing). */
-    const publishSelection = (instance: TiptapEditorInstance | null, selection: EditorCaret | null): void => {
-      if (!alive || !visibleRef.current || instance === null || selection === null) {
-        publishEditorCaret(null);
-        return;
-      }
-      publishEditorCaret({ docId, from: selection.from, to: selection.to, dirty: instance.hasUnsavedEdits() });
-    };
-    // The range the writer makes is taken from the browser as they make it, not read back later: closing a window moves focus to its
-    // close button, and the browser answers by collapsing the selection, so a caret read at teardown is not where the writer was.
-    // A document's `selectionchange` is the browser saying where the caret is; only ends inside this editor's own surface count.
-    let surface: Element | null = null;
-    const rememberRange = (): void => {
-      // Cheap guards first: this listener is on the document, so it runs for every selection change in every window.
-      if (!keepsCaret || mounted === null || !visibleRef.current) return;
-      // The ProseMirror surface is what holds the browser's selection; a click in the pane around it is not the writer's caret.
-      surface ??= element.querySelector('.ProseMirror');
-      const dom = document.getSelection();
-      if (surface === null || dom === null || dom.anchorNode === null || !surface.contains(dom.anchorNode)) return;
-      if (dom.focusNode === null || !surface.contains(dom.focusNode)) return;
-      const caret = mounted.getCaret();
-      if (caret !== null && caret.from !== caret.to) range.current = caret;
-    };
-    document.addEventListener('selectionchange', rememberRange);
-    loadHistoryJournal(session.projectId, docId)
-      .then((journal) => {
-        if (!alive) return null;
-        const body = getBody(session.state, docId);
-        const at = getRevision(session.state, docId);
-        opened = { body, revision: at };
-        return editorApi.mount(element, {
-          docId,
-          initialBody: body,
-          revision: at,
-          autosave: session.autosave,
-          injectCSS: false,
-          placeholder: t`Start the scene. Your words are saved in this browser as you go.`,
-          labels: editorLabels(),
-          pictures,
-          history: { journal, onChange: saver.onChange },
-          // The Inspector's picture strip attaches a picture to the paragraph the caret is in, so the selection is published
-          // for the shell (editor-selection.ts). The dirty flag rides along because an anchor is captured against the store's
-          // body, which is the body the next write diffs against.
-          onSelectionChange: (selection) => {
-            // The seam's `EditorSelection` is the offsets alone; the caret adds which document they belong to.
-            const caret: EditorCaret | null = selection === null ? null : { docId, from: selection.from, to: selection.to, dirty: mounted?.hasUnsavedEdits() ?? false };
-            lastSelection.current = caret;
-            const made = caret !== null && caret.from !== caret.to ? mounted?.getCaret() : null;
-            if (made !== null && made !== undefined) range.current = made;
-            const expanded = caret !== null && caret.from !== caret.to;
-            setHasPassage(expanded);
-            if (expanded) {
-              passageSelection.current = { from: caret.from, to: caret.to };
-              const dom = document.getSelection();
-              const surfaceNow = element.querySelector('.ProseMirror');
-              if (dom !== null && dom.anchorNode !== null && surfaceNow !== null && surfaceNow.contains(dom.anchorNode)) passageQuote.current = dom.toString();
-            }
-            publishSelection(mounted, caret);
-          },
-          agentEditMode: modeAtOpen,
-          onFootnoteOrphaned: (found) => {
-            if (alive) setOrphans((queued) => [...queued, ...found]);
-          },
-          ghost: {
-            onApply: () => agentRef.current?.answer({ action: 'approve' }),
-            onRetry: () => agentRef.current?.answer({ action: 'retry' }),
-            onDiscard: () => agentRef.current?.answer({ action: 'cancel' }),
-          },
-        });
-      })
-      .then(
-        (instance) => {
-          if (instance === null) return;
-          if (!alive) {
-            instance.destroy();
-            return;
-          }
-          mounted = instance;
-          if (opened !== null) seedRebase(opened);
-          labelSurface(element);
-          // Once per load: the diagnostics of this parse. A later `setContent` does not bring the banner back.
-          setLoad(instance.loadResult());
-          setEditor(instance);
-        },
-        (error: unknown) => {
-          if (alive) setFailure(messageOf(error));
-        },
-      );
-    return () => {
-      alive = false;
-      // What the window brings back is the last range the writer was seen in, taken while they were in the document (#1039). A
-      // writer who only ever typed left no range, so the editor's own caret answers there — the closing button's collapse is the
-      // one case that read is not the writer's, and that is the case the range covers.
-      const caret = range.current ?? (keepsCaret ? (mounted?.getCaret() ?? null) : null);
-      if (caret !== null) keptCarets.set(caretKey, caret);
-      document.removeEventListener('selectionchange', rememberRange);
-      // Teardown flushes the document's pending edit through the autosave (editor-engine §9).
-      mounted?.destroy();
-      pictures.dispose();
-      publishEditorCaret(null);
-      // The undo journal is written one last time, from what the editor held.
-      void saver.dispose();
-    };
   // The editor's own words are set when it mounts; a language switch keeps the live editor and its unsaved text.
-  }, [session, docId, modeAtOpen, seedRebase, keepsCaret]);
+  }, [session, docId, modeAtOpen, seedRebase, keepsCaret]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // What an earlier visit left marked is said once, whichever mode this visit opened in: the row is taken on every open, so it cannot
   // outlive the mode and be said later about a scene the writer has since edited another way (editor-engine §15).
@@ -502,9 +384,7 @@ function DocumentEditor({
   // The caret this document had when its window closed comes back once the editor holds the store's text (window-manager.md §5.6).
   useEffect(() => {
     if (editor === null || !editorReady || !keepsCaret) return;
-    const key = `${session.projectId}:${docId}`;
-    const caret = keptCarets.get(key);
-    keptCarets.delete(key);
+    const caret = takeKeptCaret(`${session.projectId}:${docId}`);
     if (caret !== undefined) editor.revealRange(caret, { restore: true });
   }, [editor, editorReady, keepsCaret, session.projectId, docId]);
 
@@ -531,31 +411,6 @@ function DocumentEditor({
     if (landed === undefined || ghostHere === null) return;
     barRef.current?.scrollIntoView({ block: 'nearest' });
   }, [landed, ghostHere]);
-
-  // The menu opens beside the selected passage itself: the live selection's first rectangle, read when the menu positions.
-  // The rectangle is read when the menu positions, not while rendering: the point or the selection it was opened on.
-  const passageAnchor = {
-    getBoundingClientRect: () => {
-      const point = passagePoint.current;
-      if (point !== null) return new DOMRect(point.x, point.y, 1, 1);
-      const dom = document.getSelection();
-      if (dom === null || dom.rangeCount === 0) return host.current?.getBoundingClientRect() ?? new DOMRect();
-      const rect = dom.getRangeAt(0).getBoundingClientRect();
-      return rect.width === 0 && rect.height === 0 ? (host.current?.getBoundingClientRect() ?? rect) : rect;
-    },
-  };
-
-  /**
-   * Cut or Copy from the passage menu: the selection is put back and the command runs through the editor, exactly as the keyboard's
-   * would, so a cut's deletion is the editor's own input and undo and the clipboard behave the same (sources-and-evidence.md §4.1).
-   */
-  const runOnPassage = (command: 'cut' | 'copy'): void => {
-    const selection = passageSelection.current;
-    if (selection === null || editor === null) return;
-    editor.focus();
-    editor.revealRange(selection);
-    document.execCommand(command);
-  };
 
   useEffect(() => {
     if (visible && (editorReady || failure !== null || rebaseState === 'failed') && host.current !== null) publishEditorReady(host.current);
@@ -597,37 +452,9 @@ function DocumentEditor({
           className="editor-host"
           lang={contentLang}
           dir="auto"
-          onContextMenu={(event) => {
-            if (onDiscussPassage === undefined || !hasPassage) return;
-            event.preventDefault();
-            passagePoint.current = { x: event.clientX, y: event.clientY };
-            setPassageMenuOpen(true);
-          }}
-          onKeyDown={(event) => {
-            if (onDiscussPassage === undefined) return;
-            if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
-            if (!hasPassage) return;
-            event.preventDefault();
-            passagePoint.current = null;
-            setPassageMenuOpen(true);
-          }}
+          {...passage.hostHandlers}
         />
-        {onDiscussPassage === undefined || !passageMenuOpen ? null : (
-          <LazyBoundary label={null} variant="notice">
-            <EditorPassageMenuLazy
-              open={passageMenuOpen}
-              onOpenChange={setPassageMenuOpen}
-              anchor={passageAnchor}
-              onCut={() => runOnPassage('cut')}
-              onCopy={() => runOnPassage('copy')}
-              onDiscuss={() => {
-                const quote = passageQuote.current;
-                if (quote.trim() === '') return;
-                onDiscussPassage({ kind: 'manuscript-passage', docId, quote });
-              }}
-            />
-          </LazyBoundary>
-        )}
+        {passage.menu}
 
         {editor !== null && orphan !== null ? (
           <FootnoteQuestion
@@ -664,38 +491,16 @@ function DocumentEditor({
           />
         ) : null}
 
-        <footer className="editor-status" aria-label={t`Document status`}>
-          <span className="editor-count">{wordsLabel(counts.words)}</span>
-          {editor !== null ? (
-            <button
-              type="button"
-              className="button is-quiet editor-footnote"
-              aria-keyshortcuts="Control+Shift+6 Meta+Shift+6"
-              title={t`Add a footnote at the caret (Ctrl+Shift+6). The same keys in a note go back to the text.`}
-              onClick={() => {
-                // The command refuses where a footnote cannot go (inside a note, or where the block takes no marker); say so.
-                if (!editor.insertFootnote()) {
-                  report({ text: t`A footnote can’t be added here. Put the caret in the text, outside a note, and try again.`, tone: 'info' });
-                }
-                editor.focus();
-              }}
-            >
-              <Trans>Add footnote</Trans>
-            </button>
-          ) : null}
-          <TargetQuickSet progress={target} onSetTarget={onSetTarget} />
-          {(saveState === 'conflict' || save.lastError !== null || save.dirty || hostedTargetFor(session.projectId) === null) && (
-            <span className={`editor-save${saveState === 'conflict' ? ' load-banner' : ''}`} aria-live="polite" data-testid="document-save-state" data-state={saveState}>
-              {saveState === 'conflict'
-                ? saveConflictWords()
-                : save.lastError !== null
-                ? t`Not saved yet. Your words are in this tab; they will be written again on the next change.`
-                : save.dirty
-                  ? t`Saving…`
-                  : t`Saved`}
-            </span>
-          )}
-        </footer>
+        <EditorStatus
+          editor={editor}
+          words={counts.words}
+          target={target}
+          onSetTarget={onSetTarget}
+          save={save}
+          saveState={saveState}
+          projectId={session.projectId}
+          report={report}
+        />
       </div>
     </article>
   );
