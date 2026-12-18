@@ -44,7 +44,8 @@ import type { FigurePack, ResolvedFigure } from './figures.js';
 import { stripXmlIllegal } from './xml-text.js';
 
 /** The MIME type an EPUB is served as, and the first entry of the container. */
-export const EPUB_MIME = 'application/epub+zip';
+import { EPUB_MIME } from './format-registry.js';
+export { EPUB_MIME };
 
 /** A cover image the book carries (epub-metadata.md): its bytes, its file extension and its media type. */
 export interface EpubCover {

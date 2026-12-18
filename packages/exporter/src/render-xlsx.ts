@@ -42,7 +42,7 @@ import type { ZipOptions } from 'fflate/browser';
 import { stripXmlIllegal } from './xml-text.js';
 
 /** The MIME type of an XLSX workbook. */
-export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export { XLSX_MIME } from './format-registry.js';
 
 /** The most characters an Excel cell holds. */
 export const XLSX_CELL_MAX = 32767;
