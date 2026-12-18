@@ -4,12 +4,10 @@
  * `binder.importTree`. Cancel writes nothing.
  */
 
-import type { Page } from '@playwright/test';
-
-import { cancelThenChooseAgain, previewOf } from './import-flow.js';
-import { chooseFile, expectOneStepImport, expectRefused, scenesOf } from './import-support.js';
-import { bodyOf, createProject } from './support.js';
-import { expect, test } from './test.js';
+import { importOfficeManuscript } from './import-office-support.js';
+import { expectRefused } from './import-support.js';
+import { createProject } from './support.js';
+import { test } from './test.js';
 import { storedZip } from './zip-entries.js';
 
 const NS =
@@ -37,28 +35,12 @@ const ODT: Record<string, string> = {
   'meta.xml': `<?xml version="1.0"?><office:document-meta ${NS}><office:meta><dc:title>The Ninth Wave</dc:title></office:meta></office:document-meta>`,
 };
 
-const choose = (page: Page): Promise<void> => chooseFile(page, 'OpenDocument file', { name: 'manuscript.odt', mimeType: ODT_MIME, buffer: storedZip(ODT) });
-
 test('an OpenDocument manuscript opens split at its outline levels, and Import writes the documents as one step', async ({ page }) => {
-  await createProject(page, 'ODT Import');
-  await choose(page);
-
-  const dialog = await previewOf(page, 'manuscript.odt');
-  await expect(dialog.locator('.import-preview-detected')).toContainText('2 chapters');
-  const carried = dialog.getByRole('list', { name: 'What the file carried' });
-  await expect(carried).toContainText('1 insertion was read');
-  await expect(carried).toContainText('1 deletion was read');
-  await expect(carried).toContainText('1 note became a footnote of its scene');
-  await expect(dialog).toContainText('came at noon');
-
-  await dialog.getByRole('group', { name: 'Rules' }).getByLabel('Tracked changes').selectOption('reject');
-  await expect(dialog).toContainText('left at dawn');
-
-  await cancelThenChooseAgain(page, dialog, () => choose(page));
-  const tree = await expectOneStepImport(page, dialog, { button: 'Import 2 chapters', chapters: ['The Landing', 'Salt'] });
-  const body = await bodyOf(page, scenesOf(tree, 'The Landing')[0]?.id ?? '');
-  expect(body).toContain('The ferry came at noon');
-  expect(body).toContain('[^1]: At noon exactly.');
+  await importOfficeManuscript(page, {
+    project: 'ODT Import',
+    label: 'OpenDocument file',
+    file: { name: 'manuscript.odt', mimeType: ODT_MIME, buffer: storedZip(ODT) },
+  });
 });
 
 test('a file that is not OpenDocument is refused with a plain message', async ({ page }) => {
