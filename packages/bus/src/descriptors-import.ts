@@ -27,7 +27,7 @@ import { codexImportBatch } from './descriptors-codex-import.js';
 import { GOALS_MAX, isRealDay } from './descriptors-furniture.js';
 import { CHAPTERLESS_DOCUMENT_REFUSAL, CODEX_VISUAL_REFS_MAX, KEYWORD_CHARS_MAX, KEYWORDS_MAX, NOTES_MAX, SYNOPSIS_MAX } from './descriptors.js';
 import { ok, type CommandError, type PerOpFailure, type Result } from './result.js';
-import { defineCommand, batchRefusal, invalid, isContainer, isRecord, limitExceeded, notFound, showValue } from './params.js';
+import { codePoints, defineCommand, batchRefusal, invalid, isContainer, isRecord, limitExceeded, notFound, showValue } from './params.js';
 
 /** The most nodes one import makes: a 200,000-word book split into 1,500-word scenes is about 140, so this is a ceiling only. */
 export const IMPORT_TREE_NODES_MAX = 5000;
@@ -109,8 +109,6 @@ const VOCABULARY_KEYS = ['statuses', 'labels'] as const;
 const DEFAULT_PARENT = 'manuscript';
 /** The id a not-yet-created node carries in the projection. Never written anywhere. */
 export const PENDING_IMPORT_PREFIX = 'pending:import:';
-
-const codePoints = (text: string): number => [...text].length;
 
 /** The folder the top-level nodes land in: the manuscript when absent; a plain folder, never the root or a media folder. */
 function destinationOf(snapshot: ValidationSnapshot, raw: unknown): Result<ValidationNode, CommandError> {

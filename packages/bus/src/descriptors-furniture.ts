@@ -18,6 +18,7 @@
 import { ok, type CommandError, type Result } from './result.js';
 import type { ValidationNode, ValidationSnapshot } from './command.js';
 import {
+  codePoints,
   defineCommand,
   findNode,
   invalid,
@@ -26,6 +27,7 @@ import {
   limitExceededError,
   unknownTerm,
 } from './params.js';
+import { CROCKFORD } from './rule-shape.js';
 
 /** The two roots a saved filter may be scoped to (binder-filters §2). */
 export type FurnitureRoot = 'manuscript' | 'research';
@@ -138,7 +140,6 @@ export const MONTHLY_RESET_MAX = 28;
  * (`packages/furniture/src/save.ts`), so a change to the family is two edits
  * rather than one, and this comment is what says so.
  */
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const FILTER_ID = new RegExp(`^q_[${CROCKFORD}]{10}$`);
 const GOAL_ID = new RegExp(`^g_[${CROCKFORD}]{10}$`);
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -150,10 +151,6 @@ export function isRealDay(value: string): boolean {
   const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
   const at = new Date(Date.UTC(year, month - 1, day));
   return at.getUTCFullYear() === year && at.getUTCMonth() === month - 1 && at.getUTCDate() === day;
-}
-
-function codePoints(text: string): number {
-  return [...text].length;
 }
 
 /**

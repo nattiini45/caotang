@@ -28,6 +28,11 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** A string's length in code points rather than UTF-16 units: the measure every text cap counts, so one emoji is one character. */
+export function codePoints(text: string): number {
+  return [...text].length;
+}
+
 /** Shape refusals: `invalid-params` per the shipped nine-code enum. */
 export function invalidError(message: string, correctiveHint?: string, target?: string): CommandError {
   return refusal('invalid-params', message, { correctiveHint, target });
