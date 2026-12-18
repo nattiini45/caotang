@@ -31,11 +31,15 @@ describe('ids', () => {
     expect(second).not.toBe(first);
   });
 
-  // Every consumer checks ten Crockford chars after the prefix, so the exhaustion path keeps the shape too.
+  // The exhaustion path is the one that is supposed to keep the uniqueness
+  // guarantee airtight, so it has to keep the *shape* too: every consumer in the
+  // system checks ten Crockford chars after the prefix, and an id of another
+  // length is an id no consumer accepts.
   it('re-rolls at the same length when every candidate is taken, and still mints a usable id', () => {
     let draw = 0;
     const source = (n: number): Uint8Array => new Uint8Array(n).fill(draw++ < 8 ? 0 : 1);
-    // Pinned: the source switches at draw 8, so only maxAttempts 8 exercises the second round.
+    // maxAttempts is pinned rather than defaulted: the source switches at draw 8,
+    // so the test exercises the second round of draws only while maxAttempts is 8.
     const id = newId('n', { randomBytes: source, taken: new Set(['n_0000000000']), maxAttempts: 8 });
     expect(id).toMatch(/^n_[0-9ABCDEFGHJKMNPQRSTVWXYZ]{10}$/);
     expect(isGeneratedId(id)).toBe(true);
@@ -44,7 +48,8 @@ describe('ids', () => {
 
   it('fails loudly when every draw is taken, rather than handing back a duplicate or a malformed id', () => {
     const source = (n: number): Uint8Array => new Uint8Array(n).fill(0);
-    // Pinned: both rounds (maxAttempts * 2 draws) must be exhausted for the throw.
+    // Pinned for the same reason: both rounds (maxAttempts * 2 draws) have to be
+    // exhausted for the throw, whatever the default becomes.
     expect(() => newId('n', { randomBytes: source, taken: new Set(['n_0000000000']), maxAttempts: 8 })).toThrow(
       /could not mint a unique n_ id/,
     );
@@ -61,6 +66,9 @@ describe('ids', () => {
     expect(isGeneratedId(newId('n'))).toBe(true);
   });
 
+  // coherence.md §3/§4.1/§4.3 and provider-gateway's `prv_` ids are minted by this family now,
+  // so each new prefix must come out in the documented shape. Before this list grew, the
+  // coherence module borrowed `c` and swapped the prefix, and this test would fail on that.
   it.each(['f', 'r', 'w', 'k', 'prv', 'task', 't'] as const)('mints the %s_ prefix (coherence, provider, background and recurring tasks) in the documented shape', (prefix) => {
     const id = newId(prefix);
     expect(id).toMatch(new RegExp(`^${prefix}_[0-9ABCDEFGHJKMNPQRSTVWXYZ]{10}$`));
@@ -78,7 +86,9 @@ describe('ids', () => {
     expect(isGeneratedId('nope')).toBe(false);
   });
 
-  // Pinned by the rule, not by today's alphabet, which holds no metacharacter and would pass either way.
+  // The escape is what keeps a metacharacter in the alphabet from changing the
+  // class's language, so it is pinned by the rule and not by today's alphabet:
+  // that one holds no metacharacter, and a test over it would pass either way.
   it('escapes the alphabet for a character class, and builds the body pattern from it', () => {
     expect(CROCKFORD_ALPHABET_ESCAPED.replace(/\\./g, '')).not.toMatch(/[\]^-]/);
     expect(ID_BODY_PATTERN).toBe(`[${CROCKFORD_ALPHABET_ESCAPED}]{${ID_LENGTH}}`);
