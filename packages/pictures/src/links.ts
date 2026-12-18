@@ -4,8 +4,9 @@
  * for undo with a reference. Unknown roles and target kinds pass through untouched.
  */
 
-import { newId, type RandomBytes } from '@caotang/ids';
+import type { RandomBytes } from '@caotang/ids';
 
+import { mintPrefixedId } from './ids.js';
 import type { AssetLink, AssetLinkRole, AssetTarget, ReadAssetLink } from './model.js';
 import { LINK_ID_PATTERN, validateAssetLink, type Validation } from './validate.js';
 
@@ -15,11 +16,7 @@ type AnyLink = AssetLink | ReadAssetLink;
 
 /** `l_` and ten Crockford base32 characters, the same family as every other id. */
 export function mintLinkId(taken: ReadonlySet<string>, randomBytes?: RandomBytes): string {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const candidate = `l_${newId('c', randomBytes ? { randomBytes } : {}).slice(2)}`;
-    if (!taken.has(candidate) && LINK_ID_PATTERN.test(candidate)) return candidate;
-  }
-  throw new Error('could not mint a unique l_ id after 8 attempts');
+  return mintPrefixedId('l', taken, randomBytes, LINK_ID_PATTERN);
 }
 
 interface LooseTarget {
@@ -43,8 +40,11 @@ export function nodeIdOfTarget(target: AssetTarget | { kind: string }): string |
   return (t.kind === 'node' || t.kind === 'paragraph') && typeof t.nodeId === 'string' ? t.nodeId : undefined;
 }
 
+/** Code-unit order, the same on every host (no locale). */
+export const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 export function sortByOrder<T extends AnyLink>(links: readonly T[]): T[] {
-  return [...links].sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return [...links].sort((a, b) => a.order - b.order || compareText(a.id, b.id));
 }
 
 /** The order a new link takes at the end of its group. */

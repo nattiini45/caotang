@@ -1,11 +1,12 @@
 /**
  * The `assets/` folder's file names and what a file's leading bytes say it is (pictures.md §0, §6.1; storyboard.md §2.2).
  *
- * Moved here from `@caotang/storyboard`, which re-exports them, so the store's import pipeline and the storyboard read one
- * definition. A name is `a_XXXXXXXXXX.<png|jpg|webp>`; the format is decided by the bytes, never by the name, because a file
- * renamed to `.png` is still whatever it is. Unknown files in `assets/` are ignored, not errors (project-format §1).
+ * `@caotang/storyboard` re-exports these. A name is `a_XXXXXXXXXX.<png|jpg|webp>`; the format is decided by the bytes, never by
+ * the name, because a file renamed to `.png` is still whatever it is. Unknown files in `assets/` are ignored, not errors
+ * (project-format §1).
  */
 
+import { EXR_SIGNATURE, FTYP, PNG_SIGNATURE, PSD_SIGNATURE, RIFF_SIGNATURE, WEBP_SIGNATURE, ascii, startsWith } from './bytes.js';
 import { isAssetId } from './ids.js';
 
 /** The folder the pictures live in, project-root-relative. */
@@ -16,8 +17,11 @@ export type ImageFormat = 'png' | 'jpeg' | 'webp';
 /** The MIME types a stored picture can be (pictures.md §2.1, `AssetRecord.mime`). */
 export type PictureMime = 'image/png' | 'image/jpeg' | 'image/webp';
 
+/** The stored extension of each format; JPEG is `jpg`, as the storyboard's image store has always written it. */
+export type PictureExtension = 'png' | 'jpg' | 'webp';
+
 /** The stored formats, with the extension each is stored under and the MIME type it serves as. */
-export const IMAGE_FORMATS: Readonly<Record<ImageFormat, { readonly extension: 'png' | 'jpg' | 'webp'; readonly mime: PictureMime }>> = {
+export const IMAGE_FORMATS: Readonly<Record<ImageFormat, { readonly extension: PictureExtension; readonly mime: PictureMime }>> = {
   png: { extension: 'png', mime: 'image/png' },
   jpeg: { extension: 'jpg', mime: 'image/jpeg' },
   webp: { extension: 'webp', mime: 'image/webp' },
@@ -25,20 +29,10 @@ export const IMAGE_FORMATS: Readonly<Record<ImageFormat, { readonly extension: '
 
 const EXTENSION_FORMATS: Readonly<Record<string, ImageFormat>> = { png: 'png', jpg: 'jpeg', webp: 'webp' };
 
-const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const JPEG_SIGNATURE = [0xff, 0xd8, 0xff];
-const RIFF_SIGNATURE = [0x52, 0x49, 0x46, 0x46];
-const WEBP_SIGNATURE = [0x57, 0x45, 0x42, 0x50];
-const PSD_SIGNATURE = [0x38, 0x42, 0x50, 0x53];
-const EXR_SIGNATURE = [0x76, 0x2f, 0x31, 0x01];
-const FTYP = [0x66, 0x74, 0x79, 0x70];
 
 /** The ISO-BMFF brands an iPhone's HEIC or HEIF photo carries in its `ftyp` box. */
 const HEIF_BRANDS = new Set(['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1', 'heif']);
-
-function startsWith(bytes: Uint8Array, signature: readonly number[], offset = 0): boolean {
-  return signature.every((byte, index) => bytes[offset + index] === byte);
-}
 
 /** The stored format a file's leading bytes name, or `undefined` for anything else. */
 export function sniffImage(bytes: Uint8Array): ImageFormat | undefined {
@@ -51,8 +45,7 @@ export function sniffImage(bytes: Uint8Array): ImageFormat | undefined {
 /** Whether the bytes are a HEIC or HEIF photo (an ISO-BMFF `ftyp` box with a HEIF brand), which the import decodes or refuses (§6.4). */
 export function isHeif(bytes: Uint8Array): boolean {
   if (bytes.length < 12 || !startsWith(bytes, FTYP, 4)) return false;
-  const brand = String.fromCharCode(bytes[8] ?? 0, bytes[9] ?? 0, bytes[10] ?? 0, bytes[11] ?? 0);
-  return HEIF_BRANDS.has(brand);
+  return HEIF_BRANDS.has(ascii(bytes, 8, 4));
 }
 
 /**
@@ -88,7 +81,7 @@ export interface AssetName {
   readonly assetId: string;
   readonly format: ImageFormat;
   readonly mime: PictureMime;
-  readonly extension: 'png' | 'jpg' | 'webp';
+  readonly extension: PictureExtension;
 }
 
 /** The asset a file name names, or `undefined` for a name that is not `a_XXXXXXXXXX.<png|jpg|webp>`. */
@@ -104,8 +97,5 @@ export function parseAssetFileName(fileName: string): AssetName | undefined {
 
 /** The format a MIME type names, or `undefined` for one the store does not keep. */
 export function formatOfMime(mime: string): ImageFormat | undefined {
-  if (mime === 'image/png') return 'png';
-  if (mime === 'image/jpeg') return 'jpeg';
-  if (mime === 'image/webp') return 'webp';
-  return undefined;
+  return (Object.keys(IMAGE_FORMATS) as ImageFormat[]).find((format) => IMAGE_FORMATS[format].mime === mime);
 }

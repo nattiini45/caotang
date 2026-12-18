@@ -9,16 +9,21 @@
  * that: unknown keys, unknown roles, over-long text.
  */
 
+import { isRecord as isObject } from '@caotang/ids';
+
 import { extensionOfMime, isSha256Hex } from './asset-files.js';
 import { parseAssetFileName } from './files.js';
 import { isAssetId } from './ids.js';
 import {
   ASSET_LINK_ROLES,
   ASSET_SOURCE_KINDS,
+  ASSET_TARGET_KINDS,
   PICTURE_LIMITS,
+  isOneOf,
   PICTURE_MIMES,
   type AssetLink,
   type AssetRecord,
+  type AssetTarget,
   type ReadAssetLink,
   type ReadAssetRecord,
 } from './model.js';
@@ -50,10 +55,6 @@ interface FieldSpec {
 }
 
 type Schema = Readonly<Record<string, FieldSpec>>;
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 const invalid = (message: string): Problem => ({ kind: 'invalid', message });
 const limit = (message: string): Problem => ({ kind: 'limit', message });
@@ -184,9 +185,7 @@ const WHEN_CHECK = checkObject({
   label: { required: false, check: text(PICTURE_LIMITS.label) },
 });
 
-const KNOWN_TARGET_KINDS = ['project', 'node', 'paragraph'] as const;
-
-const TARGET_SCHEMAS: Readonly<Record<string, Schema>> = {
+const TARGET_SCHEMAS: Readonly<Record<AssetTarget['kind'], Schema>> = {
   project: { kind: { required: true, check: nonEmptyText } },
   node: { kind: { required: true, check: nonEmptyText }, nodeId: { required: true, check: nonEmptyText } },
   paragraph: {
@@ -200,9 +199,9 @@ const TARGET_SCHEMAS: Readonly<Record<string, Schema>> = {
 
 const checkTarget: Check = (value, strict) => {
   if (!isObject(value) || typeof value['kind'] !== 'string') return invalid('must be an object with a kind');
-  const schema = TARGET_SCHEMAS[value['kind']];
-  if (schema === undefined) return strict ? invalid(`has an unknown kind; use ${KNOWN_TARGET_KINDS.join(', ')}`) : undefined;
-  return checkAgainst(schema, value, strict);
+  const kind = value['kind'];
+  if (!isOneOf(ASSET_TARGET_KINDS, kind)) return strict ? invalid(`has an unknown kind; use ${ASSET_TARGET_KINDS.join(', ')}`) : undefined;
+  return checkAgainst(TARGET_SCHEMAS[kind], value, strict);
 };
 
 const LINK_SCHEMA: Schema = {
@@ -262,13 +261,49 @@ export interface ReadLinks {
   readonly notices: readonly PictureIssue[];
 }
 
-function readList(raw: unknown, key: string, notices: PictureIssue[]): readonly unknown[] {
-  if (raw === undefined) return [];
-  if (!Array.isArray(raw)) {
-    notices.push({ code: 'not-a-list', path: key, message: `${key} is not a list, so it was ignored` });
-    return [];
-  }
-  return raw;
+/**
+ * The tolerant read both lists share: each entry is checked against `schema`, then `refuse` may name one more reason to hand it
+ * back untouched, and an id seen before is a duplicate. What cannot be trusted goes to `unreadable` exactly as stored.
+ */
+function readEntries<T>(
+  raw: unknown,
+  key: string,
+  schema: Schema,
+  refuse: (value: Record<string, unknown>, path: string) => PictureIssue | undefined,
+): { entries: T[]; unreadable: unknown[]; notices: PictureIssue[] } {
+  const notices: PictureIssue[] = [];
+  const entries: T[] = [];
+  const unreadable: unknown[] = [];
+  const seen = new Set<string>();
+  if (raw !== undefined && !Array.isArray(raw)) notices.push({ code: 'not-a-list', path: key, message: `${key} is not a list, so it was ignored` });
+  (Array.isArray(raw) ? raw : []).forEach((entry: unknown, index) => {
+    const path = `${key}[${index}]`;
+    if (!isObject(entry)) {
+      unreadable.push(entry);
+      notices.push({ code: 'unreadable', path, message: `${path} is not an object` });
+      return;
+    }
+    const applied = applySchema(entry, schema, false, path);
+    if (!applied.ok) {
+      unreadable.push(entry);
+      for (const issue of applied.issues) notices.push({ ...issue, code: 'unreadable' });
+      return;
+    }
+    const id = applied.value['id'] as string;
+    const duplicate: PictureIssue | undefined = seen.has(id)
+      ? { code: 'duplicate-id', path, message: `${path} repeats the id ${id}, so only the first is used` }
+      : undefined;
+    const refused = refuse(applied.value, path) ?? duplicate;
+    if (refused !== undefined) {
+      unreadable.push(entry);
+      notices.push(refused);
+      return;
+    }
+    seen.add(id);
+    notices.push(...applied.notices);
+    entries.push(applied.value as T);
+  });
+  return { entries, unreadable, notices };
 }
 
 /**
@@ -284,71 +319,18 @@ export function isRecordFileName(file: unknown, mime: AssetRecord['mime']): bool
 
 /** Reads `assets[]` from a manifest, keeping everything that can be kept. */
 export function readAssetRecords(raw: unknown): ReadRecords {
-  const notices: PictureIssue[] = [];
-  const records: ReadAssetRecord[] = [];
-  const unreadable: unknown[] = [];
-  const seen = new Set<string>();
-  readList(raw, 'assets', notices).forEach((entry, index) => {
-    const path = `assets[${index}]`;
-    if (!isObject(entry)) {
-      unreadable.push(entry);
-      notices.push({ code: 'unreadable', path, message: `${path} is not an object` });
-      return;
-    }
-    const applied = applySchema(entry, RECORD_SCHEMA, false, path);
-    if (!applied.ok) {
-      unreadable.push(entry);
-      for (const issue of applied.issues) notices.push({ ...issue, code: 'unreadable' });
-      return;
-    }
-    const id = applied.value['id'] as string;
-    const mime = applied.value['mime'] as AssetRecord['mime'];
-    if (!isRecordFileName(applied.value['file'], mime)) {
-      unreadable.push(entry);
-      notices.push({ code: 'unreadable', path: `${path}.file`, message: `${path}.file is not an asset file name ending in .${extensionOfMime(mime)} (such as "${id}.${extensionOfMime(mime)}"), the file for its type` });
-      return;
-    }
-    if (seen.has(id)) {
-      unreadable.push(entry);
-      notices.push({ code: 'duplicate-id', path, message: `${path} repeats the id ${id}, so only the first is used` });
-      return;
-    }
-    seen.add(id);
-    notices.push(...applied.notices);
-    records.push(applied.value as ReadAssetRecord);
+  const { entries: records, unreadable, notices } = readEntries<ReadAssetRecord>(raw, 'assets', RECORD_SCHEMA, (value, path) => {
+    const mime = value['mime'] as AssetRecord['mime'];
+    if (isRecordFileName(value['file'], mime)) return undefined;
+    const example = `${String(value['id'])}.${extensionOfMime(mime)}`;
+    return { code: 'unreadable', path: `${path}.file`, message: `${path}.file is not an asset file name ending in .${extensionOfMime(mime)} (such as "${example}"), the file for its type` };
   });
   return { records, unreadable, notices };
 }
 
 /** Reads `assetLinks[]` from a manifest. An unknown role or target kind is kept as the string it was. */
 export function readAssetLinks(raw: unknown): ReadLinks {
-  const notices: PictureIssue[] = [];
-  const links: ReadAssetLink[] = [];
-  const unreadable: unknown[] = [];
-  const seen = new Set<string>();
-  readList(raw, 'assetLinks', notices).forEach((entry, index) => {
-    const path = `assetLinks[${index}]`;
-    if (!isObject(entry)) {
-      unreadable.push(entry);
-      notices.push({ code: 'unreadable', path, message: `${path} is not an object` });
-      return;
-    }
-    const applied = applySchema(entry, LINK_SCHEMA, false, path);
-    if (!applied.ok) {
-      unreadable.push(entry);
-      for (const issue of applied.issues) notices.push({ ...issue, code: 'unreadable' });
-      return;
-    }
-    const id = applied.value['id'] as string;
-    if (seen.has(id)) {
-      unreadable.push(entry);
-      notices.push({ code: 'duplicate-id', path, message: `${path} repeats the id ${id}, so only the first is used` });
-      return;
-    }
-    seen.add(id);
-    notices.push(...applied.notices);
-    links.push(applied.value as ReadAssetLink);
-  });
+  const { entries: links, unreadable, notices } = readEntries<ReadAssetLink>(raw, 'assetLinks', LINK_SCHEMA, () => undefined);
 
   const cardsByNode = new Map<string, number>();
   for (const link of links) {

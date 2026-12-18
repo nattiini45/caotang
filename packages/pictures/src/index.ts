@@ -38,7 +38,6 @@ export {
   decideImportSize,
   extensionOfMime,
   isSha256Hex,
-  mimeOfExtension,
   readPictureHeader,
   sniffPicture,
   workingCopySize,

@@ -15,8 +15,6 @@ import { EXIF_HEADER, Tiff } from './tiff.js';
 
 export type Orientation = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
-const TAG_ORIENTATION = 0x0112;
-
 /** The orientations that turn a picture on its side (EXIF 5–8): its displayed width is its encoded height, and the other way round. */
 export function isSideways(orientation: number | undefined): boolean {
   return orientation !== undefined && orientation >= 5 && orientation <= 8;
@@ -74,11 +72,8 @@ function tiffBlocks(bytes: Uint8Array, mime: PictureMime): Uint8Array[] {
 export function readOrientation(bytes: Uint8Array, mime: PictureMime): Orientation | undefined {
   for (const block of tiffBlocks(bytes, mime)) {
     try {
-      const tiff = new Tiff(block);
-      const entry = tiff.entries(tiff.ifd0()).find((candidate) => candidate.tag === TAG_ORIENTATION);
-      if (entry === undefined) continue;
-      const value = tiff.u16(entry.at + 8);
-      if (value >= 1 && value <= 8) return value as Orientation;
+      const value = new Tiff(block).orientation();
+      if (value !== undefined && value >= 1 && value <= 8) return value as Orientation;
     } catch {
       // An unreadable block states no orientation; the next one may.
     }

@@ -70,6 +70,13 @@ export const mintPanelId = (taken: ReadonlySet<string>, randomBytes?: RandomByte
 export const mintBalloonId = (taken: ReadonlySet<string>, randomBytes?: RandomBytes): string =>
   mint('bl', taken, randomBytes);
 
+/** A new panel at `rect` with a thin border and no balloons; its id is minted against `taken` and added to it. */
+export function freshPanel(rect: Rect, taken: Set<string>, randomBytes?: RandomBytes): Panel {
+  const id = mintPanelId(taken, randomBytes);
+  taken.add(id);
+  return { id, rect: [rect[0], rect[1], rect[2], rect[3]], border: 'thin', balloons: [] };
+}
+
 export interface LoadIssue {
   /** e.g. `panels[2].balloons[0].rect` */
   path: string;
@@ -112,27 +119,78 @@ export interface Loaded<T> {
   issues: LoadIssue[];
 }
 
+const isText = (value: unknown): value is string => typeof value === 'string';
+const isNonEmptyText = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
+const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
+const textOrNothing = (value: unknown): string | undefined => (isText(value) ? value : undefined);
+const copyRect = (value: unknown): Rect | undefined => (isNormalizedRect(value) ? [value[0], value[1], value[2], value[3]] : undefined);
+const copyPoint = (value: unknown): Point | undefined => (isNormalizedPoint(value) ? [value[0], value[1]] : undefined);
+
+type BookField = 'readingDirection' | 'letteringFace' | 'pageSize' | 'capsTransform' | 'esszett';
+
+/** The book fields a load checks, in the order it reports them; a present value of the wrong type falls back to the default. */
+const BOOK_FIELD_CHECKS: Readonly<Record<BookField, (value: unknown) => boolean>> = {
+  readingDirection: isNonEmptyText,
+  letteringFace: isNonEmptyText,
+  pageSize: isNonEmptyText,
+  capsTransform: isBoolean,
+  esszett: isBoolean,
+};
+
+/** A field the loader cannot do without: the stored value when `ok` takes it, else `fallback` and an issue at `path`. */
+function requiredField<T>(
+  raw: Record<string, unknown>,
+  key: string,
+  ok: (value: unknown) => value is T,
+  fallback: T,
+  path: string,
+  code: LoadIssue['code'],
+  issues: LoadIssue[],
+): T {
+  const value = raw[key];
+  if (ok(value)) return value;
+  issues.push({ path, code });
+  return fallback;
+}
+
+/** An optional field: when present it is kept as `read` returns it, or dropped with an issue when `read` cannot use it. */
+function optionalField(
+  target: Record<string, unknown>,
+  key: string,
+  read: (value: unknown) => unknown,
+  path: string,
+  code: LoadIssue['code'],
+  issues: LoadIssue[],
+): void {
+  if (target[key] === undefined) return;
+  const value = read(target[key]);
+  if (value !== undefined) target[key] = value;
+  else {
+    issues.push({ path, code });
+    delete target[key];
+  }
+}
+
+/** Each entry of a stored list, read by `load`; a value that is not a list is reported and reads as empty. */
+function loadList<T>(raw: unknown, path: string, issues: LoadIssue[], load: (entry: unknown, index: number, path: string) => T | undefined): T[] {
+  if (raw !== undefined && !Array.isArray(raw)) issues.push({ path, code: 'wrongType' });
+  const out: T[] = [];
+  (Array.isArray(raw) ? raw : []).forEach((entry: unknown, index) => {
+    const loaded = load(entry, index, `${path}[${index}]`);
+    if (loaded !== undefined) out.push(loaded);
+  });
+  return out;
+}
+
 export function loadComicBook(raw: unknown): Loaded<ComicBookSettings> {
   const issues: LoadIssue[] = [];
   const source = isRecord(raw) ? raw : {};
   if (!isRecord(raw)) issues.push({ path: '', code: 'wrongType' });
   const value = { ...DEFAULT_BOOK_SETTINGS, ...source } as ComicBookSettings;
-
-  const stringField = (key: 'readingDirection' | 'letteringFace' | 'pageSize'): void => {
-    const v = source[key];
-    if (v === undefined) return;
-    if (typeof v === 'string' && v.length > 0) return;
+  for (const [key, ok] of Object.entries(BOOK_FIELD_CHECKS) as [BookField, (value: unknown) => boolean][]) {
+    if (source[key] === undefined || ok(source[key])) continue;
     issues.push({ path: key, code: 'wrongType' });
     (value as Record<string, unknown>)[key] = DEFAULT_BOOK_SETTINGS[key];
-  };
-  stringField('readingDirection');
-  stringField('letteringFace');
-  stringField('pageSize');
-  for (const key of ['capsTransform', 'esszett'] as const) {
-    if (source[key] !== undefined && typeof source[key] !== 'boolean') {
-      issues.push({ path: key, code: 'wrongType' });
-      (value as Record<string, unknown>)[key] = DEFAULT_BOOK_SETTINGS[key];
-    }
   }
   if ('scriptDocId' in source) {
     const id = source['scriptDocId'];
@@ -146,9 +204,9 @@ export function loadComicBook(raw: unknown): Loaded<ComicBookSettings> {
 }
 
 function loadRect(raw: unknown, fallback: Rect, path: string, issues: LoadIssue[]): Rect {
-  if (isNormalizedRect(raw)) return [raw[0], raw[1], raw[2], raw[3]];
-  issues.push({ path, code: 'badRect' });
-  return fallback;
+  const rect = copyRect(raw);
+  if (rect === undefined) issues.push({ path, code: 'badRect' });
+  return rect ?? fallback;
 }
 
 function loadAnchor(raw: unknown): TextAnchor | undefined {
@@ -166,32 +224,32 @@ function loadAnchor(raw: unknown): TextAnchor | undefined {
   return { ...raw, from, to, exact, prefix, suffix, capturedRevision };
 }
 
+function loadCoverage(raw: readonly unknown[], path: string, issues: LoadIssue[]): DialogueCoverage[] {
+  return loadList(raw, path, issues, (entry, _index, at) => {
+    const anchor = isRecord(entry) ? loadAnchor(entry['anchor']) : undefined;
+    if (!isRecord(entry) || anchor === undefined || typeof entry['docId'] !== 'string') {
+      issues.push({ path: at, code: 'dropped' });
+      return undefined;
+    }
+    return { ...entry, kind: 'comic-script-line', docId: entry['docId'], anchor };
+  });
+}
+
 function loadBalloon(raw: unknown, index: number, path: string, issues: LoadIssue[]): Balloon | undefined {
   if (!isRecord(raw)) {
     issues.push({ path, code: 'dropped' });
     return undefined;
   }
+  const rect = loadRect(raw['rect'], FALLBACK_BALLOON_RECT, `${path}.rect`, issues);
   const balloon: Balloon = {
     ...raw,
-    id: typeof raw['id'] === 'string' && raw['id'].length > 0 ? raw['id'] : `balloon-${index + 1}`,
-    kind: typeof raw['kind'] === 'string' ? raw['kind'] : 'speech',
-    text: typeof raw['text'] === 'string' ? raw['text'] : '',
-    rect: loadRect(raw['rect'], FALLBACK_BALLOON_RECT, `${path}.rect`, issues),
+    id: requiredField(raw, 'id', isNonEmptyText, `balloon-${index + 1}`, `${path}.id`, 'missing', issues),
+    kind: requiredField(raw, 'kind', isText, 'speech', `${path}.kind`, 'missing', issues),
+    text: requiredField(raw, 'text', isText, '', `${path}.text`, 'wrongType', issues),
+    rect,
   };
-  if (typeof raw['id'] !== 'string' || raw['id'].length === 0) issues.push({ path: `${path}.id`, code: 'missing' });
-  if (typeof raw['kind'] !== 'string') issues.push({ path: `${path}.kind`, code: 'missing' });
-  if (typeof raw['text'] !== 'string') issues.push({ path: `${path}.text`, code: 'wrongType' });
-  if (raw['tail'] !== undefined) {
-    if (isNormalizedPoint(raw['tail'])) balloon.tail = [raw['tail'][0], raw['tail'][1]];
-    else {
-      issues.push({ path: `${path}.tail`, code: 'badPoint' });
-      delete balloon.tail;
-    }
-  }
-  if (raw['offPanel'] !== undefined && raw['offPanel'] !== true) {
-    issues.push({ path: `${path}.offPanel`, code: 'wrongType' });
-    delete balloon.offPanel;
-  }
+  optionalField(balloon, 'tail', copyPoint, `${path}.tail`, 'badPoint', issues);
+  optionalField(balloon, 'offPanel', (value) => (value === true ? true : undefined), `${path}.offPanel`, 'wrongType', issues);
   return balloon;
 }
 
@@ -200,50 +258,18 @@ function loadPanel(raw: unknown, index: number, path: string, issues: LoadIssue[
     issues.push({ path, code: 'dropped' });
     return undefined;
   }
-  const balloons: Balloon[] = [];
-  if (raw['balloons'] !== undefined && !Array.isArray(raw['balloons'])) {
-    issues.push({ path: `${path}.balloons`, code: 'wrongType' });
-  } else if (Array.isArray(raw['balloons'])) {
-    raw['balloons'].forEach((entry: unknown, i) => {
-      const loaded = loadBalloon(entry, i, `${path}.balloons[${i}]`, issues);
-      if (loaded !== undefined) balloons.push(loaded);
-    });
-  }
+  const balloons = loadList(raw['balloons'], `${path}.balloons`, issues, (entry, i, at) => loadBalloon(entry, i, at, issues));
+  const rect = loadRect(raw['rect'], FULL_RECT, `${path}.rect`, issues);
   const panel: Panel = {
     ...raw,
-    id: typeof raw['id'] === 'string' && raw['id'].length > 0 ? raw['id'] : `panel-${index + 1}`,
-    rect: loadRect(raw['rect'], FULL_RECT, `${path}.rect`, issues),
+    id: requiredField(raw, 'id', isNonEmptyText, `panel-${index + 1}`, `${path}.id`, 'missing', issues),
+    rect,
     balloons,
   };
-  if (typeof raw['id'] !== 'string' || raw['id'].length === 0) issues.push({ path: `${path}.id`, code: 'missing' });
-  if (raw['crop'] !== undefined) {
-    if (isNormalizedRect(raw['crop'])) panel.crop = [raw['crop'][0], raw['crop'][1], raw['crop'][2], raw['crop'][3]];
-    else {
-      issues.push({ path: `${path}.crop`, code: 'badRect' });
-      delete panel.crop;
-    }
-  }
-  if (raw['assetId'] !== undefined && typeof raw['assetId'] !== 'string') {
-    issues.push({ path: `${path}.assetId`, code: 'wrongType' });
-    delete panel.assetId;
-  }
-  if (raw['script'] !== undefined) {
-    if (!Array.isArray(raw['script'])) {
-      issues.push({ path: `${path}.script`, code: 'wrongType' });
-      delete panel.script;
-    } else {
-      const script: DialogueCoverage[] = [];
-      raw['script'].forEach((entry: unknown, i) => {
-        const anchor = isRecord(entry) ? loadAnchor(entry['anchor']) : undefined;
-        if (!isRecord(entry) || anchor === undefined || typeof entry['docId'] !== 'string') {
-          issues.push({ path: `${path}.script[${i}]`, code: 'dropped' });
-          return;
-        }
-        script.push({ ...entry, kind: 'comic-script-line', docId: entry['docId'], anchor });
-      });
-      panel.script = script;
-    }
-  }
+  optionalField(panel, 'crop', copyRect, `${path}.crop`, 'badRect', issues);
+  optionalField(panel, 'assetId', textOrNothing, `${path}.assetId`, 'wrongType', issues);
+  const readScript = (value: unknown): DialogueCoverage[] | undefined => (Array.isArray(value) ? loadCoverage(value, `${path}.script`, issues) : undefined);
+  optionalField(panel, 'script', readScript, `${path}.script`, 'wrongType', issues);
   return panel;
 }
 
@@ -251,15 +277,7 @@ export function loadComicPage(raw: unknown): Loaded<ComicPage> {
   const issues: LoadIssue[] = [];
   const source = isRecord(raw) ? raw : {};
   if (!isRecord(raw)) issues.push({ path: '', code: 'wrongType' });
-  const panels: Panel[] = [];
-  if (source['panels'] !== undefined && !Array.isArray(source['panels'])) {
-    issues.push({ path: 'panels', code: 'wrongType' });
-  } else if (Array.isArray(source['panels'])) {
-    source['panels'].forEach((entry: unknown, i) => {
-      const loaded = loadPanel(entry, i, `panels[${i}]`, issues);
-      if (loaded !== undefined) panels.push(loaded);
-    });
-  }
+  const panels = loadList(source['panels'], 'panels', issues, (entry, i, at) => loadPanel(entry, i, at, issues));
   const seen = new Set<string>();
   for (const [pi, panel] of panels.entries()) {
     if (seen.has(panel.id)) issues.push({ path: `panels[${pi}].id`, code: 'duplicateId' });
@@ -269,18 +287,9 @@ export function loadComicPage(raw: unknown): Loaded<ComicPage> {
       seen.add(balloon.id);
     }
   }
-  const page: ComicPage = {
-    ...source,
-    size: typeof source['size'] === 'string' && source['size'].length > 0 ? source['size'] : 'us-comic',
-    panels,
-  };
-  if (typeof source['size'] !== 'string' || source['size'].length === 0) {
-    issues.push({ path: 'size', code: source['size'] === undefined ? 'missing' : 'wrongType' });
-  }
-  if (source['layout'] !== undefined && typeof source['layout'] !== 'string') {
-    issues.push({ path: 'layout', code: 'wrongType' });
-    delete page.layout;
-  }
+  const sizeCode = source['size'] === undefined ? 'missing' : 'wrongType';
+  const page: ComicPage = { ...source, size: requiredField(source, 'size', isNonEmptyText, 'us-comic', 'size', sizeCode, issues), panels };
+  optionalField(page, 'layout', textOrNothing, 'layout', 'wrongType', issues);
   return { value: page, issues };
 }
 
@@ -307,8 +316,33 @@ function checkEnum(
 
 const RECT_RULE = 'must be four finite numbers: a start from 0 to 1, a size above 0, and no edge past 1.';
 
-function copyKnownOptional<T extends Record<string, unknown>>(target: T, key: string, value: unknown): void {
-  if (value !== undefined) (target as Record<string, unknown>)[key] = value;
+/** A panel or balloon id: well formed, and not used before on this page. */
+function checkId(errors: Errors, path: string, id: unknown, ids: Set<string>): void {
+  if (!isComicId(id)) errors.add(path, 'id', 'must be an id of letters, digits, hyphens and underscores.');
+  else if (ids.has(id)) errors.add(path, 'duplicateId', 'is already used on this page.');
+  else ids.add(id);
+}
+
+/** A list of at most `max` `noun`, each entry checked against the stored entry with its id, whose enum values may be written back. */
+function validateList<T extends { id: string }>(
+  errors: Errors,
+  path: string,
+  raw: unknown,
+  max: number,
+  noun: string,
+  previous: readonly T[] | undefined,
+  validate: (entry: unknown, path: string, previous: T | undefined) => T | undefined,
+): T[] {
+  if (!Array.isArray(raw)) errors.add(path, 'array', `must be a list of ${noun}.`);
+  else if (raw.length > max) errors.add(path, 'tooMany', `may hold at most {max} ${noun}.`, { max });
+  else {
+    const previousById = new Map((previous ?? []).map((item) => [item.id, item]));
+    return raw.flatMap((entry: unknown, index) => {
+      const id = isRecord(entry) && typeof entry['id'] === 'string' ? entry['id'] : undefined;
+      return validate(entry, `${path}[${index}]`, id === undefined ? undefined : previousById.get(id)) ?? [];
+    });
+  }
+  return [];
 }
 
 export function validateComicBook(raw: unknown, previous?: ComicBookSettings): Validation<ComicBookSettings> {
@@ -371,9 +405,7 @@ function validateBalloon(
   }
   const before = errors.list.length;
   const { id, kind, text, speaker, rect, tail, offPanel, fontSize, style } = raw;
-  if (!isComicId(id)) errors.add(`${path}.id`, 'id', 'must be an id of letters, digits, hyphens and underscores.');
-  else if (ids.has(id)) errors.add(`${path}.id`, 'duplicateId', 'is already used on this page.');
-  else ids.add(id);
+  checkId(errors, `${path}.id`, id, ids);
   checkEnum(errors, `${path}.kind`, kind, BALLOON_KINDS, previous?.kind);
   if (typeof text !== 'string' || text.length > MAX_BALLOON_TEXT_LENGTH) {
     errors.add(`${path}.text`, 'text', 'must be text of at most {max} characters.', { max: MAX_BALLOON_TEXT_LENGTH });
@@ -391,13 +423,7 @@ function validateBalloon(
   }
   if (style !== undefined) checkEnum(errors, `${path}.style`, style, BALLOON_STYLES, previous?.style);
   if (errors.list.length > before) return undefined;
-  const balloon: Balloon = { ...raw, id: id as string, kind: kind as string, text: text as string, rect: rect as Rect };
-  copyKnownOptional(balloon, 'speaker', speaker);
-  copyKnownOptional(balloon, 'tail', tail);
-  copyKnownOptional(balloon, 'offPanel', offPanel);
-  copyKnownOptional(balloon, 'fontSize', fontSize);
-  copyKnownOptional(balloon, 'style', style);
-  return balloon;
+  return { ...raw, id: id as string, kind: kind as string, text: text as string, rect: rect as Rect };
 }
 
 function validatePanel(
@@ -413,9 +439,7 @@ function validatePanel(
   }
   const before = errors.list.length;
   const { id, rect, assetId, crop, border, balloons, script } = raw;
-  if (!isComicId(id)) errors.add(`${path}.id`, 'id', 'must be an id of letters, digits, hyphens and underscores.');
-  else if (ids.has(id)) errors.add(`${path}.id`, 'duplicateId', 'is already used on this page.');
-  else ids.add(id);
+  checkId(errors, `${path}.id`, id, ids);
   if (!isNormalizedRect(rect)) errors.add(`${path}.rect`, 'rect', RECT_RULE);
   if (assetId !== undefined && (typeof assetId !== 'string' || assetId.length === 0)) {
     errors.add(`${path}.assetId`, 'assetId', 'must be a picture id, or left out.');
@@ -423,24 +447,9 @@ function validatePanel(
   if (crop !== undefined && !isNormalizedRect(crop)) errors.add(`${path}.crop`, 'rect', RECT_RULE);
   if (border !== undefined) checkEnum(errors, `${path}.border`, border, PANEL_BORDERS, previous?.border);
 
-  const outBalloons: Balloon[] = [];
-  if (!Array.isArray(balloons)) errors.add(`${path}.balloons`, 'array', 'must be a list of balloons.');
-  else if (balloons.length > MAX_BALLOONS_PER_PANEL) {
-    errors.add(`${path}.balloons`, 'tooMany', 'may hold at most {max} balloons.', { max: MAX_BALLOONS_PER_PANEL });
-  } else {
-    const previousById = new Map((previous?.balloons ?? []).map((b) => [b.id, b]));
-    balloons.forEach((entry: unknown, i) => {
-      const entryId = isRecord(entry) && typeof entry['id'] === 'string' ? entry['id'] : undefined;
-      const balloon = validateBalloon(
-        errors,
-        `${path}.balloons[${i}]`,
-        entry,
-        ids,
-        entryId === undefined ? undefined : previousById.get(entryId),
-      );
-      if (balloon !== undefined) outBalloons.push(balloon);
-    });
-  }
+  const outBalloons = validateList(errors, `${path}.balloons`, balloons, MAX_BALLOONS_PER_PANEL, 'balloons', previous?.balloons, (entry, at, before) =>
+    validateBalloon(errors, at, entry, ids, before),
+  );
 
   let outScript: DialogueCoverage[] | undefined;
   if (script !== undefined) {
@@ -464,10 +473,7 @@ function validatePanel(
   }
   if (errors.list.length > before) return undefined;
   const panel: Panel = { ...raw, id: id as string, rect: rect as Rect, balloons: outBalloons };
-  copyKnownOptional(panel, 'assetId', assetId);
-  copyKnownOptional(panel, 'crop', crop);
-  copyKnownOptional(panel, 'border', border);
-  copyKnownOptional(panel, 'script', outScript);
+  if (outScript !== undefined) panel.script = outScript;
   return panel;
 }
 
@@ -486,62 +492,44 @@ export function validateComicPage(raw: unknown, previous?: ComicPage): Validatio
   if (layout !== undefined && (typeof layout !== 'string' || layout.length === 0 || layout.length > 64)) {
     errors.add('layout', 'layout', 'must be a template id of 1 to 64 characters, or left out.');
   }
-  const out: Panel[] = [];
-  if (!Array.isArray(panels)) errors.add('panels', 'array', 'must be a list of panels.');
-  else if (panels.length > MAX_PANELS_PER_PAGE) {
-    errors.add('panels', 'tooMany', 'may hold at most {max} panels.', { max: MAX_PANELS_PER_PAGE });
-  } else {
-    const ids = new Set<string>();
-    const previousById = new Map((previous?.panels ?? []).map((p) => [p.id, p]));
-    panels.forEach((entry: unknown, i) => {
-      const entryId = isRecord(entry) && typeof entry['id'] === 'string' ? entry['id'] : undefined;
-      const panel = validatePanel(
-        errors,
-        `panels[${i}]`,
-        entry,
-        ids,
-        entryId === undefined ? undefined : previousById.get(entryId),
-      );
-      if (panel !== undefined) out.push(panel);
-    });
-  }
+  const ids = new Set<string>();
+  const out = validateList(errors, 'panels', panels, MAX_PANELS_PER_PAGE, 'panels', previous?.panels, (entry, at, before) =>
+    validatePanel(errors, at, entry, ids, before),
+  );
   if (errors.list.length > 0) return { ok: false, errors: errors.list };
-  const page: ComicPage = { ...raw, size: size as string, panels: out };
-  copyKnownOptional(page, 'layout', layout);
-  return { ok: true, value: page };
+  return { ok: true, value: { ...raw, size: size as string, panels: out } };
 }
 
-/** A plain JSON copy with the spec's own keys first, so a saved page diffs the same way every time. */
-export function serializeComicPage(page: ComicPage): Record<string, unknown> {
-  const { size, layout, panels, ...rest } = page;
-  const out: Record<string, unknown> = { size };
-  if (layout !== undefined) out['layout'] = layout;
-  out['panels'] = panels.map((panel) => {
-    const { id, rect, assetId, crop, border, balloons, script, ...panelRest } = panel;
-    const p: Record<string, unknown> = { id, rect: [...rect] };
-    if (assetId !== undefined) p['assetId'] = assetId;
-    if (crop !== undefined) p['crop'] = [...crop];
-    if (border !== undefined) p['border'] = border;
-    p['balloons'] = balloons.map((balloon) => {
-      const { id: bid, kind, text, speaker, rect: brect, tail, offPanel, fontSize, style, ...balloonRest } = balloon;
-      const b: Record<string, unknown> = { id: bid, kind, text };
-      if (speaker !== undefined) b['speaker'] = speaker;
-      b['rect'] = [...brect];
-      if (tail !== undefined) b['tail'] = [...tail];
-      if (offPanel !== undefined) b['offPanel'] = offPanel;
-      if (fontSize !== undefined) b['fontSize'] = fontSize;
-      if (style !== undefined) b['style'] = style;
-      return Object.assign(b, balloonRest);
-    });
-    if (script !== undefined) p['script'] = script.map((entry) => ({ ...entry, anchor: { ...entry.anchor } }));
-    return Object.assign(p, panelRest);
+/** A plain JSON copy: the spec's `keys` first, in that order and only when set (each through its `copy`), then every other key as it was. */
+function ordered(value: object, keys: readonly string[], copy: Readonly<Record<string, (value: unknown) => unknown>> = {}): Record<string, unknown> {
+  const source = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of keys) {
+    const field = source[key];
+    if (field !== undefined) out[key] = copy[key]?.(field) ?? field;
+  }
+  for (const [key, field] of Object.entries(source)) if (!keys.includes(key)) out[key] = field;
+  return out;
+}
+
+const copyList = (value: unknown): unknown[] => [...(value as readonly unknown[])];
+
+const serializeBalloon = (balloon: Balloon): Record<string, unknown> =>
+  ordered(balloon, ['id', 'kind', 'text', 'speaker', 'rect', 'tail', 'offPanel', 'fontSize', 'style'], { rect: copyList, tail: copyList });
+
+const serializePanel = (panel: Panel): Record<string, unknown> =>
+  ordered(panel, ['id', 'rect', 'assetId', 'crop', 'border', 'balloons', 'script'], {
+    rect: copyList,
+    crop: copyList,
+    balloons: (balloons) => (balloons as Balloon[]).map(serializeBalloon),
+    script: (script) => (script as DialogueCoverage[]).map((entry) => ({ ...entry, anchor: { ...entry.anchor } })),
   });
-  return Object.assign(out, rest);
+
+/** The spec's own keys come first, so a saved page diffs the same way every time. */
+export function serializeComicPage(page: ComicPage): Record<string, unknown> {
+  return ordered(page, ['size', 'layout', 'panels'], { panels: (panels) => (panels as Panel[]).map(serializePanel) });
 }
 
 export function serializeComicBook(settings: ComicBookSettings): Record<string, unknown> {
-  const { readingDirection, letteringFace, capsTransform, esszett, pageSize, scriptDocId, ...rest } = settings;
-  const out: Record<string, unknown> = { readingDirection, letteringFace, capsTransform, esszett, pageSize };
-  if (scriptDocId !== undefined) out['scriptDocId'] = scriptDocId;
-  return Object.assign(out, rest);
+  return ordered(settings, ['readingDirection', 'letteringFace', 'capsTransform', 'esszett', 'pageSize', 'scriptDocId']);
 }
