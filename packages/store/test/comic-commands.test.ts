@@ -10,20 +10,8 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import {
-  createActivityLog,
-  createIdempotencyCache,
-  createUndoStore,
-  createViewState,
-  execute,
-  type BusContext,
-  type Command,
-  type CommandError,
-  type CommandName,
-  type ExecutionOutcome,
-  type Result,
-  type UndoStore,
-} from '@caotang/bus';
+import { type CommandName } from '@caotang/bus';
+import { okValue, refusalOf, type TestBus } from '@caotang/bus/testing';
 import { loadComicPage, panelPictureRefs } from '@caotang/comic';
 import { captureParagraphAnchor } from '@caotang/pictures';
 import {
@@ -31,7 +19,6 @@ import {
   addDocument,
   cloneProjectState,
   createEmptyManifest,
-  createProjectCommandRegistry,
   createProjectState,
   exportProjectZip,
   getBody,
@@ -45,6 +32,7 @@ import {
   type ProjectState,
   type TreeNode,
 } from '../src/index.js';
+import { storeHarness } from '../src/testing.js';
 
 const NOW = new Date('2026-10-09T09:00:00.000Z');
 const clock = { now: () => Date.parse('2026-10-09T10:00:00.000Z') };
@@ -91,50 +79,25 @@ function project(): ProjectState {
   return state;
 }
 
-interface Host {
-  readonly state: ProjectState;
-  readonly undo: UndoStore;
-  readonly bus: BusContext<ProjectState>;
-  readonly registry: ReturnType<typeof createProjectCommandRegistry>;
-}
+type Host = TestBus<ProjectState>;
 
+/** The store's own bus over the comic fixture, with every command stamped at the fixture's tick. */
 function host(state: ProjectState = project()): Host {
-  const registry = createProjectCommandRegistry({ clock });
-  const undo: UndoStore = createUndoStore({ dispatch: (command) => execute(command, bus, registry) });
-  const bus: BusContext<ProjectState> = {
-    state,
-    view: createViewState(),
-    read: () => state,
-    undo,
-    log: createActivityLog(),
-    idempotency: createIdempotencyCache(),
-    notify: () => undefined,
-  };
-  return { state, undo, bus, registry };
+  return storeHarness({ clock, state, createdAt: 1_000 });
 }
 
-let ordinal = 0;
-function run(h: Host, name: CommandName, params: Record<string, unknown>): Result<ExecutionOutcome, CommandError> {
-  ordinal += 1;
-  const command: Command = { id: `cmd_COMICCMDS${String(ordinal).padStart(3, '0')}`, name, params, issuedBy: 'user', createdAt: 1_000 };
-  return execute(command, h.bus, h.registry);
+function run(h: Host, name: CommandName, params: Record<string, unknown>): ReturnType<Host['send']> {
+  return h.send(name, params);
 }
 
-function value(result: Result<ExecutionOutcome, CommandError>): Record<string, unknown> {
-  if (!result.ok) throw new Error(`refused: ${result.error.code}: ${result.error.message}`);
-  return result.value.result as Record<string, unknown>;
+function value(result: ReturnType<typeof run>): Record<string, unknown> {
+  return okValue(result).result as Record<string, unknown>;
 }
 
-function refusal(result: Result<ExecutionOutcome, CommandError>): CommandError {
-  if (result.ok) throw new Error('expected a refusal');
-  return result.error;
-}
+const refusal = refusalOf;
 
 function undoLast(h: Host): void {
-  const last = h.undo.groups().at(-1);
-  if (last === undefined) throw new Error('nothing to undo');
-  const result = h.undo.undo(last.id);
-  if (!result.ok) throw new Error(`undo refused: ${result.error.message}`);
+  h.undoLast();
 }
 
 const snapshotOf = (state: ProjectState): unknown =>
