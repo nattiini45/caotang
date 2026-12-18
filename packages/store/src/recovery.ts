@@ -1,14 +1,31 @@
 /**
- * The §5 recovery contract — [project-format.md §5](docs/architecture/project-format.md): (1) try `caotang.json.bak.1` → `.bak.2`
- * → `.bak.3`, then the legacy `caotang.json.bak`, and say which won; (2) failing those, offer a rebuild from front matter, with
- * consent; (3) write the result as a new manifest and keep the corrupt original as `caotang.json.corrupt-<timestamp>`; (4) the
- * rebuild also scans `codex/*.md` (codex.md §3).
+ * The §5 recovery contract — [project-format.md §5](docs/architecture/project-format.md).
  *
- * Two points the spec does not spell out:
- *   - **Recovery never writes.** {@link recoverProject} only reads and reports; committing is the caller's decision, in
- *     {@link commitRecovery}, because a loader that rewrites a manifest it did not like makes a recoverable project unrecoverable.
- *   - **The corrupt manifest is moved aside, not rotated.** `writeProject` rotates `caotang.json` into `bak.1`, which would put the
- *     corruption at the top of the ladder; so its bytes are preserved and the path cleared before the write.
+ * The spec is four numbered steps, and this module is those four steps and
+ * nothing else:
+ *
+ *   1. Try `caotang.json.bak.1` → `.bak.2` → `.bak.3` (legacy `caotang.json.bak`
+ *      tolerated) — first parse wins, offer the load, say which path won.
+ *   2. Both dead → rebuild from front matter, with explicit user consent.
+ *   3. After any recovery, write the rebuilt project as a *new* manifest and
+ *      preserve the corrupt original as `caotang.json.corrupt-<timestamp>`.
+ *   4. The rebuild also scans `codex/*.md` (codex.md §3).
+ *
+ * Two design points that the spec does not spell out and that a wrong answer
+ * would quietly undo:
+ *
+ *   - **Recovery never writes.** {@link recoverProject} only reads and reports.
+ *     §5.1 says "offer load" and §5.2 says "explicit consent", so the decision to
+ *     commit belongs to the caller, in {@link commitRecovery}. A loader that
+ *     silently rewrites a manifest it did not like is how a recoverable project
+ *     becomes an unrecoverable one.
+ *   - **The corrupt manifest is preserved *before* the new one is written, and
+ *     removed rather than rotated.** `writeProject` rotates whatever is at
+ *     `caotang.json` into `bak.1`; doing that with a *corrupt* manifest would push
+ *     the corruption to the top of the ladder and the next open would find it
+ *     first. So the bytes go to `caotang.json.corrupt-<timestamp>`, the path is
+ *     cleared, and the write finds no predecessor to rotate — leaving the three
+ *     good generations exactly where they were.
  */
 
 import type { ArtifactFs } from './artifact-fs.js';
@@ -46,13 +63,21 @@ export interface RecoveryOffer {
   /** §5.2: what is unrecoverable, stated as the honest bound of one manifest. */
   loss: string[];
   notices: LoadNotice[];
-  /** `LoadResult.encodingIssues` of whichever rung produced the state. */
+  /**
+   * Every file the load behind this offer found whose bytes are not UTF-8
+   * text — the same report `readProject` returns (`LoadResult.encodingIssues`),
+   * carried through whichever rung produced the state.
+   */
   encodingIssues: EncodingIssue[];
   /** `docs/*.md` imported as Recovered documents. */
   recoveredDocuments: string[];
   /** `codex/*.md` imported as codex entries. */
   recoveredCodex: string[];
-  /** The unusable `caotang.json`, which {@link commitRecovery} preserves as `caotang.json.corrupt-<timestamp>` (§5.3). */
+  /**
+   * The unusable `caotang.json`, kept as bytes. {@link commitRecovery} writes
+   * these to `caotang.json.corrupt-<timestamp>` before replacing the file, which
+   * is §5.3's "the corrupt original is preserved".
+   */
   corruptManifest?: { path: string; contents: string };
 }
 
@@ -67,11 +92,28 @@ export type RecoveryResult =
 export interface RecoverOptions {
   /** Stamps the rebuilt project and the corrupt-preservation filename. */
   now?: Date;
-  /** The context the caller opened the project with, handed to every rung, so each generation is judged by the same rules. */
+  /**
+   * The same context the caller opened the project with, handed to every
+   * generation the §5 ladder tries. It is an option rather than a constant
+   * because the ladder's own contract is that one generation is loaded by
+   * exactly the rules the next one is — a snapshot judged by a different
+   * migration registry than `caotang.json` is a second dialect, and §5 step 1
+   * exists to prefer a *readable* backup, not one that happens to be readable by
+   * a different version of the code.
+   */
   format?: FormatContext;
 }
 
-/** §5.2's honest bound of the single-manifest choice, part of the return value rather than something a UI composes. */
+/**
+ * §5.2's honest bound, in the spec's own terms.
+ *
+ * "Folder structure and vocabulary are lost (folders have no files;
+ * statuses/labels without a manifest can't validate) — the report says exactly
+ * that. This is the honest bound of the single-manifest choice." A rebuild that
+ * quietly presented a flat document list as if it were the project would be a
+ * lie about what was kept, so these four lines are part of the return value
+ * rather than something a UI is expected to compose.
+ */
 const REBUILD_LOSS: readonly string[] = [
   'Folder structure: folders have no files of their own, so nothing on disk records where a document used to sit. Every recovered document lands flat under a synthesized "Recovered" folder.',
   'Vocabulary: status and label terms live only in the manifest, so the rebuilt project starts with an empty vocabulary. Each document keeps its status and label values, shown as unknown until the terms are re-created.',
@@ -136,7 +178,8 @@ export async function recoverProject(
   const format = options.format ?? PRODUCTION_FORMAT;
   const attempts: string[] = [];
 
-  // Step 0: the healthy path — "the manifest was fine" is an answer the ladder must be able to return.
+  // Step 0: the healthy path. Not a recovery, but it belongs in the same walk —
+  // "the manifest was fine" is the answer the ladder must be able to return.
   const primary = await tryLoad(fs, MANIFEST_FILE, now, format);
   if (primary) return { status: 'ok', offer: offerFrom(primary, { kind: 'manifest', path: MANIFEST_FILE }) };
 
@@ -175,17 +218,30 @@ async function safeRead(fs: ArtifactFs, path: string): Promise<string> {
 }
 
 /**
- * §5.2's front-matter rebuild plus §5.4's codex pass, through the ordinary load's own imports over an empty manifest
- * (read-orphans.ts). Null when there is nothing to rebuild from: this folder was never a project.
+ * §5.2 — "scan `docs/*.md`, parse front matter → recreate document nodes with
+ * their metadata" — plus §5.4's codex pass.
+ *
+ * It is deliberately the same import code the ordinary load runs, with an empty
+ * manifest underneath: an orphan file arriving after a torn write and a
+ * document arriving after a dead manifest are the same event with a different
+ * cause, and one implementation of "take this file and give it a node" cannot
+ * drift from the other.
+ *
+ * Returns null when there is nothing to rebuild from, which is the difference
+ * between "recovered a project" and "this folder was never a project".
  */
 async function rebuildFromRedundancy(fs: ArtifactFs, now: Date): Promise<Loaded | null> {
-  // Prose `.md`, screenplay `.fountain` and dialogue `.ink` (screenplay.md §2.1, dialogue-narrative.md §2.1).
+  // The body files a folder can hold: prose `.md`, screenplay `.fountain` and dialogue `.ink` (screenplay.md §2.1,
+  // dialogue-narrative.md §2.1). Each is imported by the same code the ordinary load runs, so a `.ink` file is a
+  // dialogue container here too.
   const docFiles = (await fs.listFiles(DOCS_DIR)).filter(isBodyFileName);
   const codexFiles = (await fs.listFiles(CODEX_DIR)).filter((n) => n.endsWith('.md'));
   if (docFiles.length === 0 && codexFiles.length === 0) return null;
 
   const manifest = createEmptyManifest('Recovered project', now);
-  // §5.2: "vocabulary is lost"; the seeded default terms are not the author's.
+  // §5.2: "vocabulary is lost". The seeded default terms are not the author's,
+  // and presenting them as recovered vocabulary would be a small lie in the
+  // one report the user is guaranteed to read carefully.
   manifest.vocabulary = { statuses: [], labels: [] };
 
   const state = createProjectState(manifest);
@@ -208,8 +264,14 @@ export interface RecoveryCommit {
 }
 
 /**
- * §5.3: the recovered project is written as a new manifest and the corrupt original kept as `caotang.json.corrupt-<ts>`. The
- * corrupt bytes go out and the path is cleared first, so the rotation finds no predecessor to push to `bak.1` (module note).
+ * §5.3 — "after any recovery, the rebuilt project is written as a **new**
+ * manifest; the corrupt original is preserved as `caotang.json.corrupt-<ts>`".
+ *
+ * The order is the whole trick, and it is the reason this is a function rather
+ * than a flag on {@link writeProject}: the corrupt bytes are written out and the
+ * path cleared *first*, so the manifest rotation finds no predecessor. Rotating
+ * a corrupt manifest would put the corruption at `bak.1` — the first rung the
+ * next loader tries.
  */
 export async function commitRecovery(
   fs: ArtifactFs,
