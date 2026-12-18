@@ -56,7 +56,9 @@ describe('nothing the model can reach touches the trace store', () => {
     expect(writers).toEqual([
       'packages/harness/src/agent/eval.ts',
       'packages/harness/src/agent/loop.ts',
-      'packages/harness/src/agent/replay.ts',
+      'packages/harness/src/agent/replay/engine.ts',
+      'packages/harness/src/agent/replay/recording.ts',
+      'packages/harness/src/agent/replay/types.ts',
       'packages/harness/src/agent/trace.ts',
       'packages/harness/src/agent/trace/gateway.ts',
       'packages/harness/src/agent/trace/records.ts',
