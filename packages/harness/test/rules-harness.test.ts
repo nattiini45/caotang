@@ -3,6 +3,7 @@
  * to the read tools, on the real bus and the real project fixture. The agent loop's side (cards, modes) is rules-loop.test.ts.
  */
 
+import { okValue } from '@caotang/bus/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { loadInkCompiler } from '@caotang/dialogue';
@@ -99,16 +100,15 @@ describe('a deny', () => {
 
   it('shows a denied step as refused in a plan’s preflight, so the card cannot approve it', () => {
     const { harness } = harnessWith([rule('deny', { scope: { subtree: CHAPTER_ONE }, access: 'write' })]);
-    const preflight = harness.previewPlan({
+    const preflight = okValue(harness.previewPlan({
       steps: [
         { tool: 'notes.append', params: { doc: 'The Friend', text: 'ok' }, expect: 'noted' },
         { tool: 'notes.append', params: { doc: 'The Landing', text: 'no' }, expect: 'noted' },
       ],
-    });
-    if (!preflight.ok) throw new Error('expected a preflight');
-    expect(preflight.value.ok).toBe(false);
-    expect(preflight.value.steps.map((step) => step.status)).toEqual(['ready', 'refused']);
-    expect(preflight.value.steps[1]?.error?.code).toBe('permission-denied');
+    }));
+    expect(preflight.ok).toBe(false);
+    expect(preflight.steps.map((step) => step.status)).toEqual(['ready', 'refused']);
+    expect(preflight.steps[1]?.error?.code).toBe('permission-denied');
   });
 
   it('refuses an executed plan at the denied step, before it is applied', () => {
@@ -213,9 +213,8 @@ describe('a read-deny', () => {
       expect(shown).toContain('The Friend');
       for (const word of ['The Landing', 'The Storm', LANDING, STORM]) expect(shown).not.toContain(word);
     }
-    const preview = harness.previewPlan({ steps: [{ tool: 'doc.read', params: { doc: 'The' }, expect: 'read' }] });
-    if (!preview.ok) throw new Error('plan');
-    const shown = JSON.stringify(preview.value);
+    const preview = okValue(harness.previewPlan({ steps: [{ tool: 'doc.read', params: { doc: 'The' }, expect: 'read' }] }));
+    const shown = JSON.stringify(preview);
     expect(shown).not.toContain('The Landing');
     expect(shown).not.toContain(STORM);
   });

@@ -8,9 +8,7 @@
  * - `expandMacro` substitutes the writer's values for the placeholders (whole values only, never a string) and returns the `Plan` that goes
  *   to `submitPlan`, so a macro's steps are preflighted, carded, gated, ruled and moded as any plan's steps are.
  * - `macroRisk` is the maximum risk over the steps' tools (`read < write-auto < write-confirm`). It is derived, never declared.
- *
- * A macro is not a registry row: there is no `macro.<slug>` tool, the planner is not told of one, and `tool.search` and the MCP server do not
- * list one. Only the writer runs a macro.
+ * - `macroEntry` is the generated `macro.<slug>` row of a macro the writer reviewed (runtime/macros.ts lists and calls it).
  */
 
 import {
@@ -19,19 +17,22 @@ import {
   ok,
   placeholdersOf,
   readMacro,
+  toResultSchema,
   type CommandError,
   type MacroValue,
   type ProjectMacro,
   type Result,
 } from '@caotang/bus';
+import { canonicalJson } from '@caotang/ids';
+import { sha256HexOfText } from '@caotang/skills';
 
 import { invalidParams } from './errors.js';
-import type { ToolRisk } from './metadata.js';
+import { toolRow, type MacroToolName, type ToolRisk } from './metadata.js';
 import type { Plan, PlanStep } from './plan.js';
-import type { ObjectSpec, ParamSpec } from './schema.js';
+import { param, toJsonSchema, type ObjectSpec, type ParamSpec } from './schema.js';
 import { buildEntries } from './tools/table.js';
 import { BUILTIN_COMMAND_NAMES } from './commands/slash.js';
-import type { CallParams } from './types.js';
+import type { CallParams, MacroEntry } from './types.js';
 import { checkParams } from './validate.js';
 import { isRecord } from './util.js';
 
@@ -98,11 +99,27 @@ type Fit = { readonly ok: true } | { readonly ok: false; readonly why: string };
 
 const WHERE_FIXED = 'the macro keeps this value fixed, or declares the param as a choice with the same values';
 
+/** The one-value fields: what each takes, in words, and the kinds of param that can fill it. */
+const SCALAR_FIELDS: Readonly<Partial<Record<ParamSpec['kind'], { readonly takes: string; readonly from: readonly ParamSpec['kind'][] }>>> = {
+  string: { takes: 'text', from: ['string', 'enum'] },
+  number: { takes: 'a number', from: ['integer', 'number'] },
+  integer: { takes: 'a whole number', from: ['integer'] },
+  boolean: { takes: 'true or false', from: ['boolean'] },
+};
+
+const KIND_WORDS: Readonly<Partial<Record<ParamSpec['kind'], string>>> = { string: 'text', integer: 'a whole number', boolean: 'true or false' };
+
+function describeKind(param: ParamSpec): string {
+  return param.kind === 'enum' ? `a choice (${param.values.join(', ')})` : (KIND_WORDS[param.kind] ?? 'another kind');
+}
+
 /** Whether one value of the macro's param can satisfy a field of a tool. A param is one string, number, yes/no or choice, never a list or an object. */
 function fits(param: ParamSpec, target: ParamSpec): Fit {
+  const scalar = SCALAR_FIELDS[target.kind];
+  if (scalar !== undefined) {
+    return scalar.from.includes(param.kind) ? { ok: true } : { ok: false, why: `the field takes ${scalar.takes} and the param is ${describeKind(param)}` };
+  }
   switch (target.kind) {
-    case 'string':
-      return param.kind === 'string' || param.kind === 'enum' ? { ok: true } : { ok: false, why: `the field takes text and the param is ${describeKind(param)}` };
     case 'enum': {
       if (param.kind === 'enum') {
         const outside = param.values.filter((value) => !target.values.includes(value));
@@ -110,12 +127,6 @@ function fits(param: ParamSpec, target: ParamSpec): Fit {
       }
       return { ok: false, why: `the field takes one of ${target.values.join(', ')}, so declare the param as a choice with some of those values` };
     }
-    case 'number':
-      return param.kind === 'integer' || param.kind === 'number' ? { ok: true } : { ok: false, why: `the field takes a number and the param is ${describeKind(param)}` };
-    case 'integer':
-      return param.kind === 'integer' ? { ok: true } : { ok: false, why: `the field takes a whole number and the param is ${describeKind(param)}` };
-    case 'boolean':
-      return param.kind === 'boolean' ? { ok: true } : { ok: false, why: `the field takes true or false and the param is ${describeKind(param)}` };
     case 'union': {
       const reasons: string[] = [];
       for (const option of target.options) {
@@ -125,26 +136,8 @@ function fits(param: ParamSpec, target: ParamSpec): Fit {
       }
       return { ok: false, why: reasons[0] ?? 'the field takes something else' };
     }
-    case 'array':
-    case 'object':
-    case 'free-object':
-    case 'tagged':
-      return { ok: false, why: `the field takes ${target.kind === 'array' ? 'a list' : 'an object'}, and a param is one value` };
-  }
-}
-
-function describeKind(param: ParamSpec): string {
-  switch (param.kind) {
-    case 'string':
-      return 'text';
-    case 'integer':
-      return 'a whole number';
-    case 'boolean':
-      return 'true or false';
-    case 'enum':
-      return `a choice (${param.values.join(', ')})`;
     default:
-      return 'another kind';
+      return { ok: false, why: `the field takes ${target.kind === 'array' ? 'a list' : 'an object'}, and a param is one value` };
   }
 }
 
@@ -336,18 +329,6 @@ export function expandMacro(macro: ProjectMacro, params: CallParams = {}, tools:
   return ok({ steps });
 }
 
-/* ------------------------------------------------------------------ *
- * The agent-callable row (extensibility.md §10): `macro.<slug>`, generated through the registry seam
- * ------------------------------------------------------------------ */
-
-import { sha256HexOfText } from '@caotang/skills';
-import { canonicalJson } from '@caotang/ids';
-
-import type { MacroEntry } from './types.js';
-import { toResultSchema } from '@caotang/bus';
-import { param, toJsonSchema } from './schema.js';
-import type { MacroToolName } from './metadata.js';
-
 /**
  * The review pin of a macro: SHA-256 over the canonical JSON of the macro exactly as the project holds it. Any change to any byte —
  * a step, a description, a param's default — is another pin, and the macro is unreviewed again until the writer reads it. Computed
@@ -379,21 +360,13 @@ const MACRO_RESULT = param.object('What the macro’s run did.', {
 export function macroEntry(macro: ProjectMacro): MacroEntry | undefined {
   const checked = checkMacro(macro);
   if (!checked.ok) return undefined;
-  const name = `macro.${macro.slug}` as MacroToolName;
+  const description = `${macro.description.trim()} — the macro “${macro.name}”: its steps run as one plan, preflighted and undoable together.`;
   return {
     kind: 'macro',
     macro,
     pin: macroPin(macro),
     meta: {
-      name,
-      risk: checked.value.risk,
-      undoable: checked.value.risk !== 'read',
-      response_token_cap: MACRO_RESULT_CAP,
-      descriptionVersion: 1,
-      description: `${macro.description.trim()} — the macro “${macro.name}”: its steps run as one plan, preflighted and undoable together.`,
-      surface: 'extension',
-      load: 'deferred',
-      keywords: ['macro', macro.name, ...macro.slug.split('-')],
+      ...toolRow(`macro.${macro.slug}` as MacroToolName, checked.value.risk, MACRO_RESULT_CAP, description, { keywords: ['macro', macro.name, ...macro.slug.split('-')] }),
       targets: 'project',
     },
     params: macro.params,

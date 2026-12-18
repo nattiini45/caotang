@@ -19,9 +19,8 @@ import { globMatches } from './rules.js';
 import { projectScanInput } from './scan-worker.js';
 import { countIn, excludedBy, heldFile } from './tools/coherence.js';
 import type { CallParams } from './types.js';
-import { isRecord } from './util.js';
+import { isRecord, messageOf } from './util.js';
 
-export type { HookCheck, HookEvent, HookMatcher } from '@caotang/bus';
 /** A hook as the project stores it (`agent.hooks`). */
 export type HookSpec = ProjectHook;
 
@@ -559,7 +558,7 @@ export function createHookRunner(source: HookSource, deps: HookDeps): HookRunner
           decision = failure === undefined ? { action: 'allow' } : decisionOf(spec, input, failure);
         }
       } catch (thrown) {
-        failed = thrown instanceof Error ? thrown.message : String(thrown);
+        failed = messageOf(thrown);
         const reason = `The hook could not run (${failed}), so the step was not checked.`;
         decision = spec.failClosed === true && ['tool.before', 'turn.submit', 'export.before'].includes(input.event) ? { action: 'block', reason } : { action: 'warn', reason };
       }
@@ -624,13 +623,15 @@ export function hookLabel(name: string): string {
   return out.trim().slice(0, 60);
 }
 
+/** A run that blocked its call. */
+export type BlockedRun = HookRun & { readonly decision: Extract<HookDecision, { readonly action: 'block' }> };
+
 /** The first block among the runs, if any. */
-export function blockOf(runs: readonly HookRun[]): (HookRun & { readonly decision: { readonly action: 'block'; readonly reason: string } }) | undefined {
-  for (const run of runs) if (run.decision.action === 'block') return run as HookRun & { readonly decision: { readonly action: 'block'; readonly reason: string } };
-  return undefined;
+export function blockOf(runs: readonly HookRun[]): BlockedRun | undefined {
+  return runs.find((run): run is BlockedRun => run.decision.action === 'block');
 }
 
 /** The words of a block, as the card and the model read them. */
-export function blockWords(run: HookRun & { readonly decision: { readonly action: 'block'; readonly reason: string } }, tool: string): string {
+export function blockWords(run: BlockedRun, tool: string): string {
   return `The hook ${quote(hookLabel(run.name))} stopped ${tool}: ${run.decision.reason}`;
 }

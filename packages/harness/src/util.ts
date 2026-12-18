@@ -6,9 +6,7 @@
  * is produced.
  */
 
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+export { isRecord, messageOf } from '@caotang/ids';
 
 /** "a string", "an array", "null", "nothing" — the phrase a refusal uses for what it got. */
 export function describe(value: unknown): string {
@@ -33,6 +31,16 @@ export function plural(count: number, noun: string): string {
   if (count === 1) return `1 ${noun}`;
   if (/[^aeiou]y$/.test(noun)) return `${count} ${noun.slice(0, -1)}ies`;
   return `${count} ${noun}s`;
+}
+
+/**
+ * The fields whose value is not `undefined`, in their order: `{ ...defined({ a, b }) }` in place of one
+ * `...(a === undefined ? {} : { a })` spread per optional field.
+ */
+export function defined<T extends object>(fields: T): { [K in keyof T]?: Exclude<T[K], undefined> } {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(fields)) if (value !== undefined) out[key] = value;
+  return out as { [K in keyof T]?: Exclude<T[K], undefined> };
 }
 
 /**

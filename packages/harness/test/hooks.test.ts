@@ -12,6 +12,7 @@ import { createMcpClient, createMockWireFactory, qualifiedNameOf, type McpServer
 import { addDocument, getBody, type ProjectState } from '@caotang/store';
 import { addShotNode, addStoryboardFolder, setNodeKind } from '@caotang/storyboard';
 import { VIDEO_TEMPLATE_IDS, type PromptDraftProposal } from '@caotang/video-prompt-pack';
+import { okValue } from '@caotang/bus/testing';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -64,62 +65,49 @@ function check(check: Extract<ProjectHook['handler'], { kind: 'check' }>['check'
 const input = (over: Partial<HookInput> = {}): HookInput => ({ event: 'tool.before', tool: 'notes.append', params: { doc: 'The Landing', text: 'plain' }, affected: [], ...over });
 
 describe('a pattern is a literal, whole word', () => {
-  it('matches a word at either edge and in the middle, in any case, and counts each occurrence', () => {
-    expect(countWholeWord('Suddenly, the lamp failed. SUDDENLY it was dark; suddenly.', 'suddenly')).toBe(3);
-    expect(countWholeWord('(suddenly)', 'suddenly')).toBe(1);
-    expect(countWholeWord('suddenly', 'Suddenly')).toBe(1);
+  const composed = 'café';
+  const decomposed = 'cafe\u0301';
+
+  it.each([
+    ['a word at either edge and in the middle, in any case, each occurrence counted', 'Suddenly, the lamp failed. SUDDENLY it was dark; suddenly.', 'suddenly', 3],
+    ['a word in brackets', '(suddenly)', 'suddenly', 1],
+    ['a pattern in another case', 'suddenly', 'Suddenly', 1],
+    ['not inside a longer word', 'suddenlyish', 'suddenly', 0],
+    ['not inside a longer word', 'unsuddenly', 'suddenly', 0],
+    ['not inside a longer word', 'suddenly_x', 'suddenly', 0],
+    ['not inside a longer word', 'x1suddenly', 'suddenly', 0],
+    ['not inside a longer word', 'suddenly2', 'suddenly', 0],
+    ['no pattern syntax: a regular expression is only its own characters', 'It was sudden. It was suddenly.', 'sudden(ly)?', 0],
+    ['no pattern syntax: a regular expression is only its own characters', 'The text sudden(ly)? appears.', 'sudden(ly)?', 1],
+    ['no pattern syntax: a regular expression is only its own characters', 'axb a.b', 'a.b', 1],
+    ['no pattern syntax: a regular expression is only its own characters', 'aab', 'a*b', 0],
+    ['no pattern syntax: a regular expression is only its own characters', 'x^y$z', '^y$', 1],
+    ['a phrase as a unit', 'He said, all of a sudden, nothing.', 'all of a sudden', 1],
+    ['a phrase as a unit', 'He said all of a suddenly.', 'all of a sudden', 0],
+    ['a phrase with punctuation at its edges', 'Wait... what?', '...', 1],
+    ['composed and decomposed forms as one', `Un ${decomposed} noir`, composed, 1],
+    ['composed and decomposed forms as one', `Un ${composed} noir`, decomposed, 1],
+    ['case folded on the NFC form', 'L’ÉCOLE', 'école', 1],
+    ['case folded on the NFC form', 'E\u0301COLE', 'école', 1],
+    ['by code point in a script written without spaces', '他突然说话了，突然。', '突然', 2],
+    ['by code point in a script written without spaces', '彼は突然来た', '突然', 1],
+    ['by code point in a script written without spaces', 'ฉันกินข้าว', 'กิน', 1],
+    ['Latin beside Han is two words', '用AI写', 'AI', 1],
+    ['Latin beside Han is two words', '用AIs写', 'AI', 0],
+    ['an astral Han character is one code point', '字\u{20000}字', '\u{20000}', 1],
+    ['half of an astral character is nothing', '\u{20000}', '\ude00', 0],
+    ['Greek as the words it is', 'Ξαφνικά έγινε σκοτάδι', 'ΞΑΦΝΙΚΆ', 1],
+    ['Cyrillic as the words it is', 'Вдруг стало темно', 'вдруг', 1],
+    ['Cyrillic as the words it is', 'Вдругой', 'вдруг', 0],
+    ['Arabic as the words it is', 'فجأة حدث', 'فجأة', 1],
+    ['nothing for an empty text', '', 'x', 0],
+    ['nothing for an empty pattern', 'x', '', 0],
+  ])('matches %s: %j holds %j %i times', (_why, text, needle, count) => {
+    expect(countWholeWord(text, needle)).toBe(count);
   });
 
-  it('does not match inside a longer word', () => {
-    for (const text of ['suddenlyish', 'unsuddenly', 'suddenly_x', 'x1suddenly', 'suddenly2']) expect(countWholeWord(text, 'suddenly'), text).toBe(0);
-  });
-
-  it('has no pattern syntax: a regular expression is only its own characters', () => {
-    expect(countWholeWord('It was sudden. It was suddenly.', 'sudden(ly)?')).toBe(0);
-    expect(countWholeWord('The text sudden(ly)? appears.', 'sudden(ly)?')).toBe(1);
-    expect(countWholeWord('axb a.b', 'a.b')).toBe(1);
-    expect(countWholeWord('aab', 'a*b')).toBe(0);
-    expect(countWholeWord('x^y$z', '^y$')).toBe(1);
-  });
-
-  it('reads a phrase as a unit, and a phrase with punctuation at its edges', () => {
-    expect(countWholeWord('He said, all of a sudden, nothing.', 'all of a sudden')).toBe(1);
-    expect(countWholeWord('He said all of a suddenly.', 'all of a sudden')).toBe(0);
-    expect(countWholeWord('Wait... what?', '...')).toBe(1);
-  });
-
-  it('treats composed and decomposed forms as one, and folds case on the NFC form', () => {
-    const composed = 'café';
-    const decomposed = 'café';
-    expect(countWholeWord(`Un ${decomposed} noir`, composed)).toBe(1);
-    expect(countWholeWord(`Un ${composed} noir`, decomposed)).toBe(1);
-    expect(countWholeWord('L’ÉCOLE', 'école')).toBe(1);
-    expect(countWholeWord('ÉCOLE', 'école')).toBe(1);
-    expect(foldText('É')).toBe('é');
-  });
-
-  it('matches by code point in scripts written without spaces, where there is no boundary to look for', () => {
-    expect(countWholeWord('他突然说话了，突然。', '突然')).toBe(2);
-    expect(countWholeWord('彼は突然来た', '突然')).toBe(1);
-    expect(countWholeWord('ฉันกินข้าว', 'กิน')).toBe(1);
-    // Latin beside Han is two words.
-    expect(countWholeWord('用AI写', 'AI')).toBe(1);
-    expect(countWholeWord('用AIs写', 'AI')).toBe(0);
-    // An astral Han character is one code point, and half of it is nothing.
-    expect(countWholeWord('字\u{20000}字', '\u{20000}')).toBe(1);
-    expect(countWholeWord('\u{20000}', '\ude00')).toBe(0);
-  });
-
-  it('reads Greek, Cyrillic and Arabic as the words they are', () => {
-    expect(countWholeWord('Ξαφνικά έγινε σκοτάδι', 'ΞΑΦΝΙΚΆ')).toBe(1);
-    expect(countWholeWord('Вдруг стало темно', 'вдруг')).toBe(1);
-    expect(countWholeWord('Вдругой', 'вдруг')).toBe(0);
-    expect(countWholeWord('فجأة حدث', 'فجأة')).toBe(1);
-  });
-
-  it('finds nothing for an empty text or an empty pattern', () => {
-    expect(countWholeWord('', 'x')).toBe(0);
-    expect(countWholeWord('x', '')).toBe(0);
+  it('folds case on the NFC form', () => {
+    expect(foldText('E\u0301')).toBe('é');
   });
 
   it('stays fast on the worst text for a scan: a long run of near matches', () => {
@@ -694,18 +682,16 @@ describe('through the harness', () => {
 
     it('keeps a warning on the step, and the step stays ready', () => {
       const harness = makeHarness({ hooks: [sudden({ onBlock: 'warn' })] });
-      const checked = harness.previewPlan(plan('Suddenly.'));
-      if (!checked.ok) throw new Error('refused');
-      expect(checked.value.ok).toBe(true);
-      expect(checked.value.steps[0]?.status).toBe('ready');
-      expect(checked.value.steps[0]?.hooks?.map((r) => r.decision.action)).toEqual(['warn']);
+      const checked = okValue(harness.previewPlan(plan('Suddenly.')));
+      expect(checked.ok).toBe(true);
+      expect(checked.steps[0]?.status).toBe('ready');
+      expect(checked.steps[0]?.hooks?.map((r) => r.decision.action)).toEqual(['warn']);
     });
 
     it('says nothing of a step the hooks pass', () => {
       const harness = makeHarness({ hooks: [sudden()] });
-      const checked = harness.previewPlan(plan('The lamp failed.'));
-      if (!checked.ok) throw new Error('refused');
-      expect(checked.value.steps[0]).not.toHaveProperty('hooks');
+      const checked = okValue(harness.previewPlan(plan('The lamp failed.')));
+      expect(checked.steps[0]).not.toHaveProperty('hooks');
     });
 
     it('records one report row for the same hook saying the same thing about the same step, however often the card is checked', () => {
@@ -717,9 +703,8 @@ describe('through the harness', () => {
     it('checks the project as it stands when the plan runs: a change between the card and the run is the run-time block', () => {
       const state = makeState();
       const harness = makeHarness({ hooks: [check({ kind: 'status', allowed: ['draft'] }, { name: 'Drafts only', onBlock: 'block', matcher: { tools: ['notes.append'] } })] }, state);
-      const card = harness.previewPlan(plan('A note.'), { turnId: 't7' });
-      if (!card.ok) throw new Error('refused');
-      expect(card.value.ok).toBe(true);
+      const card = okValue(harness.previewPlan(plan('A note.'), { turnId: 't7' }));
+      expect(card.ok).toBe(true);
       // The writer marks the scene final while the card is open.
       const node = state.manifest.tree.find((n) => n.id === LANDING);
       if (node === undefined) throw new Error('fixture');
@@ -822,9 +807,8 @@ describe('through the harness', () => {
         const error = refusalOf(run(harness, name, { hookId: 'h_0000000001' }));
         expect(error.code).toBe('not-found');
         expect(error.message).toContain('hooks are set in Settings › Hooks');
-        const planned = harness.previewPlan({ steps: [{ tool: name, params: {}, expect: 'a hook' }] });
-        if (!planned.ok) throw new Error('malformed');
-        expect(planned.value.steps[0]).toMatchObject({ status: 'refused', error: { message: expect.stringContaining('hooks are set in Settings › Hooks') } });
+        const planned = okValue(harness.previewPlan({ steps: [{ tool: name, params: {}, expect: 'a hook' }] }));
+        expect(planned.steps[0]).toMatchObject({ status: 'refused', error: { message: expect.stringContaining('hooks are set in Settings › Hooks') } });
       }
     });
 
@@ -1111,10 +1095,9 @@ describe('the draft a model stages for a shot tool', () => {
     const project = sceneState();
     const harness = harnessFor(project, [closed('shots.derive')]);
     const before = snapshotOf(project);
-    const card = harness.previewPlan({ steps: [{ tool: 'shots.derive', params: { doc: SCENE }, expect: 'the scene has shots' }] }, { from: 0, proposals: [derived] });
-    if (!card.ok) throw new Error('refused');
-    expect(card.value.steps[0]).toMatchObject({ status: 'refused' });
-    expect(codeOf(card.value.steps[0]?.error as CommandError)).toBe('hook_blocked');
+    const card = okValue(harness.previewPlan({ steps: [{ tool: 'shots.derive', params: { doc: SCENE }, expect: 'the scene has shots' }] }, { from: 0, proposals: [derived] }));
+    expect(card.steps[0]).toMatchObject({ status: 'refused' });
+    expect(codeOf(card.steps[0]?.error as CommandError)).toBe('hook_blocked');
     const outcome = harness.call({ name: 'shots.derive', callId: 'derive-hook-1', params: { doc: SCENE }, proposal: derived }, { turnId: 'derive-hook', permission: { confirmed: true } });
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) expect(codeOf(outcome.error)).toBe('hook_blocked');
@@ -1126,10 +1109,9 @@ describe('the draft a model stages for a shot tool', () => {
     const harness = harnessFor(project, [closed('prompt.draft')]);
     const before = snapshotOf(project);
     const params = { shots: [SHOT], vendor: VENDOR };
-    const card = harness.previewPlan({ steps: [{ tool: 'prompt.draft', params, expect: 'the shot has its prompt' }] }, { from: 0, proposals: [prompt] });
-    if (!card.ok) throw new Error('refused');
-    expect(card.value.steps[0]).toMatchObject({ status: 'refused' });
-    expect(codeOf(card.value.steps[0]?.error as CommandError)).toBe('hook_blocked');
+    const card = okValue(harness.previewPlan({ steps: [{ tool: 'prompt.draft', params, expect: 'the shot has its prompt' }] }, { from: 0, proposals: [prompt] }));
+    expect(card.steps[0]).toMatchObject({ status: 'refused' });
+    expect(codeOf(card.steps[0]?.error as CommandError)).toBe('hook_blocked');
     const outcome = harness.call({ name: 'prompt.draft', callId: 'draft-hook-1', params, proposal: prompt }, { turnId: 'draft-hook', permission: { confirmed: true } });
     expect(outcome.ok).toBe(false);
     if (!outcome.ok) expect(codeOf(outcome.error)).toBe('hook_blocked');
