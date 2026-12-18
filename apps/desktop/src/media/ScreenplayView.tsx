@@ -5,9 +5,8 @@
  * the editor uses (editor-engine §9), so an edit here is an ordinary `doc.write`.
  */
 
-import { formatterLocale } from '../i18n/format-locale.js';
 import { accessibleText } from '../i18n/accessible-text.js';
-import { isolate, listFormat } from '@caotang/i18n';
+import { isolate } from '@caotang/i18n';
 import { plural, select, t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
 import { useLingui } from '@lingui/react';
@@ -21,17 +20,19 @@ import type { RevealRequest } from '../components/EditorPane.js';
 import { radioStep } from '../components/radio-keys.js';
 import { DocumentModes } from '../components/DocumentModes.js';
 import { Menu, useReport, useSession, type MenuAnchor } from '../components/shared.js';
-import { LINE_ELEMENT_TYPES, type LineConversion, type LineElementType, type LocatedElement } from './engines.js';
+import { LINE_ELEMENT_TYPES, type LineConversion, type LineElementType } from './engines.js';
 import { useCodexEntries } from './hooks.js';
-import { printedOf, saveLineOf, screenplayModelOf, sceneOffset, unwrittenFlushOf, type DialogueBlock, type ScreenplayUnit } from './screenplay-model.js';
+import { saveLineOf, screenplayModelOf, sceneOffset, unwrittenFlushOf } from './screenplay-model.js';
 import { documentSaveState } from '../app/save-conflict.js';
-import { deriveIntentOf, shotsFolderOf } from './storyboard-model.js';
+import { shotsFolderOf } from './storyboard-model.js';
 import { useMediaDocument } from './document-session.js';
 import { SourceField } from './SourceField.js';
 import { fountainSegments } from './source-decor.js';
 import { cueCompletion, cueNames, enterAfterCue, enterOnEmptyDialogue, type KeyEdit } from './screenplay-keys.js';
 import { OpenOnDesktop, useNarrow } from '../components/narrow.js';
 import { ScreenplayPreview } from './ScreenplayPreview.js';
+import { ScreenplaySide } from './screenplay/ScreenplaySide.js';
+import { TitlePage, UnitView, keyOf } from './screenplay/ScreenplayReading.js';
 import {
   SOURCE_ROUTES,
   chordAria,
@@ -404,87 +405,13 @@ export function ScreenplayView({ session, node, reveal = null, onRevealHandled =
           )}
         </div>
 
-        <aside className="sp-side" aria-label={t`Scene navigator and checks`}>
-          <dl className="sp-readout">
-            <div>
-              <dt><Trans>Pages</Trans></dt>
-              <dd>{readout.pages}</dd>
-            </div>
-            <div>
-              <dt><Trans>Scene headings</Trans></dt>
-              <dd>{readout.scenes}</dd>
-            </div>
-            <div>
-              <dt><Trans>Characters cued</Trans></dt>
-              <dd>{readout.characters}</dd>
-            </div>
-          </dl>
-
-          <section className="inspector-section">
-            <h3 className="field-label"><Trans>Scenes in this document</Trans></h3>
-            {model.scenes.length === 0 ? (
-              <p className="muted"><Trans>No scene heading yet. A heading starts with INT. or EXT.</Trans></p>
-            ) : (
-              <ol className="sp-scenes">
-                {model.scenes.map((scene) => (
-                  <li key={scene.index}>
-                    <button type="button" className="sp-scene-link" onClick={() => jumpToScene(scene.index)}>
-                      {scene.heading}
-                      {scene.sceneNumber === null ? null : <span className="sp-scene-number"> #{scene.sceneNumber}</span>}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-
-          <section className="inspector-section">
-            <h3 className="field-label"><Trans>Characters</Trans></h3>
-            {model.cues.length === 0 ? (
-              <p className="muted"><Trans>No character is cued yet.</Trans></p>
-            ) : (
-              <ul className="keyword-list" aria-label={t`Characters cued in this scene`}>
-                {model.cues.map((name) => (
-                  <li key={name} className="chip chip-label">
-                    {name}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {model.spellingGroups.map((group) => (
-              <p key={group.key} className="field-note">
-                {t`${{ names: listFormat(formatterLocale()).format(group.spellings.map((spelling) => `“${isolate(spelling)}”`)) }} are cued as one character. Use one spelling.`}
-              </p>
-            ))}
-          </section>
-
-          {/* The shots of this scene. Derive makes its storyboard folder, so it is offered only while the scene has none (storyboard.md §2.1). */}
-          {shotsFolder !== undefined ? (
-            <section className="inspector-section" aria-label={t`Shots of this scene`}>
-              <h3 className="field-label"><Trans>Shots</Trans></h3>
-              <p className="muted">{t`Its shots are in “${{ title: isolate(shotsFolder.title) }}”.`}</p>
-            </section>
-          ) : onAgentIntent === undefined ? null : (
-            <section className="inspector-section" aria-label={t`Shots of this scene`}>
-              <h3 className="field-label"><Trans>Shots</Trans></h3>
-              <p className="muted"><Trans>The agent can draft this scene’s shots from its script. They land in a new storyboard named for the scene.</Trans></p>
-              <button type="button" className="button" onClick={() => onAgentIntent(deriveIntentOf(node))}>
-                <Trans>Derive shots from this scene</Trans>
-              </button>
-            </section>
-          )}
-
-          {model.notices.length === 0 ? null : (
-            <section className="inspector-section">
-              <h3 className="field-label"><Trans>The reader kept these as written</Trans></h3>
-              <ul className="findings">
-                {model.notices.map((notice) => (
-                  <li key={notice}>{notice}</li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </aside>
+        <ScreenplaySide
+          model={model}
+          node={node}
+          shotsFolder={shotsFolder}
+          onAgentIntent={onAgentIntent}
+          onJumpToScene={jumpToScene}
+        />
       </div>
 
       <footer className="editor-status" aria-label={t`Scene status`}>
@@ -524,68 +451,3 @@ function pagesLabel(pages: number): string {
   return plural(pages, { one: '# page', other: '# pages' });
 }
 
-function keyOf(unit: ScreenplayUnit): string {
-  if (unit.kind === 'element') return `e${unit.element.range.from}`;
-  if (unit.kind === 'block') return `b${unit.block.cue.range.from}`;
-  return `d${unit.left.cue.range.from}`;
-}
-
-function TitlePage({ entries }: { readonly entries: Readonly<Record<string, string>> }): ReactNode {
-  return (
-    <header className="sp-title-page">
-      {Object.entries(entries).map(([key, value]) => (
-        <p key={key}>
-          <span className="sp-title-key">{key}</span> {value}
-        </p>
-      ))}
-    </header>
-  );
-}
-
-function UnitView({ unit }: { readonly unit: ScreenplayUnit }): ReactNode {
-  if (unit.kind === 'block') return <BlockView block={unit.block} />;
-  if (unit.kind === 'dual') {
-    return (
-      <div className="sp-dual">
-        <BlockView block={unit.left} />
-        <BlockView block={unit.right} />
-      </div>
-    );
-  }
-  return <ElementView element={unit.element} />;
-}
-
-function BlockView({ block }: { readonly block: DialogueBlock }): ReactNode {
-  return (
-    <div className="sp-block">
-      <p className="sp-character">{printedOf(block.cue)}</p>
-      {block.lines.map((line) => (
-        <LineView key={line.range.from} line={line} />
-      ))}
-    </div>
-  );
-}
-
-function LineView({ line }: { readonly line: LocatedElement }): ReactNode {
-  if (line.type === 'parenthetical') return <p className="sp-parenthetical">{printedOf(line)}</p>;
-  return <p className="sp-dialogue">{printedOf(line)}</p>;
-}
-
-/** One element that stands alone. Each type has its own class, so the styling is the classification (screenplay.md §3). */
-function ElementView({ element }: { readonly element: LocatedElement }): ReactNode {
-  useLingui();
-  switch (element.type) {
-    case 'scene_heading':
-      return <h3 className="sp-scene">{printedOf(element)}</h3>;
-    case 'transition':
-      return <p className="sp-transition">{printedOf(element)}</p>;
-    case 'centered':
-      return <p className="sp-centered">{printedOf(element)}</p>;
-    case 'page_break':
-      return <hr className="sp-break" aria-label={t`Page break`} />;
-    case 'section':
-      return <p className="sp-section">{printedOf(element)}</p>;
-    default:
-      return <p className="sp-action">{printedOf(element)}</p>;
-  }
-}

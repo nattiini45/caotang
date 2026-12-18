@@ -600,7 +600,7 @@ msgid "(none)"
 msgstr "(keine)"
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 msgid "(once)"
 msgstr "(einmal)"
 
@@ -1052,7 +1052,7 @@ msgid "{count, plural, one {# Scrivener text document} other {# Scrivener text d
 msgstr "{count, plural, one {# Scrivener-Textdokument} other {# Scrivener-Textdokumente}}"
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "{count, plural, one {# segment is untimed and is left out of the total.} other {# segments are untimed and are left out of the total.}}"
 msgstr "{count, plural, one {# Segment hat keine Zeitangabe und bleibt außerhalb der Gesamtdauer.} other {# Segmente haben keine Zeitangabe und bleiben außerhalb der Gesamtdauer.}}"
 
@@ -2191,7 +2191,7 @@ msgid "{named, plural, one {# chapter title came from the book’s contents} oth
 msgstr "{named, plural, one {# Kapiteltitel kam aus dem Inhaltsverzeichnis des Buchs} other {# Kapiteltitel kamen aus dem Inhaltsverzeichnis des Buchs}}"
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 msgid "{names} are cued as one character. Use one spelling."
 msgstr "{names} werden als eine Figur angesetzt. Verwenden Sie eine einzige Schreibweise."
 
@@ -3153,7 +3153,7 @@ msgid "{weekday}, your locale’s first day"
 msgstr "{weekday}, der erste Tag Ihres Gebietsschemas"
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 msgid "{where} · no divert or choice reaches it"
 msgstr "{where} · keine Umleitung und keine Wahl erreicht es"
 
@@ -5098,7 +5098,7 @@ msgid "Aspect ratio"
 msgstr "Seitenverhältnis"
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "at"
 msgstr "bei"
 
@@ -6175,17 +6175,17 @@ msgstr "Figuren"
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/components/InspectorGoals.tsx
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 msgid "Characters"
 msgstr "Figuren"
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 msgid "Characters cued"
 msgstr "Figuren-Cues"
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 msgid "Characters cued in this scene"
 msgstr "Figuren-Cues in dieser Szene"
 
@@ -6288,7 +6288,7 @@ msgstr "Wahlmöglichkeit"
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #: apps/desktop/src/components/InspectorDialogue.tsx
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 msgid "Choices"
 msgstr "Auswahl"
 
@@ -7127,7 +7127,7 @@ msgid "Coverage removed."
 msgstr "Abdeckung entfernt."
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "Covered by"
 msgstr "Abgedeckt von"
 
@@ -7206,7 +7206,7 @@ msgid "Cue"
 msgstr "Cue"
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "cue duration"
 msgstr "Cue-Dauer"
 
@@ -7221,7 +7221,7 @@ msgid "Cue matches no codex entry"
 msgstr "Cue passt zu keinem Kodexeintrag"
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "cue offset"
 msgstr "Cue-Offset"
 
@@ -7564,7 +7564,7 @@ msgid "Derive shots from “{title}”"
 msgstr "Einstellungen aus „{title}“ ableiten"
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 msgid "Derive shots from this scene"
 msgstr "Einstellungen aus dieser Szene ableiten"
 
@@ -7832,7 +7832,7 @@ msgid "Dismissed as: {reason}"
 msgstr "Zurückgewiesen als: {reason}"
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 msgid "Diverts to {targets}."
 msgstr "Verzweigt zu {targets}."
 
@@ -8099,7 +8099,7 @@ msgid "Drop to add these pictures to the project."
 msgstr "Legen Sie hier ab, um diese Bilder zum Projekt hinzuzufügen."
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "duration"
 msgstr "Dauer"
 
@@ -8538,7 +8538,7 @@ msgid "Esc"
 msgstr "Esc"
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "estimated"
 msgstr "geschätzt"
 
@@ -8674,7 +8674,7 @@ msgid "Expected to appear"
 msgstr "Soll erscheinen"
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 msgid "Expected: {expected}."
 msgstr "Erwartet: {expected}."
 
@@ -9275,7 +9275,7 @@ msgid "Footnotes, comments and deletions with no place in the text ({count}) are
 msgstr "Fußnoten, Kommentare und Löschungen ohne Platz im Text ({count}) werden unter „Nicht verknüpfte Anmerkungen“ in den Notizen von „{title}“ aufbewahrt."
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "for"
 msgstr "für"
 
@@ -10746,7 +10746,7 @@ msgid "Its reading order holds no text."
 msgstr "Seine Lesereihenfolge enthält keinen Text."
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 msgid "Its shots are in “{title}”."
 msgstr "Ihre Einstellungen sind in „{title}“."
 
@@ -10960,7 +10960,7 @@ msgid "Kind {number}"
 msgstr "Art {number}"
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 msgid "Knot"
 msgstr "Knoten"
 
@@ -11253,7 +11253,7 @@ msgid "line {line}"
 msgstr "Zeile {line}"
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 #: apps/desktop/src/media/LineEditor.tsx
 msgid "Line {line}"
 msgstr "Zeile {line}"
@@ -11275,7 +11275,7 @@ msgid "line {number} of the take's settings is not \"key: value\""
 msgstr "Zeile {number} der Einstellungen des Takes ist nicht \"key: value\""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "line duration"
 msgstr "Zeilendauer"
 
@@ -11489,7 +11489,7 @@ msgstr "„{query}“ wird im Kodex nachgeschlagen"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #: apps/desktop/src/app/findings-model.ts
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 msgid "Loose end"
 msgstr "Offener Faden"
 
@@ -12067,7 +12067,7 @@ msgstr "Namen"
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #: apps/desktop/src/media/LineEditor.tsx
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "Narration"
 msgstr "Erzählung"
 
@@ -12396,7 +12396,7 @@ msgid "No chapters were found, so the text is one chapter. Choose a rule under C
 msgstr "Es wurden keine Kapitel gefunden, daher ist der Text ein Kapitel. Wählen Sie unter „Kapitel bei“ eine Regel, um ihn aufzuteilen."
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 msgid "No character is cued yet."
 msgstr "Es ist noch keine Figur angesetzt."
 
@@ -12568,7 +12568,7 @@ msgid "No line needed an id."
 msgstr "Keine Zeile brauchte eine ID."
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "No lines yet."
 msgstr "Noch keine Zeilen."
 
@@ -12766,7 +12766,7 @@ msgid "No saved review yet"
 msgstr "Noch keine gespeicherte Prüfung"
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 msgid "No scene heading yet. A heading starts with INT. or EXT."
 msgstr "Noch keine Szenenüberschrift. Eine Überschrift beginnt mit INT. oder EXT."
 
@@ -12842,7 +12842,7 @@ msgid "No spend recorded."
 msgstr "Kein Verbrauch erfasst."
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 msgid "No spoken line in this node."
 msgstr "Keine gesprochene Zeile in diesem Knoten."
 
@@ -12912,7 +12912,7 @@ msgid "No writing is recorded yet."
 msgstr "Es ist noch kein Schreiben protokolliert."
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 msgid "Node {name}"
 msgstr "Knoten {name}"
 
@@ -13661,7 +13661,7 @@ msgid "Opened in the editor"
 msgstr "Im Editor geöffnet"
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "Opening"
 msgstr "Eröffnung"
 
@@ -13826,7 +13826,7 @@ msgstr "Seitenumbruch"
 #. Screenplay element chords. Interpolated values: label is a modifier key combination; last is the number of the last element.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/media/element-menu.ts
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplayReading.tsx
 msgid "Page break"
 msgstr "Seitenumbruch"
 
@@ -13844,6 +13844,7 @@ msgstr "Seitenlayout-Vorlage"
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 #: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Pages"
 msgstr "Seiten"
@@ -16693,7 +16694,7 @@ msgid "Scene heading"
 msgstr "Szenenüberschrift"
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 msgid "Scene headings"
 msgstr "Szenenüberschriften"
 
@@ -16710,7 +16711,7 @@ msgid "Scene info"
 msgstr "Szeneninfo"
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 msgid "Scene navigator and checks"
 msgstr "Szenennavigator und Prüfungen"
 
@@ -16730,7 +16731,7 @@ msgid "Scenes at"
 msgstr "Szenen bei"
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 msgid "Scenes in this document"
 msgstr "Szenen in diesem Dokument"
 
@@ -16958,12 +16959,12 @@ msgid "See findings"
 msgstr "Feststellungen anzeigen"
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "segment duration"
 msgstr "Segmentdauer"
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "segment start"
 msgstr "Segmentbeginn"
 
@@ -17225,7 +17226,7 @@ msgstr "Kürzen Sie die Datei oder erhöhen Sie das Limit in Einstellungen › K
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/prompt-pack-model.ts
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 #: apps/desktop/src/media/shot-board/ShotEditor.tsx
 msgid "Shot {number}"
 msgstr "Einstellung {number}"
@@ -17274,7 +17275,7 @@ msgstr "Einstellung ohne Dauer"
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 msgid "Shots"
 msgstr "Einstellungen"
 
@@ -17294,7 +17295,7 @@ msgstr "Einstellungen in {title}"
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 msgid "Shots of this scene"
 msgstr "Einstellungen dieser Szene"
 
@@ -17777,7 +17778,7 @@ msgid "SRT cue coordinates left out: a script has no screen position. First: {sa
 msgstr "SRT-Cue-Koordinaten außen vor: ein Skript hat keine Bildschirmposition. Zuerst: {sample}"
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "start"
 msgstr "Beginn"
 
@@ -17966,7 +17967,7 @@ msgid "Steps: {steps}; active time: {active} ms."
 msgstr "Schritte: {steps}; aktive Zeit: {active} ms."
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 msgid "Stitch"
 msgstr "Zusammenfügen"
 
@@ -18683,7 +18684,7 @@ msgid "the agent"
 msgstr "Der Agent"
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 msgid "The agent can draft this scene’s shots from its script. They land in a new storyboard named for the scene."
 msgstr "Der Agent kann die Einstellungen dieser Szene aus ihrem Skript entwerfen. Sie landen in einem neuen Storyboard, das nach der Szene benannt ist."
 
@@ -19398,7 +19399,7 @@ msgid "The first {limit} are kept; the rest are listed here: {rest}"
 msgstr "Die ersten {limit} bleiben erhalten; die übrigen werden hier aufgelistet: {rest}"
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 msgid "The first lines of the container."
 msgstr "Die ersten Zeilen des Containers."
 
@@ -20220,7 +20221,7 @@ msgstr "Die Leseregeln haben sich während dieses Scans geändert. Starte den Sc
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 #: apps/desktop/src/media/ScriptView.tsx
 msgid "The reader kept these as written"
 msgstr "Die Verarbeitung hat diese Angaben unverändert übernommen"
@@ -22060,7 +22061,7 @@ msgstr "Tool-Aufruf: {callId}"
 #. Ink diagnostics. Interpolated values: line is a line number; message is the engine's own message.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #: apps/desktop/src/media/dialogue-model.ts
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 msgid "Top of the body"
 msgstr "Beginn des Textkörpers"
 
@@ -22280,7 +22281,7 @@ msgid "under {amount}"
 msgstr "unter {amount}"
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "under the speech"
 msgstr "unter dem gesprochenen Text"
 
@@ -22390,7 +22391,7 @@ msgstr "Unbekannte Erzählperspektive"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #: apps/desktop/src/app/findings-model.ts
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 msgid "Unknown speaker"
 msgstr "Unbekannter Sprecher"
 
@@ -22430,7 +22431,7 @@ msgid "Unreachable knot"
 msgstr "Unerreichbarer Knoten"
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 msgid "Unreached"
 msgstr "Nicht erreicht"
 
@@ -22465,7 +22466,7 @@ msgid "Unsupported images were left out; only PNG, JPEG and WebP import."
 msgstr "Nicht unterstützte Bilder wurden ausgelassen; nur PNG, JPEG und WebP werden importiert."
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/script/ScriptReading.tsx
 msgid "Untimed"
 msgstr "Ohne Zeitangabe"
 
@@ -23079,7 +23080,7 @@ msgid "When"
 msgstr "Wann"
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
 msgid "when {condition}"
 msgstr "wenn {condition}"
 
