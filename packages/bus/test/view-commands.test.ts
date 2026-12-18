@@ -1,12 +1,6 @@
 /**
- * The two binder/corkboard view commands — `view.setExpanded` and
- * `view.setCorkboardScope`, the binder's expansion overrides and the corkboard's
- * container.
- *
- * They follow the three original view commands' rules exactly: shape-only
- * validation, `mutates: 'view'`, no undo, an activity-log row with no `affected`
- * list, and nothing persisted. These tests pin those rules for the two new names
- * one by one, so a regression in either is named by the test that fails.
+ * The two binder/corkboard view commands — `view.setExpanded` and `view.setCorkboardScope`, the binder's expansion overrides and the
+ * corkboard's container.
  */
 
 import { describe, expect, it } from 'vitest';
@@ -19,7 +13,7 @@ import {
   type CommandName,
   type ViewState,
 } from '../src/index.js';
-import { createTestBus, refusalOf } from '../src/testing.js';
+import { createTestBus, okValue, refusalOf } from '../src/testing.js';
 import { CHAPTER_ONE, MANUSCRIPT, THE_LANDING, UNKNOWN_ID, makeSnapshot } from './fixtures.js';
 
 /** A bus over the shipped pieces, with the view state held where the test can read it. */
@@ -33,46 +27,80 @@ function validate(name: CommandName, params: unknown) {
   return registration.value.descriptor.validate(params, makeSnapshot());
 }
 
-describe('view.setExpanded — the binder’s expansion override', () => {
-  it('is declared as a view command, granted as a read, and never undo-registered', () => {
-    const { descriptor } = COMMAND_REGISTRY['view.setExpanded'];
+/** What a refusal must say: `message` and `hint` are substrings. */
+interface Expected {
+  readonly code?: string;
+  readonly message?: string;
+  readonly hint?: string;
+  readonly target?: string;
+}
+
+describe('the two view commands', () => {
+  const NAMES = ['view.setExpanded', 'view.setCorkboardScope'] as const;
+
+  it.each(NAMES)('%s is declared as a view command, granted as a read, and never undo-registered', (name) => {
+    const { descriptor } = COMMAND_REGISTRY[name];
     expect(descriptor.mutates).toBe('view');
     expect(descriptor.agentRisk).toBe('read');
     expect(descriptor.undo).toBe('none');
   });
 
+  it.each<[string, CommandName, unknown, Expected]>([
+    [
+      'refuses a non-boolean expanded and says what it wanted',
+      'view.setExpanded',
+      { nodeId: CHAPTER_ONE, expanded: 'yes' },
+      { code: 'invalid-params', message: 'params.expanded must be a boolean', target: 'expanded' },
+    ],
+    [
+      'refuses a missing expanded, not a silent false',
+      'view.setExpanded',
+      { nodeId: CHAPTER_ONE },
+      { code: 'invalid-params', message: 'params.expanded must be a boolean' },
+    ],
+    [
+      'refuses a blank node id with a hint, never a silent expansion of nothing',
+      'view.setExpanded',
+      { nodeId: '   ', expanded: true },
+      { code: 'invalid-params', message: 'must not be blank', hint: 'folder to expand or collapse' },
+    ],
+    [
+      'refuses a key it does not declare and names the accepted set',
+      'view.setExpanded',
+      { nodeId: CHAPTER_ONE, expanded: true, order: 3 },
+      { code: 'invalid-params', message: '"order"', hint: 'accepts only: nodeId, expanded' },
+    ],
+    [
+      'refuses a blank string, which names nothing',
+      'view.setCorkboardScope',
+      { nodeId: '' },
+      { message: 'must not be blank', hint: 'or null to show the manuscript' },
+    ],
+    [
+      'refuses a missing nodeId rather than reading absence as null',
+      'view.setCorkboardScope',
+      {},
+      { code: 'invalid-params', message: 'params.nodeId must be a string' },
+    ],
+    ['refuses a number, and names the key', 'view.setCorkboardScope', { nodeId: 3 }, { code: 'invalid-params', target: 'nodeId' }],
+    [
+      'refuses a key it does not declare',
+      'view.setCorkboardScope',
+      { nodeId: null, expanded: true },
+      { message: '"expanded"', hint: 'accepts only: nodeId' },
+    ],
+  ])('%s (%s)', (_, name, params, expected) => {
+    const error = refusalOf(validate(name, params));
+    if (expected.code !== undefined) expect(error.code).toBe(expected.code);
+    if (expected.message !== undefined) expect(error.message).toContain(expected.message);
+    if (expected.hint !== undefined) expect(error.correctiveHint).toContain(expected.hint);
+    if (expected.target !== undefined) expect(error.target).toBe(expected.target);
+  });
+});
+
+describe('view.setExpanded — the binder’s expansion override', () => {
   it('validates a folder id and a boolean, and nothing else', () => {
-    const ok = validate('view.setExpanded', { nodeId: CHAPTER_ONE, expanded: false });
-    expect(ok.ok).toBe(true);
-    if (!ok.ok) return;
-    expect(ok.value).toEqual({ nodeId: CHAPTER_ONE, expanded: false });
-  });
-
-  it('refuses a non-boolean expanded and says what it wanted', () => {
-    const error = refusalOf(validate('view.setExpanded', { nodeId: CHAPTER_ONE, expanded: 'yes' }));
-    expect(error.code).toBe('invalid-params');
-    expect(error.message).toContain('params.expanded must be a boolean');
-    expect(error.target).toBe('expanded');
-  });
-
-  it('refuses a missing expanded, not a silent false', () => {
-    const error = refusalOf(validate('view.setExpanded', { nodeId: CHAPTER_ONE }));
-    expect(error.code).toBe('invalid-params');
-    expect(error.message).toContain('params.expanded must be a boolean');
-  });
-
-  it('refuses a blank node id with a hint, never a silent expansion of nothing', () => {
-    const error = refusalOf(validate('view.setExpanded', { nodeId: '   ', expanded: true }));
-    expect(error.code).toBe('invalid-params');
-    expect(error.message).toContain('must not be blank');
-    expect(error.correctiveHint).toContain('folder to expand or collapse');
-  });
-
-  it('refuses a key it does not declare and names the accepted set', () => {
-    const error = refusalOf(validate('view.setExpanded', { nodeId: CHAPTER_ONE, expanded: true, order: 3 }));
-    expect(error.code).toBe('invalid-params');
-    expect(error.message).toContain('"order"');
-    expect(error.correctiveHint).toContain('accepts only: nodeId, expanded');
+    expect(okValue(validate('view.setExpanded', { nodeId: CHAPTER_ONE, expanded: false }))).toEqual({ nodeId: CHAPTER_ONE, expanded: false });
   });
 
   it('does not check that the folder exists — a stale id is a stale flag, not a refusal', () => {
@@ -101,55 +129,14 @@ describe('view.setExpanded — the binder’s expansion override', () => {
   });
 
   it('an agent may issue it, because it is a read', () => {
-    const h = bus();
-    const result = h.send('view.setExpanded', { nodeId: CHAPTER_ONE, expanded: true }, { issuedBy: 'agent', turnId: 't1' });
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.value.grant.risk).toBe('read');
+    const result = bus().send('view.setExpanded', { nodeId: CHAPTER_ONE, expanded: true }, { issuedBy: 'agent', turnId: 't1' });
+    expect(okValue(result).grant.risk).toBe('read');
   });
 });
 
 describe('view.setCorkboardScope — the container the corkboard shows', () => {
-  it('is declared as a view command, granted as a read, and never undo-registered', () => {
-    const { descriptor } = COMMAND_REGISTRY['view.setCorkboardScope'];
-    expect(descriptor.mutates).toBe('view');
-    expect(descriptor.agentRisk).toBe('read');
-    expect(descriptor.undo).toBe('none');
-  });
-
-  it('accepts a container id, and null as the manuscript default', () => {
-    expect(validate('view.setCorkboardScope', { nodeId: CHAPTER_ONE })).toEqual({
-      ok: true,
-      value: { nodeId: CHAPTER_ONE },
-    });
-    expect(validate('view.setCorkboardScope', { nodeId: null })).toEqual({
-      ok: true,
-      value: { nodeId: null },
-    });
-  });
-
-  it('refuses a blank string, which names nothing', () => {
-    const error = refusalOf(validate('view.setCorkboardScope', { nodeId: '' }));
-    expect(error.message).toContain('must not be blank');
-    expect(error.correctiveHint).toContain('or null to show the manuscript');
-  });
-
-  it('refuses a missing nodeId rather than reading absence as null', () => {
-    const error = refusalOf(validate('view.setCorkboardScope', {}));
-    expect(error.code).toBe('invalid-params');
-    expect(error.message).toContain('params.nodeId must be a string');
-  });
-
-  it('refuses a number, and names the key', () => {
-    const error = refusalOf(validate('view.setCorkboardScope', { nodeId: 3 }));
-    expect(error.code).toBe('invalid-params');
-    expect(error.target).toBe('nodeId');
-  });
-
-  it('refuses a key it does not declare', () => {
-    const error = refusalOf(validate('view.setCorkboardScope', { nodeId: null, expanded: true }));
-    expect(error.message).toContain('"expanded"');
-    expect(error.correctiveHint).toContain('accepts only: nodeId');
+  it.each([CHAPTER_ONE, null])('accepts the container %s, null being the manuscript default', (nodeId) => {
+    expect(validate('view.setCorkboardScope', { nodeId })).toEqual({ ok: true, value: { nodeId } });
   });
 
   it('sets the scope, clears it on null, and logs a digest with no affected list', () => {

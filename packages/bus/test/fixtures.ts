@@ -1,12 +1,6 @@
 /**
- * A [command-bus.md §9](docs/architecture/command-bus.md) snapshot to validate
- * against — the shape of the real one, from project-format §2's worked example
- * (`docs/architecture/project-format.md` §2) so the fixtures are not invented.
- *
- * `ValidationSnapshot` is the bus's own read-view, declared in `src/command.ts`
- * because the dependency runs store → bus. `ProjectState` satisfies it
- * structurally; that assignability is pinned on the store's side in
- * `packages/store/test/bus-snapshot.test.ts`.
+ * A [command-bus.md §9](docs/architecture/command-bus.md) snapshot to validate against — the shape of the real one, from project-format
+ * §2's worked example (`docs/architecture/project-format.md` §2) so the fixtures are not invented.
  */
 
 import type { ValidationAgentFiles, ValidationCoherence, ValidationNode, ValidationSnapshot } from '../src/index.js';

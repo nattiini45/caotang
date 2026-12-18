@@ -45,13 +45,11 @@ export type {
   ExportCompileParams,
   ExportCompileSelectionParams,
   MetaPatch,
-  SceneStyle,
   NotesAppendParams,
   NotesSetParams,
   Postcondition,
   ProjectDeleteNodeParams,
   ProjectRestoreRunParams,
-  UndoKind,
   UndoPayload,
   UndoScope,
   ValidationAgentFiles,
@@ -271,6 +269,7 @@ export {
 export type { ResolvedRegistration } from './registry.js';
 export {
   COMMAND_REGISTRY,
+  DECLARED_PARAMS,
   buildRegistry,
   isCommandName,
   lookupCommand,
@@ -296,8 +295,7 @@ export {
   viewSetScrollApply,
   viewSetSelectionApply,
 } from './view.js';
-export { DECLARED_PARAMS, VARIOUS_PARAM_NAMES } from './params.js';
-export { HINT_READ_TREE } from './params.js';
+export { HINT_READ_TREE, VARIOUS_PARAM_NAMES } from './params.js';
 // The saved-filter and project-goal params, named by the store and the harness's tool descriptors.
 export type {
   BinderDeleteFilterParams,
@@ -312,10 +310,7 @@ export type {
   ProjectSaveGoalParams,
   SavedFilterParams,
 } from './descriptors-furniture.js';
-// The criterion-key list the furniture commands refuse a key outside of. The store's loader reads the same list to drop an
-// unknown criterion key from a saved filter on load (binder-filters §4), so the two halves never keep two records of it.
-// The name limit is exported for the same reason: the loader drops a saved filter whose name the bus would refuse — and the
-// rule itself, `filterNameFits`, so the loader counts a name exactly as the bus counts it.
+// The criterion-key list the furniture commands refuse a key outside of.
 export { CRITERIA_KEYS, FILTER_NAME_MAX, filterNameFits } from './descriptors-furniture.js';
 // The limits and value lists the harness's filter and goal tools declare their params from, so a tool never keeps a copy.
 export {
