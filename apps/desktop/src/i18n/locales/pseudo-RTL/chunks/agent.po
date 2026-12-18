@@ -43,7 +43,7 @@ msgid "(unchanged)"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "{calls, plural, one {# model call · about {prompt} tokens in, {completion} out} other {# model calls · about {prompt} tokens in, {completion} out}}"
 msgstr ""
 
@@ -53,12 +53,12 @@ msgid "{change}: from {from} to {to}"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "{count, plural, one {# finding} other {# findings}}"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "{count, plural, one {Plan only: # step not run} other {Plan only: # steps not run}}"
 msgstr ""
 
@@ -68,12 +68,12 @@ msgid "{count, plural, one {Plan, # step} other {Plan, # steps}}"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "{count} calls · done"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "{count} calls · running"
 msgstr ""
 
@@ -88,7 +88,7 @@ msgid "{done} of {total} jobs finished. What they wrote waits in the Review Inbo
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "{dropped, plural, one {# context item left out} other {# context items left out}}"
 msgstr ""
 
@@ -103,12 +103,12 @@ msgid "{field}: {to}"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore.ts
 msgid "{later, plural, one {Restored to before that turn. # later change was taken back with it.} other {Restored to before that turn. # later changes were taken back with it.}}"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/use-panel-restore.ts
 msgid "{message} The conversation was not rewound."
 msgstr ""
 
@@ -128,7 +128,7 @@ msgid "{pageCount, plural, one {# page} other {# pages}} in {requestCount, plura
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/use-panel-restore.ts
 msgid "{restored} The conversation was rewound too."
 msgstr ""
 
@@ -163,7 +163,7 @@ msgid "{total, plural, one {# timeline change, shown before approval} other {# t
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-list.tsx
 msgid "{turnCount, plural, one {Rewound - not sent to the model (# turn)} other {Rewound - not sent to the model (# turns)}}"
 msgstr ""
 
@@ -239,12 +239,12 @@ msgid "A goal or turn is active. Wait for it to finish."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/ask-back.tsx
 msgid "A hook stopped the step"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/ask-back.tsx
 msgid "A larger budget does not enlarge this model’s window. Choose a model with a larger window in Settings › Providers, compact the earlier Chat conversation, or start a new session. Send your request again when ready."
 msgstr ""
 
@@ -259,7 +259,7 @@ msgid "A note while a card waits"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/use-panel-drafts.ts
 msgid "A passage is at most {chars} characters. Select a shorter passage."
 msgstr ""
 
@@ -309,12 +309,11 @@ msgid "About {cost} for the whole plan, at this profile’s prices."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "About {cost} for this turn, using recorded call costs."
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/mode-labels.ts
 msgid "Accept edits"
 msgstr ""
 
@@ -344,6 +343,7 @@ msgstr ""
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/agent/panel-header.tsx
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "Agent"
 msgstr ""
@@ -385,7 +385,7 @@ msgid "Another turn started. Open the restore confirmation again."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Answered"
 msgstr ""
 
@@ -395,7 +395,7 @@ msgid "App settings are unavailable. The folder copy was not enabled."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Applied"
 msgstr ""
 
@@ -445,19 +445,18 @@ msgid "Approved pages become searchable text on the picture records, with no new
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/command-note.tsx
 msgid "Argument"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/step-row.tsx
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Arguments"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/mode-labels.ts
 msgid "Ask"
 msgstr ""
 
@@ -482,7 +481,7 @@ msgid "At most {calls} model calls per run. A lower limit in Settings still appl
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/use-panel-drafts.ts
 msgid "At most {count} passages can be attached to one request. Remove one before attaching another."
 msgstr ""
 
@@ -511,8 +510,7 @@ msgstr ""
 msgid "Attached to <0/>"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/mode-labels.ts
 msgid "Auto"
 msgstr ""
 
@@ -522,7 +520,7 @@ msgid "Auto is turned off in Settings › Agent."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Auto-approved"
 msgstr ""
 
@@ -559,7 +557,7 @@ msgid "block {block}"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Brief"
 msgstr ""
 
@@ -573,7 +571,7 @@ msgid "Cancel"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Cancelled"
 msgstr ""
 
@@ -606,12 +604,12 @@ msgid "Changes to <0/>"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/ask-back.tsx
 msgid "characters {from}–{to}, {similarity}% alike"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Checkpoint · restore to before this turn"
 msgstr ""
 
@@ -647,13 +645,13 @@ msgid "Close"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/panel-header.tsx
 msgctxt "agent window"
 msgid "Close"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/panel-header.tsx
 msgid "Close the agent ({shortcut}). A running turn keeps working."
 msgstr ""
 
@@ -688,7 +686,7 @@ msgid "Comic script change"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/command-note.tsx
 msgid "Command result"
 msgstr ""
 
@@ -698,7 +696,7 @@ msgid "Commands that start or restore a turn run between turns. Wait for this on
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/ask-back.tsx
 msgid "Compact Chat conversation"
 msgstr ""
 
@@ -714,7 +712,7 @@ msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/ask-back.tsx
 msgid "Compact makes a separate Background request within your current limits. It does not retry the stopped request or change the manuscript."
 msgstr ""
 
@@ -754,7 +752,7 @@ msgid "Continues"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Conversation compaction"
 msgstr ""
 
@@ -808,6 +806,7 @@ msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
+#: apps/desktop/src/components/agent/command-note.tsx
 #: apps/desktop/src/components/AgentPanel.tsx
 msgid "Dismiss"
 msgstr ""
@@ -815,7 +814,7 @@ msgstr ""
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
 #: apps/desktop/src/components/agent/plan/step-row.tsx
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Done"
 msgstr ""
 
@@ -881,7 +880,7 @@ msgid "Each job runs in turn, unattended. Cards it would write are staged for yo
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Earlier conversation summarised. Read or edit the summary above."
 msgstr ""
 
@@ -922,7 +921,7 @@ msgid "External resources for the next request"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Failed"
 msgstr ""
 
@@ -937,7 +936,7 @@ msgid "Field"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Findings"
 msgstr ""
 
@@ -972,12 +971,12 @@ msgid "For the next request"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Fork from here"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "From an earlier visit"
 msgstr ""
 
@@ -992,7 +991,7 @@ msgid "Goal runs need Web Locks to prevent two tabs from running the same goal."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/panel-header.tsx
 msgid "Hide the agent"
 msgstr ""
 
@@ -1013,7 +1012,7 @@ msgid "Interrupted agent runs could not be checked: {reason}"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore-dialog.tsx
 msgid "It also takes back these later changes, oldest first:"
 msgstr ""
 
@@ -1038,7 +1037,7 @@ msgid "Keep waiting"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Keeps the conversation; the agent is told the changes are gone."
 msgstr ""
 
@@ -1048,7 +1047,7 @@ msgid "Language hint: {language}."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore-dialog.tsx
 msgid "Later changes"
 msgstr ""
 
@@ -1114,8 +1113,8 @@ msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Plan card cautions. Interpolated values: sources are untrusted source names, step is a step number, title and path name a quoted document, hits are flagged excerpts, name is a hook name.
+#: apps/desktop/src/components/agent/panel-header.tsx
 #: apps/desktop/src/components/agent/plan/previews/timeline-preview.tsx
-#: apps/desktop/src/components/AgentPanel.tsx
 msgid "Mode"
 msgstr ""
 
@@ -1186,7 +1185,7 @@ msgid "Nearest match in the current text:"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/ask-back.tsx
 msgid "Needs your input"
 msgstr ""
 
@@ -1206,7 +1205,7 @@ msgid "New session"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/ask-back.tsx
 msgid "Next steps"
 msgstr ""
 
@@ -1238,7 +1237,7 @@ msgid "No project folder is attached. Save or open this project in its folder fi
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/panel-header.tsx
 msgid "No provider"
 msgstr ""
 
@@ -1253,7 +1252,7 @@ msgid "No readable documents are in this review's scope. Widen the scope, or che
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/command-note.tsx
 msgid "No request was sent to work this out."
 msgstr ""
 
@@ -1323,7 +1322,7 @@ msgid "Note, read at the next step:"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Notes"
 msgstr ""
 
@@ -1338,7 +1337,7 @@ msgid "Notes this step writes"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Notes you sent during this turn"
 msgstr ""
 
@@ -1353,7 +1352,7 @@ msgid "Occurrences of the quoted passage"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Older tool results cleared to fit the model window"
 msgstr ""
 
@@ -1373,7 +1372,7 @@ msgid "Only a saved, settled turn can be forked."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/ask-back.tsx
 msgid "Open provider settings"
 msgstr ""
 
@@ -1472,8 +1471,7 @@ msgstr ""
 msgid "Place in the binder"
 msgstr ""
 
-#. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/mode-labels.ts
 msgid "Plan only"
 msgstr ""
 
@@ -1488,7 +1486,7 @@ msgid "Plan only mode does not run reviews. Switch to Ask, then queue the review
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Plan, not run"
 msgstr ""
 
@@ -1498,12 +1496,12 @@ msgid "Point of view"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Progress of {name}"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Project first; the conversation is rewound only if that works."
 msgstr ""
 
@@ -1522,7 +1520,7 @@ msgid "Provider setup"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/panel-header.tsx
 msgid "Provider: {provider}"
 msgstr ""
 
@@ -1560,7 +1558,7 @@ msgid "Queued. {count} {waiting, plural, one {message} other {messages}} waiting
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Ran on <0/>"
 msgstr ""
 
@@ -1570,7 +1568,7 @@ msgid "Read and approve this skill in Skills, then send the command again."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/command-note.tsx
 msgid "Read the messages in full before sending them. Nothing has been sent."
 msgstr ""
 
@@ -1637,7 +1635,7 @@ msgid "Replaces"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Report"
 msgstr ""
 
@@ -1647,88 +1645,89 @@ msgid "Resource not attached"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore-dialog.tsx
 msgid "Restore"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore-dialog.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Restore both"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore-dialog.tsx
 msgid "Restore only this step (keep your later edits)"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore-dialog.tsx
 msgid "Restore only this turn (keep your later edits)"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Restore project to before this step"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Restore project to before this turn"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore-dialog.tsx
 msgid "Restore the project and rewind the conversation?"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore-dialog.tsx
 msgid "Restore to before this step?"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Restore to before this turn"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore-dialog.tsx
 msgid "Restore to before this turn?"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore-dialog.tsx
 msgid "Restore would also take back these later changes, oldest first:"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Restored from step {step}: the steps before it are still in the project."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore.ts
 msgid "Restored to before {what}. Your {kept, plural, one {# later change was} other {# later changes were}} kept."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore.ts
 msgid "Restored to before that step."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore.ts
 msgid "Restored to before that step. {later, plural, one {# later change was} other {# later changes were}} taken back with it."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore.ts
 msgid "Restored to before that turn."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Result"
 msgstr ""
 
@@ -1761,12 +1760,12 @@ msgid "Reviewed"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Rewind conversation to before this turn"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Rewind options for step {step}"
 msgstr ""
 
@@ -1776,7 +1775,7 @@ msgid "Rewound the conversation to before that turn. The project was not changed
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-list.tsx
 msgid "Rewound turns"
 msgstr ""
 
@@ -1796,7 +1795,7 @@ msgid "Run /context again to retry. No request was sent."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/command-note.tsx
 msgid "Run command"
 msgstr ""
 
@@ -1827,7 +1826,7 @@ msgid "Run the selected connected-server prompt."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Running"
 msgstr ""
 
@@ -1892,7 +1891,7 @@ msgid "Send"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/command-note.tsx
 msgid "Send these messages"
 msgstr ""
 
@@ -1967,7 +1966,7 @@ msgid "Spent: {tokens} tokens · ${cost}"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/ask-back.tsx
 msgid "Start a new session"
 msgstr ""
 
@@ -1982,12 +1981,12 @@ msgid "Starting…"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Starts a new conversation through this turn. The manuscript stays as it is now."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Starts from: <0/>"
 msgstr ""
 
@@ -2017,7 +2016,7 @@ msgid "Steps"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/panel-header.tsx
 msgid "Stop"
 msgstr ""
 
@@ -2032,17 +2031,17 @@ msgid "Stop the run"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/panel-header.tsx
 msgid "Stop the turn ({shortcut} with the Intent box empty)"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/panel-header.tsx
 msgid "Stop the whole goal ({shortcut} with the Intent box empty)"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Stopped by you"
 msgstr ""
 
@@ -2062,7 +2061,7 @@ msgid "Stopping the turn."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/panel-header.tsx
 msgid "Stopping…"
 msgstr ""
 
@@ -2082,7 +2081,7 @@ msgid "Summary changed locally. No provider call was made."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Switch to Ask and run this plan"
 msgstr ""
 
@@ -2097,7 +2096,7 @@ msgid "Synopses this step writes"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Taken back"
 msgstr ""
 
@@ -2107,7 +2106,7 @@ msgid "Taken off <0/>"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Takes back this step and the ones after it. The steps before it stay."
 msgstr ""
 
@@ -2185,7 +2184,7 @@ msgid "That session is no longer available."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore.ts
 msgid "that step"
 msgstr ""
 
@@ -2195,7 +2194,7 @@ msgid "That task is no longer ready to review."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore.ts
 msgid "that turn"
 msgstr ""
 
@@ -2219,12 +2218,12 @@ msgid "The agent could not be started."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "The agent forgets this turn and the ones after it. The project is not changed."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "The agent gave no notes."
 msgstr ""
 
@@ -2264,7 +2263,7 @@ msgid "The agent is working on another turn. Start the goal when it has finished
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore-dialog.tsx
 msgid "The agent then forgets this turn and the ones after it."
 msgstr ""
 
@@ -2294,7 +2293,7 @@ msgid "The call allowance could not be saved, so no model request was sent. Try 
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "The call records remain. The model can call the tools again if it needs their results."
 msgstr ""
 
@@ -2304,7 +2303,7 @@ msgid "The card cannot be approved until this step is checked again"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/ask-back.tsx
 msgid "The change did not check out"
 msgstr ""
 
@@ -2324,7 +2323,7 @@ msgid "The context preview could not load."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/use-panel-context.ts
 msgid "The context preview could not load. Edit the request to try again."
 msgstr ""
 
@@ -2600,7 +2599,7 @@ msgid "The run log export is ready."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/ask-back.tsx
 msgid "The run reached a limit"
 msgstr ""
 
@@ -2625,12 +2624,12 @@ msgid "The selected route is no longer configured"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/ask-back.tsx
 msgid "The selected text could not be found"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "The server says: "
 msgstr ""
 
@@ -2665,7 +2664,7 @@ msgid "The task's allowance could not be kept, so it stays offered when it is du
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/ask-back.tsx
 msgid "The text changed under this draft"
 msgstr ""
 
@@ -2680,7 +2679,7 @@ msgid "These checks use your Background provider. They can send text from this s
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Thinking"
 msgstr ""
 
@@ -2740,7 +2739,7 @@ msgid "This draft was written against text that has since changed, so it does no
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/command-note.tsx
 msgid "This is the active turn’s request. No additional request was sent."
 msgstr ""
 
@@ -2772,27 +2771,27 @@ msgstr ""
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
 #. Interpolated values: calls, count, error, focus, mode, readError, reason, waiting
 #: apps/desktop/src/app/agent-turns.ts
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "This plan used skill instructions or outside text. Switch to Ask and start the original command or request again so its restrictions and warnings are kept."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/ask-back.tsx
 msgid "This request needs about {promptTokens} prompt tokens plus {reserveTokens} reserved tokens. The model window is {windowTokens} tokens. No request was sent."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "This restore point was kept for the tab it was made in."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore-dialog.tsx
 msgid "This restores the project to its state before this step of the turn. The steps after it, and your edits since then, are included in the restore. The steps before it stay."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore-dialog.tsx
 msgid "This restores the project to its state before this turn. Your edits since then are included in the restore."
 msgstr ""
 
@@ -2863,12 +2862,12 @@ msgid "Timeline changes this step makes"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Tool calls"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Transcript ({count})"
 msgstr ""
 
@@ -2887,17 +2886,17 @@ msgid "Try again"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Turn actions"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "Turn actions for “{intent}”"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-list.tsx
 msgid "Turns"
 msgstr ""
 
@@ -2907,12 +2906,12 @@ msgid "Unavailable context"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Usage by profile, model and role"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "Usage was not recorded for this earlier turn."
 msgstr ""
 
@@ -2933,7 +2932,7 @@ msgid "Wait for the resource to finish reading, then send the request again."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Waiting for approval"
 msgstr ""
 
@@ -2955,12 +2954,12 @@ msgid "Warning"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/use-panel-drafts.ts
 msgid "What does this passage say, and what supports it? Cite the original passages."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-summary.tsx
 msgid "What the prompt left out"
 msgstr ""
 
@@ -2990,12 +2989,12 @@ msgid "Which passage does the citation mean? Choosing one keeps it as the citati
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Why it did not finish"
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/status-cards.tsx
 msgid "Why it did not run"
 msgstr ""
 
@@ -3025,7 +3024,7 @@ msgid "Write at least one job, one per line."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/turn-block.tsx
 msgid "You added:"
 msgstr ""
 
@@ -3050,7 +3049,7 @@ msgid "Your approval is being processed."
 msgstr ""
 
 #. Agent panel copy. Interpolated values: message and restored are restore outcome sentences, step is a step or tool name, name is a context label or tool name, id is a context ref id.
-#: apps/desktop/src/components/AgentPanel.tsx
+#: apps/desktop/src/components/agent/restore-dialog.tsx
 msgid "Your later changes are in other parts of the project, so this can be taken back on its own and they stay. Restore takes them back too."
 msgstr ""
 
