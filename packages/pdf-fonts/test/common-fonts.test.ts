@@ -4,8 +4,6 @@
  * that a common font draws every character it holds as the full font does, and which loader a document reads.
  */
 
-import { createHash } from 'node:crypto';
-import { readFileSync, statSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Font } from '@pdf-lib/fontkit';
 import { cjkCommonCovers, cjkLoaderFor, emojiCommonCovers, emojiLoaderFor } from '../src/common.js';
@@ -14,23 +12,17 @@ import { NOTO_CJK_COMMON_CODE_POINTS, NOTO_EMOJI_COMMON_CODE_POINTS } from '../s
 import { CJK_COMMON_FONT_FILE, CJK_FONT_FILE, EMOJI_COMMON_FONT_FILE, EMOJI_FONT_FILE } from '../src/font-files.js';
 import { loaderFor, withCommon, type FontLoader } from '../src/font-bytes.js';
 import { loadFont } from '../src/fontkit.js';
-import { hanGlyph, type HanLanguageTag } from '../src/han-locale.js';
 import { cjkCommonFontCandidates, emojiCommonFontCandidates, loadCjkFontInNode, loadEmojiFontInNode } from '../src/node-loader.js';
-
-const VENDOR = new URL('../../../vendor/', import.meta.url);
+import { HAN_FORMS, differingHanGlyphs, pinnedSha256, same, sha256, vendorFile, vendorSize } from './vendor.js';
 
 /** The budgets build.py enforces: 2 MB and 300 kB, of 1,024 bytes. */
 const CJK_BUDGET = 2 * 1024 * 1024;
 const EMOJI_BUDGET = 300 * 1024;
 
-const read = (path: string): Buffer => readFileSync(new URL(path, VENDOR));
-const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
-
 /** The code points a charset file declares (vendor/noto-sans-cjk/common-charset.txt: hexadecimal code points and ranges). */
 function declaredCharset(): number[] {
   const found: number[] = [];
-  for (const line of read('noto-sans-cjk/common-charset.txt').toString('utf8').split(/\r?\n/)) {
+  for (const line of vendorFile('noto-sans-cjk/common-charset.txt').toString('utf8').split(/\r?\n/)) {
     if (line.startsWith('#')) continue;
     for (const token of line.split(' ').filter((part) => part !== '')) {
       const [low = '', high = low] = token.split('-');
@@ -42,7 +34,7 @@ function declaredCharset(): number[] {
 
 /** The emoji a list declares (vendor/noto-emoji/common-emoji.txt: one a line, as hexadecimal code points). */
 function declaredEmoji(): string[] {
-  return read('noto-emoji/common-emoji.txt')
+  return vendorFile('noto-emoji/common-emoji.txt')
     .toString('utf8')
     .split(/\r?\n/)
     .filter((line) => line !== '' && !line.startsWith('#'))
@@ -54,16 +46,12 @@ describe('the common font files', () => {
     ['noto-sans-cjk', CJK_COMMON_FONT_FILE, CJK_BUDGET, CJK_FONT_FILE],
     ['noto-emoji', EMOJI_COMMON_FONT_FILE, EMOJI_BUDGET, EMOJI_FONT_FILE],
   ])('%s/%s is the file its SHA256SUMS pins, within its budget, and smaller than the full font', (directory, file, budget, full) => {
-    const sums = read(`${directory}/SHA256SUMS`).toString('utf8');
-    const digest = sums
-      .split(/\r?\n/)
-      .map((line) => line.split(/\s+/))
-      .find((parts) => parts[1] === file)?.[0];
+    const digest = pinnedSha256(directory, file);
     expect(digest).toMatch(/^[0-9a-f]{64}$/);
-    expect(sha256(read(`${directory}/${file}`))).toBe(digest);
-    const size = statSync(new URL(`${directory}/${file}`, VENDOR)).size;
+    expect(sha256(vendorFile(`${directory}/${file}`))).toBe(digest);
+    const size = vendorSize(`${directory}/${file}`);
     expect(size).toBeLessThanOrEqual(budget);
-    expect(size).toBeLessThan(statSync(new URL(`${directory}/${full}`, VENDOR)).size);
+    expect(size).toBeLessThan(vendorSize(`${directory}/${full}`));
   });
 });
 
@@ -99,18 +87,8 @@ describe('the common CJK font', () => {
   });
 
   it('draws each character it holds as the full font does, in the forms of every language', () => {
-    const tags: (HanLanguageTag | undefined)[] = [undefined, 'JAN ', 'KOR ', 'ZHT ', 'ZHH '];
-    let differing = 0;
-    for (const code of common.characterSet) {
-      const ch = String.fromCodePoint(code);
-      const regional = (code >= 0x2e80 && code <= 0x9fff) || (code >= 0x3000 && code <= 0x303f) || code >= 0xff00;
-      for (const tag of regional ? tags : [undefined]) {
-        const a = hanGlyph(common, ch, tag);
-        const b = hanGlyph(full, ch, tag);
-        if (a.advanceWidth !== b.advanceWidth || !same(a.path.toSVG(), b.path.toSVG())) differing += 1;
-      }
-    }
-    expect(differing).toBe(0);
+    const regional = (code: number): boolean => (code >= 0x2e80 && code <= 0x9fff) || (code >= 0x3000 && code <= 0x303f) || code >= 0xff00;
+    expect(differingHanGlyphs(common, full, common.characterSet, (code) => (regional(code) ? HAN_FORMS : [undefined]))).toBe(0);
   }, 120_000);
 
   it('is found by the Node loader in the font package', async () => {

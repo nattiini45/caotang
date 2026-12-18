@@ -66,8 +66,6 @@ export type ShotCommand =
   | { readonly name: 'shot.setMeta'; readonly params: ShotSetMetaParams }
   | { readonly name: 'binder.move'; readonly params: BinderMoveParams };
 
-export type ShotCommandName = ShotCommand['name'];
-
 /** What an apply needs beyond the state. Ids are explicit in every create, so nothing is minted here. */
 export interface ApplyOptions {
   /** Stamps `updatedAt` on a metadata write (binder-filters §2.1). Structure moves never stamp it. */

@@ -9,24 +9,10 @@
  *
  * test/coverage.test.ts reads the font's cmap again and checks the table against it, so a font update without a rerun fails.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
-import fontkit from '@pdf-lib/fontkit';
+import { writeFileSync } from 'node:fs';
+import { fontRanges, literal } from './coverage-tables.mjs';
 
-const font = fontkit.create(readFileSync(new URL('../../../vendor/noto-sans-cjk/NotoSansMonoCJKsc-Regular.woff', import.meta.url)));
-const points = [...font.characterSet].sort((a, b) => a - b);
-const tokens = [];
-let previousEnd = -1;
-for (let i = 0; i < points.length; ) {
-  let j = i;
-  while (j + 1 < points.length && points[j + 1] === points[j] + 1) j++;
-  // Each range is "gap.length" in base 36: the gap from the end of the range before it, and its own length.
-  tokens.push(`${(points[i] - previousEnd - 1).toString(36)}.${(j - i + 1).toString(36)}`);
-  previousEnd = points[j];
-  i = j + 1;
-}
-const body = tokens.join(' ');
-const lines = body.match(/.{1,116}(?: |$)/g).map((line) => `  '${line.trimEnd()} ' +`);
-lines[lines.length - 1] = lines[lines.length - 1].replace(/ ' \+$/, "';");
+const { tokens, count } = fontRanges('../../../vendor/noto-sans-cjk/NotoSansMonoCJKsc-Regular.woff');
 writeFileSync(
   new URL('../src/coverage/noto-cjk-coverage.ts', import.meta.url),
   `/**
@@ -36,10 +22,10 @@ writeFileSync(
  * Each range is "gap.length" in base 36: the gap after the previous range's last code point, and the range's length.
  */
 export const NOTO_CJK_RANGES =
-${lines.join('\n')}
+${literal(tokens.join(' '))}
 
 /** How many code points the font maps. The test checks the table against the font with it. */
-export const NOTO_CJK_CODE_POINTS = ${points.length};
+export const NOTO_CJK_CODE_POINTS = ${count};
 `,
 );
-console.log(`${points.length} code points in ${tokens.length} ranges`);
+console.log(`${count} code points in ${tokens.length} ranges`);

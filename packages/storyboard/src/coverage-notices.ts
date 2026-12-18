@@ -5,6 +5,7 @@
 
 import type { ProjectState } from '@caotang/store';
 
+import { isKnownCoverageKind } from './model.js';
 import { shotFieldOf } from './nodes.js';
 import { shotsInBinderOrder } from './ordering.js';
 import { readShotMeta } from './shot-meta.js';
@@ -21,7 +22,7 @@ export function unrecognisedCoverageOf(state: ProjectState): readonly Unrecognis
   for (const node of shotsInBinderOrder(state)) {
     const seen = new Set<string>();
     for (const coverage of readShotMeta(shotFieldOf(node)).meta.dialogue ?? []) {
-      if (coverage.kind === 'fountain-element' || coverage.kind === 'av-script-line' || seen.has(coverage.kind)) continue;
+      if (isKnownCoverageKind(coverage.kind) || seen.has(coverage.kind)) continue;
       seen.add(coverage.kind);
       found.push({ shotId: node.id, shotTitle: node.title || node.id, kind: coverage.kind });
     }

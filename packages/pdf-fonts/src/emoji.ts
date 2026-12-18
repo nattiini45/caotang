@@ -33,12 +33,8 @@ export function graphemesOf(text: string): string[] {
 
 /** Whether text contains a code point with the pinned Unicode Extended_Pictographic property. */
 export function hasExtendedPictographic(text: string): boolean {
-  for (const character of text) {
-    if (isExtendedPictographic(character.codePointAt(0) ?? 0)) return true;
-  }
-  return false;
+  return [...text].some((character) => isExtendedPictographic(character.codePointAt(0) ?? 0));
 }
-
 
 const ZWJ = 0x200d;
 const VS15 = 0xfe0e;

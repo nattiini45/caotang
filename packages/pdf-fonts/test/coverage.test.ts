@@ -4,7 +4,6 @@
  * list against the one the emoji table was generated from.
  */
 
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Font } from '@pdf-lib/fontkit';
@@ -19,27 +18,21 @@ import {
 } from '../src/coverage/noto-emoji-coverage.js';
 import { NOTO_DEVANAGARI_CODE_POINTS } from '../src/coverage/noto-devanagari-coverage.js';
 import { NOTO_HEBREW_CODE_POINTS } from '../src/coverage/noto-hebrew-coverage.js';
-import { arabicFontMaps, devanagariFontMaps, emojiFontLayoutGlyph, emojiFontMaps, fallbackCovers, hebrewFontMaps } from '../src/coverage.js';
+import { arabicFontMaps, emojiFontLayoutGlyph, emojiFontMaps, fallbackCovers, hebrewFontMaps, indicFontMaps } from '../src/coverage.js';
 import { emojiKey } from '../src/emoji.js';
 import { ARABIC_FONT_FILE, CJK_FONT_FILE, DEVANAGARI_FONT_FILE, EMOJI_FONT_FILE, HEBREW_FONT_FILE } from '../src/font-files.js';
 import { loadFont } from '../src/fontkit.js';
 import { harfbuzzEmoji } from './harfbuzz-reference.js';
 import { loadArabicFontInNode, loadCjkFontInNode, loadDevanagariFontInNode, loadEmojiFontInNode, loadHebrewFontInNode } from '../src/node-loader.js';
+import { pinnedSha256, sha256, vendorFile } from './vendor.js';
 
-const VENDOR = new URL('../../../vendor/', import.meta.url);
 const EMOJI_TEST_PATH = new URL('./fixtures/emoji-test-17.0.txt', import.meta.url);
 const EMOJI_TEST_SHA256 = '1d8a944f88d7952f7ef7c5167fef3c67995bcae24543949710231b03a201acda';
 
 /** The Unicode Emoji version Noto Emoji 3.006 supports (vendor/noto-emoji/README.md). Raise it with the font, never alone. */
 const FONT_EMOJI_VERSION = '17.0';
 
-const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
-
-/** The SHA-256 a vendor package's SHA256SUMS pins for a file. */
-function pinned(directory: string, file: string): string | undefined {
-  const sums = readFileSync(new URL(`${directory}/SHA256SUMS`, VENDOR), 'utf8');
-  return sums.split('\n').map((line) => line.split(/\s+/)).find((parts) => parts[1] === file)?.[0];
-}
+const devanagariFontMaps = (ch: string): boolean => indicFontMaps('devanagari', ch);
 
 describe('the vendored font files', () => {
   it.each([
@@ -49,9 +42,9 @@ describe('the vendored font files', () => {
     ['noto-sans-hebrew', HEBREW_FONT_FILE],
     ['noto-sans-devanagari', DEVANAGARI_FONT_FILE],
   ])('%s/%s is the file its SHA256SUMS pins, byte for byte', (directory, file) => {
-    const digest = pinned(directory, file);
+    const digest = pinnedSha256(directory, file);
     expect(digest).toMatch(/^[0-9a-f]{64}$/);
-    expect(sha256(readFileSync(new URL(`${directory}/${file}`, VENDOR)))).toBe(digest);
+    expect(sha256(vendorFile(`${directory}/${file}`))).toBe(digest);
   });
 
   it('are the only copy of each font in the repository: the screenplay package holds no Noto file', () => {

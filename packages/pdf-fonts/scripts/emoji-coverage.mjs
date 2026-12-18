@@ -24,11 +24,11 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
-import fontkit from '@pdf-lib/fontkit';
 import * as hb from 'harfbuzzjs';
+import { fontRanges, literal } from './coverage-tables.mjs';
 
 const woff = readFileSync(new URL('../../../vendor/noto-emoji/NotoEmoji-Regular.woff', import.meta.url));
-const font = fontkit.create(woff);
+const { font, tokens, count } = fontRanges('../../../vendor/noto-emoji/NotoEmoji-Regular.woff');
 const list = readFileSync(new URL('../test/fixtures/emoji-test-17.0.txt', import.meta.url), 'utf8');
 
 // The same rule as emojiKey.
@@ -113,24 +113,6 @@ for (const line of list.split('\n')) {
 }
 for (const key of sequences) toned.delete(key);
 
-const points = [...font.characterSet].sort((a, b) => a - b);
-const tokens = [];
-let previousEnd = -1;
-for (let i = 0; i < points.length; ) {
-  let j = i;
-  while (j + 1 < points.length && points[j + 1] === points[j] + 1) j++;
-  tokens.push(`${(points[i] - previousEnd - 1).toString(36)}.${(j - i + 1).toString(36)}`);
-  previousEnd = points[j];
-  i = j + 1;
-}
-
-/** A long space-separated table as string literals of about 116 characters, joined with `+`. */
-function literal(body) {
-  const lines = body.match(/.{1,116}(?: |$)/g).map((line) => `  '${line.trimEnd()} ' +`);
-  lines[lines.length - 1] = lines[lines.length - 1].replace(/ ' \+$/, "';");
-  return lines.join('\n');
-}
-
 const seqBody = [...sequences].sort().map(hexes).join(' ');
 const tonedBody = [...toned].sort().map(hexes).join(' ');
 const layoutBody = [...layout.keys()].sort().map((key) => `${hexes(key)}=${layout.get(key).toString(36)}`).join(' ');
@@ -146,7 +128,7 @@ export const NOTO_EMOJI_RANGES =
 ${literal(tokens.join(' '))}
 
 /** How many code points the font maps. */
-export const NOTO_EMOJI_CODE_POINTS = ${points.length};
+export const NOTO_EMOJI_CODE_POINTS = ${count};
 
 /**
  * The sequences the font lays out as one glyph, by key (emoji.ts): space-separated, each one's code points in base 36
@@ -167,4 +149,4 @@ export const NOTO_EMOJI_LAYOUT =
 ${literal(layoutBody)}
 `,
 );
-console.log(`${points.length} code points in ${tokens.length} ranges, ${sequences.size} sequences, ${toned.size} toned keys, ${layout.size} layout keys`);
+console.log(`${count} code points in ${tokens.length} ranges, ${sequences.size} sequences, ${toned.size} toned keys, ${layout.size} layout keys`);

@@ -38,14 +38,9 @@ export const INDIC_SCRIPTS: Readonly<Record<IndicScript, { readonly blocks: Rang
 /** The Indic scripts in the order their fonts are embedded. */
 export const INDIC_SCRIPT_NAMES: readonly IndicScript[] = Object.keys(INDIC_SCRIPTS) as IndicScript[];
 
-/** Devanagari, Devanagari Extended, and the Vedic Extensions that the Devanagari font may map. */
-const DEVANAGARI_BLOCKS = INDIC_SCRIPTS.devanagari.blocks;
-
 /** Any Brahmic script with its own block between Devanagari and Sinhala, and the Devanagari Extended and Vedic blocks. */
 // eslint-disable-next-line no-misleading-character-class -- block ranges: the combining marks at their ends are meant
 const BRAHMIC = /[\u0900-\u0dff\u1cd0-\u1cff\ua8e0-\ua8ff]/;
-// eslint-disable-next-line no-misleading-character-class -- block ranges: the combining marks at their ends are meant
-const DEVANAGARI = /[\u0900-\u097f\u1cd0-\u1cff\ua8e0-\ua8ff]/;
 
 /** Whether a text holds a character of a Brahmic block: the cheap test that decides whether anything here applies. */
 export function hasBrahmic(text: string): boolean {
@@ -55,11 +50,6 @@ export function hasBrahmic(text: string): boolean {
 /** Whether a code point lies in a Brahmic block. */
 export function isBrahmic(code: number): boolean {
   return (code >= 0x0900 && code <= 0x0dff) || (code >= 0x1cd0 && code <= 0x1cff) || (code >= 0xa8e0 && code <= 0xa8ff);
-}
-
-/** Whether a text holds a character of a Devanagari block. */
-export function hasDevanagari(text: string): boolean {
-  return DEVANAGARI.test(text);
 }
 
 /** The Indic script of a code point, or undefined when it lies in no Indic block. */
@@ -74,12 +64,6 @@ export function indicScriptOf(code: number): IndicScript | undefined {
 export function indicFontPrints(ch: string): IndicScript | undefined {
   const script = indicScriptOf(ch.codePointAt(0) ?? 0);
   return script !== undefined && indicFontMaps(script, ch) ? script : undefined;
-}
-
-/** Whether a character lies in a Devanagari block and the font has a glyph for it. */
-export function devanagariFontPrints(ch: string): boolean {
-  const code = ch.codePointAt(0) ?? 0;
-  return inRanges(code, DEVANAGARI_BLOCKS) && indicFontMaps('devanagari', ch);
 }
 
 /** The viramas (halants) of the Brahmic scripts: the sign that joins the consonant before it to the one after. */
@@ -125,14 +109,6 @@ export interface IndicRun {
   readonly text: string;
 }
 
-/** Compatibility alias for the run a compile of Devanagari-only text produced. */
-export type DevanagariRun = IndicRun;
-
-/** Whether a unit is drawn by the Devanagari font: it begins with a character that font prints. */
-export function isDevanagariUnit(unit: string): boolean {
-  return devanagariFontPrints(String.fromCodePoint(unit.codePointAt(0) ?? 0));
-}
-
 /** The Indic script of a unit: it begins with a character that font prints. */
 export function indicUnitScript(unit: string): IndicScript | undefined {
   return indicFontPrints(String.fromCodePoint(unit.codePointAt(0) ?? 0));
@@ -146,24 +122,12 @@ export function indicRuns(units: readonly string[]): IndicRun[] {
   const runs: { kind: 'letters' | 'other'; script?: IndicScript; text: string }[] = [];
   for (const unit of units) {
     const script = indicUnitScript(unit);
+    const kind = script === undefined ? 'other' : 'letters';
     const last = runs[runs.length - 1];
-    if (last !== undefined && last.kind === (script === undefined ? 'other' : 'letters') && last.script === script) {
-      last.text += unit;
-    } else if (script === undefined) {
-      runs.push({ kind: 'other', text: unit });
-    } else {
-      runs.push({ kind: 'letters', script, text: unit });
-    }
+    if (last !== undefined && last.kind === kind && last.script === script) last.text += unit;
+    else runs.push(script === undefined ? { kind, text: unit } : { kind, script, text: unit });
   }
   return runs;
-}
-
-/**
- * Units (clusters) cut into runs: consecutive units the Devanagari font prints are one run, which is the unit that is shaped
- * and whose width is snapped to whole Courier columns. In practice a run is a word.
- */
-export function devanagariRuns(units: readonly string[]): IndicRun[] {
-  return indicRuns(units);
 }
 
 const MARK = /^\p{M}/u;

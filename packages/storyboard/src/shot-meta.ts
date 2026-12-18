@@ -16,6 +16,8 @@
  * next load would have to keep as unknown.
  */
 
+import { isRecord } from '@caotang/ids';
+
 import { ANCHOR_CONTEXT_CHARS, ANCHOR_MAX_EXACT_CHARS } from './anchors.js';
 import { isAssetId } from './ids.js';
 import {
@@ -23,15 +25,13 @@ import {
   SHOT_ENUMS,
   SHOT_ENUM_FIELDS,
   SHOT_META_KEYS,
-  COVERAGE_KINDS,
+  isKnownCoverageKind,
   type DialogueCoverage,
   type ShotEnumField,
   type ShotMeta,
   type TextAnchor,
 } from './model.js';
 import { codePointCount, type StoryboardRefusal } from './result.js';
-
-const KNOWN_COVERAGE_KINDS = new Set<string>(COVERAGE_KINDS);
 
 /** What a load made of one shot's metadata. `meta` is the well-formed part; the rest is kept beside it. */
 export interface ShotMetaRead {
@@ -46,17 +46,12 @@ export interface ShotMetaRead {
   readonly notices: readonly string[];
 }
 
-export function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
+/** Whether a value is an object and not a list: `isRecord` of `@caotang/ids`, under the name this package exports. */
+export const isPlainObject = isRecord;
 
 /** The stored object of a shot node, when it is an object. Absent and malformed are both `undefined`. */
 export function storedOf(raw: unknown): Readonly<Record<string, unknown>> | undefined {
-  return isPlainObject(raw) ? raw : undefined;
-}
-
-function hasOwn(record: object, key: string): boolean {
-  return Object.prototype.hasOwnProperty.call(record, key);
+  return isRecord(raw) ? raw : undefined;
 }
 
 function isOffset(value: unknown): value is number {
@@ -72,13 +67,8 @@ function isEnumValue(field: ShotEnumField, value: unknown): value is string {
 }
 
 function readAnchor(raw: unknown): TextAnchor | undefined {
-  if (!isPlainObject(raw)) return undefined;
-  const from = raw.from;
-  const to = raw.to;
-  const exact = raw.exact;
-  const prefix = raw.prefix;
-  const suffix = raw.suffix;
-  const capturedRevision = raw.capturedRevision;
+  if (!isRecord(raw)) return undefined;
+  const { from, to, exact, prefix, suffix, capturedRevision } = raw;
   if (!isOffset(from) || !isOffset(to) || to <= from) return undefined;
   if (typeof exact !== 'string' || exact.length === 0 || exact.length > ANCHOR_MAX_EXACT_CHARS) return undefined;
   if (typeof prefix !== 'string' || prefix.length > ANCHOR_CONTEXT_CHARS) return undefined;
@@ -87,16 +77,100 @@ function readAnchor(raw: unknown): TextAnchor | undefined {
   return { from, to, exact, prefix, suffix, capturedRevision };
 }
 
-function readCoverage(entry: unknown): { readonly coverage?: DialogueCoverage; readonly kind?: string } {
-  if (!isPlainObject(entry)) return {};
-  const docId = entry.docId;
-  if (typeof docId !== 'string' || docId === '') return {};
+function readCoverage(entry: unknown): DialogueCoverage | undefined {
+  if (!isRecord(entry)) return undefined;
+  const { docId, kind } = entry;
+  if (typeof docId !== 'string' || docId === '' || typeof kind !== 'string' || kind === '') return undefined;
   const anchor = readAnchor(entry.anchor);
-  if (anchor === undefined) return {};
-  if (typeof entry.kind !== 'string' || entry.kind === '') return {};
-  const kind = entry.kind;
-  return { coverage: { kind: kind as DialogueCoverage['kind'], docId, anchor }, kind };
+  return anchor === undefined ? undefined : { kind, docId, anchor };
 }
+
+/** What the reader of one field writes into: the well-formed part, the kept unknown values and the notices. */
+interface ReadInto {
+  readonly meta: Record<string, unknown>;
+  readonly unknownValues: Record<string, unknown>;
+  readonly notices: string[];
+}
+
+type FieldReader = (value: unknown, into: ReadInto) => void;
+
+const enumReader =
+  (field: ShotEnumField): FieldReader =>
+  (value, { meta, unknownValues, notices }) => {
+    if (isEnumValue(field, value)) {
+      meta[field] = value;
+    } else {
+      unknownValues[field] = value;
+      notices.push(`${field} "${String(value)}" is not in the v1 list; kept, and shown as an unknown value`);
+    }
+  };
+
+const textReader =
+  (key: 'imageAlt' | 'lens'): FieldReader =>
+  (value, { meta, notices }) => {
+    if (typeof value === 'string') meta[key] = value;
+    else notices.push(`${key} is not text; dropped`);
+  };
+
+function readAction(value: unknown, { meta, notices }: ReadInto): void {
+  if (typeof value !== 'string') {
+    notices.push('action is not text; dropped');
+    return;
+  }
+  meta.action = value;
+  const length = codePointCount(value);
+  if (length > ACTION_MAX_CHARS) {
+    notices.push(`action is ${length} characters, over the ${ACTION_MAX_CHARS} limit; kept as written, to be shortened before the next edit`);
+  }
+}
+
+function readDialogue(value: unknown, { meta, notices }: ReadInto): void {
+  if (!Array.isArray(value)) {
+    notices.push('dialogue is not a list; dropped');
+    return;
+  }
+  const kept: DialogueCoverage[] = [];
+  value.forEach((entry: unknown, index) => {
+    const coverage = readCoverage(entry);
+    if (coverage === undefined) notices.push(`dialogue entry ${index + 1} is malformed; dropped`);
+    else {
+      kept.push(coverage);
+      if (!isKnownCoverageKind(coverage.kind)) notices.push(`dialogue entry ${index + 1} has unrecognised kind "${coverage.kind}"; kept`);
+    }
+  });
+  meta.dialogue = kept;
+}
+
+/** How a load reads each field the schema defines. Any other key is an unknown field. */
+const FIELD_READERS = new Map<string, FieldReader>([
+  ...SHOT_ENUM_FIELDS.map((field): [string, FieldReader] => [field, enumReader(field)]),
+  [
+    'image',
+    (value, { meta, notices }) => {
+      if (isAssetId(value)) meta.image = value;
+      else notices.push('image is not an asset id; the reference was dropped (images are held by id, inside the project folder)');
+    },
+  ],
+  ['imageAlt', textReader('imageAlt')],
+  ['lens', textReader('lens')],
+  ['action', readAction],
+  ['dialogue', readDialogue],
+  [
+    'durationSec',
+    (value, { meta, notices }) => {
+      if (isDuration(value)) meta.durationSec = value;
+      else notices.push('durationSec is not a finite number of seconds at least zero; dropped, so the shot is left out of animatic totals');
+    },
+  ],
+  [
+    'vendorRefs',
+    // Carried verbatim: the video prompt pack types these, and this module must not drop them.
+    (value, { meta, notices }) => {
+      if (Array.isArray(value)) meta.vendorRefs = value;
+      else notices.push('vendorRefs is not a list; dropped');
+    },
+  ],
+]);
 
 /**
  * Reads one shot's stored metadata. `undefined` and `null` read as an empty shot, which is a
@@ -104,7 +178,7 @@ function readCoverage(entry: unknown): { readonly coverage?: DialogueCoverage; r
  */
 export function readShotMeta(raw: unknown): ShotMetaRead {
   if (raw === undefined || raw === null) return { meta: {}, unknownValues: {}, unknownFields: {}, notices: [] };
-  if (!isPlainObject(raw)) {
+  if (!isRecord(raw)) {
     return {
       meta: {},
       unknownValues: {},
@@ -114,66 +188,19 @@ export function readShotMeta(raw: unknown): ShotMetaRead {
     };
   }
 
-  const meta: Record<string, unknown> = {};
-  const unknownValues: Record<string, unknown> = {};
+  const into: ReadInto = { meta: {}, unknownValues: {}, notices: [] };
   const unknownFields = Object.create(null) as Record<string, unknown>;
-  const notices: string[] = [];
-  const enumFields = new Set<string>(SHOT_ENUM_FIELDS);
-
   for (const [key, value] of Object.entries(raw)) {
-    if (enumFields.has(key)) {
-      const field = key as ShotEnumField;
-      if (isEnumValue(field, value)) {
-        meta[field] = value;
-      } else {
-        unknownValues[field] = value;
-        notices.push(`${field} "${String(value)}" is not in the v1 list; kept, and shown as an unknown value`);
-      }
-    } else if (key === 'image') {
-      if (isAssetId(value)) meta.image = value;
-      else notices.push('image is not an asset id; the reference was dropped (images are held by id, inside the project folder)');
-    } else if (key === 'imageAlt' || key === 'lens') {
-      if (typeof value === 'string') meta[key] = value;
-      else notices.push(`${key} is not text; dropped`);
-    } else if (key === 'action') {
-      if (typeof value === 'string') {
-        meta.action = value;
-        const length = codePointCount(value);
-        if (length > ACTION_MAX_CHARS) {
-          notices.push(`action is ${length} characters, over the ${ACTION_MAX_CHARS} limit; kept as written, to be shortened before the next edit`);
-        }
-      } else {
-        notices.push('action is not text; dropped');
-      }
-    } else if (key === 'dialogue') {
-      if (Array.isArray(value)) {
-        const kept: DialogueCoverage[] = [];
-        value.forEach((entry: unknown, index) => {
-          const read = readCoverage(entry);
-          if (read.coverage === undefined) notices.push(`dialogue entry ${index + 1} is malformed; dropped`);
-          else {
-            kept.push(read.coverage);
-            if (!KNOWN_COVERAGE_KINDS.has(read.kind ?? '')) notices.push(`dialogue entry ${index + 1} has unrecognised kind "${read.kind}"; kept`);
-          }
-        });
-        meta.dialogue = kept;
-      } else {
-        notices.push('dialogue is not a list; dropped');
-      }
-    } else if (key === 'durationSec') {
-      if (isDuration(value)) meta.durationSec = value;
-      else notices.push('durationSec is not a finite number of seconds at least zero; dropped, so the shot is left out of animatic totals');
-    } else if (key === 'vendorRefs') {
-      // Carried verbatim: the video prompt pack types these, and this module must not drop them.
-      if (Array.isArray(value)) meta.vendorRefs = value;
-      else notices.push('vendorRefs is not a list; dropped');
+    const read = FIELD_READERS.get(key);
+    if (read !== undefined) {
+      read(value, into);
     } else {
       unknownFields[key] = value;
-      notices.push(`unknown field "${key}" is kept in memory and dropped on the next save`);
+      into.notices.push(`unknown field "${key}" is kept in memory and dropped on the next save`);
     }
   }
 
-  return { meta: meta as ShotMeta, unknownValues, unknownFields, notices };
+  return { meta: into.meta as ShotMeta, unknownValues: into.unknownValues, unknownFields, notices: into.notices };
 }
 
 function encodeCoverage(list: readonly DialogueCoverage[]): unknown[] {
@@ -203,7 +230,7 @@ export function writeShotMeta(read: ShotMetaRead): Record<string, unknown> {
     const known = meta[key];
     if (known !== undefined) {
       stored[key] = key === 'dialogue' ? encodeCoverage(known as DialogueCoverage[]) : known;
-    } else if (hasOwn(read.unknownValues, key)) {
+    } else if (Object.hasOwn(read.unknownValues, key)) {
       stored[key] = read.unknownValues[key];
     }
   }

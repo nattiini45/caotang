@@ -36,3 +36,14 @@ export function refuse(
 export function codePointCount(text: string): number {
   return [...text].length;
 }
+
+/** The first line of a text that is not blank, trimmed and cut to `max` code points with an ellipsis; `undefined` when there is none. */
+export function firstLineOf(text: string, max: number): string | undefined {
+  const line = text
+    .split('\n')
+    .map((part) => part.trim())
+    .find((part) => part !== '');
+  if (line === undefined) return undefined;
+  const chars = [...line];
+  return chars.length <= max ? line : `${chars.slice(0, max - 1).join('')}…`;
+}
