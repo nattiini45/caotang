@@ -21,7 +21,6 @@ export async function saveExportFile(bytes: Uint8Array, name: string, mime: stri
     return 'saved';
   }
   const reply = await bridge.saveFile({ name, bytes }).catch(() => null);
-  if (reply === null) return 'unavailable';
-  if (!reply.ok) return 'unavailable';
+  if (reply === null || !reply.ok) return 'unavailable';
   return reply.value.saved ? 'saved' : 'cancelled';
 }

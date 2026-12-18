@@ -98,9 +98,11 @@ export async function openHostedProject(
   const accountLog = await folderSessionsOf(target.fs);
   const projectId = loaded.state.manifest.project.id;
   const cached = (await listProjectIds(store)).includes(projectId) ? await readProjectState(store, projectId) : null;
+  const notices = noticesOf(loaded.notices);
+  const droppedFields = droppedFieldsOf(loaded.notices);
   let opened: Opened;
   if (cached === null) {
-    opened = await adopt(store, loaded.state, accountLog, noticesOf(loaded.notices), droppedFieldsOf(loaded.notices), null, pictures);
+    opened = await adopt(store, loaded.state, { sessions: accountLog, notices, droppedFields, assets: pictures });
   } else {
     // The account's version always wins, and it is written over the browser's copy rather than replacing it: the copy is more than its
     // manuscript — the writer's recurring tasks, their run history, the consents they gave and the skills they pinned are keyed by the
@@ -116,7 +118,9 @@ export async function openHostedProject(
     } finally {
       writing.release();
     }
-    opened = await openStored(store, projectId, null, { notices: noticesOf(loaded.notices), droppedFields: droppedFieldsOf(loaded.notices), folderLog: [...accountLog, ...linesNotHeld(keptLog, accountLog)] }, pictures);
+    opened = await openStored(store, projectId, {
+      folder: null, notices, droppedFields, folderLog: [...accountLog, ...linesNotHeld(keptLog, accountLog)], assets: pictures,
+    });
   }
   await target.rememberOpened(opened.session.state, pictures);
   installHostedTarget(target);

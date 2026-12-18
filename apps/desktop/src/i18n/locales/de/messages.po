@@ -330,12 +330,12 @@ msgid "“{param}” is not a param name: use letters, digits and underscores, s
 msgstr "„{param}“ ist kein Parametername: Verwenden Sie Buchstaben, Ziffern und Unterstriche, beginnend mit einem Buchstaben."
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/project-bundle.ts
 msgid "“{path}” is not UTF-8 text, so this copy holds an empty file in its place instead of its text; the file it was opened from still holds its text, and a save of this copy over it would write that empty text over it"
 msgstr "„{path}“ ist kein UTF-8-Text, daher enthält diese Kopie an seiner Stelle eine leere Datei statt seines Textes; die Datei, aus der sie geöffnet wurde, enthält ihren Text noch, und ein Speichern dieser Kopie darüber würde diesen leeren Text über ihn schreiben"
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/project-bundle.ts
 msgid "“{path}” is not UTF-8 text, so this copy leaves it out; the file it was opened from still holds its text"
 msgstr "„{path}“ ist kein UTF-8-Text, daher lässt diese Kopie ihn aus; die Datei, aus der sie geöffnet wurde, enthält ihren Text noch"
 
@@ -1352,7 +1352,7 @@ msgid "{count} scene cards become scenes with synopses and empty prose."
 msgstr "{count} Szenenkarten werden zu Szenen mit Inhaltsangaben und leerem Prosatext."
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/project-list.ts
 msgid "{count} shots lost their pictures because the files are not in the project. The storyboard names them."
 msgstr "{count} Einstellungen haben ihre Bilder verloren, weil die Dateien nicht im Projekt sind. Das Storyboard nennt sie."
 
@@ -4045,7 +4045,7 @@ msgid "A shot"
 msgstr "Eine Einstellung"
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/project-list.ts
 msgid "A shot lost its picture because the file is not in the project. The storyboard names it."
 msgstr "Eine Einstellung hat ihr Bild verloren, weil die Datei nicht im Projekt ist. Das Storyboard nennt sie."
 
@@ -5936,7 +5936,7 @@ msgid "Caotang could not open its storage"
 msgstr "Caotang konnte seinen Speicher nicht öffnen"
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/folder-preview.ts
 msgid "Caotang could not prepare this comparison."
 msgstr "Caotang konnte diesen Vergleich nicht vorbereiten."
 
@@ -6495,12 +6495,12 @@ msgstr "Wählen Sie eine Anbieter-Vorlage, um den Abzug des Prompt-Packs zu sehe
 
 #. Interpolated values: count, path, reason
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/folder-open.ts
 msgid "Choose an empty folder for the new project. Nothing was copied."
 msgstr "Wählen Sie einen leeren Ordner für das neue Projekt. Es wurde nichts kopiert."
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/folder-open.ts
 msgid "Choose an empty folder for the new project. Nothing was written."
 msgstr "Wählen Sie einen leeren Ordner für das neue Projekt. Es wurde nichts geschrieben."
 
@@ -8977,7 +8977,7 @@ msgid "harness.progress.dialogueTable.active"
 msgstr "Die Dialogtabelle von „{doc}“ wird exportiert"
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/project-bundle.ts
 msgid "Exports are kept in this browser, not in the folder. {reason}"
 msgstr "Exporte werden in diesem Browser aufbewahrt, nicht im Ordner. {reason}"
 
@@ -19175,7 +19175,7 @@ msgid "The chosen codex rows make {count} Research pages, above one import's lim
 msgstr "Die gewählten Kodex-Zeilen erzeugen {count} Recherche-Seiten, über dem Limit eines Imports von {limit}. Überspringen Sie Zeilen oder teilen Sie den Import."
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/folder-open.ts
 msgid "The chosen folder is no longer empty. Choose another folder."
 msgstr "Der gewählte Ordner ist nicht mehr leer. Wähle einen anderen Ordner."
 
@@ -19256,7 +19256,7 @@ msgid "The cover came in as a picture; setting it as the project’s cover is no
 msgstr "Das Cover kam als Bild an; es als Projektcover zu setzen ist nicht Teil dieses Imports."
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/project-bundle.ts
 msgid "the cover image is not available in this browser, so the bundle has no cover. A project kept in a folder has its cover there: open that folder, or choose the cover again in the project panel"
 msgstr "Das Titelbild ist in diesem Browser nicht verfügbar, daher hat das Bundle kein Cover. Ein Projekt in einem Ordner hat sein Cover dort: Öffnen Sie diesen Ordner oder wählen Sie das Cover im Projekt-Panel erneut"
 
@@ -19298,12 +19298,12 @@ msgid "store.load.unreadableFrontMatter"
 msgstr "Die Angaben am Anfang von „{title}“ konnten nicht gelesen werden. Sein Text bleibt erhalten, und die eigenen Angaben des Projekts dafür werden verwendet."
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/folder-open.ts
 msgid "The details Caotang made for this project as it opened could not be saved to the folder, so the next open may make another set. {reason}"
 msgstr "Die Angaben, die Caotang beim Öffnen für dieses Projekt erstellt hat, konnten nicht in den Ordner gespeichert werden, daher kann das nächste Öffnen einen anderen Satz erzeugen. {reason}"
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/folder-open.ts
 msgid "The details Caotang made for this project as it opened were not saved to the folder, because another program, such as the Caotang MCP server, may be using it. The next open may make another set."
 msgstr "Die Angaben, die Caotang beim Öffnen für dieses Projekt erstellt hat, wurden nicht in den Ordner gespeichert, weil ein anderes Programm wie der Caotang-MCP-Server ihn möglicherweise gerade verwendet. Das nächste Öffnen kann einen anderen Satz erzeugen."
 
@@ -19629,7 +19629,7 @@ msgid "The folder-copy preference could not be read. Reopen Activity to try agai
 msgstr "Die Einstellung für Ordnerkopien konnte nicht gelesen werden. Öffnen Sie Aktivität erneut, um es noch einmal zu versuchen."
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/project-bundle.ts
 msgid "The folder’s writing history could not be read, so it is not in the backup."
 msgstr "Der Schreibverlauf des Ordners konnte nicht gelesen werden und ist daher nicht in der Sicherung enthalten."
 
@@ -20278,7 +20278,7 @@ msgid "The project cover"
 msgstr "Das Projektcover"
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/folder-save.ts
 msgid "The project folder changed outside Caotang or is in use. Reopen it before saving."
 msgstr "Der Projektordner wurde außerhalb von Caotang geändert oder wird gerade verwendet. Öffne ihn vor dem Speichern erneut."
 
@@ -20413,7 +20413,7 @@ msgid "The recording's first {seconds} s before the first cue are not kept: a sc
 msgstr "Die ersten {seconds} s der Aufnahme vor dem ersten Cue bleiben nicht erhalten: eine Skriptzeile hält eine Dauer, keine Startzeit."
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/project-recovery.ts
 msgid "The recovery was written, and the project’s files are as it left them. The project was not opened."
 msgstr "Die Wiederherstellung wurde geschrieben, und die Dateien des Projekts sind so, wie sie sie hinterlassen hat. Das Projekt wurde nicht geöffnet."
 
@@ -21366,7 +21366,7 @@ msgid "This browser would not keep a spare copy of the unsaved text, so a reload
 msgstr "Dieser Browser würde keine Ersatzkopie des ungespeicherten Textes aufbewahren, daher könnte ein erneutes Laden im nächsten Moment ihn verlieren."
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/folder-differs.ts
 msgid "this browser’s copy"
 msgstr "die Kopie dieses Browsers"
 
@@ -21400,12 +21400,12 @@ msgstr "Dieser Computer hält unter dieser Referenz einen Schlüssel für eine a
 
 #. Interpolated values: count, path, reason
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/folder-preview.ts
 msgid "this copy"
 msgstr "diese Kopie"
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/folder-save.ts
 msgid "This copy cannot be saved into that folder. It is a second copy of the book the folder holds, and saving it there would change the folder’s book into this copy. Nothing was written. Save this copy to a new folder, or export a backup."
 msgstr "Diese Kopie kann nicht in diesen Ordner gespeichert werden. Sie ist eine zweite Kopie des Buches, das der Ordner enthält, und das Speichern dort würde das Buch des Ordners in diese Kopie verwandeln. Es wurde nichts geschrieben. Speichern Sie diese Kopie in einen neuen Ordner oder exportieren Sie ein Backup."
 
@@ -21707,12 +21707,12 @@ msgid "This project could not be read."
 msgstr "Dieses Projekt konnte nicht gelesen werden."
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/project-list.ts
 msgid "This project defines {count} hooks. Review them in Settings › Hooks."
 msgstr "Dieses Projekt enthält {count} Hooks. Prüfe sie unter Einstellungen › Hooks."
 
 #. Interpolated values: count, path, reason
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/project-list.ts
 msgid "This project defines one hook. Review it in Settings › Hooks."
 msgstr "Dieses Projekt enthält einen Hook. Prüfe ihn unter Einstellungen › Hooks."
 
@@ -22676,9 +22676,8 @@ msgstr "Ohne Titel"
 
 #. Interpolated values: action, documents, error, file, folder, name, project, title, words
 #. Interpolated values: count, path, reason
-#. Interpolated values: count, path, reason
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#: apps/desktop/src/app/lifecycle.ts
+#: apps/desktop/src/app/project-list.ts
 #: apps/desktop/src/components/Home.tsx
 #: apps/desktop/src/import-preview/ImportPreviewDialog.tsx
 msgid "Untitled project"

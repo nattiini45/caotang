@@ -9,8 +9,9 @@ import { MemoryIndexedDb } from '@caotang/store';
 import { createIndexedDbVaultPort, createKeyStore, keyHandle, PROVIDER_KEY_DB_NAME } from '@caotang/gateway';
 import { parseVaultPayload } from '@caotang/gateway/keys/vault-payload';
 
-import { openDesktopKeys } from '../src/app/native-vault.js';
+import { openDesktopKeys, type TokenCopy } from '../src/app/native-vault.js';
 import { scopedStoreName } from '../src/app/storage-scope.js';
+import { expectKind } from './support/narrow.js';
 
 const ID = 'prv_ABCDEFGHJK';
 const KEY = 'sk-live-0123456789abcdef';
@@ -81,6 +82,24 @@ afterEach(() => {
 const ORIGIN = 'https://api.example.com';
 const originsOfEveryKey = (): Map<string, string> => new Map([[ID, ORIGIN], ['mcp:one', 'https://mcp.example.com']]);
 
+/** The keychain's key store over `scripted`, which must open as a keychain. */
+async function keychainOver(scripted: ReturnType<typeof scriptedVault>) {
+  withBridge(scripted.bridge);
+  const opened = await openDesktopKeys(null, originsOfEveryKey());
+  expectKind(opened, 'keychain');
+  return opened.store;
+}
+
+/** This browser's sealed vault as an earlier version left it, and the opening of the desktop keys over it. */
+function legacyVault() {
+  const factory = new MemoryIndexedDb();
+  const legacy = createKeyStore(createIndexedDbVaultPort({ factory, name: scopedStoreName(PROVIDER_KEY_DB_NAME) }));
+  const open = (copies?: readonly TokenCopy[]) => openDesktopKeys(factory as unknown as IDBFactory, originsOfEveryKey(), copies);
+  return { legacy, open };
+}
+
+const SHARED_COPY: TokenCopy = { id: 'mcp:one:00112233aabbccdd', from: 'mcp:one', origin: 'https://second.example', servers: ['srv-two'] };
+
 describe('a page in the desktop app', () => {
   it('has no key store when the machine has no keychain, and says so', async () => {
     withBridge(scriptedVault({ available: false }).bridge);
@@ -94,80 +113,67 @@ describe('a page in the desktop app', () => {
 
   it('answers a stored key with a handle, and never with the key', async () => {
     const scripted = scriptedVault();
-    withBridge(scripted.bridge);
-    const opened = await openDesktopKeys(null, originsOfEveryKey());
-    expect(opened.kind).toBe('keychain');
-    if (opened.kind !== 'keychain') return;
-    await opened.store.put(ID, KEY, ORIGIN);
+    const store = await keychainOver(scripted);
+    await store.put(ID, KEY, ORIGIN);
     expect(scripted.held.get(ID)?.apiKey).toBe(KEY);
     expect(scripted.bindings.get(ID)).toBe(ORIGIN);
-    expect(await opened.store.reveal(ID)).toBe(keyHandle(ID));
-    expect(JSON.stringify(await opened.store.revealPayload(ID))).not.toContain(KEY);
-    expect(await opened.store.has(ID)).toBe(true);
-    await opened.store.remove(ID);
-    expect(await opened.store.reveal(ID)).toBeUndefined();
+    expect(await store.reveal(ID)).toBe(keyHandle(ID));
+    expect(JSON.stringify(await store.revealPayload(ID))).not.toContain(KEY);
+    expect(await store.has(ID)).toBe(true);
+    await store.remove(ID);
+    expect(await store.reveal(ID)).toBeUndefined();
   });
 
   it('answers a key this computer holds for another address with a sentence, not with a dead keychain (#879)', async () => {
     const scripted = scriptedVault();
-    withBridge(scripted.bridge);
-    const opened = await openDesktopKeys(null, originsOfEveryKey());
-    if (opened.kind !== 'keychain') throw new Error('expected the keychain');
-    await opened.store.putPayload(ID, { apiKey: 'sk-at-a' }, ORIGIN);
+    const store = await keychainOver(scripted);
+    await store.putPayload(ID, { apiKey: 'sk-at-a' }, ORIGIN);
     // A second address for one id is refused before the vault is touched, in words the writer can act on: the sentence names
     // the address the key is kept for and what to do, and the key it was entered for stays where it is.
-    await expect(opened.store.putPayload(ID, { apiKey: 'sk-at-b' }, 'https://other.example'))
+    await expect(store.putPayload(ID, { apiKey: 'sk-at-b' }, 'https://other.example'))
       .rejects.toThrow(/keeps a key for another address under this reference/u);
     expect(scripted.bindings.get(ID)).toBe(ORIGIN);
     expect(scripted.held.get(ID)).toEqual({ apiKey: 'sk-at-a' });
   });
 
   it('keeps the extra header values the writer typed beside the key', async () => {
-    const scripted = scriptedVault();
-    withBridge(scripted.bridge);
-    const opened = await openDesktopKeys(null, originsOfEveryKey());
-    if (opened.kind !== 'keychain') throw new Error('expected the keychain');
-    await opened.store.putPayload(ID, { apiKey: KEY, customHeaders: { 'x-workspace': 'w1' } }, ORIGIN);
-    expect(await opened.store.revealPayload(ID)).toEqual({ apiKey: keyHandle(ID), customHeaders: { 'x-workspace': 'w1' } });
+    const store = await keychainOver(scriptedVault());
+    await store.putPayload(ID, { apiKey: KEY, customHeaders: { 'x-workspace': 'w1' } }, ORIGIN);
+    expect(await store.revealPayload(ID)).toEqual({ apiKey: keyHandle(ID), customHeaders: { 'x-workspace': 'w1' } });
   });
 
   it('answers a headers-only entry with its empty key and keeps it when the payload is written back (#868)', async () => {
     const scripted = scriptedVault();
-    withBridge(scripted.bridge);
-    const opened = await openDesktopKeys(null);
-    if (opened.kind !== 'keychain') throw new Error('expected the keychain');
+    const store = await keychainOver(scripted);
     // A generic profile that authenticates with its own headers has no bearer key to store, and stores an empty one.
-    await opened.store.putPayload(ID, { apiKey: '', customHeaders: { 'x-workspace': 'w1' } });
+    await store.putPayload(ID, { apiKey: '', customHeaders: { 'x-workspace': 'w1' } });
     expect(scripted.held.get(ID)).toEqual({ apiKey: '', customHeaders: { 'x-workspace': 'w1' } });
     // What it reads back is the empty key, not a handle: a handle names a secret this entry does not have.
-    const read = await opened.store.revealPayload(ID);
+    const read = await store.revealPayload(ID);
     expect(read).toEqual({ apiKey: '', customHeaders: { 'x-workspace': 'w1' } });
-    expect(await opened.store.reveal(ID)).toBe('');
+    expect(await store.reveal(ID)).toBe('');
     // Writing that payload back with new headers keeps the entry: the headers move, and the empty key stays empty.
-    await opened.store.putPayload(ID, { ...read!, customHeaders: { 'x-workspace': 'w2' } });
+    await store.putPayload(ID, { ...read!, customHeaders: { 'x-workspace': 'w2' } });
     expect(scripted.held.get(ID)).toEqual({ apiKey: '', customHeaders: { 'x-workspace': 'w2' } });
-    expect(await opened.store.revealPayload(ID)).toEqual({ apiKey: '', customHeaders: { 'x-workspace': 'w2' } });
+    expect(await store.revealPayload(ID)).toEqual({ apiKey: '', customHeaders: { 'x-workspace': 'w2' } });
   });
 
   it('cannot store anything when the keychain refuses, and does not pretend a key is there', async () => {
-    withBridge(scriptedVault({ failPut: true }).bridge);
-    const opened = await openDesktopKeys(null, originsOfEveryKey());
-    if (opened.kind !== 'keychain') throw new Error('expected the keychain');
-    await expect(opened.store.put(ID, KEY, ORIGIN)).rejects.toThrow(/keychain did not answer/u);
-    expect(await opened.store.has(ID)).toBe(false);
+    const store = await keychainOver(scriptedVault({ failPut: true }));
+    await expect(store.put(ID, KEY, ORIGIN)).rejects.toThrow(/keychain did not answer/u);
+    expect(await store.has(ID)).toBe(false);
   });
 });
 
 describe('the keys an earlier version sealed in this browser', () => {
   it('moves them: written, read back, then deleted from the browser', async () => {
-    const factory = new MemoryIndexedDb();
-    const legacy = createKeyStore(createIndexedDbVaultPort({ factory, name: scopedStoreName(PROVIDER_KEY_DB_NAME) }));
+    const { legacy, open } = legacyVault();
     await legacy.put(ID, KEY);
     await legacy.put('mcp:one', 'fixture-token');
 
     const scripted = scriptedVault();
     withBridge(scripted.bridge);
-    const opened = await openDesktopKeys(factory as unknown as IDBFactory, originsOfEveryKey());
+    const opened = await open();
     expect(opened).toMatchObject({ kind: 'keychain', moved: 2, failed: false });
     expect(scripted.held.get(ID)?.apiKey).toBe(KEY);
     expect(scripted.held.get('mcp:one')?.apiKey).toBe('fixture-token');
@@ -177,70 +183,63 @@ describe('the keys an earlier version sealed in this browser', () => {
   });
 
   it('carries a headers-only entry across with its empty key and its headers (#868)', async () => {
-    const factory = new MemoryIndexedDb();
-    const legacy = createKeyStore(createIndexedDbVaultPort({ factory, name: scopedStoreName(PROVIDER_KEY_DB_NAME) }));
+    const { legacy, open } = legacyVault();
     await legacy.putPayload(ID, { apiKey: '', customHeaders: { 'x-workspace': 'w1' } });
 
     const scripted = scriptedVault();
     withBridge(scripted.bridge);
-    const opened = await openDesktopKeys(factory as unknown as IDBFactory, originsOfEveryKey());
+    const opened = await open();
     // An entry with no key is still an entry: it moves like any other, under its own id, which is the id of the profile whose
     // configured origin owns it — the address it is stored for is the one its own record names (#864, #868).
     expect(opened).toMatchObject({ kind: 'keychain', moved: 1, failed: false });
     expect(scripted.held.get(ID)).toEqual({ apiKey: '', customHeaders: { 'x-workspace': 'w1' } });
     expect(scripted.bindings.get(ID)).toBe(ORIGIN);
-    if (opened.kind !== 'keychain') throw new Error('expected the keychain');
+    expectKind(opened, 'keychain');
     expect(await opened.store.revealPayload(ID)).toEqual({ apiKey: '', customHeaders: { 'x-workspace': 'w1' } });
     // The browser's copy is gone only after the keychain had it, headers and all.
     expect(await legacy.entryIds?.()).toEqual([]);
   });
 
   it('leaves a key in the browser when the keychain refuses it, and says the move failed', async () => {
-    const factory = new MemoryIndexedDb();
-    const legacy = createKeyStore(createIndexedDbVaultPort({ factory, name: scopedStoreName(PROVIDER_KEY_DB_NAME) }));
+    const { legacy, open } = legacyVault();
     await legacy.put(ID, KEY);
 
     withBridge(scriptedVault({ failPut: true }).bridge);
-    const opened = await openDesktopKeys(factory as unknown as IDBFactory, originsOfEveryKey());
+    const opened = await open();
     expect(opened).toMatchObject({ kind: 'keychain', moved: 0, failed: true });
     // A key that did not arrive is still in the browser, so the next open tries again rather than losing it.
     expect(await legacy.reveal(ID)).toBe(KEY);
   });
 
   it('copies a token two servers share to its own id for the second address, so both keep working (#879)', async () => {
-    const factory = new MemoryIndexedDb();
-    const legacy = createKeyStore(createIndexedDbVaultPort({ factory, name: scopedStoreName(PROVIDER_KEY_DB_NAME) }));
+    const { legacy, open } = legacyVault();
     await legacy.put('mcp:one', 'fixture-token');
 
     const scripted = scriptedVault();
     withBridge(scripted.bridge);
-    const copy = { id: 'mcp:one:00112233aabbccdd', from: 'mcp:one', origin: 'https://second.example', servers: ['srv-two'] };
-    const opened = await openDesktopKeys(factory as unknown as IDBFactory, originsOfEveryKey(), [copy]);
-    expect(opened).toMatchObject({ kind: 'keychain', moved: 1, failed: false, copied: [copy] });
+    const opened = await open([SHARED_COPY]);
+    expect(opened).toMatchObject({ kind: 'keychain', moved: 1, failed: false, copied: [SHARED_COPY] });
     expect(scripted.held.get('mcp:one')?.apiKey).toBe('fixture-token');
     expect(scripted.bindings.get('mcp:one')).toBe('https://mcp.example.com');
-    expect(scripted.held.get(copy.id)?.apiKey).toBe('fixture-token');
-    expect(scripted.bindings.get(copy.id)).toBe('https://second.example');
+    expect(scripted.held.get(SHARED_COPY.id)?.apiKey).toBe('fixture-token');
+    expect(scripted.bindings.get(SHARED_COPY.id)).toBe('https://second.example');
     expect(await legacy.entryIds?.()).toEqual([]);
   });
 
   it('keeps the shared token in the browser when its copy cannot be stored, and copies nothing', async () => {
-    const factory = new MemoryIndexedDb();
-    const legacy = createKeyStore(createIndexedDbVaultPort({ factory, name: scopedStoreName(PROVIDER_KEY_DB_NAME) }));
+    const { legacy, open } = legacyVault();
     await legacy.put('mcp:one', 'fixture-token');
 
     withBridge(scriptedVault({ failPut: true }).bridge);
-    const copy = { id: 'mcp:one:00112233aabbccdd', from: 'mcp:one', origin: 'https://second.example', servers: ['srv-two'] };
-    const opened = await openDesktopKeys(factory as unknown as IDBFactory, originsOfEveryKey(), [copy]);
-    expect(opened).toMatchObject({ kind: 'keychain', moved: 0, failed: true, copied: [] });
+    expect(await open([SHARED_COPY])).toMatchObject({ kind: 'keychain', moved: 0, failed: true, copied: [] });
     expect(await legacy.reveal('mcp:one')).toBe('fixture-token');
   });
 
   it('moves keys and reports nothing when the browser had none', async () => {
-    const factory = new MemoryIndexedDb();
+    const { open } = legacyVault();
     const scripted = scriptedVault();
     withBridge(scripted.bridge);
-    expect(await openDesktopKeys(factory as unknown as IDBFactory, originsOfEveryKey())).toMatchObject({ kind: 'keychain', moved: 0, failed: false });
+    expect(await open()).toMatchObject({ kind: 'keychain', moved: 0, failed: false });
     expect(scripted.held.size).toBe(0);
   });
 });

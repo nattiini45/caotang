@@ -28,6 +28,7 @@ import {
   type FolderDrift,
   type WriteReport,
 } from '@caotang/store';
+import { messageOf } from '@caotang/ids';
 
 import { ENCODING_BACKUP_DIR } from './encoding-review.js';
 
@@ -103,7 +104,7 @@ export function watchSave(fs: ArtifactFs, options: WatchOptions): SaveWatch {
       await fs.writeBytesAtomic(`${dir}/${path}`, bytes);
     } catch (cause) {
       throw new Error(
-        `A copy of a file the folder holds could not be kept in ${ENCODING_BACKUP_DIR}, so Caotang did not replace it: ${cause instanceof Error ? cause.message : String(cause)}`,
+        `A copy of a file the folder holds could not be kept in ${ENCODING_BACKUP_DIR}, so Caotang did not replace it: ${messageOf(cause)}`,
         { cause },
       );
     }

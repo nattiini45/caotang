@@ -63,23 +63,13 @@ describe('the addresses a stored credential belongs to', () => {
     expect([...(await migrationOrigins(db, settings([server({ url: 'https://mcp.example.com/mcp' })])))]).toEqual([]);
   });
 
-  it('opens with no origins when the settings database will not answer', async () => {
-    const db = database(async () => { throw new Error('The transaction aborted.'); });
+  it.each([
+    ['opens with no origins when the settings database will not answer', database(async () => { throw new Error('The transaction aborted.'); })],
+    ['opens with no origins when the stored profiles are not a list', database(async () => ({ not: 'a list' }))],
+    ['names no origin for a profile whose address does not parse, so its key is not placed', database(async () => [{ id: PROFILE, baseUrl: 'not an address' }, { id: 'prv_ZZZZZZZZZZ' }])],
+    ['has nothing to name without a settings database', null],
+  ])('%s', async (_case, db) => {
     await expect(migrationOrigins(db, settings())).resolves.toEqual(new Map());
-  });
-
-  it('opens with no origins when the stored profiles are not a list', async () => {
-    const db = database(async () => ({ not: 'a list' }));
-    await expect(migrationOrigins(db, settings())).resolves.toEqual(new Map());
-  });
-
-  it('names no origin for a profile whose address does not parse, so its key is not placed', async () => {
-    const db = database(async () => [{ id: PROFILE, baseUrl: 'not an address' }, { id: 'prv_ZZZZZZZZZZ' }]);
-    await expect(migrationOrigins(db, settings())).resolves.toEqual(new Map());
-  });
-
-  it('has nothing to name without a settings database', async () => {
-    await expect(migrationOrigins(null, settings())).resolves.toEqual(new Map());
   });
 });
 

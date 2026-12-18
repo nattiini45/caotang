@@ -18,12 +18,11 @@ import type { FetchLike, NativeEgressTarget, ProfileView } from '@caotang/gatewa
 import type { McpSettings } from '@caotang/mcp-client';
 
 import type { EgressError, EgressReply, NativeEgressBridge } from '../../../desktop-shell/src/egress-contract.cjs';
+import { desktopAt } from './desktop-bridge.js';
 
 /** The bridge, when this page is running in the desktop shell. */
 function bridge(): NativeEgressBridge | undefined {
-  if (typeof window === 'undefined') return undefined;
-  const desktop = window.caotangDesktop;
-  return desktop !== undefined && desktop.version >= 4 ? desktop.net : undefined;
+  return desktopAt(4)?.net;
 }
 
 /** Whether provider and MCP calls are made by the main process here. The interface says so where it matters. */
@@ -127,6 +126,11 @@ async function throughPort(api: NativeEgressBridge, sinks: Map<string, Sink>, ta
   new Headers(init.headers).forEach((value, name) => { headers[name] = value; });
 
   const onAbort = (): void => { void api.abort(id); };
+  /** The call is over: its chunks have nowhere to go, and the caller's signal no longer reaches it. */
+  const forget = (): void => {
+    sinks.delete(id);
+    init.signal?.removeEventListener('abort', onAbort);
+  };
   let control: ReadableStreamDefaultController<Uint8Array> | undefined;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -151,14 +155,12 @@ async function throughPort(api: NativeEgressBridge, sinks: Map<string, Sink>, ta
   try {
     reply = await api.start({ id, url: target.href, method: (init.method ?? 'GET').toUpperCase(), headers, ...(body === undefined ? {} : { body }) });
   } catch (error) {
-    sinks.delete(id);
-    init.signal?.removeEventListener('abort', onAbort);
+    forget();
     control?.error(error);
     throw unreachable('unavailable');
   }
   if (!reply.ok) {
-    sinks.delete(id);
-    init.signal?.removeEventListener('abort', onAbort);
+    forget();
     // The caller's own signal decides what it hears once it has been stopped: a refusal that reached the main process before the
     // cancellation did is not the reason the call ended, and a caller that asked to stop would otherwise be told why the key it
     // had just walked away from would not open (#869).
@@ -169,14 +171,14 @@ async function throughPort(api: NativeEgressBridge, sinks: Map<string, Sink>, ta
 
   // A head with no body — 204, 205 and 304 — refuses a stream, and handing one over would turn a complete answer into a failed
   // call. The call is closed instead, and the answer is what the status and headers say it is.
-  if (reply.value.status === 204 || reply.value.status === 205 || reply.value.status === 304) {
-    sinks.delete(id);
-    init.signal?.removeEventListener('abort', onAbort);
+  const { status, statusText, headers: replyHeaders } = reply.value;
+  if (status === 204 || status === 205 || status === 304) {
+    forget();
     void stream.cancel().catch(() => undefined);
-    return new Response(null, { status: reply.value.status, statusText: reply.value.statusText, headers: reply.value.headers });
+    return new Response(null, { status, statusText, headers: replyHeaders });
   }
 
-  return new Response(stream, { status: reply.value.status, statusText: reply.value.statusText, headers: reply.value.headers });
+  return new Response(stream, { status, statusText, headers: replyHeaders });
 }
 
 /**
