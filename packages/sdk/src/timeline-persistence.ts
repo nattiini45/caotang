@@ -1,25 +1,17 @@
 /**
- * An approved timeline batch written to the folder — [timeline.md §9.2](../../../docs/architecture/timeline.md), T12.
- *
- * A `timeline.apply` batch touches **two files**: `caotang.json` (a move changes a node's parent and order) and `coherence.json`
- * (a scene's day, duration, mode, point of view or story part is a declaration). The folder session writes them one after the
- * other, so a batch is never one atomic write, and a bare "ok" from the bus would promise more than the disk can. The save
- * therefore answers with a **typed outcome** — `persisted`, `conflict`, `partial` or `refused` — and a `persisted` one carries a
- * **read-back** of every scene and moved node the batch changed, read from the files on disk. This module is the pure half of that:
- * the shapes the answer is built from, and the two rules that make a two-writer folder safe —
+ * The pure half of an approved timeline batch written to the folder — [timeline.md §9.2](../../../docs/architecture/timeline.md), T12.
+ * `folder-timeline.ts` writes the batch; this module holds the shapes its answer is built from and the two rules that make a
+ * two-writer folder safe:
  *
  * - **the per-scene rule.** `coherence.json` is derived state the desktop app writes too, and it sits outside the folder-drift
  *   check, so the server never writes its copy blind. It re-reads the file, keeps everything the app changed that this batch did
- *   not touch (other scenes' declarations, findings and dismissals, world rules, review state), and writes its own declarations
- *   over the scenes it did touch. Two writers on one field is where a merge would have to guess, and the guess would be the app's
- *   work lost, so that is a **conflict**: nothing is written, and the scene and field are named with the value on disk.
- * - **the read-back rule.** A file that was written is read again and compared with what the batch meant. `persist()` answering
- *   without throwing is not evidence that the folder holds the change — another program may have rewritten the file, or a save may
- *   have stopped at the second file — so `persisted` is only ever said about values read back from disk.
+ *   not touch, and writes its own declarations over the fields it did touch. Two writers on one field is where a merge would have
+ *   to guess, so that is a **conflict**: nothing is written, and the scene and field are named with the value on disk.
+ * - **the read-back rule.** A file that was written is read again and compared with what the batch meant, so `persisted` is only
+ *   ever said about values read back from disk.
  *
- * Neither rule closes the window between the check and the write: the folder port has no compare-and-swap, and the digest check
- * before a write is a second read (timeline.md §9.2, "what is not closed"). It is narrowed and, when it is crossed, reported as
- * `partial` rather than claimed as a success.
+ * Neither rule closes the window between the check and the write: the folder port has no compare-and-swap (timeline.md §9.2, "what
+ * is not closed"). It is narrowed and, when it is crossed, reported as `partial` rather than claimed as a success.
  */
 
 import type { CommandError } from '@caotang/bus';
@@ -37,17 +29,6 @@ export type TimelineFile = 'caotang.json' | 'coherence.json';
 export const SCENE_FIELDS = ['dayOffset', 'durationDays', 'timelineMode', 'pov', 'storyPart', 'mainStory', 'after'] as const;
 
 export type SceneField = (typeof SCENE_FIELDS)[number];
-
-/** A field's name in the words a refusal uses, as the harness's own card names it. */
-export const FIELD_WORDS: Readonly<Record<SceneField, string>> = {
-  dayOffset: 'day',
-  durationDays: 'duration',
-  timelineMode: 'mode',
-  pov: 'point of view',
-  storyPart: 'story part',
-  mainStory: 'main-story mark',
-  after: '“after” list',
-};
 
 /** One scene's declaration as the folder holds it after the write: what the caller is told the batch made true. */
 export interface SceneReadback {
@@ -142,34 +123,65 @@ export interface TreePlace {
 /** One field's value as the compare reads it: `mainStory` is `true` or `null` (only the mark is stored). */
 export type FieldValue = string | number | boolean | string[] | null;
 
-/**
- * A declaration's value for one field, as the compare reads it: an absent field and a clear are the same thing, `linear` is no
- * mode at all, and an empty `after` list is no list. The bus reads `expect` the same way (`parseMetaExpect`, timeline.ts), so a
- * comparison here cannot disagree with the one the apply makes.
- */
-export function fieldValue(record: SceneMeta | undefined, field: SceneField): FieldValue {
-  if (record === undefined) return null;
-  switch (field) {
-    case 'dayOffset':
-      return record.dayOffset ?? null;
-    case 'durationDays':
-      return record.durationDays ?? null;
-    case 'timelineMode':
-      return record.timelineMode === undefined || record.timelineMode === 'linear' ? null : record.timelineMode;
-    case 'pov':
-      return record.pov ?? null;
-    case 'storyPart':
-      return record.storyPart ?? null;
-    case 'mainStory':
-      return record.mainStory === true ? true : null;
-    case 'after':
-      return record.after === undefined || record.after.length === 0 ? null : [...record.after];
-  }
+/** The names a conflict quotes a value by: node titles, and codex entry names for a point of view. */
+interface Names {
+  readonly titles: ReadonlyMap<string, string>;
+  readonly entryNames: ReadonlyMap<string, string>;
 }
 
-/** Whether two declarations are the same record, by every field a batch could write. */
-function sameRecord(left: SceneMeta | undefined, right: SceneMeta | undefined): boolean {
-  return SCENE_FIELDS.every((field) => JSON.stringify(fieldValue(left, field)) === JSON.stringify(fieldValue(right, field)));
+/** How each field is read from a declaration, and how its value reads in a refusal: its noun, its absence, and a value. */
+interface FieldRule {
+  read(record: SceneMeta): FieldValue;
+  readonly noun: string;
+  readonly none: string;
+  words(value: Exclude<FieldValue, null>, names: Names): string;
+}
+
+/**
+ * An absent field and a clear are the same thing, `linear` is no mode at all, and an empty `after` list is no list. The bus reads
+ * `expect` the same way (`parseMetaExpect`, timeline.ts), so a comparison here cannot disagree with the one the apply makes.
+ */
+const FIELD_RULES: { readonly [F in SceneField]: FieldRule } = {
+  dayOffset: { read: (record) => record.dayOffset ?? null, noun: 'day', none: 'no day', words: (value) => `day ${String(value)}` },
+  durationDays: {
+    read: (record) => record.durationDays ?? null,
+    noun: 'duration',
+    none: 'no duration of its own',
+    words: (value) => `${String(value)} ${value === 1 ? 'day' : 'days'}`,
+  },
+  timelineMode: {
+    read: (record) => (record.timelineMode === undefined || record.timelineMode === 'linear' ? null : record.timelineMode),
+    noun: 'mode',
+    none: 'linear',
+    words: String,
+  },
+  pov: { read: (record) => record.pov ?? null, noun: 'point of view', none: 'no point of view', words: (value, names) => names.entryNames.get(String(value)) ?? String(value) },
+  storyPart: { read: (record) => record.storyPart ?? null, noun: 'story part', none: 'inherited', words: String },
+  mainStory: { read: (record) => (record.mainStory === true ? true : null), noun: 'main-story mark', none: 'not marked', words: () => 'marked as the main story' },
+  after: {
+    read: (record) => (record.after === undefined || record.after.length === 0 ? null : [...record.after]),
+    noun: '“after” list',
+    none: 'no “after” list',
+    words: (value, names) => (value as string[]).map((id) => `‘${names.titles.get(id) ?? id}’`).join(', '),
+  },
+};
+
+/** A field's name in the words a refusal uses, as the harness's own card names it. */
+export const FIELD_WORDS = Object.fromEntries(SCENE_FIELDS.map((field) => [field, FIELD_RULES[field].noun])) as Readonly<Record<SceneField, string>>;
+
+/** A declaration's value for one field, as the compare reads it (see {@link FIELD_RULES}). */
+export function fieldValue(record: SceneMeta | undefined, field: SceneField): FieldValue {
+  return record === undefined ? null : FIELD_RULES[field].read(record);
+}
+
+/** Whether two declarations agree on one field. */
+function sameField(left: SceneMeta | undefined, right: SceneMeta | undefined, field: SceneField): boolean {
+  return JSON.stringify(fieldValue(left, field)) === JSON.stringify(fieldValue(right, field));
+}
+
+/** The fields two declarations disagree on, in {@link SCENE_FIELDS} order. */
+function changedFields(left: SceneMeta | undefined, right: SceneMeta | undefined): SceneField[] {
+  return SCENE_FIELDS.filter((field) => !sameField(left, right, field));
 }
 
 /** The scenes whose declaration differs between two copies of the project, in id order: the batch touched these. */
@@ -178,7 +190,7 @@ export function declarationChanges(
   after: Readonly<Record<string, SceneMeta>>,
 ): string[] {
   const ids = new Set([...Object.keys(before), ...Object.keys(after)]);
-  return [...ids].filter((id) => !sameRecord(before[id], after[id])).sort();
+  return [...ids].filter((id) => changedFields(before[id], after[id]).length > 0).sort();
 }
 
 /** The scenes whose parent or position differs between two copies of the tree, in tree order: the batch moved these. */
@@ -194,54 +206,39 @@ export function placesOf(tree: readonly TreeNode[]): Map<string, TreePlace> {
   return new Map(tree.map((node) => [node.id, { parentId: node.parentId, order: node.order }]));
 }
 
-/** How a value reads in words, for a conflict: days, durations, modes and parts as a writer says them. */
-function wordsOf(
-  field: SceneField,
-  value: FieldValue,
-  titles: ReadonlyMap<string, string>,
-  entryNames: ReadonlyMap<string, string>,
-): string {
-  if (value === null) {
-    switch (field) {
-      case 'dayOffset':
-        return 'no day';
-      case 'durationDays':
-        return 'no duration of its own';
-      case 'timelineMode':
-        return 'linear';
-      case 'pov':
-        return 'no point of view';
-      case 'storyPart':
-        return 'inherited';
-      case 'mainStory':
-        return 'not marked';
-      case 'after':
-        return 'no “after” list';
-    }
+/** Puts back what a batch changed in the session's copy: the declarations it changed and the places of the nodes it moved. */
+export function takeBack(
+  sceneMeta: Record<string, SceneMeta>,
+  tree: readonly TreeNode[],
+  heldMeta: Readonly<Record<string, SceneMeta>>,
+  heldPlaces: ReadonlyMap<string, TreePlace>,
+  declarations: readonly string[],
+  moves: readonly string[],
+): void {
+  for (const nodeId of declarations) {
+    const held = heldMeta[nodeId];
+    if (held === undefined) delete sceneMeta[nodeId];
+    else sceneMeta[nodeId] = structuredClone(held);
   }
-  switch (field) {
-    case 'dayOffset':
-      return `day ${String(value)}`;
-    case 'durationDays':
-      return `${String(value)} ${value === 1 ? 'day' : 'days'}`;
-    case 'timelineMode':
-    case 'storyPart':
-      return String(value);
-    case 'mainStory':
-      return 'marked as the main story';
-    case 'pov':
-      return entryNames.get(String(value)) ?? String(value);
-    case 'after':
-      return (value as string[]).map((id) => `‘${titles.get(id) ?? id}’`).join(', ');
+  for (const nodeId of moves) {
+    const node = tree.find((candidate) => candidate.id === nodeId);
+    const place = heldPlaces.get(nodeId);
+    if (node !== undefined && place !== undefined) {
+      node.parentId = place.parentId;
+      node.order = place.order;
+    }
   }
 }
 
+/** How a value reads in words, for a conflict: days, durations, modes and parts as a writer says them. */
+function wordsOf(field: SceneField, value: FieldValue, names: Names): string {
+  const rule = FIELD_RULES[field];
+  return value === null ? rule.none : rule.words(value, names);
+}
+
 /**
- * The scenes and fields where the folder disagrees with what this host proposed, for the scenes a batch changes.
- *
- * Only the fields the batch changes are compared (a story part and the main-story mark count as one): the app is free to have set a scene's point of view while the batch sets its day,
- * and that is a merge, not a clash. A clash is the one case a merge could not settle — two values for one field — so it is the one
- * case that refuses, before any file is written.
+ * The scenes and fields where the folder disagrees with what this host proposed, for the scenes a batch changes. Only the fields the
+ * batch changes are compared: the app is free to have set a scene's point of view while the batch sets its day, and that is a merge.
  */
 export function declarationClashes(
   held: Readonly<Record<string, SceneMeta>>,
@@ -250,28 +247,24 @@ export function declarationClashes(
   titles: ReadonlyMap<string, string>,
   entryNames: ReadonlyMap<string, string>,
 ): SceneClash[] {
+  const names: Names = { titles, entryNames };
   const clashes: SceneClash[] = [];
   for (const nodeId of declarationChanges(held, next)) {
-    const changed = SCENE_FIELDS.filter(
-      (field) => JSON.stringify(fieldValue(held[nodeId], field)) !== JSON.stringify(fieldValue(next[nodeId], field)),
-    );
+    const changed = changedFields(held[nodeId], next[nodeId]);
     // A story part and the main-story mark are one decision (they exclude each other), so a batch that writes either is compared on
     // both: an app-side mark is not silently dropped by a batch-declared part, nor an app-side part by a batch-written mark.
     const compared = changed.some((field) => field === 'storyPart' || field === 'mainStory')
       ? SCENE_FIELDS.filter((field) => changed.includes(field) || field === 'storyPart' || field === 'mainStory')
       : changed;
     for (const field of compared) {
-      const was = fieldValue(held[nodeId], field);
-      const onDisk = fieldValue(disk[nodeId], field);
-      if (JSON.stringify(onDisk) !== JSON.stringify(was)) {
-        clashes.push({
-          nodeId,
-          title: titles.get(nodeId) ?? nodeId,
-          field,
-          expected: wordsOf(field, was, titles, entryNames),
-          current: wordsOf(field, onDisk, titles, entryNames),
-        });
-      }
+      if (sameField(disk[nodeId], held[nodeId], field)) continue;
+      clashes.push({
+        nodeId,
+        title: titles.get(nodeId) ?? nodeId,
+        field,
+        expected: wordsOf(field, fieldValue(held[nodeId], field), names),
+        current: wordsOf(field, fieldValue(disk[nodeId], field), names),
+      });
     }
   }
   return clashes;
@@ -291,15 +284,12 @@ export function titlesOf(manifest: Manifest): Map<string, string> {
  * The `coherence.json` a batch writes: `disk` (the file the folder holds now, with this host's own unsaved findings delta already
  * merged onto it) with, for exactly the scenes the batch changed, the **fields** the batch changed taken from `mine`.
  *
- * Every other part of `disk` is kept as it is — the other scenes' declarations, the findings the app added, dismissed or fixed, the
- * runs, the world rules and the review state — because a timeline batch changes none of them, and a write that replaced them would
- * be this host overwriting work it never read. The same holds inside a scene the batch touched: a field the batch did not change
- * (`held` and `mine` agree on it) keeps the folder's value, so a point of view, a thread or an explicit clear the app wrote while the
- * batch was being confirmed survives it. `declarationClashes` has already refused a batch whose changed fields the app changed too.
+ * Every other part of `disk` is kept as it is, because a timeline batch changes none of it. The same holds inside a scene the batch
+ * touched: a field the batch did not change (`held` and `mine` agree on it) keeps the folder's value. `declarationClashes` has
+ * already refused a batch whose changed fields the app changed too.
  *
  * A story part and the main-story mark exclude each other (coherence.md §5.2.2): when the batch wrote one of them, the other is
- * dropped from the merged record, so an app-side mark cannot end up beside a batch-declared part. A scene whose merged record is
- * empty loses its record entirely, as the store's apply does.
+ * dropped from the merged record. A scene whose merged record is empty loses its record entirely, as the store's apply does.
  */
 export function declarationsWritten(
   disk: CoherenceFile,
@@ -309,11 +299,10 @@ export function declarationsWritten(
 ): CoherenceFile {
   const written: CoherenceFile = structuredClone(disk);
   for (const nodeId of changed) {
-    const from = held[nodeId];
     const to = mine.sceneMeta[nodeId];
     const record: Record<string, unknown> = structuredClone((written.sceneMeta[nodeId] ?? {}) as Record<string, unknown>);
     const proposed = (to ?? {}) as Record<string, unknown>;
-    const fields = SCENE_FIELDS.filter((field) => JSON.stringify(fieldValue(from, field)) !== JSON.stringify(fieldValue(to, field)));
+    const fields = changedFields(held[nodeId], to);
     for (const field of fields) {
       if (fieldValue(to, field) === null) delete record[field];
       else record[field] = structuredClone(proposed[field]);
@@ -356,10 +345,10 @@ export function readbackOf(
     readScenes.push({
       nodeId,
       title,
-      dayOffset: (fieldValue(record, 'dayOffset') as number | null) ?? null,
-      durationDays: (fieldValue(record, 'durationDays') as number | null) ?? null,
+      dayOffset: fieldValue(record, 'dayOffset') as number | null,
+      durationDays: fieldValue(record, 'durationDays') as number | null,
       timelineMode: String(fieldValue(record, 'timelineMode') ?? 'linear'),
-      pov: (fieldValue(record, 'pov') as string | null) ?? null,
+      pov: fieldValue(record, 'pov') as string | null,
       storyPart: parts.get(nodeId) ?? 'main',
     });
   }
