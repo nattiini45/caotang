@@ -54,10 +54,15 @@ describe('nothing the model can reach touches the trace store', () => {
       .sort();
     // A replay keeps its own trace (agent-harness §8.1), which is what the app exports next to the original's.
     expect(writers).toEqual([
-      'packages/harness/src/agent/eval.ts',
+      'packages/harness/src/agent/eval/runner.ts',
       'packages/harness/src/agent/loop.ts',
-      'packages/harness/src/agent/replay.ts',
+      'packages/harness/src/agent/replay/engine.ts',
+      'packages/harness/src/agent/replay/recording.ts',
+      'packages/harness/src/agent/replay/types.ts',
       'packages/harness/src/agent/trace.ts',
+      'packages/harness/src/agent/trace/gateway.ts',
+      'packages/harness/src/agent/trace/records.ts',
+      'packages/harness/src/agent/trace/store.ts',
       'packages/harness/src/index.ts',
     ]);
   });
