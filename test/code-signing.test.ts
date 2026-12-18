@@ -6,7 +6,8 @@
  * switch-on rely on.
  */
 import { describe, expect, it } from 'vitest';
-import { jobBlock, plainText as plain, repoFile as read } from './support/repo.js';
+import { plainText as plain, repoFile as read } from './support/repo.js';
+import { jobBlock } from './support/workflow.js';
 
 const REQUIRED = 'Free code signing provided by SignPath.io, certificate by SignPath Foundation';
 const PRIVACY =

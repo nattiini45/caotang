@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { changelogSection, tagProblems } from '../tools/release.mjs';
-import { jobBlock, repoFile as read, repoJson as readJson } from './support/repo.js';
+import { repoFile as read, repoJson as readJson } from './support/repo.js';
+import { jobBlock } from './support/workflow.js';
 
 /** The entries under a `permissions:` key at the given indentation (the workflow's or one job's), in order. */
 function permissionEntries(block: string, indent: string): string[] {

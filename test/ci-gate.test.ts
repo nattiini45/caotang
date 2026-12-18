@@ -3,7 +3,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { jobBlock, repoFile as read, repoRoot as root } from './support/repo.js';
+import { repoFile as read, repoRoot as root } from './support/repo.js';
+import { jobBlock } from './support/workflow.js';
 
 /**
  * The suites `CAOTANG_SKIP_WORKER_SUITES` leaves out, each of which runs its cases through a Miniflare Worker runtime: too slow for
