@@ -133,7 +133,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(guide).toContain('With nothing selected, or only the manuscript, it makes no document and says that a document goes inside a chapter. The empty editor then offers **New chapter**.');
     // The sentence is the bus's, and the binder says it.
     expect(read('packages/bus/src/descriptors.ts')).toContain("CHAPTERLESS_DOCUMENT_REFUSAL = 'A document goes inside a chapter, not directly under the manuscript.'");
-    expect(read('apps/desktop/src/app/binder-model.ts')).toContain('return CHAPTERLESS_DOCUMENT_REFUSAL;');
+    expect(read('apps/desktop/src/app/binder-model/refusals.ts')).toContain('return CHAPTERLESS_DOCUMENT_REFUSAL;');
     expect(read('apps/desktop/src/components/EditorPane.tsx')).toContain('New chapter');
   });
 
@@ -141,7 +141,7 @@ describe('the user guide’s reviewed claims match the code', () => {
     expect(guide).toContain('A book in parts has a folder for each part, holding its chapters: Part → Chapter → Scene. A part\'s row says **Part**.');
     expect(guide).toContain('With a part selected, it adds a chapter inside that part.');
     expect(guide).toContain('Chapter numbers run on across parts: if Part One has three chapters, Part Two starts at chapter 4.');
-    const model = read('apps/desktop/src/app/binder-model.ts');
+    const model = read('apps/desktop/src/app/binder-model/refusals.ts');
     // The binder no longer refuses a folder inside a folder, and New folder goes inside a selected part.
     expect(model).not.toContain("'folder-in-folder'");
     expect(model).toContain('if (isPart(state, cursor.id)) return cursor.id;');
