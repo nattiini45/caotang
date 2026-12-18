@@ -3,10 +3,7 @@
  */
 
 import type { FdxImportedScript } from './fdx.js';
-
-function plural(count: number, one: string, many: string): string {
-  return count === 1 ? `${count} ${one}` : `${count} ${many}`;
-}
+import { plural } from './fdx/text.js';
 
 /**
  * What an FDX import will do, in the words the Import script dialog shows before anything is written: what it makes,

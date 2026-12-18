@@ -19,6 +19,7 @@ import {
   PARENTHETICAL_RE,
   TITLE_KEY_RE,
   cueOf,
+  isAnnotation,
   isSceneHeadingText,
   isTransitionText,
   sceneNumberOf,
@@ -193,11 +194,6 @@ function readLogical(lines: readonly Line[]): { items: Logical[]; open: OpenComm
     open = startText(t, line.from, line.to, items);
   }
   return { items, open };
-}
-
-/** Whether an element is an annotation, which prints nothing and does not split a paragraph. */
-function isAnnotation(el: LocatedElement | undefined): boolean {
-  return el !== undefined && (el.type === 'note' || el.type === 'boneyard');
 }
 
 /**

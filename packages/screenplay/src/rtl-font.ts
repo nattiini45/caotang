@@ -39,7 +39,6 @@ import {
   INDIC_SCRIPT_NAMES,
   indicFontPrints,
   indicRuns,
-  loadFont,
   loadFontWithBytes,
   needsBidi,
   rtlFontPrints,
@@ -55,6 +54,7 @@ import { createFontkitShaper, shapeWord, type BrahmicShaper, type ShapedWord } f
 import { blankGlyphOf, fontkitShape, withMarkGlyphs, type ShapedGlyph, type Shape } from '@caotang/pdf-fonts/shaper';
 import type { Font } from '@pdf-lib/fontkit';
 
+import { fontCache } from './font-cache.js';
 import { LAYOUT, type LayoutPage } from './paginate.js';
 import { rtlLineKey, type PdfRtlFonts, type PdfRtlItem } from './pdf.js';
 import { textUnits, unitColumns, type MeasureRun } from './width.js';
@@ -98,20 +98,8 @@ export interface RtlSupport {
   readonly measure: MeasureRun;
 }
 
-const loaded = new WeakMap<FontLoader, Promise<Font>>();
-
 /** A parsed font. Loaded once per loader. */
-function loadRtlFont(load: FontLoader, label: string): Promise<Font> {
-  let font = loaded.get(load);
-  if (font === undefined) {
-    font = loadFont(load, label).catch((error: unknown) => {
-      loaded.delete(load);
-      throw error;
-    });
-    loaded.set(load, font);
-  }
-  return font;
-}
+const loadRtlFont = fontCache();
 
 /** The whole columns an advance (font units) takes at the grid's size: never fewer than one. */
 function columnsOf(advance: number, unitsPerEm: number): number {

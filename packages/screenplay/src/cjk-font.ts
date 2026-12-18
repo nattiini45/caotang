@@ -15,30 +15,22 @@
  * cannot encode. A Latin-only compile loads neither this module, nor fontkit, nor the font file.
  */
 
-import { cutCidSubset, hanGlyph, loadFont, type FontLoader, type HanLanguageTag } from '@caotang/pdf-fonts';
+import { cutCidSubset, hanGlyph, type FontLoader, type HanLanguageTag } from '@caotang/pdf-fonts';
 import { cjkLoaderFor } from '@caotang/pdf-fonts/common';
 import type { Font } from '@pdf-lib/fontkit';
 
+import { fontCache } from './font-cache.js';
 import type { PdfCidFont, PdfCidGlyph } from './pdf.js';
 import { charColumns } from './width.js';
 
 /** The PostScript name the font's `name` table gives. */
 export const NOTO_CJK_POSTSCRIPT_NAME = 'NotoSansMonoCJKsc-Regular';
 
-const loaded = new WeakMap<FontLoader, Promise<Font>>();
+const loadFile = fontCache();
 
 /** The parsed fallback font, from the common file when `characters` are all in it and the full font otherwise. Loaded once per file. */
 export function loadNotoCjk(load: FontLoader, characters: Iterable<string>): Promise<Font> {
-  const file = cjkLoaderFor(load, characters);
-  let font = loaded.get(file);
-  if (font === undefined) {
-    font = loadFont(file, 'the CJK fallback font').catch((error: unknown) => {
-      loaded.delete(file);
-      throw error;
-    });
-    loaded.set(file, font);
-  }
-  return font;
+  return loadFile(cjkLoaderFor(load, characters), 'the CJK fallback font');
 }
 
 /**
