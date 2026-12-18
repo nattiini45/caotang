@@ -95,4 +95,3 @@ export function StoryboardView({ session, node, ports, zoom, onZoom, onAgentInte
     </section>
   );
 }
-

@@ -201,4 +201,3 @@ export function ShotCardView({
     </article>
   );
 }
-

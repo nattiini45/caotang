@@ -370,4 +370,3 @@ export function DialogueView({ session, node, reveal = null, onRevealHandled = N
     </section>
   );
 }
-

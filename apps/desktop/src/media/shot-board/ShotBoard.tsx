@@ -363,4 +363,3 @@ export function ShotBoard({ session, folder, ports, focus = null, zoom: zoomProp
     </div>
   );
 }
-

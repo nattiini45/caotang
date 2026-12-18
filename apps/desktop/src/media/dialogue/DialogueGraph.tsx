@@ -106,4 +106,3 @@ export function Graph({ model, selectedId, onSelect }: GraphProps): ReactNode {
     </div>
   );
 }
-

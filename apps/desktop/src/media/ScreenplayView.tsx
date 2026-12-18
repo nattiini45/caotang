@@ -426,4 +426,3 @@ function caretTop(field: HTMLTextAreaElement, at: number): number | null {
 function pagesLabel(pages: number): string {
   return plural(pages, { one: '# page', other: '# pages' });
 }
-
