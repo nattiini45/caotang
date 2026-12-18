@@ -7,7 +7,7 @@
  */
 
 import { headEvidence } from '../scope.js';
-import { groupKey, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
+import { groupKey, stated, type CheckInput, type CheckOutput, type DraftFinding } from './common.js';
 
 export function checkUnresolvedThread(input: CheckInput): CheckOutput {
   const drafts: DraftFinding[] = [];
@@ -24,18 +24,13 @@ export function checkUnresolvedThread(input: CheckInput): CheckOutput {
     for (const thread of threads) {
       if (scanned.has(thread.payoff)) continue;
       const title = documents.get(thread.payoff);
-      const declares = `"${scene.title}" declares the thread "${thread.id}"`;
       drafts.push({
         checkId: 'plot.unresolved-thread',
         type: title === undefined ? 'payoff-unresolved' : 'payoff-not-read',
         severity: title === undefined ? 'warning' : 'info',
         factGroup: groupKey(scene.docId, `thread:${thread.id}`),
         evidence: [headEvidence(scene)],
-        message:
-          title === undefined
-            ? `${declares} with its payoff in ${thread.payoff}, which is not a document in the project`
-            : `${declares} with its payoff in "${title}", which this scan did not read`,
-        messageRef:
+        ...stated(
           title === undefined
             ? {
                 id: 'coherence.plot.payoffUnresolved',
@@ -47,6 +42,7 @@ export function checkUnresolvedThread(input: CheckInput): CheckOutput {
                 message: '"{sceneTitle}" declares the thread "{thread}" with its payoff in "{payoffTitle}", which this scan did not read',
                 values: { sceneTitle: scene.title, thread: thread.id, payoffTitle: title },
               },
+        ),
         expected: title === undefined ? 'a document for the payoff' : 'the payoff in a scanned scene',
       });
     }

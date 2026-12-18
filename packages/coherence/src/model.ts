@@ -70,11 +70,10 @@ export const WORLD_RULE_ORIGINS = ['manual', 'found'] as const;
 export type WorldRuleOrigin = (typeof WORLD_RULE_ORIGINS)[number];
 
 /**
- * The deterministic registry, closed (§5.4: adding a check is a spec change with fixtures). The first eight are §5.1's.
- * Six more come from the media-track specs, which each say they ride this rule: screenplay.md §4 adds two
- * (`script.cue-*`), storyboard.md §5 adds one (`script.shot-coverage`), and dialogue-narrative.md §5 adds three
- * (`branch.*` and `dialogue.speaker-unknown`). `timeline.gap` (§5.1), `plot.unresolved-thread` (§5.5) and `knowledge.leak` (§4.4) follow, and `medium.speaker-parity` (§5.1, the first cross-medium check) is last of the first landing. The comic lint of comics.md §4 (D9, #173) follows: `comic.balloon-density`, `comic.em-dash` and `comic.caps-policy`, computed by `@caotang/comic` and registered here, and the comic book's `comic.balloon-coverage` (comics.md §3.2) follows them. The AV checks of av-script.md §7 append last. The count is 8 + 2 + 1 + 3 + 1 + 1 + 1 + 1 + 3 + 1 + 3 = 25.
- * New ids are appended, so the order of the first eight, which the run report and the check order depend on, does not move.
+ * The deterministic registry, closed (§5.4: adding a check is a spec change with fixtures). The first eight are §5.1's; the
+ * rest come from the specs that ride this rule (screenplay.md §4, storyboard.md §5, dialogue-narrative.md §5, §5.5, §4.4,
+ * comics.md §3.2 and §4, av-script.md §7). New ids are appended, so the order of the first eight, which the run report and
+ * the check order depend on, does not move.
  */
 export const DETERMINISTIC_CHECK_IDS = [
   'codex.alias-collisions',

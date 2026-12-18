@@ -12,11 +12,36 @@ import {
   type CodexEntry,
   type ProjectState,
 } from '@caotang/store';
+import { expect } from 'vitest';
 
-import type { MentionDetector } from '../src/index.js';
+import {
+  assembleInput,
+  emptyCoherenceFile,
+  parseCoherenceFile,
+  runChecks,
+  runDeterministic,
+  serializeCoherenceFile,
+  type AssembleOptions,
+  type CoherenceFile,
+  type DeterministicCheckId,
+  type DeterministicOptions,
+  type DeterministicResult,
+  type KnowledgeFact,
+  type MentionDetector,
+  type ParseOutcome,
+  type SceneMeta,
+} from '../src/index.js';
 
 export const NOW = new Date('2026-10-01T09:00:00.000Z');
 export const LATER = new Date('2026-10-02T09:00:00.000Z');
+
+/** The codex id the fixtures give Elena. */
+export const ELENA = 'c_5H8QK2M9RT';
+
+/** An empty findings file holding these scene declarations and knowledge facts. */
+export function withMeta(sceneMeta: Record<string, SceneMeta>, knowledge: KnowledgeFact[] = []): CoherenceFile {
+  return { ...emptyCoherenceFile(), sceneMeta, knowledge };
+}
 
 export interface SceneSpec {
   readonly id: string;
@@ -135,3 +160,36 @@ export const detect: MentionDetector = (body, entries) => {
   }
   return hits;
 };
+
+/** Runs deterministic checks over a project as a scan assembles them: with the stand-in detector unless `options` say otherwise. */
+export function checkDrafts(
+  state: ProjectState,
+  file: CoherenceFile,
+  ids: readonly DeterministicCheckId[],
+  options: AssembleOptions = { detector: detect },
+): ReturnType<typeof runChecks> {
+  return runChecks(assembleInput(state, file, options).input, ids);
+}
+
+/** A deterministic run with the stand-in detector: a full scan at {@link NOW} unless `options` say otherwise. */
+export function runScan(state: ProjectState, file: CoherenceFile, options: Partial<DeterministicOptions> = {}): DeterministicResult {
+  return runDeterministic(state, file, { scope: { mode: 'full' }, now: NOW, detector: detect, ...options });
+}
+
+/** coherence.json text holding only the given lists and maps beside empty required ones. */
+export function rawFile(parts: Record<string, unknown> = {}): string {
+  return JSON.stringify({ formatVersion: 1, findings: [], runs: [], sceneMeta: {}, worldRules: [], reviewState: {}, ...parts });
+}
+
+/** A parse that must read the file. */
+export function parsedOk(text: string): Extract<ParseOutcome, { kind: 'ok' }> {
+  const outcome = parseCoherenceFile(text);
+  expect(outcome.kind).toBe('ok');
+  if (outcome.kind !== 'ok') throw new Error(`expected the file to read, got ${outcome.kind}`);
+  return outcome;
+}
+
+/** A file serialized and read back, which must read. */
+export function roundTrip(file: CoherenceFile): Extract<ParseOutcome, { kind: 'ok' }> {
+  return parsedOk(serializeCoherenceFile(file));
+}

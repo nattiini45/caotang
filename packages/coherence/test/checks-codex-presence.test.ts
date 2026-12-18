@@ -5,16 +5,9 @@ import {
   emptyCoherenceFile,
   runChecks,
   type CoherenceFile,
-  type SceneMeta,
 } from '../src/index.js';
 
-import { buildState, detect, entry } from './fixtures.js';
-
-const ELENA = 'c_5H8QK2M9RT';
-
-function withMeta(sceneMeta: Record<string, SceneMeta>): CoherenceFile {
-  return { ...emptyCoherenceFile(), sceneMeta };
-}
+import { ELENA, buildState, detect, entry, withMeta } from './fixtures.js';
 
 function run(state: ReturnType<typeof buildState>, file: CoherenceFile, ids: Parameters<typeof runChecks>[1], withDetector = true) {
   const { input, unavailable } = assembleInput(state, file, withDetector ? { detector: detect } : {});

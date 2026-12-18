@@ -1,20 +1,16 @@
 /**
- * The three coherence agent tools — [coherence.md §7](../../../docs/architecture/coherence.md),
- * the registry growing from 14 to 17 when the module lands.
+ * The three coherence agent tools — [coherence.md §7](../../../docs/architecture/coherence.md).
  *
- * Each tool is declared in the shape the harness registry reads
- * (`packages/harness/src/types.ts`: `kind`, `meta`, `params`, and a port name), so
- * registration is a table entry and not a rewrite. Two things are deliberately
- * left to registration: the JSON Schema, which the harness derives from `params`
- * with its own `toJsonSchema`, and the closed set of port names, which lives in
- * the harness and widens when these tools are wired.
+ * Each tool is declared in the shape the harness registry reads (`kind`, `meta`, `params` in the bus's
+ * `ParamSpec`, and a port name), so registration is a table entry. The harness derives the JSON Schema
+ * from `params` with its own `toJsonSchema`, and owns the closed set of port names.
  *
  * The handlers return model-facing results. A refusal carries the sentence the
  * model reads next, because a bare error would send it looking for a way round.
  */
 
 import { param, type ObjectSpec } from '@caotang/bus';
-import type { RandomBytes } from '@caotang/ids';
+import { messageOf, type RandomBytes } from '@caotang/ids';
 import type { ProjectState, TreeNode } from '@caotang/store';
 
 import { groupFindings, type FindingGroup } from './groups.js';
@@ -23,7 +19,8 @@ import { CoherenceError, NoProviderError } from './errors.js';
 import { setFindingStatusForAgent } from './lifecycle.js';
 import { FINDING_SEVERITIES, LLM_CATEGORIES, DETERMINISTIC_CHECK_IDS, NOTE_LIMIT, RUN_STATUSES, SCAN_DOC_GUARD, emptyCoherenceFile, type CoherenceFile, type CoherenceRun, type DeterministicCheckId, type LlmCategory } from './model.js';
 import type { MentionCacheSource, MentionDetector } from './mentions.js';
-import { planReview, runReview, type ReviewContext, type ReviewPlan } from './llm/review.js';
+import { planReview, type ReviewContext, type ReviewPlan } from './llm/plan.js';
+import { runReview } from './llm/review.js';
 import type { CoherenceModel } from './llm/port.js';
 import type { DialogueFacts } from './checks/common.js';
 import { resolveScope, snapshotManuscript, type ScopeSpec } from './scope.js';
@@ -31,10 +28,6 @@ import { noteLengthProblem } from './text.js';
 
 export const COHERENCE_TOOL_NAMES = ['coherence.scan', 'coherence.review', 'coherence.setFindingStatus'] as const;
 export type CoherenceToolName = (typeof COHERENCE_TOOL_NAMES)[number];
-
-export function isCoherenceToolName(value: unknown): value is CoherenceToolName {
-  return (COHERENCE_TOOL_NAMES as readonly unknown[]).includes(value);
-}
 
 /** The harness's risk column, restricted to what these tools use. */
 export type CoherenceToolRisk = 'read' | 'write-auto' | 'write-confirm';
@@ -54,35 +47,10 @@ export interface CoherenceToolMeta {
   readonly keywords: readonly string[];
 }
 
-/**
- * The subset of the harness's `ParamSpec` these tools use. The kinds and their
- * fields match `packages/harness/src/schema.ts`, so the harness can read them as-is.
- */
-export type ToolParamSpec =
-  | { readonly kind: 'string'; readonly description: string; readonly nonBlank?: boolean; readonly maxLength?: number }
-  | { readonly kind: 'integer'; readonly description: string; readonly minimum?: number; readonly maximum?: number }
-  | { readonly kind: 'enum'; readonly description: string; readonly values: readonly string[] }
-  | {
-      readonly kind: 'array';
-      readonly description: string;
-      readonly items: ToolParamSpec;
-      readonly minItems?: number;
-      readonly maxItems?: number;
-      readonly unique?: boolean;
-    }
-  | {
-      readonly kind: 'object';
-      readonly description: string;
-      readonly properties: Readonly<Record<string, ToolParamSpec>>;
-      readonly required: readonly string[];
-    };
-
-export type ToolParamsObject = Extract<ToolParamSpec, { kind: 'object' }>;
-
 export interface CoherenceToolEntry {
   readonly kind: 'port';
   readonly meta: CoherenceToolMeta;
-  readonly params: ToolParamsObject;
+  readonly params: ObjectSpec;
   readonly port: CoherenceToolName;
   /** What `data` holds on success: the answer of the engine's tool, as the harness hands it on (agent-harness §3). */
   readonly result: ObjectSpec;
@@ -147,22 +115,17 @@ export const COHERENCE_SET_STATUS_RESULT = param.object(
   ['findingId', 'status', 'alreadyFixed'],
 );
 
-const SCOPE_PARAM: ToolParamSpec = {
-  kind: 'object',
-  description:
-    'Which documents to read. "doc" reads one document (docIds holds exactly its id); "changed" reads documents edited since their last review; "full" reads the manuscript.',
-  properties: {
-    mode: { kind: 'enum', description: 'The run scope.', values: ['doc', 'changed', 'full'] },
-    docIds: {
-      kind: 'array',
-      description: 'For mode "doc" only: the one document id to read.',
-      items: { kind: 'string', description: 'A document id.', nonBlank: true },
+const SCOPE_PARAM = param.object(
+  'Which documents to read. "doc" reads one document (docIds holds exactly its id); "changed" reads documents edited since their last review; "full" reads the manuscript.',
+  {
+    mode: param.choice('The run scope.', ['doc', 'changed', 'full']),
+    docIds: param.list('For mode "doc" only: the one document id to read.', param.string('A document id.', { nonBlank: true }), {
       maxItems: 1,
       unique: true,
-    },
+    }),
   },
-  required: ['mode'],
-};
+  ['mode'],
+);
 
 /**
  * Cross-field rule for a scope. An absent scope is not checked here: the harness
@@ -196,105 +159,95 @@ const REVIEW_DESCRIPTION =
 const SET_STATUS_DESCRIPTION =
   'Mark a finding fixed once the text that produced it has changed. Applies automatically within an approved turn. Only status "fixed" is settable here. A finding that the check or the quoted text still shows is refused with the reason. Dismissal is a writer judgment, so a "dismissed" request is refused and belongs in your report.';
 
+/** The meta fields that differ between the tools; every one is an undoable, deferred extension tool at description version 1. */
+type ToolRow = Pick<CoherenceToolMeta, 'name' | 'risk' | 'response_token_cap' | 'description' | 'keywords'>;
+
+function entryOf(row: ToolRow, params: ObjectSpec, result: ObjectSpec, refine?: CoherenceToolEntry['refine']): CoherenceToolEntry {
+  return {
+    kind: 'port',
+    meta: {
+      name: row.name,
+      risk: row.risk,
+      undoable: true,
+      response_token_cap: row.response_token_cap,
+      descriptionVersion: 1,
+      description: row.description,
+      surface: 'extension',
+      load: 'deferred',
+      keywords: row.keywords,
+    },
+    params,
+    port: row.name,
+    result,
+    resultClosed: false,
+    ...(refine === undefined ? {} : { refine }),
+  };
+}
+
+const refineScope = (params: Readonly<Record<string, unknown>>): string | undefined => scopeRefine(params.scope);
+
 /** The three entries, in the harness's entry shape. Registration maps each `port` to its handler below. */
 export const COHERENCE_TOOL_ENTRIES: readonly CoherenceToolEntry[] = [
-  {
-    kind: 'port',
-    meta: {
+  entryOf(
+    {
       name: 'coherence.scan',
       risk: 'read',
-      undoable: true,
       response_token_cap: 4000,
-      descriptionVersion: 1,
       description: SCAN_DESCRIPTION,
-      surface: 'extension',
-      load: 'deferred',
       keywords: ['coherence', 'continuity', 'consistency', 'check', 'findings'],
     },
-    params: {
-      kind: 'object',
-      description: 'Scope and checks for a deterministic coherence scan.',
-      properties: {
-        scope: SCOPE_PARAM,
-        checks: {
-          kind: 'array',
-          description: 'The deterministic checks to run. Omit for all eight.',
-          items: { kind: 'enum', description: 'A deterministic check id.', values: DETERMINISTIC_CHECK_IDS },
-          unique: true,
-        },
-      },
-      required: [],
-    },
-    port: 'coherence.scan',
-    result: COHERENCE_SCAN_RESULT,
-    resultClosed: false,
-    refine: (params) => scopeRefine(params.scope),
-  },
-  {
-    kind: 'port',
-    meta: {
+    param.object('Scope and checks for a deterministic coherence scan.', {
+      scope: SCOPE_PARAM,
+      checks: param.list(
+        'The deterministic checks to run. Omit for all eight.',
+        param.choice('A deterministic check id.', DETERMINISTIC_CHECK_IDS),
+        { unique: true },
+      ),
+    }),
+    COHERENCE_SCAN_RESULT,
+    refineScope,
+  ),
+  entryOf(
+    {
       name: 'coherence.review',
       risk: 'write-confirm',
-      undoable: true,
       response_token_cap: 2000,
-      descriptionVersion: 1,
       description: REVIEW_DESCRIPTION,
-      surface: 'extension',
-      load: 'deferred',
       keywords: ['coherence', 'continuity', 'consistency', 'review', 'findings', 'contradiction'],
     },
-    params: {
-      kind: 'object',
-      description: 'Scope, categories and cap for a model-judged review.',
-      properties: {
+    param.object(
+      'Scope, categories and cap for a model-judged review.',
+      {
         scope: SCOPE_PARAM,
-        categories: {
-          kind: 'array',
-          description: 'The categories to review. Omit for all five.',
-          items: { kind: 'enum', description: 'A review category.', values: LLM_CATEGORIES },
+        categories: param.list('The categories to review. Omit for all five.', param.choice('A review category.', LLM_CATEGORIES), {
           unique: true,
-        },
-        maxFindings: {
-          kind: 'integer',
-          description: 'The most findings to record. Defaults to 50; capped at 200.',
-          minimum: 1,
-          maximum: 200,
-        },
+        }),
+        maxFindings: param.integer('The most findings to record. Defaults to 50; capped at 200.', { minimum: 1, maximum: 200 }),
       },
-      required: ['scope'],
-    },
-    port: 'coherence.review',
-    result: COHERENCE_REVIEW_RESULT,
-    resultClosed: false,
-    refine: (params) => scopeRefine(params.scope),
-  },
-  {
-    kind: 'port',
-    meta: {
+      ['scope'],
+    ),
+    COHERENCE_REVIEW_RESULT,
+    refineScope,
+  ),
+  entryOf(
+    {
       name: 'coherence.setFindingStatus',
       risk: 'write-auto',
-      undoable: true,
       response_token_cap: 300,
-      descriptionVersion: 1,
       description: SET_STATUS_DESCRIPTION,
-      surface: 'extension',
-      load: 'deferred',
       keywords: ['coherence', 'finding', 'fixed', 'inbox'],
     },
-    params: {
-      kind: 'object',
-      description: 'The finding and the status to set.',
-      properties: {
-        findingId: { kind: 'string', description: 'The finding id, from a run report or the inbox.', nonBlank: true },
-        status: { kind: 'enum', description: 'Only "fixed" is settable by the agent.', values: ['fixed', 'dismissed'] },
-        note: { kind: 'string', description: 'What changed, in a sentence.', maxLength: NOTE_LIMIT },
+    param.object(
+      'The finding and the status to set.',
+      {
+        findingId: param.string('The finding id, from a run report or the inbox.', { nonBlank: true }),
+        status: param.choice('Only "fixed" is settable by the agent.', ['fixed', 'dismissed']),
+        note: param.string('What changed, in a sentence.', { maxLength: NOTE_LIMIT }),
       },
-      required: ['findingId', 'status'],
-    },
-    port: 'coherence.setFindingStatus',
-    result: COHERENCE_SET_STATUS_RESULT,
-    resultClosed: false,
-  },
+      ['findingId', 'status'],
+    ),
+    COHERENCE_SET_STATUS_RESULT,
+  ),
 ];
 
 /* ------------------------------------------------------------------ *
@@ -342,8 +295,13 @@ export type ToolResult<T> = ToolSuccess<T> | ToolFailure;
 
 function failureOf(error: unknown): ToolFailure {
   if (error instanceof CoherenceError) return { ok: false, code: error.code, message: error.message };
-  if (error instanceof Error) return { ok: false, code: 'failed', message: error.message };
-  return { ok: false, code: 'failed', message: String(error) };
+  return { ok: false, code: 'failed', message: messageOf(error) };
+}
+
+/** The groups of the findings a run recorded or refreshed, as a scan or review answer lists them. */
+function upsertedGroups(file: CoherenceFile, run: CoherenceRun): FindingGroup[] {
+  const upserted = new Set(run.findingsUpserted);
+  return groupFindings(file.findings.filter((finding) => upserted.has(finding.id)));
 }
 
 export interface ScanData {
@@ -407,10 +365,7 @@ export function scanCompute(params: Readonly<Record<string, unknown>>, context: 
     const scope = toScope(params.scope);
     const includeDocIds = scope.mode === 'doc' ? new Set(scope.docIds) : undefined;
     const checkFile: CoherenceFile = { ...emptyCoherenceFile(), sceneMeta: context.file.sceneMeta, reviewState: context.file.reviewState, knowledge: context.file.knowledge };
-    const snapshot = snapshotManuscript(context.state, checkFile, {
-      ...(includeDocIds === undefined ? {} : { includeDocIds }),
-      ...(context.isExcluded === undefined ? {} : { isExcluded: context.isExcluded }),
-    });
+    const snapshot = snapshotManuscript(context.state, checkFile, { includeDocIds, isExcluded: context.isExcluded });
     const count = resolveScope(snapshot, checkFile, scope).length;
     if (count > SCAN_DOC_GUARD && context.approvedLargeScope !== true) {
       return {
@@ -422,11 +377,11 @@ export function scanCompute(params: Readonly<Record<string, unknown>>, context: 
     const compute = computeDeterministic(context.state, context.file, {
       scope,
       excludedDocIds: context.excludedDocIds,
-      ...(context.isExcluded !== undefined ? { isExcluded: context.isExcluded } : {}),
-      ...(picked.checks !== undefined ? { checks: picked.checks } : {}),
-      ...(context.mentions !== undefined ? { mentions: context.mentions } : {}),
-      ...(context.detector !== undefined ? { detector: context.detector } : {}),
-      ...(context.dialogue !== undefined ? { dialogue: context.dialogue } : {}),
+      isExcluded: context.isExcluded,
+      checks: picked.checks,
+      mentions: context.mentions,
+      detector: context.detector,
+      dialogue: context.dialogue,
     });
     return { ok: true, compute, count };
   } catch (error) {
@@ -444,8 +399,7 @@ export function scanTool(params: Readonly<Record<string, unknown>>, context: Coh
 export function publishScan(computed: Extract<ScanComputeOutcome, { readonly ok: true }>, context: Pick<CoherenceToolContext, 'state' | 'file' | 'now' | 'randomBytes'>): ToolResult<ScanData> {
   const { compute, count } = computed;
   const result = publishDeterministic(context.state, context.file, compute, { now: context.now, randomBytes: context.randomBytes });
-  const upserted = new Set(result.run.findingsUpserted);
-  const groups = groupFindings(result.file.findings.filter((finding) => upserted.has(finding.id)));
+  const groups = upsertedGroups(result.file, result.run);
   return {
     ok: true,
     file: result.file,
@@ -482,9 +436,9 @@ export function previewReviewTool(params: Readonly<Record<string, unknown>>, con
       context.file,
       {
         scope: toScope(params.scope),
-        ...(Array.isArray(params.categories) ? { categories: params.categories as LlmCategory[] } : {}),
-        ...(typeof params.maxFindings === 'number' ? { maxFindings: params.maxFindings } : {}),
-        ...(context.isExcluded !== undefined ? { isExcluded: context.isExcluded } : {}),
+        categories: Array.isArray(params.categories) ? (params.categories as LlmCategory[]) : undefined,
+        maxFindings: typeof params.maxFindings === 'number' ? params.maxFindings : undefined,
+        isExcluded: context.isExcluded,
       },
       context.review,
     );
@@ -517,14 +471,13 @@ export async function executeReviewTool(
       model: context.model,
       approved,
       now: context.now,
-      ...(context.review !== undefined ? { context: context.review } : {}),
-      ...(context.currentFile !== undefined ? { currentFile: context.currentFile } : {}),
-      ...(context.signal !== undefined ? { signal: context.signal } : {}),
-      ...(context.isExcluded !== undefined ? { isExcluded: context.isExcluded } : {}),
+      context: context.review,
+      currentFile: context.currentFile,
+      signal: context.signal,
+      isExcluded: context.isExcluded,
       randomBytes: context.randomBytes,
     });
-    const upserted = new Set(result.run.findingsUpserted);
-    const groups = groupFindings(result.file.findings.filter((finding) => upserted.has(finding.id)));
+    const groups = upsertedGroups(result.file, result.run);
     return {
       ok: true,
       file: result.file,
@@ -558,8 +511,8 @@ export function setFindingStatusTool(params: Readonly<Record<string, unknown>>, 
   const outcome = setFindingStatusForAgent(
     context.state,
     context.file,
-    { findingId, status, ...(note !== undefined ? { note } : {}) },
-    { now: context.now, ...(context.mentions !== undefined ? { mentions: context.mentions } : {}), ...(context.detector !== undefined ? { detector: context.detector } : {}) },
+    { findingId, status, note },
+    { now: context.now, mentions: context.mentions, detector: context.detector },
   );
   if (!outcome.ok) return { ok: false, code: outcome.refusal, message: outcome.message };
   const data: SetStatusData = { findingId, status: 'fixed', alreadyFixed: outcome.alreadyFixed };

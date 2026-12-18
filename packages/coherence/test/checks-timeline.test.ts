@@ -1,20 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { GAP_THRESHOLD_DAYS, assembleInput, emptyCoherenceFile, runChecks, type CoherenceFile, type DraftFinding, type SceneMeta } from '../src/index.js';
+import { GAP_THRESHOLD_DAYS, type SceneMeta } from '../src/index.js';
 
-import { buildState, detect } from './fixtures.js';
-
-function withMeta(sceneMeta: Record<string, SceneMeta>): CoherenceFile {
-  return { ...emptyCoherenceFile(), sceneMeta };
-}
-
-function drafts(state: ReturnType<typeof buildState>, file: CoherenceFile, ids: Parameters<typeof runChecks>[1]): {
-  drafts: DraftFinding[];
-  notes: string[];
-} {
-  const { input } = assembleInput(state, file, { detector: detect });
-  return runChecks(input, ids);
-}
+import { buildState, checkDrafts as drafts, withMeta } from './fixtures.js';
 
 const ORDER = ['timeline.order-drift'] as const;
 
@@ -236,6 +224,7 @@ describe('timeline.overlap (§5.1)', () => {
 
 describe('timeline.gap (§5.1)', () => {
   const GAP = ['timeline.gap'] as const;
+  const BOTH = ['timeline.order-drift', 'timeline.gap'] as const;
   const twoScenes = (): ReturnType<typeof buildState> =>
     buildState({
       scenes: [
@@ -302,7 +291,7 @@ describe('timeline.gap (§5.1)', () => {
   });
 
   it('says the unscheduled count once when order-drift and gap both run', () => {
-    const out = drafts(twoScenes(), withMeta({ before: { dayOffset: 0 } }), ['timeline.order-drift', 'timeline.gap']);
+    const out = drafts(twoScenes(), withMeta({ before: { dayOffset: 0 } }), BOTH);
     expect(out.notes.filter((note) => note.includes('unscheduled'))).toHaveLength(1);
   });
 
@@ -334,29 +323,27 @@ describe('timeline.gap (§5.1)', () => {
     expect(out.drafts[0]?.message).toBe('"Parallel two" happens 20 days after "Parallel one", within the parallel strand');
   });
 
-  it('keeps a time-skip scene in the date-order group: out of binder order it still raises order-drift', () => {
-    const file = withMeta({ before: { dayOffset: 5, timelineMode: 'time-skip' }, after: { dayOffset: 1 } });
-    const out = drafts(twoScenes(), file, ['timeline.order-drift', 'timeline.gap']);
-    expect(out.drafts.map((d) => d.checkId)).toEqual(['timeline.order-drift']);
-  });
-
-  it('leaves a binder-reversed pair under 7 days to order-drift alone', () => {
-    const file = withMeta({ before: { dayOffset: 5 }, after: { dayOffset: 1 } });
-    const out = drafts(twoScenes(), file, ['timeline.order-drift', 'timeline.gap']);
-    expect(out.drafts.map((d) => d.checkId)).toEqual(['timeline.order-drift']);
+  it.each([
+    {
+      name: 'keeps a time-skip scene in the date-order group: out of binder order it still raises order-drift',
+      meta: { before: { dayOffset: 5, timelineMode: 'time-skip' }, after: { dayOffset: 1 } },
+      raised: ['timeline.order-drift'],
+    },
+    { name: 'leaves a binder-reversed pair under 7 days to order-drift alone', meta: { before: { dayOffset: 5 }, after: { dayOffset: 1 } }, raised: ['timeline.order-drift'] },
+    {
+      name: 'still notes a binder-reversed pair that order-drift does not cover, a flashback on one side',
+      meta: { before: { dayOffset: 20, timelineMode: 'flashback' }, after: { dayOffset: 1 } },
+      raised: ['timeline.gap'],
+    },
+  ] satisfies { name: string; meta: Record<string, SceneMeta>; raised: string[] }[])('$name', ({ meta, raised }) => {
+    expect(drafts(twoScenes(), withMeta(meta), BOTH).drafts.map((d) => d.checkId)).toEqual(raised);
   });
 
   it('leaves a binder-reversed pair 7 or more days apart to order-drift alone, so one dismissal is enough', () => {
     const file = withMeta({ before: { dayOffset: 20 }, after: { dayOffset: 1 } });
-    const out = drafts(twoScenes(), file, ['timeline.order-drift', 'timeline.gap']);
+    const out = drafts(twoScenes(), file, BOTH);
     expect(out.drafts.map((d) => d.checkId)).toEqual(['timeline.order-drift']);
     expect(drafts(twoScenes(), file, GAP).drafts).toEqual([]);
-  });
-
-  it('still notes a binder-reversed pair that order-drift does not cover, a flashback on one side', () => {
-    const file = withMeta({ before: { dayOffset: 20, timelineMode: 'flashback' }, after: { dayOffset: 1 } });
-    const out = drafts(twoScenes(), file, ['timeline.order-drift', 'timeline.gap']);
-    expect(out.drafts.map((d) => d.checkId)).toEqual(['timeline.gap']);
   });
 
   it('keys the finding on the pair, so an unrelated edit leaves the dismissal in place', () => {

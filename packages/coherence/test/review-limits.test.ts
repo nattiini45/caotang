@@ -15,9 +15,8 @@ import {
   type ReviewPlan,
 } from '../src/index.js';
 
-import { LATER, NOW, buildState, detect, entry } from './fixtures.js';
-
-const ELENA = 'c_5H8QK2M9RT';
+import { ELENA, LATER, NOW, buildState, detect, entry } from './fixtures.js';
+import { fake, planFull } from './llm-fixtures.js';
 
 function oneScene(body: string): ReturnType<typeof buildState> {
   return buildState({ scenes: [{ id: 'sA', title: 'Only', body }], entries: [entry(ELENA, 'Elena')] });
@@ -25,7 +24,7 @@ function oneScene(body: string): ReturnType<typeof buildState> {
 
 describe('review budgets (§5.3, context-assembly §3)', () => {
   it('truncates a focus document to its token budget and says so in the plan', () => {
-    const plan = planReview(oneScene('Elena is here. '.repeat(10_000)), emptyCoherenceFile(), { scope: { mode: 'full' } });
+    const plan = planFull(oneScene('Elena is here. '.repeat(10_000)));
     expect(plan.documents[0]?.truncated).toBe(true);
     expect(plan.documents[0]?.estimatedTokens).toBeLessThan(REVIEW_BUDGETS.focusTokens + 1_000);
   });
@@ -100,7 +99,7 @@ describe('context layers keep whole entries (codex.md §6, context-assembly §2)
 describe('cancellation', () => {
   it('stops before the first call when the signal is already aborted, and keeps the run partial', async () => {
     const state = oneScene('Elena is here.');
-    const plan = planReview(state, emptyCoherenceFile(), { scope: { mode: 'full' } });
+    const plan = planFull(state);
     const controller = new AbortController();
     controller.abort();
     const model: CoherenceModel = { model: 'fake-1', complete: vi.fn(async () => ({ content: '{"spans": []}' })) };
@@ -114,8 +113,8 @@ describe('cancellation', () => {
 describe('the approved tool path', () => {
   it('runs an approved plan and returns the file, the run and a summary', async () => {
     const state = oneScene('Elena is here.');
-    const plan: ReviewPlan = planReview(state, emptyCoherenceFile(), { scope: { mode: 'full' } });
-    const model: CoherenceModel = { model: 'fake-1', complete: async () => ({ content: '{"spans": []}' }) };
+    const plan: ReviewPlan = planFull(state);
+    const model = fake(() => '{"spans": []}');
     const result = await executeReviewTool(plan, true, { state, file: emptyCoherenceFile(), now: NOW, model });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
