@@ -180,7 +180,8 @@ export interface RenderedCitations {
 
 /**
  * Render every citation of every body, then the bibliography. Each mark is a cluster of its own (no `cluster` is set),
- * because the scanner reads one citation per bracket, and a mark that merely follows another still gets its own parentheses.
+ * because the scanner reads one citation per bracket: two citations in one bracket (`[@a; @b]`) would share a cluster,
+ * which no reader produces today, and a mark that merely follows another still gets its own parentheses.
  */
 export function renderBodyCitations(bodies: readonly DocumentCitations[], options: RenderCitationsOptions): RenderedCitations {
   const marks = bodies.flatMap((doc) => doc.marks.map(({ mark, item }) => ({ docId: doc.docId, mark, item })));

@@ -1,12 +1,27 @@
 /**
  * The §3.3 mdast handler table, built for the Tiptap preflight.
  *
- * It registers handlers for the **exact class only** and leaves everything else to the library's defaults: the preflight
- * measures what remark-prosemirror 0.1.5 does, and a degrade handler here would replace the behaviour under test. The degrade
- * rows are declared expectations (`DEGRADE_CLASS`).
+ * ## Why this table is smaller than §3.3
  *
- * `inlineCode` and `code` carry `value` instead of `children`, so none of the four factories can express them in either
- * direction (`fromPmMark('inlineCode')` writes an empty span); both are hand-written below, and `corpus.test.ts` pins it.
+ * §3.3 classifies *every* mdast type, degrade rows included. This table
+ * registers handlers for the **exact class only**, and lets the library's own
+ * defaults handle everything else — on purpose. A preflight's job is to
+ * *measure* what remark-prosemirror 0.1.5 does; a degrade handler written here
+ * would replace the behaviour under test with Caotang's intent, which measures
+ * nothing. The degrade rows are recorded as declared expectations
+ * (`DEGRADE_CLASS`) and the corpus reports what the library actually did.
+ *
+ * ## The one shape the exported factories cannot express — in BOTH directions
+ *
+ * `toPmNode` / `toPmMark` build from `state.all(node)` (i.e. `children`), and
+ * `fromPmNode` / `fromPmMark` emit `children`. The two mdast types that carry
+ * **`value`** instead of `children` — `inlineCode` and `code` — therefore
+ * cannot be expressed with any of the four factories. Measured consequence on
+ * the serialize side: a table built with `fromPmMark('inlineCode')` produces
+ * `` `` `` for the input `` `code` `` — the content is silently lost, because
+ * remark-stringify reads `node.value`, finds it absent, and emits an empty
+ * span. Both leaves are hand-written below. This is a property of the
+ * library's API surface, not a Caotang workaround; `corpus.test.ts` pins it.
  */
 import type { NodeType, Schema } from '@tiptap/pm/model';
 import type { Code, Delete, Emphasis, Heading, Image, InlineCode, Link, List, Strong } from 'mdast';
@@ -21,9 +36,15 @@ export interface LossWarning {
 }
 
 /**
- * §5 step 2's stringify options **as §5 writes them**, kept verbatim and asserted to throw: `mdast-util-to-markdown` takes
- * one character for `rule` and `fence` and expands it itself, so the output spellings `'***'` and `'```'` are not legal
- * inputs (§2 finding F1).
+ * §5 step 2's stringify options — **as §5 writes them**.
+ *
+ * Kept verbatim, and asserted to throw, because two of the five values are not
+ * legal inputs. `mdast-util-to-markdown` takes a single *character* for
+ * `rule` (`*`, `-`, `_`) and for `fence` (`` ` ``, `~`) and expands it to the
+ * three-character form itself: `rule: '*'` already serializes to `***`, and
+ * `fence: '`'` already serializes to ` ``` `. Passing the *output* spelling
+ * `'***'` / `'```'` throws. See `CANONICAL_STRINGIFY_OPTIONS` below for the
+ * values the pipeline actually runs, and §2's findings F1.
  */
 export const SPEC_STRINGIFY_OPTIONS = {
   bullet: '-',
@@ -34,10 +55,22 @@ export const SPEC_STRINGIFY_OPTIONS = {
   listItemIndent: 'one',
 } as const;
 
-/** The options the pipeline runs: §5's values, with the rule and fence reduced to the one character remark expands. */
+/**
+ * The options the pipeline runs: §5's *intent* — output spellings `-`, ` ``` `,
+ * `***` — expressed as the single characters the library accepts.
+ *
+ * Every value is §5's own, with the three-character rule/fence spellings
+ * reduced to the one character remark expands them from. `bullet`,
+ * `emphasis`, `strong` and `listItemIndent` are already single tokens and are
+ * taken from `SPEC_STRINGIFY_OPTIONS` byte-for-byte.
+ */
 export const CANONICAL_STRINGIFY_OPTIONS = { ...SPEC_STRINGIFY_OPTIONS, rule: '*', fence: '`' } as const;
 
-/** The exact-class mdast types §3.3 maps; the corpus asserts every one is registered. */
+/**
+ * The exact-class mdast types §3.3 maps, as data. The corpus asserts every one
+ * of them is registered, so a type added to §3.3 and forgotten here is a red
+ * test rather than a silent degrade.
+ */
 export const EXACT_CLASS_MDAST_TYPES = [
   'paragraph',
   'text',
@@ -123,8 +156,20 @@ const listHandler =
   };
 
 /**
- * Parse handlers, the exact class only, onto §3.1's node names (`bullet_list`, `hard_break`, `code_block`, …). The shape is
- * spelled out because the library's handler signature names a `State` type it does not export (TS4023).
+ * Parse handlers — the exact class only.
+ *
+ * Node names are §3.1's, not Tiptap's: §3.1 names them `bullet_list` /
+ * `ordered_list` / `horizontal_rule` / `hard_break` / `code_block`, and
+ * `schema.ts` uses those names. The mdast side keeps its own vocabulary
+ * (`list` with an `ordered` flag, `thematicBreak`, `break`, `code`). The two
+ * namespaces differ; §3.1 is the contract and the schema follows it.
+ *
+ * The return type is spelled out rather than left as `ReturnType<…>`: the
+ * library's handler signature mentions a `State` type it does not export, so an
+ * inferred return type would make this module's own declarations unnamed
+ * (TS4023). Declaring the shape here is also the honest statement of the
+ * contract — every key is an mdast type, and `state` is only used by the two
+ * hand-written handlers.
  */
 export interface ParseHandlers {
   paragraph: (node: never, parent: never, state: never) => unknown;
@@ -143,12 +188,18 @@ export interface ParseHandlers {
   code: (node: Code) => unknown;
 }
 
-/** The slice of the library's unexported `State` the `list` handler calls. */
+/**
+ * The slice of the library's `State` this file actually uses. The real type is
+ * not exported by 0.1.5, so it is described rather than imported: `all` is the
+ * only member any handler here calls, and the `list` handler is the only one
+ * that needs it.
+ */
 export interface PmState {
   all: (parent: List) => unknown[];
 }
 
 export const createParseHandlers = (schema: Schema): ParseHandlers => ({
+  // --- container nodes: the exported factories do the work ----------------
   paragraph: toPmNode(schema.nodes.paragraph!),
   heading: toPmNode(schema.nodes.heading!, (node: Heading) => ({ level: node.depth })),
   blockquote: toPmNode(schema.nodes.blockquote!),
@@ -157,19 +208,31 @@ export const createParseHandlers = (schema: Schema): ParseHandlers => ({
   image: toPmNode(schema.nodes.image!, (node: Image) => ({ src: node.url, alt: node.alt ?? null, title: node.title ?? null })),
   break: toPmNode(schema.nodes.hard_break!),
   thematicBreak: toPmNode(schema.nodes.horizontal_rule!),
+
+  // --- marks ---------------------------------------------------------------
   emphasis: toPmMark(schema.marks.em!),
   strong: toPmMark(schema.marks.strong!),
   delete: toPmMark(schema.marks.strike!),
   link: toPmMark(schema.marks.link!, (node: Link) => ({ href: node.url, title: node.title ?? null })),
-  // §3.2 makes inline code a mark, so `inlineCode` is a text node carrying `code`.
+  // --- the two `value`-carrying leaves, hand-written ------------------------
+  // `inlineCode` is a text node carrying the `code` MARK (§3.2 makes inline
+  // code a mark, not a node).
   inlineCode: (node: InlineCode) => [schema.text(node.value, [schema.marks.code!.create()])],
   code: (node: Code) => schema.nodes.code_block!.create({ language: node.lang ?? null }, node.value ? schema.text(node.value) : undefined),
 });
 
-/** Serialize handlers, keyed on the same §3.1/§3.2 PM names; the serialize side only reads nodes, so it takes no schema. */
+/**
+ * Serialize handlers, keyed on the same §3.1/§3.2 PM names.
+ *
+ * Takes no schema, unlike `createParseHandlers` — the serialize side never
+ * constructs a node, it only reads one, so a `schema` parameter here would be
+ * an unused argument pretending to be a dependency.
+ */
 export const createSerializeHandlers = () => ({
   paragraph: fromPmNode('paragraph'),
-  // remark-parse only produces depths 1–6, so §3.1's numeric `level` is cast at this boundary.
+  // mdast types `depth` as the literal union 1–6; §3.1's `level` attr is a
+  // plain number. The cast is at the boundary between the two, not a blanket
+  // `any`, and remark-parse only ever produces 1–6 from a `#`×N run.
   heading: fromPmNode('heading', (node) => ({ depth: node.attrs.level as Heading['depth'] })),
   blockquote: fromPmNode('blockquote'),
   bullet_list: fromPmNode('list', () => ({ ordered: false, spread: false })),
@@ -182,6 +245,9 @@ export const createSerializeHandlers = () => ({
     alt: (node.attrs.alt as string | null) ?? undefined,
     title: (node.attrs.title as string | null) ?? undefined,
   })),
+  // The two `value`-carrying leaves again, on the way out. `fromPmMark` and
+  // `fromPmNode` both emit `children`, which remark-stringify does not read for
+  // these two types — it reads `value`.
   code_block: (node: { textContent: string; attrs: Record<string, unknown> }) => ({
     type: 'code' as const,
     value: node.textContent,
@@ -191,6 +257,7 @@ export const createSerializeHandlers = () => ({
     type: 'inlineCode' as const,
     value: children.map((child) => child.value ?? '').join(''),
   }),
+  // --- marks ---------------------------------------------------------------
   em: fromPmMark('emphasis'),
   strong: fromPmMark('strong'),
   strike: fromPmMark('delete'),

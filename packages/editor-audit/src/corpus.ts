@@ -1,10 +1,27 @@
 /**
- * The §5 / §13 fixture corpus for the Tiptap preflight, in the groups editor-engine.md §5's dialect contract names, plus the
- * Obsidian-spacing samples and §13 D2's `%%` / `@` plain-text guarantee. `expect` is the spec's claim; the measurement in
- * `trace.ts` is the fact, and a disagreement is a finding.
+ * The §5 / §13 fixture corpus, for the Tiptap preflight.
  *
- * `expect` counts loss, not spelling (§3.3: "a loss is not a re-spelling"): a `*` bullet list or a setext heading is
- * `exact`; `degrade` is a construct itself degraded (a table, raw HTML, a footnote, a task item); `lost` is content gone.
+ * Transcribed from [editor-engine.md] §5's dialect-contract paragraph, which
+ * enumerates the groups as: structural, lists, emphasis/inline,
+ * links/images, blocks, Caotang-specific — plus the four Obsidian-spacing
+ * samples and §13 D2's `%%` / `@` plain-text guarantee.
+ *
+ * Each entry carries the group it belongs to so §2's result table is grouped
+ * the way the spec groups it. `expect` is the spec's *claim* for the
+ * construct; the measurement in `trace.ts` is the *fact*, and a claim that
+ * disagrees with the fact is a finding, not a test failure to be updated.
+ *
+ * **What `expect` counts is loss, not spelling.** §3.3's own table puts
+ * `heading`, `list`, `emphasis`, `strong`, `link`, `code`, `break` and
+ * `thematicBreak` in the exact column, with the note *"content lossless;
+ * syntax normalization per §5"*, and it says outright that *"a loss is not a
+ * re-spelling, and the two are counted separately"*. So a `*` bullet list, a
+ * setext heading and an HTML entity are all **`exact`**: their content
+ * survives and only their spelling is normalized, and the spelling is §5's
+ * dialect banner's business. An entry is **`degrade`** when the construct
+ * itself is degraded — a table, raw HTML, a footnote, a reference, a task
+ * item, a nested emphasis inside an emphasis — and **`lost`** when the
+ * content is gone.
  */
 import { CANONICAL_STRINGIFY_OPTIONS } from './handlers.js';
 
@@ -12,7 +29,11 @@ export interface CorpusEntry {
   name: string;
   group: string;
   input: string;
-  /** §3.3's class for the construct. */
+  /**
+   * §3.3's class for the construct, per the spec's table: `exact` when the
+   * content survives the round trip (spelling may be normalized), `degrade`
+   * when the construct itself is degraded, `lost` when the content is gone.
+   */
   expect: 'exact' | 'degrade' | 'lost';
   /** The §5 note this fixture pins, quoted from the spec where it matters. */
   note?: string;
@@ -162,43 +183,86 @@ const OBSIDIAN_SPACING = inGroup('obsidian', [
 export const CORPUS: CorpusEntry[] = [...STRUCTURAL, ...LISTS, ...INLINE, ...LINKS, ...BLOCKS, ...CAOTANG, ...OBSIDIAN_SPACING];
 
 /**
- * §2's **named findings**: where 0.1.5 differs from editor-engine.md, measured 2026-10-01, as data so that a change which
- * fixes one fails exactly the assertion that recorded it.
+ * §2's **named findings**, as data the suite asserts on.
+ *
+ * Each is a place where 0.1.5's real behaviour differs from what
+ * [editor-engine.md] writes, measured 2026-10-01. They are exported rather
+ * than left in prose so that a change which fixes one of them fails exactly
+ * the assertion that recorded it — the shape used for the `fflate` hazard. A finding recorded only in a markdown table is a claim.
  */
 export const FINDINGS = {
-  /** `mdast-util-to-markdown` takes one character and expands it: `rule: '*'` → `***`, `fence: '`'` → ` ``` `. */
+  /**
+   * §5 writes the stringify options as `{ rule: '***', fence: '```' }`.
+   * `mdast-util-to-markdown` accepts a single *character* for each and
+   * expands it to the three-character form itself, so passing the output
+   * spelling throws on the first thematic break or fenced code block in a
+   * document. Measured: `rule: '*'` → `***`, `fence: '`'` → ` ``` ` — the
+   * spec's intent, reachable with one character instead of three.
+   */
   stringifyOptionsAreOutputSpellings: {
     spec: "{ rule: '***', fence: '```' }",
     reality: "single character required; '***' and '```' throw",
     used: CANONICAL_STRINGIFY_OPTIONS,
   },
 
-  /** remark-gfm registers the `delete` serializer, so §3.2's `strike` needs it on the save chain, not only the parse chain. */
+  /**
+   * §5 step 2 names only `remarkStringify` on the save chain. GFM's
+   * `delete` node is emitted by `fromPmMark('delete')` for §3.2's `strike`
+   * mark, and remark-stringify throws `Cannot handle unknown node `delete``
+   * unless `remark-gfm` is on the chain too — gfm registers the *serializer*,
+   * and having it on the parse chain does not help.
+   */
   gfmRequiredOnSerializeChain: {
     spec: 'unified().use(remarkStringify, { … })',
     reality: 'remark-gfm must also be on the save chain or `strike` throws',
   },
 
-  /** §3.3's "anything unknown → degrade" row: the library's fallback throws, so a degrade handler is not optional. */
+  /**
+   * §3.3's last row: "anything unknown → degrade, literal text fallback;
+   * warning `unsupported-node`". The library's `unknown` fallback **throws**
+   * (`unknown markdown node: <type>`), so a degrade handler is not optional
+   * for any type the corpus does not register — it is the only thing standing
+   * between a GFM table and a failed load.
+   */
   unknownTypesThrowNotDegrade: {
     spec: 'degrade, literal text fallback',
     reality: 'throws `unknown markdown node: <type>`',
     observed: ['table', 'footnoteReference', 'imageReference'],
   },
 
-  /** The default HTML handler returns a bare text node where §3.1's `doc` requires `block+`. */
+  /**
+   * Block-level raw HTML: the library's default handler parses the value with
+   * `hast-util-from-html` and, finding no handler, returns a bare **text**
+   * node. §3.1's `doc` is `block+`, so the text node is invalid content and
+   * `createAndFill` throws `Invalid content for node doc`. §3.3 wants a
+   * literal text *paragraph* — which is exactly what is missing.
+   */
   blockHtmlProducesInvalidText: {
     spec: 'literal text paragraph',
     reality: 'throws `Invalid content for node doc` — the default emits inline text where block+ is required',
   },
 
-  /** `fromPmMark('inlineCode')` emits `children`, remark-stringify reads `value`, and `` `code` `` becomes `` `` ``. */
+  /**
+   * `inlineCode` and `code` are the two mdast types that carry `value` rather
+   * than `children`, and all four exported factories assume `children`.
+   * Measured consequence: `fromPmMark('inlineCode')` emits
+   * `{type:'inlineCode', children:[…]}`, remark-stringify reads the absent
+   * `node.value`, and `` `code` `` serializes to `` `` `` — the content is
+   * silently lost with no error. Both leaves are hand-written in handlers.ts.
+   */
   valueCarryingLeavesNeedHandWrittenHandlers: {
     spec: 'toPmNode / toPmMark / fromPmNode / fromPmMark cover the table',
     reality: 'inlineCode and code carry `value`; the factories emit `children` and the content is lost silently',
   },
 
-  /** The library's `yaml: ignore` needs a front-matter plugin remark-parse lacks, so @caotang/store's strip is load-bearing. */
+  /**
+   * §5 says front matter is stripped before the pipeline. True, and the
+   * consequence is worth stating: fed raw front matter, the pipeline does NOT
+   * strip it — `---` becomes a thematic break and `title: X` becomes a setext
+   * heading. The `yaml: ignore` entry in the library only covers an mdast
+   * `yaml` node, which remark-parse never produces without a front-matter
+   * plugin. @caotang/store's strip is load-bearing, not belt-and-braces.
+   */
   frontMatterStripIsLoadBearing: {
     spec: '§5 step 1 strips YAML front matter before parse',
     reality: 'the pipeline does not strip it; `---\\ntitle: X\\n---` becomes `***\\n\\n## title: X`',

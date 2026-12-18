@@ -43,7 +43,8 @@ const MODES: ReadonlyMap<string, (fixture: Fixture) => string> = new Map([
       return { item, locator, locatorLabel: label, note, cluster };
     });
     // A fixture's locale renders in its own language: the tag comes from the file's `xml:lang`, so a German fixture
-    // reads German terms without also needing `default-locale` in its style. The style's own `default-locale` still wins.
+    // reads German terms without also needing `default-locale` in its style.
+    // The style's own `default-locale` still wins; the file's language is what a style without one renders in.
     const localeText = fixture.sections['LOCALE'];
     if (localeText === undefined) return outlineDocument(renderDocument(read.style, requests));
     const tag = /xml:lang="([^"]+)"/.exec(localeText)?.[1] ?? 'en-US';

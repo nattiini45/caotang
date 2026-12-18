@@ -166,6 +166,7 @@ export function renderNames(names: readonly CslName[], node: NamesNode, context:
   if (shownNames.length > 1 && (andOption === 'text' || andOption === 'symbol') && pieces[target]?.text === nameDelimiter) {
     // `after-inverted-name` follows the name just before the last one, which is the one a separator would follow.
     const useDelimiter = delimiterPrecedes(option('delimiter-precedes-last') ?? 'contextual', shownNames.length - 2, 2);
+    // The conjunction a name list ends with: the locale's `and` term in words, or its symbol.
     const word = andOption === 'symbol' ? (context.term('and', 'symbol')?.single ?? '&') : (context.term('and')?.single ?? 'and');
     pieces.splice(target, 1, { text: useDelimiter ? `${nameDelimiter}${word} ` : ` ${word} `, marks: NO_MARKS });
   }

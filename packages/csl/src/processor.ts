@@ -192,7 +192,10 @@ function branchMatches(ctx: Context, node: ChooseNode): readonly StyleNode[] | u
   return undefined;
 }
 
-/** The term a number variable's label is when it is not the variable's own name: `chapter-number` → `chapter`. */
+/**
+ * The label a variable's term is when it is not the variable's own name: `chapter-number` → `chapter`,
+ * `number-of-pages` → `page`, `number-of-volumes` → `volume`.
+ */
 const VARIABLE_TERMS: ReadonlyMap<string, string> = new Map([
   ['chapter-number', 'chapter'],
   ['number-of-pages', 'page'],

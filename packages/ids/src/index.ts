@@ -24,21 +24,72 @@ export { concatBytes, crc32, decodeBase64, encodeBase64, sha256HexOfBytes, sha25
 export const CROCKFORD_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 /**
- * Crockford base32 escaped for a regex character class: an unescaped `]` or `-` would build a class with the wrong
- * language, and a checker built on it would silently accept ids the mint never produces.
+ * Crockford base32, **escaped for a regex character class**.
+ *
+ * **Escaped because it goes into a class.** The alphabet as it stands holds no
+ * metacharacter, so the class reads the same either way — but an unescaped `]`
+ * would build a *valid* regex with the wrong language, and a checker built on
+ * it would accept ids the mint never produces. That is a silent
+ * mis-validation, not a loud failure. An unescaped `-` fails differently
+ * again: between descending code points it throws `Range out of order in
+ * character class` at construction — a loud failure, which is the failure the
+ * kind of check this guards wants — and between ascending code points it
+ * widens the class to everything in between. Escaping removes both cases.
  */
 export const CROCKFORD_ALPHABET_ESCAPED = CROCKFORD_ALPHABET.replace(/[\\^\]-]/g, '\\$&');
 
-/** Every prefix the family uses; the coherence module's `f`, `r`, `w`, `k` and the gateway's `prv` are minted here too. */
+/**
+ * Every prefix the family uses. `f`, `r`, `w` and `k` are the coherence module's
+ * (coherence.md §3, §4.1, §4.3, §4.4): a finding, a run, a world rule and a knowledge fact are minted by
+ * this generator, not by a caller that borrows another family's prefix and swaps it.
+ * `prv` is the provider profile's (the gateway's `prv_` ids, PROFILE_ID_PATTERN).
+ */
 export type IdPrefix = 'p' | 'n' | 'c' | 'cmd' | 'f' | 'r' | 'w' | 'k' | 'prv' | 'task' | 't' | 'ref' | 'rel' | 'g' | 's' | 'h';
 
 /**
- * The number of characters an id's body carries, after its prefix, exported so dependants need not restate it. The bus
- * (no dependencies), the exporter and the gateway still spell it out in their own id patterns.
+ * The number of characters an id's body carries, after its prefix.
+ *
+ * **Exported so that a package that depends on `@caotang/ids` does not have
+ * to restate it.** A second copy of "ten" is a second thing to get wrong: an
+ * id minted with one length and checked against another fails at the check,
+ * not at the mint.
+ *
+ * **It is not a promise that nothing else restates the length.** The bus takes
+ * no dependencies, so its own id patterns spell the length out; the id fixtures
+ * in the test suites are literals an id has to match. The export takes the
+ * restatement out of the code that mints and checks ids in the packages that
+ * can reach it, and the copies that remain are named here rather than left for
+ * a reader to find:
+ *
+ * - **The bus**, which takes no dependencies: `packages/bus/src/descriptors-storyboard.ts`
+ *   (`NODE_ID_PATTERN`), `packages/bus/src/descriptors-codex.ts`
+ *   (`VISUAL_REF_PATTERN`), `packages/bus/src/descriptors-project.ts`
+ *   (`ASSET_ID_PATTERN`), `packages/bus/src/descriptors-furniture.ts`
+ *   (`FILTER_ID`, `GOAL_ID`) and `packages/bus/src/descriptors-sources-validate.ts`
+ *   (`SOURCE_ID_PATTERN`, `ANNOTATION_ID_PATTERN`).
+ * - **Packages that can reach this one** and still spell the length out:
+ *   `packages/dialogue/src/ink-parse.ts` (`LINE_ID_PATTERN` — the checker
+ *   beside the minter that reads `ID_LENGTH`, so the two drift the moment the
+ *   length changes), `packages/mcp-client/src/config.ts` (`MCP_KEY_PATTERN`
+ *   and the ten bytes `newServerKey` draws), `packages/pictures/src/ids.ts`
+ *   (`ASSET_ID_PATTERN`, which `packages/storyboard/src/ids.ts` re-exports),
+ *   `packages/store/src/commands-furniture.ts` (the ten bytes `mintFurnitureId`
+ *   draws) and `apps/desktop/src/app/furniture-store.ts` (the ten bytes
+ *   `furnitureId` draws).
+ * - **Packages that cannot reach this one**:
+ *   `packages/gateway/src/profiles.ts` (`PROFILE_ID_PATTERN` and the ten bytes
+ *   `mintProfileId` draws).
  */
 export const ID_LENGTH = 10;
 
-/** An id's body as a regex fragment, built from the constants above so a pattern cannot drift from the mint. */
+/**
+ * An id's body as a regex fragment: `ID_LENGTH` Crockford base32 characters.
+ *
+ * **Built from the constants above**, so a pattern and the mint that has to
+ * match it cannot drift apart: change the alphabet or the length there and
+ * every pattern built from this changes with it. A package that has to check
+ * an id's shape uses this fragment rather than spelling the length out again.
+ */
 export const ID_BODY_PATTERN = `[${CROCKFORD_ALPHABET_ESCAPED}]{${ID_LENGTH}}`;
 
 const FIXED_ROOTS = new Set(['root', 'manuscript', 'research']);
@@ -61,8 +112,11 @@ function splitId(id: string): [string | undefined, string] {
 }
 
 /**
- * True when `id` is a well-formed id *of that family*. `isGeneratedId` is family-agnostic; the format spec fixes the prefix
- * per field, and a `p_` id is not a node.
+ * True when `id` is a well-formed id *of that family* — the shape check plus the
+ * prefix. `isGeneratedId` alone answers "is this 10 Crockford chars after an
+ * underscore", which is deliberately family-agnostic because one generator makes
+ * them all; the format spec, however, fixes the prefix per field ("tree[].id" is
+ * `n_` + 10, a codex entry is `c_` + 10), and a `p_` id is not a node.
  */
 export function isIdWithPrefix(prefix: IdPrefix, id: string): boolean {
   const [found, body] = splitId(id);
@@ -109,11 +163,22 @@ function encode(bytes: Uint8Array, length: number): string {
 /**
  * Generate an id, e.g. `newId('n')` → `n_7K2QX9M4A1`.
  *
- * Callers that need a hard uniqueness guarantee pass `taken`, and the generator re-rolls on collision (project-format.md
- * §2) for two rounds of `maxAttempts` draws.
+ * Callers that need a hard uniqueness guarantee pass `taken`; the generator then
+ * re-rolls on collision (project-format.md §2: collision-checked at generation).
  *
- * @throws {Error} when every one of the `maxAttempts * 2` candidates was taken: failing loudly is the guarantee, since the
- * alternatives are a duplicate id or a shape no consumer accepts.
+ * `maxAttempts` bounds **one round of draws, and there are two rounds**: when
+ * every candidate of the first round was taken, the generator draws up to
+ * `maxAttempts` more times against the same `taken` set before giving up, so
+ * the total is `maxAttempts * 2` draws — the number the throw reports. The
+ * second round is more of the same, not a different strategy: there is no
+ * fallback shape to fall back to (see the loop's own comment).
+ *
+ * @throws {Error} when every candidate of both rounds was taken — a randomness
+ * source that keeps drawing taken bytes, or a `taken` set covering (nearly) the
+ * whole space. Failing loudly is the guarantee: the alternatives are a
+ * duplicate id or a shape no consumer accepts. Callers outside a command apply
+ * (the store's `read.ts` recovery paths) surface the throw as a failure of the
+ * operation they are in; nothing here downgrades it to a returned id.
  */
 export function newId(
   prefix: IdPrefix,
@@ -122,8 +187,15 @@ export function newId(
   const randomBytes = opts.randomBytes ?? defaultRandomBytes;
   const maxAttempts = opts.maxAttempts ?? 8;
   const taken = opts.taken;
-  // 8 bytes → 12.8 base32 chars, of which 10 are kept; 7 bytes would fall short of 32^10. There is no fallback shape (an
-  // id of another length is not of this family), so the draws simply continue until both rounds are spent.
+  // 8 bytes -> 12.8 base32 chars; 10 are needed. 7 bytes would truncate entropy
+  // below 32^10, so request 8 and let `encode` slice. Every candidate is drawn
+  // at the same length and against the same `taken` set, because there is no
+  // second strategy: an id of another length is not an id of this family, so
+  // every consumer's shape check would refuse it, and an id that is not checked
+  // against `taken` is not unique. The loop therefore runs `maxAttempts * 2`
+  // draws (see the doc comment); a source that keeps drawing the same bytes
+  // never gets past them, so the mint fails loudly rather than handing back a
+  // duplicate or a shape no consumer accepts.
   for (let attempt = 0; attempt < maxAttempts * 2; attempt += 1) {
     const candidate = `${prefix}_${encode(randomBytes(8), ID_LENGTH)}`;
     if (!taken || !taken.has(candidate)) return candidate;
