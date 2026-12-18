@@ -14,7 +14,7 @@ import {
   type TaskRecord,
 } from '../../apps/desktop/src/app/task-store.js';
 
-import { expect, memoryDb, test } from './fixtures.js';
+import { expect, memoryDb, sleep, test } from './fixtures.js';
 
 /**
  * The background task queue and the records it keeps (agent-harness §2, "Background runs"), run without a browser: an in-memory app
@@ -45,6 +45,9 @@ function staged(step: PlanStep, calls = 1): StageOnlyResult {
   };
 }
 
+/** What staging one step returns when it was stopped before it drafted anything. */
+const stopped = (step: PlanStep): StageOnlyResult => ({ ...staged(step, 0), proposals: [undefined], stopped: true, modelCalls: 0 });
+
 interface Harness {
   readonly db: ReturnType<typeof memoryDb>;
   readonly queue: TaskQueue;
@@ -53,8 +56,8 @@ interface Harness {
   busy: boolean;
 }
 
-/** A queue over `db`, whose agent answers each staging call with `answer` (default: it works). */
-function queueOver(
+/** A queue over `db`, opened, whose agent answers each staging call with `answer` (default: it works). */
+async function openQueue(
   db: ReturnType<typeof memoryDb>,
   options: {
     readonly answer?: (step: PlanStep, signal: AbortSignal | undefined) => Promise<StageOnlyResult> | StageOnlyResult;
@@ -65,7 +68,7 @@ function queueOver(
     readonly now?: () => number;
     readonly sleep?: (ms: number) => Promise<void>;
   } = {},
-): Harness {
+): Promise<Harness> {
   const state: Harness = { db, staged: [], sessions: [], busy: false, queue: undefined as unknown as TaskQueue };
   const agentFor: TaskAgentFactory = (task, id, cap): TaskAgent | string => {
     if (options.throwFor !== undefined && task.intent === options.throwFor) throw new Error('Failed to fetch dynamically imported module');
@@ -90,35 +93,38 @@ function queueOver(
     ...(options.now === undefined ? {} : { now: options.now }),
     sleep: options.sleep ?? (async () => undefined),
   });
+  await queue.open();
   return Object.assign(state, { queue });
 }
 
 const statusOf = (queue: TaskQueue, id: string): string | undefined => queue.snapshot().find((task) => task.id === id)?.status;
 
+/** Reopens the queue over `db`, resumes `id`, and expects the task to fail before any agent or staging, with an error naming `error`. */
+async function expectResumeRefused(db: ReturnType<typeof memoryDb>, id: string, error: string): Promise<void> {
+  const next = await openQueue(db);
+  await next.queue.resume(id);
+  await next.queue.idle();
+  expect(next.sessions).toEqual([]);
+  expect(next.staged).toEqual([]);
+  expect(next.queue.snapshot()[0]?.status).toBe('failed');
+  expect(next.queue.snapshot()[0]?.items[0]?.error).toContain(error);
+}
+
 test('a stored skill-dependent task refuses resume before constructing its agent or staging an isolated item', async () => {
   const db = memoryDb();
-  const h = queueOver(db);
-  await h.queue.open();
+  const h = await openQueue(db);
   const queued = await h.queue.enqueue('Draft with a skill.', [scene('A')]);
   await h.queue.idle();
   if (!queued.ok) throw new Error(queued.reason);
   const saved = h.queue.snapshot()[0] as TaskRecord;
   const steps = [{ tool: 'skill.load', params: { name: 'style' }, expect: 'Load the style.' }, ...saved.steps];
   await db.put(taskKey(PROJECT, saved.id), { ...saved, steps, items: itemsOf(steps), used: 0, status: 'interrupted' });
-  const next = queueOver(db);
-  await next.queue.open();
-  await next.queue.resume(saved.id);
-  await next.queue.idle();
-  expect(next.sessions).toEqual([]);
-  expect(next.staged).toEqual([]);
-  expect(next.queue.snapshot()[0]?.status).toBe('failed');
-  expect(next.queue.snapshot()[0]?.items[0]?.error).toContain('Skills belong to this turn');
+  await expectResumeRefused(db, saved.id, 'Skills belong to this turn');
 });
 
 test('a queued plan is saved under its project and id, with an item for each drafting step and each synopsis document', async () => {
   const db = memoryDb();
-  const { queue } = queueOver(db);
-  await queue.open();
+  const { queue } = await openQueue(db);
 
   const result = await queue.enqueue('Synopsize the act.', [label, synopses(['The Storm', 'The Friend']), scene('The Friend')]);
 
@@ -133,8 +139,7 @@ test('a queued plan is saved under its project and id, with an item for each dra
 
 test('a plan that cannot run unattended is refused with the reason, and nothing is saved', async () => {
   const db = memoryDb();
-  const { queue } = queueOver(db);
-  await queue.open();
+  const { queue } = await openQueue(db);
 
   const external = await queue.enqueue('x', [synopses(['A']), { tool: 'mcp__srv__write', params: {}, expect: 'x' }]);
   const review = await queue.enqueue('x', [synopses(['A']), { tool: 'coherence.review', params: {}, expect: 'x' }]);
@@ -146,8 +151,7 @@ test('a plan that cannot run unattended is refused with the reason, and nothing 
 });
 
 test('without Web Locks, or without a database, no plan is queued', async () => {
-  const noLocks = queueOver(memoryDb(), { locks: false });
-  await noLocks.queue.open();
+  const noLocks = await openQueue(memoryDb(), { locks: false });
   expect(noLocks.queue.unavailable()).toContain('browser feature');
   expect((await noLocks.queue.enqueue('x', [synopses(['A'])])).ok).toBe(false);
 
@@ -166,16 +170,15 @@ test('the runner stages one item at a time, in order, and a finished task is rea
   const db = memoryDb();
   let running = 0;
   let overlapped = false;
-  const h = queueOver(db, {
+  const h = await openQueue(db, {
     answer: async (step) => {
       running += 1;
       overlapped ||= running > 1;
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      await sleep(5);
       running -= 1;
       return staged(step);
     },
   });
-  await h.queue.open();
   const result = await h.queue.enqueue('Synopsize the act.', [synopses(['A', 'B', 'C']), scene('D')]);
   await h.queue.idle();
 
@@ -196,8 +199,7 @@ test('the runner stages one item at a time, in order, and a finished task is rea
 });
 
 test('a review gets the synopsis documents back as one batch, and a scene draft as its own proposal', async () => {
-  const h = queueOver(memoryDb());
-  await h.queue.open();
+  const h = await openQueue(memoryDb());
   await h.queue.enqueue('x', [synopses(['A', 'B']), scene('D')]);
   await h.queue.idle();
 
@@ -217,7 +219,7 @@ test('a review gets the synopsis documents back as one batch, and a scene draft 
 });
 
 test('the runner makes no call while a foreground turn is busy, and goes on once it is not', async () => {
-  const h = queueOver(memoryDb(), {
+  const h = await openQueue(memoryDb(), {
     sleep: async () => {
       // Each wait the runner makes is a poll: the foreground turn ends after the third.
       polls += 1;
@@ -226,7 +228,6 @@ test('the runner makes no call while a foreground turn is busy, and goes on once
   });
   let polls = 0;
   h.busy = true;
-  await h.queue.open();
   await h.queue.enqueue('x', [synopses(['A'])]);
   await h.queue.idle();
 
@@ -238,7 +239,7 @@ test('the runner makes no call while a foreground turn is busy, and goes on once
 test('a call that is in flight is not cut short when a foreground turn starts; the next item waits', async () => {
   let release: () => void = () => undefined;
   const flight = new Promise<void>((resolve) => (release = resolve));
-  const h = queueOver(memoryDb(), {
+  const h = await openQueue(memoryDb(), {
     answer: async (step) => {
       if (h.staged.length === 1) await flight;
       return staged(step);
@@ -246,11 +247,10 @@ test('a call that is in flight is not cut short when a foreground turn starts; t
     // A real turn of the event loop, so the test's own polling gets to run while the runner waits.
     sleep: async () => {
       waits += 1;
-      await new Promise((resolve) => setTimeout(resolve, 1));
+      await sleep(1);
     },
   });
   let waits = 0;
-  await h.queue.open();
   await h.queue.enqueue('x', [synopses(['A', 'B'])]);
   await expect.poll(() => h.staged.length).toBe(1);
   h.busy = true;
@@ -264,14 +264,13 @@ test('a call that is in flight is not cut short when a foreground turn starts; t
 
 test('closing the queue stops the runner at once: the task is interrupted, saved, and no later item starts', async () => {
   const db = memoryDb();
-  const h = queueOver(db, {
+  const h = await openQueue(db, {
     answer: (step, signal) =>
       new Promise<StageOnlyResult>((resolve) => {
         if (h.staged.length > 1) return resolve(staged(step));
-        signal?.addEventListener('abort', () => resolve({ ...staged(step, 0), proposals: [undefined], stopped: true, modelCalls: 0 }), { once: true });
+        signal?.addEventListener('abort', () => resolve(stopped(step)), { once: true });
       }),
   });
-  await h.queue.open();
   const queued = await h.queue.enqueue('x', [synopses(['A', 'B', 'C'])]);
   await expect.poll(() => h.staged.length).toBe(1);
 
@@ -285,8 +284,7 @@ test('closing the queue stops the runner at once: the task is interrupted, saved
 
 test('a new task records that it does not depend on the turn’s skills, and a stored task without that proof fails closed on resume', async () => {
   const db = memoryDb();
-  const h = queueOver(db);
-  await h.queue.open();
+  const h = await openQueue(db);
   const queued = await h.queue.enqueue('Draft the opening.', [scene('A')]);
   await h.queue.idle();
   if (!queued.ok) throw new Error(queued.reason);
@@ -295,25 +293,17 @@ test('a new task records that it does not depend on the turn’s skills, and a s
   // A record written before the proof existed cannot say whether its turn had loaded a skill, so it is never taken as independent.
   const { skills: _, ...legacy } = saved;
   await db.put(taskKey(PROJECT, saved.id), { ...legacy, items: itemsOf(saved.steps), used: 0, status: 'interrupted' });
-  const next = queueOver(db);
-  await next.queue.open();
-  await next.queue.resume(saved.id);
-  await next.queue.idle();
-  expect(next.sessions).toEqual([]);
-  expect(next.staged).toEqual([]);
-  expect(next.queue.snapshot()[0]?.status).toBe('failed');
-  expect(next.queue.snapshot()[0]?.items[0]?.error).toContain('could not show that it does not depend on a skill');
+  await expectResumeRefused(db, saved.id, 'could not show that it does not depend on a skill');
 });
 
 test('after a reload a task that was running is interrupted, and a resume stages only the items still pending', async () => {
   const db = memoryDb();
-  const first = queueOver(db, {
+  const first = await openQueue(db, {
     answer: (step) => {
-      if (first.staged.length === 2) return { ...staged(step, 0), proposals: [undefined], stopped: true, modelCalls: 0 };
+      if (first.staged.length === 2) return stopped(step);
       return staged(step);
     },
   });
-  await first.queue.open();
   const queued = await first.queue.enqueue('x', [synopses(['A', 'B', 'C'])]);
   await first.queue.idle();
   const id = queued.ok ? queued.task.id : '';
@@ -322,8 +312,7 @@ test('after a reload a task that was running is interrupted, and a resume stages
   expect(left.items.map((item) => item.state)).toEqual(['staged', 'pending', 'pending']);
   db.rows.set(taskKey(PROJECT, id), { ...left, status: 'running' });
 
-  const second = queueOver(db);
-  await second.queue.open();
+  const second = await openQueue(db);
   expect(statusOf(second.queue, id)).toBe('interrupted');
   await second.queue.resume(id);
   await second.queue.idle();
@@ -340,8 +329,7 @@ test('after a reload a task that was running is interrupted, and a resume stages
 test('an item that would go past the cap fails in words, and the others still run', async () => {
   const db = memoryDb();
   // Each staging call spends two calls where the estimate said one, so the third item has no room left.
-  const h = queueOver(db, { answer: (step) => staged(step, 2) });
-  await h.queue.open();
+  const h = await openQueue(db, { answer: (step) => staged(step, 2) });
   await h.queue.enqueue('x', [synopses(['A', 'B', 'C'])]);
   await h.queue.idle();
 
@@ -353,13 +341,12 @@ test('an item that would go past the cap fails in words, and the others still ru
 });
 
 test('a document that could not be drafted is left out of the review and counted; a task that staged nothing has failed', async () => {
-  const partial = queueOver(memoryDb(), {
+  const partial = await openQueue(memoryDb(), {
     answer: (step) =>
       (step.params['docs'] as string[])[0] === 'B'
         ? { ...staged(step), proposals: [undefined], refusals: [{ index: 0, tool: step.tool, message: 'the provider refused the request: rate limited' }] }
         : staged(step),
   });
-  await partial.queue.open();
   await partial.queue.enqueue('x', [synopses(['A', 'B', 'C'])]);
   await partial.queue.idle();
   const task = partial.queue.snapshot()[0] as TaskRecord;
@@ -369,8 +356,7 @@ test('a document that could not be drafted is left out of the review and counted
   expect(reviewed.steps[0]?.params['docs']).toEqual(['A', 'C']);
   expect(reviewed.omitted).toBe(1);
 
-  const none = queueOver(memoryDb(), { answer: (step) => ({ ...staged(step), proposals: [undefined], refusals: [{ index: 0, tool: step.tool, message: 'no such document' }] }) });
-  await none.queue.open();
+  const none = await openQueue(memoryDb(), { answer: (step) => ({ ...staged(step), proposals: [undefined], refusals: [{ index: 0, tool: step.tool, message: 'no such document' }] }) });
   await none.queue.enqueue('x', [scene('Nowhere')]);
   await none.queue.idle();
   expect(none.queue.snapshot()[0]).toMatchObject({ status: 'failed' });
@@ -378,8 +364,7 @@ test('a document that could not be drafted is left out of the review and counted
 });
 
 test('a task with no provider to stage with fails every item in words', async () => {
-  const h = queueOver(memoryDb(), { noProvider: true });
-  await h.queue.open();
+  const h = await openQueue(memoryDb(), { noProvider: true });
   await h.queue.enqueue('x', [synopses(['A', 'B'])]);
   await h.queue.idle();
   const task = h.queue.snapshot()[0] as TaskRecord;
@@ -388,8 +373,7 @@ test('a task with no provider to stage with fails every item in words', async ()
 });
 
 test('an agent that fails to start fails that task’s items with the reason, and the queue goes on to the next task', async () => {
-  const h = queueOver(memoryDb(), { throwFor: 'broken' });
-  await h.queue.open();
+  const h = await openQueue(memoryDb(), { throwFor: 'broken' });
   await h.queue.enqueue('broken', [synopses(['A', 'B'])]);
   await h.queue.enqueue('fine', [synopses(['C'])]);
   await h.queue.idle();
@@ -401,13 +385,12 @@ test('an agent that fails to start fails that task’s items with the reason, an
 });
 
 test('cancel stops a running task and a waiting one; a cancelled task cannot be reviewed', async () => {
-  const h = queueOver(memoryDb(), {
+  const h = await openQueue(memoryDb(), {
     answer: (step, signal) =>
       new Promise<StageOnlyResult>((resolve) => {
-        signal?.addEventListener('abort', () => resolve({ ...staged(step, 0), proposals: [undefined], stopped: true, modelCalls: 0 }), { once: true });
+        signal?.addEventListener('abort', () => resolve(stopped(step)), { once: true });
       }),
   });
-  await h.queue.open();
   const running = await h.queue.enqueue('first', [synopses(['A'])]);
   const waiting = await h.queue.enqueue('second', [synopses(['B'])]);
   await expect.poll(() => h.staged.length).toBe(1);
@@ -423,8 +406,7 @@ test('cancel stops a running task and a waiting one; a cancelled task cannot be 
 
 test('dismiss removes a finished task from the list and the database, and leaves a running one alone', async () => {
   const db = memoryDb();
-  const h = queueOver(db);
-  await h.queue.open();
+  const h = await openQueue(db);
   const queued = await h.queue.enqueue('x', [synopses(['A'])]);
   await h.queue.idle();
   const id = queued.ok ? queued.task.id : '';
@@ -436,8 +418,7 @@ test('dismiss removes a finished task from the list and the database, and leaves
 });
 
 test('approving a review marks the task applied, and only a ready task can be', async () => {
-  const h = queueOver(memoryDb());
-  await h.queue.open();
+  const h = await openQueue(memoryDb());
   const queued = await h.queue.enqueue('x', [scene('A')]);
   await h.queue.idle();
   const id = queued.ok ? queued.task.id : '';
@@ -472,8 +453,7 @@ test('opening prunes tasks older than 14 days and finished tasks beyond the newe
   // Another project's task is never touched.
   await db.put(taskKey('p_OTHER00001', 'task_OTHER00001'), record('task_OTHER00001', 'applied', 0));
 
-  const h = queueOver(db, { now: () => now });
-  await h.queue.open();
+  const h = await openQueue(db, { now: () => now });
 
   const ids = h.queue.snapshot().map((task) => task.id);
   expect(ids).toHaveLength(TASK_KEEP_FINISHED + 1);
@@ -488,8 +468,7 @@ test('a stored value that is not shaped like a task is skipped, not trusted', as
   await db.put(taskKey(PROJECT, 'task_BAD0000001'), { id: 'task_BAD0000001', status: 'ready', projectId: PROJECT });
   await db.put(taskKey(PROJECT, 'task_BAD0000002'), 'text');
   await db.put(taskKey(PROJECT, 'task_BAD0000003'), { ...(asTaskRecord({}, PROJECT) ?? {}), id: 'task_BAD0000003' });
-  const h = queueOver(db);
-  await h.queue.open();
+  const h = await openQueue(db);
   expect(h.queue.snapshot()).toEqual([]);
 });
 

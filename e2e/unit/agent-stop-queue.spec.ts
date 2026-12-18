@@ -1,12 +1,12 @@
-import { getBody, type ProjectState, type RuntimeStore } from '../../packages/store/src/index.js';
+import { getBody, type RuntimeStore } from '../../packages/store/src/index.js';
 import type { ChatChunk } from '../../packages/gateway/src/index.js';
 import { isDraftCall, isPlannerCall, userTextOf, type MockScript } from '../../packages/gateway/src/mock/index.js';
-import type { GhostPreview } from '../../packages/editor/src/tiptap/index.js';
 
 import { AgentController, queuePausedText, type AgentSnapshot } from '../../apps/desktop/src/app/agent.js';
 import { sampleProjectState } from '../../apps/desktop/src/app/demo.js';
 
 import { expect, scriptedProviders, sessionOver, sleep, test, until } from './fixtures.js';
+import { idOfTitle, planner, planOf, plannerReply, showGhost, standInDomEvents } from './agent-rig.js';
 
 /**
  * Stop, steer and the queue of the agent controller (agent-harness §2, "Stop and steer"; §8). The controller runs the real loop on a
@@ -14,24 +14,16 @@ import { expect, scriptedProviders, sessionOver, sleep, test, until } from './fi
  * runs is a future turn that starts once the turn before it has settled.
  */
 
-const globals = globalThis as unknown as Record<string, unknown>;
-let previous: { document: unknown; window: unknown } | null = null;
-
-test.beforeAll(() => {
-  previous = { document: globals['document'], window: globals['window'] };
-  globals['document'] = new EventTarget();
-  globals['window'] = new EventTarget();
-});
-
-test.afterAll(() => {
-  if (previous === null) return;
-  globals['document'] = previous.document;
-  globals['window'] = previous.window;
-});
+standInDomEvents();
 
 /** Waits until the running turn has reached its planner request: `busy` is true earlier, while the harness loads. */
 async function untilPlanning(controller: AgentController): Promise<void> {
   await until(() => controller.snapshot().turns.at(-1)?.phase === 'planning', 'the turn to start planning');
+}
+
+/** Waits until the controller has run `count` turns and is idle. */
+async function untilSettled(controller: AgentController, count: number, label = 'the queue to run'): Promise<void> {
+  await until(() => controller.snapshot().turns.length === count && !controller.snapshot().busy, label);
 }
 
 /** A door a test holds shut, and opens when it wants the turn behind it to go on. */
@@ -39,8 +31,6 @@ function door(): { readonly isOpen: () => boolean; readonly open: () => void } {
   let open = false;
   return { isOpen: () => open, open: () => void (open = true) };
 }
-
-const planner = (intent: string) => (req: Parameters<MockScript['match']>[0]): boolean => isPlannerCall(req) && userTextOf(req).includes(`Request: ${intent}`);
 
 /**
  * The planner's reply to `intent`, sent once `gate` opens. Until then the stream idles in small steps, so a stop can interrupt it.
@@ -64,18 +54,16 @@ function heldReply(intent: string, text: string, gate: ReturnType<typeof door>, 
 
 /** An answer with no wait. */
 function quickReply(intent: string, text: string): MockScript {
-  return { match: planner(intent), respond: () => ({ content: JSON.stringify({ reply: text }) }) };
+  return plannerReply(intent, JSON.stringify({ reply: text }));
 }
 
 /** A planner that proposes one scene draft of The Friend. */
 function plansADraft(intent: string): MockScript {
-  return {
-    match: planner(intent),
-    respond: () => ({
-      content: JSON.stringify({ steps: [{ tool: 'scene.draft', params: { doc: 'The Friend', instruction: 'Open the friend.', mode: 'draft' }, expect: 'a draft' }] }),
-    }),
-  };
+  return plannerReply(intent, planOf({ tool: 'scene.draft', params: { doc: 'The Friend', instruction: 'Open the friend.', mode: 'draft' }, expect: 'a draft' }));
 }
+
+/** A draft that is written at once. */
+const quickDraft: MockScript = { match: (req) => isDraftCall(req), respond: () => ({ content: 'The friend came in.' }) };
 
 /** A draft that writes itself a piece at a time until `limit` pieces are out, so a stop can land in the middle of it. */
 function slowDraft(pieces: string[]): MockScript {
@@ -91,26 +79,6 @@ function slowDraft(pieces: string[]): MockScript {
         yield { finishReason: 'stop' };
       })(),
   };
-}
-
-function recordingGhost(): GhostPreview & { written(): string } {
-  let text = '';
-  const region = {
-    clear(): void {
-      text = '';
-    },
-    append(delta: string): void {
-      text += delta;
-    },
-    written: (): string => text,
-  };
-  return region as unknown as GhostPreview & { written(): string };
-}
-
-function idOfTitle(state: ProjectState, title: string): string {
-  const node = state.manifest.tree.find((entry) => entry.title === title);
-  if (node === undefined) throw new Error(`no node titled ${title}`);
-  return node.id;
 }
 
 /** The sample project, its session over `store`, and a controller on a profile that answers from `scripts`; closing it closes the session. */
@@ -152,9 +120,7 @@ test('Stop clears a scene draft that was streaming into its ghost region, and wr
   const pieces: string[] = [];
   const { state, controller } = track(await open(store, [plansADraft('Draft the friend.'), slowDraft(pieces)]));
   const friend = idOfTitle(state, 'The Friend');
-  const region = recordingGhost();
-  controller.attachGhost(friend, region);
-  controller.setEditorVisible(friend, true);
+  const region = showGhost(controller, friend);
 
   const running = controller.submit('Draft the friend.');
   await until(() => region.written().length > 10, 'the draft to stream');
@@ -171,7 +137,7 @@ test('Stop clears a scene draft that was streaming into its ghost region, and wr
 });
 
 test('Stop while a card waits cancels the card exactly as Cancel does', async ({ store, track }) => {
-  const { state, controller } = track(await open(store, [plansADraft('Draft the friend.'), { match: (req) => isDraftCall(req), respond: () => ({ content: 'The friend came in.' }) }]));
+  const { state, controller } = track(await open(store, [plansADraft('Draft the friend.'), quickDraft]));
   const friend = idOfTitle(state, 'The Friend');
 
   const running = controller.submit('Draft the friend.');
@@ -212,7 +178,7 @@ test('messages typed while a turn runs are queued, run in order, and a turn star
 
   gate.open();
   await first;
-  await until(() => controller.snapshot().turns.length === 3 && !controller.snapshot().busy, 'the queue to run');
+  await untilSettled(controller, 3);
 
   expect(controller.snapshot().turns.map((turn) => turn.intent)).toEqual(['First one.', 'Second one.', 'Third one.']);
   expect(controller.snapshot().turns.map((turn) => turn.report?.text)).toEqual(['One.', 'Two.', 'Three.']);
@@ -243,7 +209,7 @@ test('a queued message can be edited, reordered and removed before it runs', asy
 
   gate.open();
   await running;
-  await until(() => controller.snapshot().turns.length === 4 && !controller.snapshot().busy, 'the queue to run');
+  await untilSettled(controller, 4);
   expect(controller.snapshot().turns.map((turn) => turn.intent)).toEqual(['Hold on.', 'Delta.', 'Beta.', 'Beta.']);
 });
 
@@ -261,7 +227,7 @@ test('a note the running turn ended without reading becomes the first queued mes
   expect(controller.snapshot().notes).toEqual([expect.objectContaining({ text: 'Also check the ending.', lands: 'next-model-call' })]);
   gate.open();
   await running;
-  await until(() => controller.snapshot().turns.length === 3 && !controller.snapshot().busy, 'the queue to run');
+  await untilSettled(controller, 3);
 
   // The note was the first queued message, marked, ahead of the message typed before it; each ran as a turn of its own.
   const queued = seen.find((snapshot) => snapshot.queue.some((entry) => entry.fromUndeliveredNote === true));
@@ -282,11 +248,7 @@ test('a note reaches the running turn’s next request, and a note sent while a 
       return { content: JSON.stringify({ reply: 'Understood, no draft.' }) };
     },
   };
-  const { state, controller } = track(await open(store, [
-    noted,
-    plansADraft('Draft the friend.'),
-    { match: (req) => isDraftCall(req), respond: () => ({ content: 'The friend came in.' }) },
-  ]));
+  const { state, controller } = track(await open(store, [noted, plansADraft('Draft the friend.'), quickDraft]));
   const friend = idOfTitle(state, 'The Friend');
 
   const running = controller.submit('Draft the friend.');
@@ -310,7 +272,7 @@ test('a note reaches the running turn’s next request, and a note sent while a 
 test('a note written while the turn’s harness is still loading is held, and the first request reads it', async ({ store, track }) => {
   const requests: string[] = [];
   const noted: MockScript = {
-    match: (req) => isPlannerCall(req) && userTextOf(req).includes('Request: Look at it.'),
+    match: planner('Look at it.'),
     respond: (req) => {
       requests.push(userTextOf(req));
       return { content: JSON.stringify({ reply: 'Looked.' }) };
@@ -351,7 +313,7 @@ test('the queue pauses after a turn that stops on a question, and Run the queue 
   expect(paused.turns).toHaveLength(1);
 
   controller.runQueue();
-  await until(() => controller.snapshot().turns.length === 2 && !controller.snapshot().busy, 'the queue to resume');
+  await untilSettled(controller, 2, 'the queue to resume');
   expect(controller.snapshot().queuePaused).toBe(false);
   expect(controller.snapshot().turns[1]?.report?.text).toBe('Fine.');
 });
@@ -365,6 +327,6 @@ test('Stop does not hold the queue: the next message starts once the stopped tur
   controller.stop();
   const report = await running;
   expect(report?.stop?.by).toBe('user');
-  await until(() => controller.snapshot().turns.length === 2 && !controller.snapshot().busy, 'the queue to run');
+  await untilSettled(controller, 2);
   expect(controller.snapshot().turns[1]?.report?.text).toBe('Ran.');
 });

@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { dialogueModelOf } from '../../apps/desktop/src/media/dialogue-model.js';
 import type { CodexEntry } from '../../packages/store/src/index.js';
+import { codexEntry } from '../../packages/store/src/testing.js';
 import { loadInkCompiler } from '../../packages/dialogue/src/index.js';
 
 const DOC = 'n_DLG0000001';
@@ -25,20 +26,7 @@ const INK = [
 
 /** A codex character, with every field the store's entry has, so the speaker check can match `Ana`. */
 function character(name: string): CodexEntry {
-  return {
-    id: 'c_ANA0000001',
-    name,
-    aliases: [],
-    type: 'character',
-    description: '',
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-  };
+  return codexEntry({ id: 'c_ANA0000001', name });
 }
 
 // The Ink compiler loads on demand, as it does in the app (dialogue ink-loader.ts); these specs read the Ink with it.

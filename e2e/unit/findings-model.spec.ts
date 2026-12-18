@@ -1,4 +1,3 @@
-import { expect, test } from '@playwright/test';
 import { emptyCoherenceFile, type CoherenceFile, type Finding } from '../../packages/coherence/src/index.js';
 
 import {
@@ -19,7 +18,8 @@ import {
   severitySections,
 } from '../../apps/desktop/src/app/findings-model.js';
 import { addDocument, type CodexEntry, type ProjectState } from '../../packages/store/src/index.js';
-import { IDS, project } from './fixtures.js';
+import { codexEntry } from '../../packages/store/src/testing.js';
+import { expect, IDS, project, test } from './fixtures.js';
 import { withoutIsolates } from '../support.js';
 
 const NOW = '2026-10-08T09:00:00.000Z';
@@ -230,22 +230,7 @@ test.describe('Fix with agent is offered where the agent drafts a scene (coheren
 });
 
 test.describe('the scene declarations model (coherence.md §5.2, §8)', () => {
-  const ada: CodexEntry = {
-    id: 'c_ADAAAAAAAA',
-    name: 'Ada',
-    aliases: [],
-    type: 'character',
-    description: 'A keeper.',
-    includePolicy: 'detected',
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    caseSensitive: false,
-    exclude: [],
-    sources: [],
-    createdAt: NOW,
-    updatedAt: NOW,
-  };
+  const ada = codexEntry({ id: 'c_ADAAAAAAAA', name: 'Ada', description: 'A keeper.', createdAt: NOW, updatedAt: NOW });
   const abbey: CodexEntry = { ...ada, id: 'c_ABBEYAAAAA', name: 'Abbey', type: 'location' };
   const zed: CodexEntry = { ...ada, id: 'c_ZEDAAAAAAA', name: 'Zed' };
 

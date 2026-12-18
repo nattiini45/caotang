@@ -1,10 +1,10 @@
-import { expect, test } from '@playwright/test';
+import { emptyProject, expect, test } from './fixtures.js';
 import { withoutIsolates } from '../support.js';
 
 import { ENUM_OPTIONS, derivableSceneOf, deriveIntentOf, emptyBoardCopyOf, shotCardsOf, shotsFolderOf } from '../../apps/desktop/src/media/storyboard-model.js';
 import { missingPictureLabelOf, shownListingOf } from '../../apps/desktop/src/media/shot-image-model.js';
 import { addShotNode, addStoryboardFolder, enumLabelOf } from '../../packages/storyboard/src/index.js';
-import { addDocument, createEmptyManifest, createProjectState, nodeById, type ProjectState, type TreeNode } from '../../packages/store/src/index.js';
+import { addDocument, nodeById, type ProjectState, type TreeNode } from '../../packages/store/src/index.js';
 
 /**
  * The shot board's view model (storyboard.md §2.1, §3.1 and §4): the labels the shot editor shows, the words the picture
@@ -21,7 +21,7 @@ const THIRD = 'n_SCENE00003';
 
 /** Two screenplay scenes, and a storyboard folder named for the first only, beside them. */
 function project(): ProjectState {
-  const state = createProjectState(createEmptyManifest('Film', NOW, { locale: 'en-US' }));
+  const state = emptyProject('Film', NOW);
   addDocument(state, { parentId: 'manuscript', title: 'Scene 1', body: 'INT. HOUSE - DAY\n', kind: 'screenplay', now: NOW, id: SCENE });
   addStoryboardFolder(state, { parentId: 'manuscript', title: 'Scene 1 — Shots', id: FOLDER, now: NOW });
   addDocument(state, { parentId: 'manuscript', title: 'Scene 2', body: 'INT. BARN - NIGHT\n', kind: 'screenplay', now: NOW, id: UNDERIVED });

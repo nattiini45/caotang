@@ -1,8 +1,7 @@
-import { expect, test } from '@playwright/test';
 import { emptyCoherenceFile, type CoherenceFile, type Finding } from '../../packages/coherence/src/index.js';
 
 import { groupsByFact, runTimeLabel, runViewsOf, scanCoverageLine, scopeFor, severitySections, type FindingView } from '../../apps/desktop/src/app/findings-model.js';
-import { IDS, project } from './fixtures.js';
+import { expect, IDS, project, test } from './fixtures.js';
 
 const NOW = '2026-10-08T09:00:00.000Z';
 
