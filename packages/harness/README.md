@@ -72,7 +72,8 @@ The two system prefixes (`PLANNER_SYSTEM_PREFIX`, `DRAFT_SYSTEM_PREFIX`) are dup
 | `src/agent/drafting.ts` | Generation for the three model-backed tools and the planner's reply, streamed through the gateway, with each finish reason (and the reported completion tokens) read |
 | `src/agent/ports.ts` | `codex.read` (via `@caotang/codex`), `scene.draft`, `synopsis.fill`, `continuity.scan`, and previews |
 | `src/agent/cards.ts` | Status cards (their lifecycle), grouping, plan cards, edits, the dependency badge, the steps that have run |
-| `src/agent/loop.ts` | `createAgentSession`: the turn, the decisions, the ladder, the conflict re-show, the bound, the report, the restore |
+| `src/agent/loop.ts` | `createAgentSession`: links the phase modules under `src/agent/loop/` in order and owns the trace sink |
+| `src/agent/loop/` | The loop's phases: `context.ts` (shared session state), `run.ts` (a turn, its hook continuation and resume), `turn.ts` (turn construction and the report), `converse.ts` (the planner exchange), `cards.ts` and `writes.ts` (decisions and the verify ladder), `staging.ts`, `reads.ts`, `card-run.ts`, `awaited.ts`, `plan-run.ts`, `model-call.ts`, `budget.ts`, `routing.ts`, `delegation.ts`, `status-cards.ts`, `events.ts`, `persistence.ts`, `compaction.ts`, `previews.ts`, `tools.ts`, `wire.ts`, `session.ts` (`AgentSession`) |
 | `src/agent/events.ts` | The event stream (§8), the report, the trace, the checkpoint label |
 | `src/agent/trace.ts` | The agent trace (§5.2): the `caotang.trace/1` records and their schema, the in-tab store, the gateway observer and `parseTrace` |
 | `src/commands/` | Slash commands (§2): `parseSlash`, `expandTemplate` and `resolveSlash` (`slash.ts`), the nine built-ins and the plans they build (`builtins.ts`), and the document resolver (`resolver.ts`); pure, no model |
