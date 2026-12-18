@@ -290,7 +290,7 @@ msgid "AR"
 msgstr "AR"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineDetail.tsx
 msgid "Arrow keys move between scenes. Enter opens a scene, Space marks it, and F opens its findings. Alt and the arrow keys propose a new day."
 msgstr "Arrow keys move between scenes. Enter opens a scene, Space marks it, and F opens its findings. Alt and the arrow keys propose a new day."
 
@@ -901,7 +901,7 @@ msgid "Open findings"
 msgstr "Open findings"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineDetail.tsx
 msgid "Open in Findings"
 msgstr "Open in Findings"
 
@@ -911,7 +911,7 @@ msgid "Open in Findings: {openCount, plural, one {# open finding} other {# open 
 msgstr "Open in Findings: {openCount, plural, one {# open finding} other {# open findings}} on this scene"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineDetail.tsx
 msgid "Open scene"
 msgstr "Open scene"
 
@@ -946,7 +946,7 @@ msgid "Part"
 msgstr "Part"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineStage.tsx
 msgid "Pictures pinned to a day"
 msgstr "Pictures pinned to a day"
 
@@ -1081,7 +1081,7 @@ msgid "Save image"
 msgstr "Save image"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/use-timeline-image.ts
 msgid "Saved the timeline image as “{name}”."
 msgstr "Saved the timeline image as “{name}”."
 
@@ -1240,7 +1240,7 @@ msgid "The binder does not allow the scene there."
 msgstr "The binder does not allow the scene there."
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineDetail.tsx
 msgid "The focused scene"
 msgstr "The focused scene"
 
@@ -1460,6 +1460,6 @@ msgid "Zoom"
 msgstr "Zoom"
 
 #. The story timeline view. Interpolated values: title, label, name, part, count, number, scheduled, total, shown are writer text, part words or counts.
-#: apps/desktop/src/components/timeline/TimelineView.tsx
+#: apps/desktop/src/components/timeline/TimelineDetail.tsx
 msgid "Zoom into this"
 msgstr "Zoom into this"

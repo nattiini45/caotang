@@ -7,18 +7,12 @@
 import { t } from '@lingui/core/macro';
 import { isolate } from '@caotang/i18n';
 
-import { pickedFolderFiles } from './import-folder-files.js';
+import { pickedFolderFiles, type PickedFolderFile } from './import-folder-files.js';
 import { openImportPreview } from '../import-preview/requests.js';
 import type { useReport } from './shared.js';
 import type { ScriptImportBridge } from './ScriptImport.js';
 
 
-
-interface ScrivenerPickedFile {
-  readonly path: string;
-  readonly size: number;
-  read(): Promise<Uint8Array>;
-}
 
 interface DropFileEntryLike {
   readonly isFile: true;
@@ -40,7 +34,27 @@ function entryPath(path: string): string {
   return path.replace(/^\/+/, '');
 }
 
-async function droppedEntryFiles(entry: DropEntryLike): Promise<ScrivenerPickedFile[]> {
+const problemOf = (failure: unknown): string => (failure instanceof Error ? failure.message : String(failure));
+
+/** The folder's name as the browser lists it in a picked or dropped folder's first file path, or the fallback word. */
+const folderTop = (files: readonly File[], fallback: string): string => (files[0]?.webkitRelativePath ?? '').split('/')[0] || fallback;
+
+/** A folder the browser listed (a directory input), as the picked files the folder openers read. */
+const browserFiles = (files: readonly File[]): PickedFolderFile[] =>
+  [...files].map((file) => ({
+    path: file.webkitRelativePath === '' ? file.name : file.webkitRelativePath,
+    size: file.size,
+    read: async () => new Uint8Array(await file.arrayBuffer()),
+  }));
+
+const folderOverLimit = (files: readonly PickedFolderFile[], maxEntries: number, maxTotalBytes: number): boolean =>
+  files.length > maxEntries || files.reduce((sum, file) => sum + file.size, 0) > maxTotalBytes;
+
+const readPicked = (files: readonly PickedFolderFile[]) => Promise.all(files.map(async (file) => ({ path: file.path, size: file.size, bytes: await file.read() })));
+
+const bytesRead = (read: readonly { readonly bytes: Uint8Array }[]): number => read.reduce((sum, file) => sum + file.bytes.length, 0);
+
+async function droppedEntryFiles(entry: DropEntryLike): Promise<PickedFolderFile[]> {
   if (entry.isFile) {
     const file = await new Promise<File>((resolve, reject) => entry.file(resolve, reject));
     return [{ path: entryPath(entry.fullPath || file.name), size: file.size, read: async () => new Uint8Array(await file.arrayBuffer()) }];
@@ -65,8 +79,7 @@ export function manuscriptImportOpeners({ report, scriptBridge }: ManuscriptImpo
   const archiveLimits = async () => (await import('@caotang/import-read/zip')).ARCHIVE_LIMITS;
 
   const failed = (file: File, failure: unknown): void => {
-    const problem = failure instanceof Error ? failure.message : String(failure);
-    report({ text: t`${{ file: isolate(file.name) }} could not be read: ${{ problem }}`, tone: 'error' });
+    report({ text: t`${{ file: isolate(file.name) }} could not be read: ${{ problem: problemOf(failure) }}`, tone: 'error' });
   };
 
   const openText = async (file: File): Promise<void> => {
@@ -138,7 +151,7 @@ export function manuscriptImportOpeners({ report, scriptBridge }: ManuscriptImpo
         report({ text: t`The RTFD package is too large to import.`, tone: 'error' });
         return;
       }
-      const top = (list[0]?.webkitRelativePath ?? '').split('/')[0] || t`RTFD package`;
+      const top = folderTop(list, t`RTFD package`);
       const read = await Promise.all(
         list.map(async (file) => ({
           path: file.webkitRelativePath === '' ? file.name : file.webkitRelativePath,
@@ -148,7 +161,7 @@ export function manuscriptImportOpeners({ report, scriptBridge }: ManuscriptImpo
       );
       openImportPreview({ source: rtfdPreviewSource(top, read) });
     } catch (failure) {
-      report({ text: t`The RTFD package could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+      report({ text: t`The RTFD package could not be read: ${{ problem: problemOf(failure) }}`, tone: 'error' });
     }
   };
 
@@ -314,45 +327,41 @@ export function manuscriptImportOpeners({ report, scriptBridge }: ManuscriptImpo
     }
   };
 
-  const openNovelWriterFiles = async (top: string, list: readonly { path: string; size: number; read(): Promise<Uint8Array> }[]): Promise<void> => {
+  const openNovelWriterFiles = async (top: string, list: readonly PickedFolderFile[]): Promise<void> => {
     if (list.length === 0) return;
     try {
       const ARCHIVE_LIMITS = await archiveLimits();
-      const total = list.reduce((sum, file) => sum + file.size, 0);
-      if (list.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
+      if (folderOverLimit(list, ARCHIVE_LIMITS.maxEntries, ARCHIVE_LIMITS.maxTotalBytes)) {
         report({ text: t`The novelWriter project folder is too large to import.`, tone: 'error' });
         return;
       }
       const { novelWriterPreviewSource } = await import('../import-preview/novelwriter-source.js');
-      const read = await Promise.all(list.map(async (file) => ({ path: file.path, size: file.size, bytes: await file.read() })));
-      if (read.reduce((sum, file) => sum + file.bytes.length, 0) > ARCHIVE_LIMITS.maxTotalBytes) {
+      const read = await readPicked(list);
+      if (bytesRead(read) > ARCHIVE_LIMITS.maxTotalBytes) {
         report({ text: t`The novelWriter project folder is too large to import.`, tone: 'error' });
         return;
       }
       openImportPreview({ source: novelWriterPreviewSource(top, { kind: 'open', reader: 'novelwriter-folder', files: read }) });
     } catch (failure) {
-      report({ text: t`The novelWriter project folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+      report({ text: t`The novelWriter project folder could not be read: ${{ problem: problemOf(failure) }}`, tone: 'error' });
+    }
+  };
+
+  /** A folder picker: the picked folder opens in the preview; an unreadable one says why in its own words. */
+  const pickFolder = (open: (name: string, files: readonly PickedFolderFile[]) => Promise<void>, unreadable: (problem: string) => string) => async (): Promise<void> => {
+    try {
+      const picked = await pickedFolderFiles();
+      if (picked !== null) await open(picked.name, picked.files);
+    } catch (failure) {
+      report({ text: unreadable(problemOf(failure)), tone: 'error' });
     }
   };
 
   const openNovelWriterFolder = async (files: readonly File[]): Promise<void> => {
-    const list = [...files];
-    const top = (list[0]?.webkitRelativePath ?? '').split('/')[0] || t`novelWriter project`;
-    await openNovelWriterFiles(top, list.map((file) => ({
-      path: file.webkitRelativePath === '' ? file.name : file.webkitRelativePath,
-      size: file.size,
-      read: async () => new Uint8Array(await file.arrayBuffer()),
-    })));
+    await openNovelWriterFiles(folderTop(files, t`novelWriter project`), browserFiles(files));
   };
 
-  const pickNovelWriterFolder = async (): Promise<void> => {
-    try {
-      const picked = await pickedFolderFiles();
-      if (picked !== null) await openNovelWriterFiles(picked.name, picked.files);
-    } catch (failure) {
-      report({ text: t`The novelWriter project folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
-    }
-  };
+  const pickNovelWriterFolder = pickFolder(openNovelWriterFiles, (problem) => t`The novelWriter project folder could not be read: ${{ problem }}`);
 
   // The NovelCrafter picker itself is lazy too: the first load carries its buttons, not its cap and archive wiring (#292).
   const openNovelCrafterZip = async (files: readonly File[]): Promise<void> => {
@@ -361,27 +370,14 @@ export function manuscriptImportOpeners({ report, scriptBridge }: ManuscriptImpo
   };
 
   const openNovelCrafterFolder = async (files: readonly File[]): Promise<void> => {
-    const list = [...files];
-    const top = (list[0]?.webkitRelativePath ?? '').split('/')[0] || t`NovelCrafter export`;
     const picker = await import('./novelcrafter-picker.js');
-    await picker.openNovelCrafterFiles(top, list.map((file) => ({
-      path: file.webkitRelativePath === '' ? file.name : file.webkitRelativePath,
-      size: file.size,
-      read: async () => new Uint8Array(await file.arrayBuffer()),
-    })), report);
+    await picker.openNovelCrafterFiles(folderTop(files, t`NovelCrafter export`), browserFiles(files), report);
   };
 
-  const pickNovelCrafterFolder = async (): Promise<void> => {
-    try {
-      const picked = await pickedFolderFiles();
-      if (picked !== null) {
-        const picker = await import('./novelcrafter-picker.js');
-        await picker.openNovelCrafterFiles(picked.name, picked.files, report);
-      }
-    } catch (failure) {
-      report({ text: t`The NovelCrafter export could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
-    }
-  };
+  const pickNovelCrafterFolder = pickFolder(async (name, files) => {
+    const picker = await import('./novelcrafter-picker.js');
+    await picker.openNovelCrafterFiles(name, files, report);
+  }, (problem) => t`The NovelCrafter export could not be read: ${{ problem }}`);
 
   const openMarkdown = async (file: File): Promise<void> => {
     try {
@@ -404,41 +400,27 @@ export function manuscriptImportOpeners({ report, scriptBridge }: ManuscriptImpo
     }
   };
 
-  const openMarkdownFiles = async (top: string, list: readonly { path: string; size: number; read(): Promise<Uint8Array> }[]): Promise<void> => {
+  const openMarkdownFiles = async (top: string, list: readonly PickedFolderFile[]): Promise<void> => {
     if (list.length === 0) return;
     try {
       const ARCHIVE_LIMITS = await archiveLimits();
-      const total = list.reduce((sum, file) => sum + file.size, 0);
-      if (list.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
+      if (folderOverLimit(list, ARCHIVE_LIMITS.maxEntries, ARCHIVE_LIMITS.maxTotalBytes)) {
         report({ text: t`The Markdown folder is too large to import.`, tone: 'error' });
         return;
       }
       const { markdownFolderPreviewSource } = await import('../import-preview/markdown-source.js');
-      const read = await Promise.all(list.map(async (file) => ({ path: file.path, size: file.size, bytes: await file.read() })));
+      const read = await readPicked(list);
       openImportPreview({ source: markdownFolderPreviewSource(top, read) });
     } catch (failure) {
-      report({ text: t`The Markdown folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+      report({ text: t`The Markdown folder could not be read: ${{ problem: problemOf(failure) }}`, tone: 'error' });
     }
   };
 
   const openMarkdownFolder = async (files: readonly File[]): Promise<void> => {
-    const list = [...files];
-    const top = (list[0]?.webkitRelativePath ?? '').split('/')[0] || t`Markdown folder`;
-    await openMarkdownFiles(top, list.map((file) => ({
-      path: file.webkitRelativePath === '' ? file.name : file.webkitRelativePath,
-      size: file.size,
-      read: async () => new Uint8Array(await file.arrayBuffer()),
-    })));
+    await openMarkdownFiles(folderTop(files, t`Markdown folder`), browserFiles(files));
   };
 
-  const pickMarkdownFolder = async (): Promise<void> => {
-    try {
-      const picked = await pickedFolderFiles();
-      if (picked !== null) await openMarkdownFiles(picked.name, picked.files);
-    } catch (failure) {
-      report({ text: t`The Markdown folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
-    }
-  };
+  const pickMarkdownFolder = pickFolder(openMarkdownFiles, (problem) => t`The Markdown folder could not be read: ${{ problem }}`);
 
   const openObsidianZip = async (file: File): Promise<void> => {
     try {
@@ -457,45 +439,31 @@ export function manuscriptImportOpeners({ report, scriptBridge }: ManuscriptImpo
 
   // An Obsidian vault is a folder of notes (plus .obsidian/ config); it is picked whole, the bytes read here (I/O) and the vault
   // parsed in the preview's Worker (import-obsidian.md).
-  const openObsidianFiles = async (top: string, list: readonly { path: string; size: number; read(): Promise<Uint8Array> }[]): Promise<void> => {
+  const openObsidianFiles = async (top: string, list: readonly PickedFolderFile[]): Promise<void> => {
     if (list.length === 0) return;
     try {
       const { obsidianPreviewSource } = await import('../import-preview/obsidian-source.js');
       const ARCHIVE_LIMITS = await archiveLimits();
-      const total = list.reduce((sum, file) => sum + file.size, 0);
-      if (list.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
+      if (folderOverLimit(list, ARCHIVE_LIMITS.maxEntries, ARCHIVE_LIMITS.maxTotalBytes)) {
         report({ text: t`The Obsidian vault is too large to import.`, tone: 'error' });
         return;
       }
-      const read = await Promise.all(list.map(async (file) => ({ path: file.path, size: file.size, bytes: await file.read() })));
-      if (read.reduce((sum, file) => sum + file.bytes.length, 0) > ARCHIVE_LIMITS.maxTotalBytes) {
+      const read = await readPicked(list);
+      if (bytesRead(read) > ARCHIVE_LIMITS.maxTotalBytes) {
         report({ text: t`The Obsidian vault is too large to import.`, tone: 'error' });
         return;
       }
       openImportPreview({ source: obsidianPreviewSource(top, read) });
     } catch (failure) {
-      report({ text: t`The Obsidian vault could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+      report({ text: t`The Obsidian vault could not be read: ${{ problem: problemOf(failure) }}`, tone: 'error' });
     }
   };
 
   const openObsidianFolder = async (files: readonly File[]): Promise<void> => {
-    const list = [...files];
-    const top = (list[0]?.webkitRelativePath ?? '').split('/')[0] || t`Obsidian vault`;
-    await openObsidianFiles(top, list.map((file) => ({
-      path: file.webkitRelativePath === '' ? file.name : file.webkitRelativePath,
-      size: file.size,
-      read: async () => new Uint8Array(await file.arrayBuffer()),
-    })));
+    await openObsidianFiles(folderTop(files, t`Obsidian vault`), browserFiles(files));
   };
 
-  const pickObsidianFolder = async (): Promise<void> => {
-    try {
-      const picked = await pickedFolderFiles();
-      if (picked !== null) await openObsidianFiles(picked.name, picked.files);
-    } catch (failure) {
-      report({ text: t`The Obsidian vault could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
-    }
-  };
+  const pickObsidianFolder = pickFolder(openObsidianFiles, (problem) => t`The Obsidian vault could not be read: ${{ problem }}`);
 
   const openTextPack = async (file: File): Promise<void> => {
     try {
@@ -517,18 +485,17 @@ export function manuscriptImportOpeners({ report, scriptBridge }: ManuscriptImpo
     }
   };
 
-  const openTextBundleFiles = async (top: string, list: readonly { path: string; size: number; read(): Promise<Uint8Array> }[]): Promise<void> => {
+  const openTextBundleFiles = async (top: string, list: readonly PickedFolderFile[]): Promise<void> => {
     if (list.length === 0) return;
     try {
       const ARCHIVE_LIMITS = await archiveLimits();
-      const total = list.reduce((sum, file) => sum + file.size, 0);
-      if (list.length > ARCHIVE_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes) {
+      if (folderOverLimit(list, ARCHIVE_LIMITS.maxEntries, ARCHIVE_LIMITS.maxTotalBytes)) {
         report({ text: t`The TextBundle is too large to import.`, tone: 'error' });
         return;
       }
       const { openTextBundleImport } = await import('../import-preview/textbundle-source.js');
-      const read = await Promise.all(list.map(async (file) => ({ path: file.path, size: file.size, bytes: await file.read() })));
-      if (read.reduce((sum, file) => sum + file.bytes.length, 0) > ARCHIVE_LIMITS.maxTotalBytes) {
+      const read = await readPicked(list);
+      if (bytesRead(read) > ARCHIVE_LIMITS.maxTotalBytes) {
         report({ text: t`The TextBundle is too large to import.`, tone: 'error' });
         return;
       }
@@ -539,28 +506,15 @@ export function manuscriptImportOpeners({ report, scriptBridge }: ManuscriptImpo
       }
       openImportPreview({ source: opened.source });
     } catch (failure) {
-      report({ text: t`The TextBundle could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+      report({ text: t`The TextBundle could not be read: ${{ problem: problemOf(failure) }}`, tone: 'error' });
     }
   };
 
   const openTextBundleFolder = async (files: readonly File[]): Promise<void> => {
-    const list = [...files];
-    const top = (list[0]?.webkitRelativePath ?? '').split('/')[0] || t`TextBundle`;
-    await openTextBundleFiles(top, list.map((file) => ({
-      path: file.webkitRelativePath === '' ? file.name : file.webkitRelativePath,
-      size: file.size,
-      read: async () => new Uint8Array(await file.arrayBuffer()),
-    })));
+    await openTextBundleFiles(folderTop(files, t`TextBundle`), browserFiles(files));
   };
 
-  const pickTextBundleFolder = async (): Promise<void> => {
-    try {
-      const picked = await pickedFolderFiles();
-      if (picked !== null) await openTextBundleFiles(picked.name, picked.files);
-    } catch (failure) {
-      report({ text: t`The TextBundle could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
-    }
-  };
+  const pickTextBundleFolder = pickFolder(openTextBundleFiles, (problem) => t`The TextBundle could not be read: ${{ problem }}`);
 
   const openScrivenerZip = async (file: File): Promise<void> => {
     try {
@@ -577,7 +531,7 @@ export function manuscriptImportOpeners({ report, scriptBridge }: ManuscriptImpo
     }
   };
 
-  const openScrivenerFiles = async (top: string, list: readonly ScrivenerPickedFile[]): Promise<void> => {
+  const openScrivenerFiles = async (top: string, list: readonly PickedFolderFile[]): Promise<void> => {
     const { SCRIVENER_ZIP_LIMITS, scrivenerMemberNeeded } = await import('../import-preview/scrivener-members.js');
     const needed = list.filter((file) => scrivenerMemberNeeded(file.path));
     if (needed.length === 0) {
@@ -587,26 +541,18 @@ export function manuscriptImportOpeners({ report, scriptBridge }: ManuscriptImpo
     try {
       const { scrivenerFolderPreviewSource } = await import('../import-preview/scrivener-source.js');
       const ARCHIVE_LIMITS = await archiveLimits();
-      const total = needed.reduce((sum, file) => sum + file.size, 0);
-      if (needed.length > SCRIVENER_ZIP_LIMITS.maxEntries || total > ARCHIVE_LIMITS.maxTotalBytes || needed.some((file) => file.size > ARCHIVE_LIMITS.maxEntryBytes)) {
+      if (folderOverLimit(needed, SCRIVENER_ZIP_LIMITS.maxEntries, ARCHIVE_LIMITS.maxTotalBytes) || needed.some((file) => file.size > ARCHIVE_LIMITS.maxEntryBytes)) {
         report({ text: t`The Scrivener project folder is too large to import.`, tone: 'error' });
         return;
       }
-      const read = await Promise.all(needed.map(async (file) => ({ path: file.path, size: file.size, bytes: await file.read() })));
-      openImportPreview({ source: scrivenerFolderPreviewSource(top, read) });
+      openImportPreview({ source: scrivenerFolderPreviewSource(top, await readPicked(needed)) });
     } catch (failure) {
-      report({ text: t`The Scrivener project folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+      report({ text: t`The Scrivener project folder could not be read: ${{ problem: problemOf(failure) }}`, tone: 'error' });
     }
   };
 
   const openScrivenerFolder = async (files: readonly File[]): Promise<void> => {
-    const list = [...files];
-    const top = (list[0]?.webkitRelativePath ?? '').split('/')[0] || t`Scrivener project`;
-    await openScrivenerFiles(top, list.map((file) => ({
-      path: file.webkitRelativePath === '' ? file.name : file.webkitRelativePath,
-      size: file.size,
-      read: async () => new Uint8Array(await file.arrayBuffer()),
-    })));
+    await openScrivenerFiles(folderTop(files, t`Scrivener project`), browserFiles(files));
   };
 
   const pickScrivenerFolder = async (): Promise<void> => {
@@ -620,7 +566,7 @@ export function manuscriptImportOpeners({ report, scriptBridge }: ManuscriptImpo
       }
       await openScrivenerFiles(picked.name, picked.files);
     } catch (failure) {
-      report({ text: t`The Scrivener project folder could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+      report({ text: t`The Scrivener project folder could not be read: ${{ problem: problemOf(failure) }}`, tone: 'error' });
     }
   };
 
@@ -640,7 +586,7 @@ export function manuscriptImportOpeners({ report, scriptBridge }: ManuscriptImpo
       const top = entries.length === 1 ? entries[0]?.fullPath.split('/').filter(Boolean).at(-1) ?? t`Scrivener project` : t`Scrivener project`;
       await openScrivenerFiles(top, files);
     } catch (failure) {
-      report({ text: t`The Scrivener project could not be read: ${{ problem: failure instanceof Error ? failure.message : String(failure) }}`, tone: 'error' });
+      report({ text: t`The Scrivener project could not be read: ${{ problem: problemOf(failure) }}`, tone: 'error' });
     }
   };
 

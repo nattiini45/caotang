@@ -600,7 +600,7 @@ msgid "(none)"
 msgstr ""
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 msgid "(once)"
 msgstr ""
 
@@ -982,7 +982,7 @@ msgid "{count, plural, one {# later change was already taken back.} other {# lat
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotCard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "{count, plural, one {# line covered} other {# lines covered}}"
 msgstr ""
 
@@ -1052,7 +1052,7 @@ msgid "{count, plural, one {# Scrivener text document} other {# Scrivener text d
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "{count, plural, one {# segment is untimed and is left out of the total.} other {# segments are untimed and are left out of the total.}}"
 msgstr ""
 
@@ -1117,7 +1117,7 @@ msgid "{count, plural, one {alignment or indentation marker that kept its text b
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotBoard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "{count, plural, one {An image was dropped when the project opened, because its file is not in the project.} other {# images were dropped when the project opened, because their files are not in the project.}}"
 msgstr ""
 
@@ -1304,8 +1304,8 @@ msgstr ""
 msgid "{count} in left-out text were not imported."
 msgstr ""
 
-#. Interpolated values: scope, title
-#: apps/desktop/src/components/Corkboard.tsx
+#. The corkboard's cards. Interpolated values: title, count.
+#: apps/desktop/src/components/corkboard-card.tsx
 msgid "{count} items"
 msgstr ""
 
@@ -2095,7 +2095,7 @@ msgid "{name} could not be read: {message}"
 msgstr ""
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/comic/useComicPhotoReturn.ts
+#: apps/desktop/src/media/ComicPageView.tsx
 msgid "{name} has no page number in its file name, like 0012.jpg"
 msgstr ""
 
@@ -2136,12 +2136,12 @@ msgid "{name} may start by itself. Its drafts will wait in the Inbox for your re
 msgstr ""
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/comic/useComicPhotoReturn.ts
+#: apps/desktop/src/media/ComicPageView.tsx
 msgid "{name} names page {number}, and another file in this batch already names it"
 msgstr ""
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/comic/useComicPhotoReturn.ts
+#: apps/desktop/src/media/ComicPageView.tsx
 msgid "{name} names page {number}, which this book does not have ({count} pages)"
 msgstr ""
 
@@ -2191,7 +2191,7 @@ msgid "{named, plural, one {# chapter title came from the book’s contents} oth
 msgstr ""
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 msgid "{names} are cued as one character. Use one spelling."
 msgstr ""
 
@@ -2674,12 +2674,12 @@ msgid "{shot} has no prompt for {vendor} yet, so the pack leaves it out. Write i
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotBoard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "{shotCount, plural, one {# shot} other {# shots}}, {animatic}. The numbers follow the order of the cards, so a move renumbers them. Drag a card, or use Earlier and Later, to move it."
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotBoard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "{shotCount, plural, one {# shot} other {# shots}}, {animatic}. The numbers follow the order of the cards, so a move renumbers them. The fields are read only in this build."
 msgstr ""
 
@@ -3128,12 +3128,12 @@ msgid "{used} of {limit}"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "{used} of {limit} characters"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "{value} (not in the list)"
 msgstr ""
 
@@ -3153,7 +3153,7 @@ msgid "{weekday}, your locale’s first day"
 msgstr ""
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 msgid "{where} · no divert or choice reaches it"
 msgstr ""
 
@@ -3324,8 +3324,8 @@ msgstr ""
 msgid "≈ {pace}/day to finish this week"
 msgstr ""
 
-#. Interpolated values: scope, title
-#: apps/desktop/src/components/Corkboard.tsx
+#. The corkboard's cards. Interpolated values: title, count.
+#: apps/desktop/src/components/corkboard-card.tsx
 msgid "1 item"
 msgstr ""
 
@@ -3613,8 +3613,8 @@ msgstr ""
 msgid "a folder that is gone"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. The editor's status line, below the ghost bar.
+#: apps/desktop/src/components/editor-status.tsx
 msgid "A footnote can’t be added here. Put the caret in the text, outside a note, and try again."
 msgstr ""
 
@@ -4186,7 +4186,7 @@ msgstr ""
 #. Screenplay element chords. Interpolated values: label is a modifier key combination; last is the number of the last element.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/element-menu.ts
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Action"
 msgstr ""
 
@@ -4246,8 +4246,8 @@ msgstr ""
 msgid "Add a fact in the Knowledge list of the Findings tab first."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. The editor's status line, below the ghost bar.
+#: apps/desktop/src/components/editor-status.tsx
 msgid "Add a footnote at the caret (Ctrl+Shift+6). The same keys in a note go back to the text."
 msgstr ""
 
@@ -4334,8 +4334,8 @@ msgstr ""
 msgid "Add fact"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. The editor's status line, below the ghost bar.
+#: apps/desktop/src/components/editor-status.tsx
 msgid "Add footnote"
 msgstr ""
 
@@ -5098,7 +5098,7 @@ msgid "Aspect ratio"
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "at"
 msgstr ""
 
@@ -5379,7 +5379,7 @@ msgid "Balloon {number}"
 msgstr ""
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/comic/ComicSheet.tsx
+#: apps/desktop/src/media/ComicPageView.tsx
 msgid "Balloon {number} of {count} on panel {panelNumber}, {kind} — drag to move, T edits the text, Delete removes"
 msgstr ""
 
@@ -5646,12 +5646,12 @@ msgid "Calls no model"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Camera angle"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Camera movement"
 msgstr ""
 
@@ -5931,7 +5931,7 @@ msgid "caption styling (bold, italic, colour) left out: a script line holds word
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Caption when there is no image"
 msgstr ""
 
@@ -6175,17 +6175,17 @@ msgstr ""
 #. Goals in the Inspector. Interpolated values: title is the writer's own title for the item; current, target and pace are counts; unit and state are words; sentence is a whole goal sentence; weekday and day name a day.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/components/InspectorGoals.tsx
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Characters"
 msgstr ""
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Characters cued"
 msgstr ""
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Characters cued in this scene"
 msgstr ""
 
@@ -6288,7 +6288,7 @@ msgstr ""
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #: apps/desktop/src/components/InspectorDialogue.tsx
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 msgid "Choices"
 msgstr ""
 
@@ -6411,12 +6411,12 @@ msgid "Choose an existing Caotang project folder or an empty folder for a new co
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Choose an image file"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Choose an image file for shot {number}"
 msgstr ""
 
@@ -7127,7 +7127,7 @@ msgid "Coverage removed."
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "Covered by"
 msgstr ""
 
@@ -7206,7 +7206,7 @@ msgid "Cue"
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "cue duration"
 msgstr ""
 
@@ -7221,7 +7221,7 @@ msgid "Cue matches no codex entry"
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "cue offset"
 msgstr ""
 
@@ -7559,12 +7559,12 @@ msgid "harness.progress.shotsDerive.content"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotBoard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Derive shots from “{title}”"
 msgstr ""
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Derive shots from this scene"
 msgstr ""
 
@@ -7790,7 +7790,7 @@ msgstr ""
 #: apps/desktop/src/components/PictureNotices.tsx
 #: apps/desktop/src/components/workspace-status.tsx
 #: apps/desktop/src/media/picture-hooks.tsx
-#: apps/desktop/src/media/shot-board/ShotBoard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Dismiss"
 msgstr ""
 
@@ -7832,7 +7832,7 @@ msgid "Dismissed as: {reason}"
 msgstr ""
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 msgid "Diverts to {targets}."
 msgstr ""
 
@@ -7878,8 +7878,8 @@ msgstr ""
 msgid "Document"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. The editor's status line, below the ghost bar.
+#: apps/desktop/src/components/editor-status.tsx
 msgid "Document status"
 msgstr ""
 
@@ -8058,8 +8058,8 @@ msgstr ""
 msgid "Drafts wait for your approval. Review reports show findings already recorded; dismissing a report keeps its findings."
 msgstr ""
 
-#. Interpolated values: scope, title
-#: apps/desktop/src/components/Corkboard.tsx
+#. The corkboard's cards. Interpolated values: title, count.
+#: apps/desktop/src/components/corkboard-card.tsx
 msgid "Drag {title} to reorder"
 msgstr ""
 
@@ -8099,7 +8099,7 @@ msgid "Drop to add these pictures to the project."
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "duration"
 msgstr ""
 
@@ -8114,7 +8114,7 @@ msgid "Duration in days"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Duration, seconds"
 msgstr ""
 
@@ -8171,7 +8171,7 @@ msgid "Each time the project opens"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotCard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Earlier"
 msgstr ""
 
@@ -8276,7 +8276,7 @@ msgid "Edit the fact {fact}"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotCard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Edit the fields of shot {number}"
 msgstr ""
 
@@ -8338,7 +8338,7 @@ msgid "bus.permission.confirmRequired.hint"
 msgstr ""
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/comic/ComicSheet.tsx
+#: apps/desktop/src/media/ComicPageView.tsx
 msgid "empty"
 msgstr ""
 
@@ -8538,7 +8538,7 @@ msgid "Esc"
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "estimated"
 msgstr ""
 
@@ -8674,7 +8674,7 @@ msgid "Expected to appear"
 msgstr ""
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 msgid "Expected: {expected}."
 msgstr ""
 
@@ -8969,12 +8969,12 @@ msgstr ""
 #. The import preview's sections. Interpolated values: column, key and name are a column, a field or a codex row; samples are sample values; count is a number of values or passages; scanSentence is the passages sentence.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/import-preview/preview-sections.tsx
-#: apps/desktop/src/media/shot-board/ShotCard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Fields"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Fields of shot {number}"
 msgstr ""
 
@@ -9275,7 +9275,7 @@ msgid "Footnotes, comments and deletions with no place in the text ({count}) are
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "for"
 msgstr ""
 
@@ -9699,7 +9699,7 @@ msgstr ""
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #. Words the editor shows or announces. Interpolated values: reason is a failure message; name is a picture's file name; label is a footnote's label (a number or a name)
 #: apps/desktop/src/components/editor-labels.ts
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Image"
 msgstr ""
 
@@ -9719,7 +9719,7 @@ msgid "Image imported"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotBoard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Image notices"
 msgstr ""
 
@@ -9729,7 +9729,7 @@ msgid "Image of {title}"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Image of shot {number}"
 msgstr ""
 
@@ -10358,12 +10358,12 @@ msgstr ""
 msgid "Insert"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "Insert into the scene"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #. Words the editor shows or announces. Interpolated values: reason is a failure message; name is a picture's file name; label is a footnote's label (a number or a name)
 #: apps/desktop/src/components/editor-labels.ts
 #: apps/desktop/src/components/EditorPane.tsx
@@ -10746,7 +10746,7 @@ msgid "Its reading order holds no text."
 msgstr ""
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Its shots are in “{title}”."
 msgstr ""
 
@@ -10960,7 +10960,7 @@ msgid "Kind {number}"
 msgstr ""
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 msgid "Knot"
 msgstr ""
 
@@ -11048,7 +11048,7 @@ msgid "Labels"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotBoard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Large cards, the medium card with the action, status and label"
 msgstr ""
 
@@ -11067,7 +11067,7 @@ msgid "Largest pictures"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotCard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Later"
 msgstr ""
 
@@ -11188,7 +11188,7 @@ msgid "Left out: {drop}"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Lens"
 msgstr ""
 
@@ -11253,7 +11253,7 @@ msgid "line {line}"
 msgstr ""
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 #: apps/desktop/src/media/LineEditor.tsx
 msgid "Line {line}"
 msgstr ""
@@ -11275,7 +11275,7 @@ msgid "line {number} of the take's settings is not \"key: value\""
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "line duration"
 msgstr ""
 
@@ -11455,7 +11455,7 @@ msgid "Longform draft"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotCard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Look at the image of shot {number} larger"
 msgstr ""
 
@@ -11489,7 +11489,7 @@ msgstr ""
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #: apps/desktop/src/app/findings-model.ts
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 msgid "Loose end"
 msgstr ""
 
@@ -11725,7 +11725,7 @@ msgid "Medium"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotBoard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Medium cards, number, picture, title, spec row and coverage"
 msgstr ""
 
@@ -11978,12 +11978,12 @@ msgid "Move out of folder"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotCard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Move shot {number} earlier"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotCard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Move shot {number} later"
 msgstr ""
 
@@ -12067,7 +12067,7 @@ msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #: apps/desktop/src/media/LineEditor.tsx
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "Narration"
 msgstr ""
 
@@ -12167,7 +12167,7 @@ msgstr ""
 msgid "New card"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "New chapter"
 msgstr ""
@@ -12185,7 +12185,7 @@ msgid "New dialogue here"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "New document"
@@ -12291,7 +12291,7 @@ msgid "New session"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotBoard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "New shot"
 msgstr ""
 
@@ -12396,7 +12396,7 @@ msgid "No chapters were found, so the text is one chapter. Choose a rule under C
 msgstr ""
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 msgid "No character is cued yet."
 msgstr ""
 
@@ -12433,7 +12433,7 @@ msgstr ""
 msgid "No dialogue container linked"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "No document open"
 msgstr ""
@@ -12527,17 +12527,17 @@ msgid "No goals on the manuscript yet."
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "No image"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotCard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "No image yet"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "No image yet."
 msgstr ""
 
@@ -12568,7 +12568,7 @@ msgid "No line needed an id."
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "No lines yet."
 msgstr ""
 
@@ -12766,7 +12766,7 @@ msgid "No saved review yet"
 msgstr ""
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 msgid "No scene heading yet. A heading starts with INT. or EXT."
 msgstr ""
 
@@ -12842,16 +12842,16 @@ msgid "No spend recorded."
 msgstr ""
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 msgid "No spoken line in this node."
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
-#. Interpolated values: scope, title
 #. Storyboard board text and refusals. Interpolated values: sceneTitle is a scene title the writer wrote; shotId and folderId are ids; field and the quoted value come from the shot record; count is a number.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
+#. The corkboard's cards. Interpolated values: title, count.
 #: apps/desktop/src/components/Binder.tsx
-#: apps/desktop/src/components/Corkboard.tsx
+#: apps/desktop/src/components/corkboard-card.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/components/vocabulary-menu.ts
 #: apps/desktop/src/media/storyboard-model.ts
@@ -12912,7 +12912,7 @@ msgid "No writing is recorded yet."
 msgstr ""
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 msgid "Node {name}"
 msgstr ""
 
@@ -13019,8 +13019,8 @@ msgstr ""
 msgid "Not saved to the project folder. Check the folder, or export a backup before leaving."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. The editor's status line, below the ghost bar.
+#: apps/desktop/src/components/editor-status.tsx
 #: apps/desktop/src/media/screenplay-model.ts
 msgid "Not saved yet. Your words are in this tab; they will be written again on the next change."
 msgstr ""
@@ -13045,8 +13045,8 @@ msgstr ""
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/components/CodexDetails.tsx
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
 #: apps/desktop/src/media/ShotPromptEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Not set"
 msgstr ""
 
@@ -13131,7 +13131,7 @@ msgid "Notes for this scene. Plain text, kept out of the manuscript."
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotCard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Notes on shot {number}"
 msgstr ""
 
@@ -13217,7 +13217,7 @@ msgstr ""
 #. Interpolated values: count, total, size, width, height, megapixels are numbers or formatted sizes; name, title, label and tag are the writer's own text or a file name; reason is a sentence.
 #. Picture drops on a storyboard. Interpolated values: name and title are a file name and a shot title; number is a shot number; reason is a sentence ending or a failure message; where is a shot position; shotId is an id; counts are numbers.
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/comic/useComicPhotoReturn.ts
+#: apps/desktop/src/media/ComicPageView.tsx
 #: apps/desktop/src/media/picture-board-model.ts
 #: apps/desktop/src/media/shot-image-model.ts
 msgid "Nothing was imported."
@@ -13575,12 +13575,12 @@ msgstr ""
 msgid "Open the binder"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "Open the binder and choose a document. Scenes are written here."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "Open the binder and choose a document. Scenes are written here. A scene goes in a chapter, so make the chapter first."
 msgstr ""
@@ -13661,7 +13661,7 @@ msgid "Opened in the editor"
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "Opening"
 msgstr ""
 
@@ -13715,12 +13715,12 @@ msgid "Options"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Or use an image already in the project"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Or use an image already in the project for shot {number}"
 msgstr ""
 
@@ -13826,7 +13826,7 @@ msgstr ""
 #. Screenplay element chords. Interpolated values: label is a modifier key combination; last is the number of the last element.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/media/element-menu.ts
-#: apps/desktop/src/media/screenplay/ScreenplayReading.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Page break"
 msgstr ""
 
@@ -13844,7 +13844,6 @@ msgstr ""
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #. The yWriter import. Interpolated values: file (the file's name), count (scenes, chapters, codex entries)
 #: apps/desktop/src/import-preview/yw7-source.ts
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
 #: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Pages"
 msgstr ""
@@ -13862,8 +13861,8 @@ msgstr ""
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/comic/ComicSheet.tsx
 #: apps/desktop/src/media/ComicInspectors.tsx
+#: apps/desktop/src/media/ComicPageView.tsx
 msgid "Panel {number}"
 msgstr ""
 
@@ -13873,7 +13872,7 @@ msgid "Panel {number} of {count}"
 msgstr ""
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/comic/ComicSheet.tsx
+#: apps/desktop/src/media/ComicPageView.tsx
 msgid "Panel {number} of {count}, {state} — drag to move, Shift with the arrow keys resizes, Alt with up and down changes the reading order, Delete removes, B adds a balloon"
 msgstr ""
 
@@ -14030,8 +14029,8 @@ msgstr ""
 msgid "Picture details changed"
 msgstr ""
 
-#. Interpolated values: scope, title
-#: apps/desktop/src/components/Corkboard.tsx
+#. The corkboard's cards. Interpolated values: title, count.
+#: apps/desktop/src/components/corkboard-card.tsx
 msgid "Picture file missing"
 msgstr ""
 
@@ -14128,12 +14127,12 @@ msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotBoard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Pictures cannot be added to a shot in this build."
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotBoard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Pictures dropped on the board"
 msgstr ""
 
@@ -15576,9 +15575,9 @@ msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#. Interpolated values: scope, title
+#. The corkboard's cards. Interpolated values: title, count.
 #: apps/desktop/src/components/Binder.tsx
-#: apps/desktop/src/components/Corkboard.tsx
+#: apps/desktop/src/components/corkboard-card.tsx
 #: apps/desktop/src/import-preview/preview-panes.tsx
 msgid "Rename {title}"
 msgstr ""
@@ -16309,7 +16308,7 @@ msgid "Save relation"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Save shot"
 msgstr ""
 
@@ -16370,8 +16369,8 @@ msgstr ""
 msgid "Save your edits before reading the account copy."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. The editor's status line, below the ghost bar.
+#: apps/desktop/src/components/editor-status.tsx
 msgid "Saved"
 msgstr ""
 
@@ -16476,7 +16475,7 @@ msgid "Saved totals for the whole goal"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Saved."
 msgstr ""
 
@@ -16549,9 +16548,9 @@ msgstr ""
 #. Interpolated values: calls
 #. Interpolated values: fieldCount, fields, name, parts, times, unsaid
 #. Interpolated values: files and waitingFiles are lists of document titles or file names.
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. The editor's status line, below the ghost bar.
 #: apps/desktop/src/app/integrity-model.ts
-#: apps/desktop/src/components/EditorPane.tsx
+#: apps/desktop/src/components/editor-status.tsx
 #: apps/desktop/src/components/HostedSaveNotice.tsx
 #: apps/desktop/src/components/RecurringTasks.tsx
 #: apps/desktop/src/media/screenplay-model.ts
@@ -16694,7 +16693,7 @@ msgid "Scene heading"
 msgstr ""
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Scene headings"
 msgstr ""
 
@@ -16711,7 +16710,7 @@ msgid "Scene info"
 msgstr ""
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Scene navigator and checks"
 msgstr ""
 
@@ -16731,7 +16730,7 @@ msgid "Scenes at"
 msgstr ""
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Scenes in this document"
 msgstr ""
 
@@ -16959,12 +16958,12 @@ msgid "See findings"
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "segment duration"
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "segment start"
 msgstr ""
 
@@ -16983,12 +16982,12 @@ msgstr ""
 msgid "Select a document"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "Select a document in the binder, then press {shortcut} or choose Open in editor. Scenes are written here."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "Select a document in the binder, then press {shortcut} or choose Open in editor. Scenes are written here. A scene goes in a chapter, so make the chapter first."
 msgstr ""
@@ -17226,8 +17225,8 @@ msgstr ""
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/prompt-pack-model.ts
-#: apps/desktop/src/media/script/ScriptReading.tsx
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/ScriptView.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Shot {number}"
 msgstr ""
 
@@ -17237,7 +17236,7 @@ msgid "shot {number}, {title}"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotCard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Shot {number}: {title}"
 msgstr ""
 
@@ -17259,12 +17258,12 @@ msgstr ""
 #. The prompt pack panel. Interpolated values: label names a pack file; fileName is a file name; vendor is a video model's name; number is a shot number; seconds and the counts are numbers.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/media/PromptPackPanel.tsx
-#: apps/desktop/src/media/shot-board/ShotCard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Shot number {number}"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Shot size"
 msgstr ""
 
@@ -17275,7 +17274,7 @@ msgstr ""
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Shots"
 msgstr ""
 
@@ -17289,13 +17288,13 @@ msgid "Shots are made by the storyboard tools, which this build does not registe
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotBoard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Shots in {title}"
 msgstr ""
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 msgid "Shots of this scene"
 msgstr ""
 
@@ -17508,7 +17507,7 @@ msgid "Slug"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotBoard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Small cards, number and picture only"
 msgstr ""
 
@@ -17778,7 +17777,7 @@ msgid "SRT cue coordinates left out: a script has no screen position. First: {sa
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "start"
 msgstr ""
 
@@ -17806,8 +17805,8 @@ msgstr ""
 msgid "Start the review"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
-#: apps/desktop/src/components/EditorPane.tsx
+#. Shown as the editor's placeholder in a new scene.
+#: apps/desktop/src/components/editor-mount.ts
 msgid "Start the scene. Your words are saved in this browser as you go."
 msgstr ""
 
@@ -17836,15 +17835,15 @@ msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: file is the imported file name; reason is the import failure message
-#. Interpolated values: scope, title
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
+#. The corkboard's cards. Interpolated values: title, count.
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
 #: apps/desktop/src/components/Binder.tsx
-#: apps/desktop/src/components/Corkboard.tsx
+#: apps/desktop/src/components/corkboard-card.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/import-preview/preview-panes.tsx
-#: apps/desktop/src/media/shot-board/ShotCard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Status"
 msgstr ""
 
@@ -17967,7 +17966,7 @@ msgid "Steps: {steps}; active time: {active} ms."
 msgstr ""
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 msgid "Stitch"
 msgstr ""
 
@@ -18288,7 +18287,7 @@ msgid "Tail right"
 msgstr ""
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/comic/ComicSheet.tsx
+#: apps/desktop/src/media/ComicPageView.tsx
 msgid "Tail target — drag to aim it, or use the tail buttons below the page"
 msgstr ""
 
@@ -18684,7 +18683,7 @@ msgid "the agent"
 msgstr ""
 
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 msgid "The agent can draft this scene’s shots from its script. They land in a new storyboard named for the scene."
 msgstr ""
 
@@ -18953,8 +18952,8 @@ msgstr ""
 msgid "The bundle file itself is not changed. Its unreadable caotang.json is not kept, so keep the bundle file if you may need that copy."
 msgstr ""
 
-#. Interpolated values: scope, title
-#: apps/desktop/src/components/Corkboard.tsx
+#. The corkboard's cards. Interpolated values: title, count.
+#: apps/desktop/src/components/corkboard-card.tsx
 msgid "The card picture is missing from the project"
 msgstr ""
 
@@ -19174,7 +19173,7 @@ msgstr ""
 msgid "The earliest dated scene"
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
 #: apps/desktop/src/components/EditorPane.tsx
 msgid "The editor could not open this document"
 msgstr ""
@@ -19399,7 +19398,7 @@ msgid "The first {limit} are kept; the rest are listed here: {rest}"
 msgstr ""
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 msgid "The first lines of the container."
 msgstr ""
 
@@ -19529,7 +19528,7 @@ msgid "The image file {value} in row {line} is named in the entry's research pag
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "The image was removed from this shot."
 msgstr ""
 
@@ -20221,7 +20220,7 @@ msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
 #. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
-#: apps/desktop/src/media/screenplay/ScreenplaySide.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
 #: apps/desktop/src/media/ScriptView.tsx
 msgid "The reader kept these as written"
 msgstr ""
@@ -20624,7 +20623,7 @@ msgid "The shot has no prompt text for {vendor}. Its camera, subject, action or 
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "The shot now uses that image."
 msgstr ""
 
@@ -20782,9 +20781,14 @@ msgstr ""
 msgid "The text between the two lines of dashes at the top gives the skill its name and says when to use it. Everything after it is what the agent reads. Saving a change means you approve the skill again before the agent can use it."
 msgstr ""
 
-#. Interpolated values: reason is a failure message; title is the writer’s own title; words is a word count; label is a footnote’s label (a number or a name); text is the start of the footnote’s note
+#. Interpolated values: reason is a failure message; shortcut is the keyboard shortcut's label.
+#. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
+#. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
+#. The screenplay view. Interpolated values: title is the writer's own title; names lists character spellings the writer wrote; pages, minutes and chords are a page count, minutes and a key range.
 #: apps/desktop/src/components/EditorPane.tsx
-#: apps/desktop/src/media/document-session.ts
+#: apps/desktop/src/media/DialogueView.tsx
+#: apps/desktop/src/media/ScreenplayView.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "The text could not be brought up to date: {reason}"
 msgstr ""
 
@@ -21458,7 +21462,7 @@ msgid "This OpenDocument file has no text."
 msgstr ""
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/comic/ComicSheet.tsx
+#: apps/desktop/src/media/ComicPageView.tsx
 msgid "This panel is empty. Drop, paste or choose a picture to add art."
 msgstr ""
 
@@ -21753,7 +21757,7 @@ msgid "This shot covers no script text yet."
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "This shot has an image."
 msgstr ""
 
@@ -22061,7 +22065,7 @@ msgstr ""
 #. Ink diagnostics. Interpolated values: line is a line number; message is the engine's own message.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #: apps/desktop/src/media/dialogue-model.ts
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 msgid "Top of the body"
 msgstr ""
 
@@ -22130,7 +22134,7 @@ msgid "Transition"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotEditor.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Transition out"
 msgstr ""
 
@@ -22281,7 +22285,7 @@ msgid "under {amount}"
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "under the speech"
 msgstr ""
 
@@ -22391,28 +22395,28 @@ msgstr ""
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
 #: apps/desktop/src/app/findings-model.ts
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 msgid "Unknown speaker"
 msgstr ""
 
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Binder row labels. Interpolated values: access is an access level's name, from is the node the rule was set on, title is a row's title.
 #. Interpolated values: error, name, reason, refused
-#. Interpolated values: scope, title
 #. Storyboard board text and refusals. Interpolated values: sceneTitle is a scene title the writer wrote; shotId and folderId are ids; field and the quoted value come from the shot record; count is a number.
 #. The Inspector. Interpolated values: keyword, value and date are the writer's own text or a date; counts are numbers; limit is a character count.
 #. The binder filter bar. Interpolated values: filterName is the saved filter's name, written by the writer; the count is a number.
+#. The corkboard's cards. Interpolated values: title, count.
 #: apps/desktop/src/app/furniture-store.ts
 #: apps/desktop/src/components/Binder.tsx
 #: apps/desktop/src/components/BinderFilters.tsx
-#: apps/desktop/src/components/Corkboard.tsx
+#: apps/desktop/src/components/corkboard-card.tsx
 #: apps/desktop/src/components/Inspector.tsx
 #: apps/desktop/src/media/storyboard-model.ts
 msgid "Unknown status"
 msgstr ""
 
 #. The storyboard board. Interpolated values: title is the writer's own title; number is a shot number; value is a stored field value; animatic is a length line; used, limit and the counts are numbers.
-#: apps/desktop/src/media/shot-board/ShotCard.tsx
+#: apps/desktop/src/media/StoryboardView.tsx
 msgid "Unknown value"
 msgstr ""
 
@@ -22431,7 +22435,7 @@ msgid "Unreachable knot"
 msgstr ""
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 msgid "Unreached"
 msgstr ""
 
@@ -22466,7 +22470,7 @@ msgid "Unsupported images were left out; only PNG, JPEG and WebP import."
 msgstr ""
 
 #. The AV episode view. Interpolated values: title is the episode's own title; line is a source line number; message is a parser notice; rate, timed and total are numbers.
-#: apps/desktop/src/media/script/ScriptReading.tsx
+#: apps/desktop/src/media/ScriptView.tsx
 msgid "Untimed"
 msgstr ""
 
@@ -23080,7 +23084,7 @@ msgid "When"
 msgstr ""
 
 #. The dialogue view. Interpolated values: title, name, condition, targets and expected are the writer's own Ink text or names; line is a line number; counts are numbers.
-#: apps/desktop/src/media/dialogue/DialogueDetail.tsx
+#: apps/desktop/src/media/DialogueView.tsx
 msgid "when {condition}"
 msgstr ""
 
@@ -23168,7 +23172,7 @@ msgid "Windows"
 msgstr ""
 
 #. The comic page editor. Interpolated values: title is the page's own title; scriptTitle is the writer's own title of the book's script; revision is the script's revision number; name is a file the writer chose; number and count are page or panel numbers; label is a picture's caption or file name; counts are numbers grouped for the formatter locale.
-#: apps/desktop/src/media/comic/ComicSheet.tsx
+#: apps/desktop/src/media/ComicPageView.tsx
 msgid "with panel art"
 msgstr ""
 

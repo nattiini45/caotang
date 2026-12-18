@@ -5,22 +5,12 @@
 /* lingui-set comment="Interpolated values: model, provider, values" */
 
 import type { ReactNode } from 'react';
-import { i18n, type MessageDescriptor } from '@lingui/core';
-import { msg, t } from '@lingui/core/macro';
+import { i18n } from '@lingui/core';
+import { t } from '@lingui/core/macro';
 import { Trans } from '@lingui/react/macro';
-import type { ThinkingLevel } from '@caotang/gateway';
 
 import { PARAM_LEVELS, editTemperature, effectiveCaps, effortSeed, pickTemperatureMode, rowCaps, sentAs, type ParamsDraft } from '../app/request-params-form.js';
-
-/** The level names, as the task roles show them. */
-const LEVEL_NAMES: Readonly<Record<ThinkingLevel, MessageDescriptor>> = {
-  off: msg`Off`,
-  low: msg`Low`,
-  medium: msg`Medium`,
-  high: msg`High`,
-  xhigh: msg`Extra high`,
-  max: msg`Max`,
-};
+import { THINKING_LEVEL_NAMES } from './thinking-levels.js';
 
 /**
  * The provider form's advanced request parameters (provider-gateway §2, "Request parameters"): what each request carries beyond
@@ -59,7 +49,7 @@ export function RequestParamsFields({
   const effortOffered = draft.effortMode === 'follow' ? (row.effortLevels?.length ?? 0) > 0 : draft.effortMode === 'custom' && PARAM_LEVELS.some((level) => draft.effort[level].trim() !== '');
   const effortSuppressed = effortOffered && (caps.effortLevels?.length ?? 0) === 0 && (sans.effortLevels?.length ?? 0) > 0;
   const levels = caps.effortLevels ?? [];
-  const values = levels.map((level) => `${i18n._(LEVEL_NAMES[level])} → ${sentAs(level, caps)}`).join(', ');
+  const values = levels.map((level) => `${i18n._(THINKING_LEVEL_NAMES[level])} → ${sentAs(level, caps)}`).join(', ');
   return (
     <details className="request-params" data-testid="profile-params">
       <summary>
@@ -138,7 +128,7 @@ export function RequestParamsFields({
           </legend>
           {PARAM_LEVELS.map((level) => (
             <label key={level}>
-              <span>{i18n._(LEVEL_NAMES[level])}</span>
+              <span>{i18n._(THINKING_LEVEL_NAMES[level])}</span>
               <input type="text" value={draft.effort[level]} onChange={(event) => set({ effort: { ...draft.effort, [level]: event.target.value } })} />
             </label>
           ))}
