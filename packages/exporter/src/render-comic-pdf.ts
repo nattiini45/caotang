@@ -56,30 +56,20 @@ import {
 } from '@caotang/comic';
 import type { ComicLetteringFace, ComicLetteringFontLoader, FontLoader } from '@caotang/pdf-fonts';
 import type { IndicFontLoaders } from './indic-font.js';
-import { sniffImage } from '@caotang/storyboard';
 import type * as PdfLib from 'pdf-lib';
 
 import { ComicTextKit, type TextRun } from './comic-text.js';
-import { isAnimatedWebp } from './image-size.js';
-import type { PictureTranscoder } from './render-contact-sheet.js';
+import { PAPER, writePdfMetadata, type Shade } from './pdf-meta.js';
+import { pdfPictures, type PictureTranscoder } from './pdf-picture.js';
 
 const MM = 72 / 25.4;
-/** The resolution a picture is kept to: its panel's box at this many dots per inch. */
-const PICTURE_DPI = 300;
 
 /** Crop marks start this far outside the bleed edge, are this long, and leave this much paper beyond them. */
 const MARK_GAP_MM = 1;
 const MARK_LENGTH_MM = 5;
 const MARK_MARGIN_MM = 1;
 
-interface Shade {
-  readonly r: number;
-  readonly g: number;
-  readonly b: number;
-}
-
 const INK: Shade = { r: 0.06, g: 0.06, b: 0.06 };
-const PAPER: Shade = { r: 1, g: 1, b: 1 };
 const GUIDE: Shade = { r: 0.55, g: 0.55, b: 0.55 };
 const FRAME_FILL: Shade = { r: 0.9, g: 0.9, b: 0.9 };
 const FRAME_RULE: Shade = { r: 0.3, g: 0.3, b: 0.3 };
@@ -216,12 +206,7 @@ export async function drawComicPdf(input: ComicPdfInput): Promise<ComicPdf> {
   let helveticaFont: PdfLib.PDFFont | undefined;
   const helvetica = async (): Promise<PdfLib.PDFFont> => (helveticaFont ??= await pdf.embedFont(StandardFonts.Helvetica));
 
-  pdf.setTitle(input.title);
-  if (input.author !== undefined && input.author.trim() !== '') pdf.setAuthor(input.author.trim());
-  pdf.setCreator('Caotang');
-  pdf.setProducer('Caotang (pdf-lib)');
-  pdf.setCreationDate(input.at);
-  pdf.setModificationDate(input.at);
+  writePdfMetadata(pdf, { title: input.title, author: input.author, at: input.at });
   pdf.catalog.set(lib.PDFName.of('Lang'), lib.PDFString.of(language));
   // A right-to-left book binds on the right: a reader that lays pages out two to a spread puts the first page there.
   if (settings.readingDirection === 'rtl') {
@@ -255,42 +240,17 @@ export async function drawComicPdf(input: ComicPdfInput): Promise<ComicPdf> {
     );
   };
 
-  // Each picture is embedded once, however many panels point at it. A picture that cannot be drawn is named once.
-  const embedded = new Map<string, PdfLib.PDFImage | null>();
-  const pictureOf = async (assetId: string, longSidePt: number): Promise<PdfLib.PDFImage | null> => {
-    const known = embedded.get(assetId);
-    if (known !== undefined) return known;
-    let image: PdfLib.PDFImage | null = null;
-    let bytes: Uint8Array | null = null;
-    let readError = '';
-    try {
-      bytes = await input.readPicture(assetId);
-    } catch (error) {
-      readError = ` (${error instanceof Error ? error.message : String(error)})`;
-    }
-    if (bytes === null) {
-      notes.push(`comic PDF: image ${assetId} could not be read${readError}, so its panels are drawn as grey frames`);
-    } else {
-      const format = sniffImage(bytes);
-      try {
-        if (format === 'png') image = await pdf.embedPng(bytes);
-        else if (format === 'jpeg') image = await pdf.embedJpg(bytes);
-        else if (format === 'webp') {
-          if (input.transcodePicture === undefined) {
-            notes.push(`comic PDF: image ${assetId} is a WebP file, which the PDF cannot embed, so its panels are drawn as grey frames`);
-          } else {
-            image = await pdf.embedPng(await input.transcodePicture(bytes, 'webp', Math.ceil((longSidePt / 72) * PICTURE_DPI)));
-            if (isAnimatedWebp(bytes)) notes.push(`comic PDF: image ${assetId} is an animated WebP; its first frame is drawn`);
-          }
-        } else notes.push(`comic PDF: image ${assetId} is not a PNG, JPEG or WebP file, so its panels are drawn as grey frames`);
-      } catch (error) {
-        image = null;
-        notes.push(`comic PDF: image ${assetId} could not be embedded (${error instanceof Error ? error.message : String(error)}), so its panels are drawn as grey frames`);
-      }
-    }
-    embedded.set(assetId, image);
-    return image;
-  };
+  // Each picture is embedded once, however many panels point at it, through the shared embedder (pdf-picture.ts).
+  const pictureOf = pdfPictures({
+    lib,
+    pdf,
+    readPicture: input.readPicture,
+    ...(input.transcodePicture === undefined ? {} : { transcodePicture: input.transcodePicture }),
+    note: 'comic PDF',
+    consequence: 'so its panels are drawn as grey frames',
+    unsupported: 'is not a PNG, JPEG or WebP file',
+    notes,
+  });
 
   const sizesSeen = new Map<string, string>();
   const unknownSizes = new Set<string>();

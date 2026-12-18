@@ -15,7 +15,7 @@
  */
 
 import type * as PdfLib from 'pdf-lib';
-import { INDIC_SCRIPTS, loadFontWithBytes, type FontLoader, type IndicScript } from '@caotang/pdf-fonts';
+import { INDIC_SCRIPTS, SHAPED_SCRIPT_FONTS, loadFontWithBytes, type FontLoader, type IndicScript } from '@caotang/pdf-fonts';
 import { createFontkitShaper, shapeWord, type BrahmicShaper, type ShapedWord } from '@caotang/pdf-fonts/indic-shaper';
 
 import { CidEmbedding, type FontkitFont } from './cid-embedding.js';
@@ -23,19 +23,12 @@ import { CidEmbedding, type FontkitFont } from './cid-embedding.js';
 /** The Indic fonts' loaders, by script: each is called only when a file holds its script's text. */
 export type IndicFontLoaders = Partial<Record<IndicScript, FontLoader>>;
 
-/** What each font's resource, subset tag and PostScript name are in the file, and what the compile log calls it. */
-export const INDIC_FONT_INFO: Readonly<Record<IndicScript, { resource: string; tag: string; postscriptName: string; name: string }>> = {
-  devanagari: { resource: 'NotoDevanagari', tag: 'CAOTDV', postscriptName: 'NotoSansDevanagari-Regular', name: 'Noto Sans Devanagari' },
-  bengali: { resource: 'NotoBengali', tag: 'CAOTBN', postscriptName: 'NotoSansBengali-Regular', name: 'Noto Sans Bengali' },
-  gurmukhi: { resource: 'NotoGurmukhi', tag: 'CAOTGM', postscriptName: 'NotoSansGurmukhi-Regular', name: 'Noto Sans Gurmukhi' },
-  gujarati: { resource: 'NotoGujarati', tag: 'CAOTGJ', postscriptName: 'NotoSansGujarati-Regular', name: 'Noto Sans Gujarati' },
-  oriya: { resource: 'NotoOriya', tag: 'CAOTOR', postscriptName: 'NotoSansOriya-Regular', name: 'Noto Sans Oriya' },
-  tamil: { resource: 'NotoTamil', tag: 'CAOTTM', postscriptName: 'NotoSansTamil-Regular', name: 'Noto Sans Tamil' },
-  telugu: { resource: 'NotoTelugu', tag: 'CAOTTL', postscriptName: 'NotoSansTelugu-Regular', name: 'Noto Sans Telugu' },
-  kannada: { resource: 'NotoKannada', tag: 'CAOTKN', postscriptName: 'NotoSansKannada-Regular', name: 'Noto Sans Kannada' },
-  malayalam: { resource: 'NotoMalayalam', tag: 'CAOTML', postscriptName: 'NotoSansMalayalam-Regular', name: 'Noto Sans Malayalam' },
-  sinhala: { resource: 'NotoSinhala', tag: 'CAOTSN', postscriptName: 'NotoSansSinhala-Regular', name: 'Noto Sans Sinhala' },
-};
+/**
+ * What each Indic font's resource, subset tag and PostScript name are in the file, and what the compile log calls it: the
+ * same table the screenplay PDF reads, `SHAPED_SCRIPT_FONTS` from `@caotang/pdf-fonts`.
+ */
+export const INDIC_FONT_INFO: Readonly<Record<IndicScript, { resource: string; tag: string; postscriptName: string; name: string }>> =
+  SHAPED_SCRIPT_FONTS;
 
 /** A script's font, with the shaper that lays a word out in it. */
 export class IndicFace {
