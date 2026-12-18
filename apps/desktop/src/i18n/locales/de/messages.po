@@ -7355,12 +7355,12 @@ msgid "Day"
 msgstr "Tag"
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/commit.ts
+#: apps/desktop/src/import-preview/commit-mapping.ts
 msgid "Day “{value}” is not a whole number of days, so it stays out of the import."
 msgstr "Der Erzähltag „{value}“ ist keine ganze Zahl und bleibt daher beim Import aus."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/commit.ts
+#: apps/desktop/src/import-preview/commit-mapping.ts
 msgid "Day “{value}” stays out because a scene keeps one day."
 msgstr "Der Erzähltag „{value}“ bleibt aus, weil eine Szene einen Tag behält."
 
@@ -14355,12 +14355,12 @@ msgid "coherence.pov.unresolved"
 msgstr "POV \"{pov}\" ist kein Kodex-Eintrag, daher kann seine Abdeckung nicht geprüft werden; legen Sie den Eintrag an, um sie zu prüfen"
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/commit.ts
+#: apps/desktop/src/import-preview/commit-mapping.ts
 msgid "POV “{value}” is not in the codex, so it stays out of the import."
 msgstr "Die Perspektive „{value}“ ist nicht im Kodex und bleibt daher beim Import aus."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/commit.ts
+#: apps/desktop/src/import-preview/commit-mapping.ts
 msgid "POV “{value}” stays out because a scene keeps one point of view."
 msgstr "Die Perspektive „{value}“ bleibt aus, weil eine Szene eine Perspektive behält."
 
@@ -18987,17 +18987,17 @@ msgid "The checks list says which."
 msgstr "Die Prüfliste sagt, welche."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/commit.ts
+#: apps/desktop/src/import-preview/commit-mapping.ts
 msgid "The chosen codex pages hold {count} characters, above one import's limit of {limit}. Skip rows or split the import."
 msgstr "Die gewählten Kodex-Seiten enthalten {count} Zeichen, über dem Limit eines Imports von {limit}. Überspringen Sie Zeilen oder teilen Sie den Import."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/commit.ts
+#: apps/desktop/src/import-preview/commit-mapping.ts
 msgid "The chosen codex rows make {count} codex entries, above one import's limit of {limit}. Skip rows or split the import."
 msgstr "Die gewählten Kodex-Zeilen erzeugen {count} Kodex-Einträge, über dem Limit eines Imports von {limit}. Überspringen Sie Zeilen oder teilen Sie den Import."
 
 #. The import preview's notices and sentences. Interpolated values: words, partCount, chapters, scenes, images, comments, footnotes and codexRows are counts; megabytes and kilobytes are sizes; label and host name a download option; title, rowName and name are node or row names; documents and folders are the import's own counts; fileName is the file's name.
-#: apps/desktop/src/import-preview/commit.ts
+#: apps/desktop/src/import-preview/commit-mapping.ts
 msgid "The chosen codex rows make {count} Research pages, above one import's limit of {limit}. Skip rows or split the import."
 msgstr "Die gewählten Kodex-Zeilen erzeugen {count} Recherche-Seiten, über dem Limit eines Imports von {limit}. Überspringen Sie Zeilen oder teilen Sie den Import."
 
