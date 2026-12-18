@@ -11,7 +11,7 @@ import { continuityScanPort } from '../agent/ports.js';
 import { CONTINUITY_FINDINGS_HINT, continuityRole, FINDING_ASPECTS, parseFindingsReply, type Finding, type FindingsProposal } from '../agent/drafting.js';
 import { continuityTask } from '../agent/scene-task.js';
 import { createContextPort } from '../agent/context.js';
-import { failure, refusal } from '../errors.js';
+import { failure, invalidParams, refusal } from '../errors.js';
 import { DOCUMENT, descendantsOf, resolveNode, withoutWithheld } from '../resolve.js';
 import { continuityScanResult, briefBaseParts, briefMessage, ref, strings } from '../results.js';
 import type { ToolTargets } from '../targets.js';
@@ -178,7 +178,7 @@ function continuityApplyInput(ledger: BriefLedger, params: CallParams, state: Pr
   }
   if (typeof params['reply'] !== 'string') return failure(needsReply('continuity.apply', 'send the JSON object the brief asks for'));
   const parsed = parseFindingsReply(params['reply'].trim());
-  if (!parsed.ok) return failure(refusal('invalid-params', parsed.error, { correctiveHint: 'send exactly one JSON object with a findings list, as the brief asks', target: 'params.reply' }));
+  if (!parsed.ok) return failure(invalidParams(parsed.error, 'send exactly one JSON object with a findings list, as the brief asks', 'params.reply'));
   const drafts = continuityDrafts(state, scope, aspects, parsed.value.findings);
   if (!drafts.ok) return failure(drafts.error);
   return ok({ scope, aspects, proposal: parsed.value, drafts: drafts.value });
@@ -212,7 +212,7 @@ function continuityCategories(aspects: readonly string[]): readonly LlmCategory[
 
 /** A finding the reply cannot record: nothing of the reply is recorded. */
 const replyRefused = (message: string, correctiveHint: string): Result<never, CommandError> =>
-  failure(refusal('invalid-params', `the continuity reply was refused: ${message}, so no findings were recorded`, { correctiveHint, target: 'params.reply' }));
+  failure(invalidParams(`the continuity reply was refused: ${message}, so no findings were recorded`, correctiveHint, 'params.reply'));
 
 /**
  * Verifies one host-written finding against the scope and turns it into the lifecycle's draft shape. The legacy continuity reply names
@@ -243,7 +243,7 @@ function continuityDrafts(state: ProjectState, scope: readonly DocNode[], aspect
       const from = body.indexOf(finding.quote);
       if (from < 0) continue;
       if (body.indexOf(finding.quote, from + 1) >= 0) {
-        return failure(refusal('invalid-params', `the continuity reply was refused: the quote in ${at} occurs more than once in "${node.title}", so its evidence would not name one passage, and no findings were recorded`, { correctiveHint: 'quote a longer verbatim span that occurs once in the cited document, then apply again', target: 'params.reply' }));
+        return failure(invalidParams(`the continuity reply was refused: the quote in ${at} occurs more than once in "${node.title}", so its evidence would not name one passage, and no findings were recorded`, 'quote a longer verbatim span that occurs once in the cited document, then apply again', 'params.reply'));
       }
       evidence.push({ docId: node.id, quote: finding.quote, from, to: from + finding.quote.length });
     }

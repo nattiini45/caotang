@@ -974,7 +974,7 @@ export function viewPort(host: PictureViewHost): AsyncToolPort {
       const where = `assetIds[${index}]`;
       const file = assetFileName(picture.id, picture.mime as PictureMime);
       if (picture.file !== file) {
-        return err(refusal('invalid-params', `the record of ${picture.id} names the file "${picture.file}", not ${file}, so it was not read`, { target: where, correctiveHint: 'the registry entry is damaged: ask the writer to check the picture in the Pictures board' }));
+        return err(invalidParams(`the record of ${picture.id} names the file "${picture.file}", not ${file}, so it was not read`, 'the registry entry is damaged: ask the writer to check the picture in the Pictures board', where));
       }
       const stored = await host.readBytes(`${ASSETS_DIR}/${file}`);
       if (stored === undefined) {
@@ -982,7 +982,7 @@ export function viewPort(host: PictureViewHost): AsyncToolPort {
       }
       const sniffed = sniffPicture(stored);
       if (!sniffed.ok || sniffed.mime !== picture.mime) {
-        return err(refusal('invalid-params', `the bytes of ${picture.id} are not the ${picture.mime} its record says, so it was not sent`, { target: where, correctiveHint: 'the file is damaged or was replaced: ask the writer to import it again' }));
+        return err(invalidParams(`the bytes of ${picture.id} are not the ${picture.mime} its record says, so it was not sent`, 'the file is damaged or was replaced: ask the writer to import it again', where));
       }
       const header = readPictureHeader(stored, sniffed.mime);
       if (!header.ok) {

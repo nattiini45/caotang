@@ -40,13 +40,14 @@ import { messageOf } from '@caotang/ids';
 import { getRevision, type ProjectState } from '@caotang/store';
 
 import { reviewContextOf } from '../coherence-review-context.js';
-import { failure, limitExceeded, refusal } from '../errors.js';
+import { failure, invalidParams, limitExceeded } from '../errors.js';
 import type { ToolTargets } from '../targets.js';
 import { briefBaseParts } from '../results.js';
 import { param, type ObjectSpec } from '../schema.js';
 import { fitsCap } from '../tokens.js';
 import { canonicalJson, isRecord } from '../util.js';
-import { coherenceAnswer, excludedBy, fitGroups, heldFile, omittedGroupsNote } from './coherence.js';
+import { excludedBy, fitGroups, heldFile, omittedGroupsNote } from './coherence.js';
+import { readAnswer } from './result.js';
 import { BRIEF_REPLY_MAX_CHARS } from './ports.js';
 import { briefIdParam, changedSinceBrief, contextChanged, defineHostPair, FRAMING, NO_NAMES, otherBrief, type BriefLedger, type BriefPortOptions, type BriefRecord } from './briefs.js';
 import type { CallParams, PortContext, ToolPort, ToolValue } from '../types.js';
@@ -222,12 +223,12 @@ function coherenceScopeRefine(params: CallParams): CommandError | undefined {
   if (!isRecord(scope)) return undefined;
   if (scope['mode'] === 'doc') {
     if (!Array.isArray(scope['docIds']) || scope['docIds'].length !== 1) {
-      return refusal('invalid-params', 'scope mode "doc" names exactly one document in docIds', { correctiveHint: 'name one document id in scope.docIds, or use mode "changed" or "full"', target: 'params.scope' });
+      return invalidParams('scope mode "doc" names exactly one document in docIds', 'name one document id in scope.docIds, or use mode "changed" or "full"', 'params.scope');
     }
     return undefined;
   }
   if (scope['docIds'] !== undefined) {
-    return refusal('invalid-params', `scope mode "${String(scope['mode'])}" takes no docIds; use mode "doc" for one document`, { correctiveHint: 'remove scope.docIds, or use mode "doc"', target: 'params.scope' });
+    return invalidParams(`scope mode "${String(scope['mode'])}" takes no docIds; use mode "doc" for one document`, 'remove scope.docIds, or use mode "doc"', 'params.scope');
   }
   return undefined;
 }
@@ -243,7 +244,7 @@ function normalized(params: CallParams): { readonly scope: ScopeInput; readonly 
 
 function buildReviewInput(state: ProjectState, params: CallParams, withheld: ReadonlySet<string>): Result<ReviewContextInput, CommandError> {
   if (!isRecord(params['scope']) || !['doc', 'changed', 'full'].includes(String(params['scope']['mode']))) {
-    return failure(refusal('invalid-params', 'coherence.review needs a scope object whose mode is "doc", "changed" or "full"', { target: 'params.scope' }));
+    return failure(invalidParams('coherence.review needs a scope object whose mode is "doc", "changed" or "full"', undefined, 'params.scope'));
   }
   const input = normalized(params);
   const file = heldFile(state);
@@ -258,14 +259,11 @@ function buildReviewInput(state: ProjectState, params: CallParams, withheld: Rea
       ...(excluded === undefined ? {} : { isExcluded: excluded }),
     }, context);
   } catch (error) {
-    return failure(refusal('invalid-params', messageOf(error), { target: 'coherence.brief' }));
+    return failure(invalidParams(messageOf(error), undefined, 'coherence.brief'));
   }
   if (plan.overGuard) {
     return failure(
-      refusal('invalid-params', `This scope is over the ${SCAN_DOC_GUARD}-document guard, and an external coherence review has no writer confirmation step, so it cannot run the whole scope in one call`, {
-        correctiveHint: 'review one document at a time with scope mode doc',
-        target: 'params.scope',
-      }),
+      invalidParams(`This scope is over the ${SCAN_DOC_GUARD}-document guard, and an external coherence review has no writer confirmation step, so it cannot run the whole scope in one call`, 'review one document at a time with scope mode doc', 'params.scope'),
     );
   }
   const snapshot = snapshotManuscript(state, file, {
@@ -276,7 +274,7 @@ function buildReviewInput(state: ProjectState, params: CallParams, withheld: Rea
   const prompts: ExtractionPrompt[] = [];
   for (const docId of plan.scopeDocIds) {
     const scene = scenes.get(docId);
-    if (scene === undefined) return failure(refusal('invalid-params', 'a document in the review scope is no longer readable, so no brief was made', { target: 'params.scope' }));
+    if (scene === undefined) return failure(invalidParams('a document in the review scope is no longer readable, so no brief was made', undefined, 'params.scope'));
     const prompt = reviewExtractionPrompt(scene, plan.categories, context);
     prompts.push({
       docId,
@@ -357,12 +355,12 @@ type ApplyInput = VerificationFormation & {
 
 function parseExtractionReplies(input: ReviewContextInput, raw: unknown): Result<ParsedExtraction, CommandError> {
   if (!isRecord(raw)) {
-    return failure(refusal('invalid-params', 'coherence.apply needs extraction as an object from document id to the exact extraction reply text, so nothing was written', { target: 'params.extraction' }));
+    return failure(invalidParams('coherence.apply needs extraction as an object from document id to the exact extraction reply text, so nothing was written', undefined, 'params.extraction'));
   }
   const expected = new Set(input.prompts.map((prompt) => prompt.docId));
   const extra = Object.keys(raw).filter((docId) => !expected.has(docId));
   if (extra.length > 0) {
-    return failure(refusal('invalid-params', `the coherence extraction reply names ${extra.length === 1 ? 'a document' : 'documents'} outside this brief, so nothing was written`, { correctiveHint: 'use exactly the document ids in the brief', target: 'params.extraction' }));
+    return failure(invalidParams(`the coherence extraction reply names ${extra.length === 1 ? 'a document' : 'documents'} outside this brief, so nothing was written`, 'use exactly the document ids in the brief', 'params.extraction'));
   }
   const spans: ExtractedSpan[] = [];
   const notes: string[] = [];
@@ -370,17 +368,17 @@ function parseExtractionReplies(input: ReviewContextInput, raw: unknown): Result
     const reply = raw[prompt.docId];
     const target = `params.extraction.${prompt.docId}`;
     if (typeof reply !== 'string' || reply.trim() === '') {
-      return failure(refusal('invalid-params', `the coherence extraction reply for "${prompt.title}" is missing, so nothing was written`, { correctiveHint: 'answer every extraction prompt in the brief', target }));
+      return failure(invalidParams(`the coherence extraction reply for "${prompt.title}" is missing, so nothing was written`, 'answer every extraction prompt in the brief', target));
     }
     if (reply.length > BRIEF_REPLY_MAX_CHARS) {
-      return failure(refusal('invalid-params', `the coherence extraction reply for "${prompt.title}" is over ${BRIEF_REPLY_MAX_CHARS} characters, so nothing was written`, { correctiveHint: 'report fewer spans or narrow the review scope', target }));
+      return failure(invalidParams(`the coherence extraction reply for "${prompt.title}" is over ${BRIEF_REPLY_MAX_CHARS} characters, so nothing was written`, 'report fewer spans or narrow the review scope', target));
     }
     try {
       const parsed = parseExtraction(reply.trim(), { docId: prompt.docId, body: prompt.body, title: prompt.title });
       spans.push(...parsed.spans);
       notes.push(...parsed.notes);
     } catch (error) {
-      return failure(refusal('invalid-params', `the coherence extraction reply for "${prompt.title}" was refused: ${messageOf(error)}`, { correctiveHint: 'send exactly one JSON object in the extraction shape the prompt asks for', target }));
+      return failure(invalidParams(`the coherence extraction reply for "${prompt.title}" was refused: ${messageOf(error)}`, 'send exactly one JSON object in the extraction shape the prompt asks for', target));
     }
   }
   return ok({ spans, notes });
@@ -443,18 +441,12 @@ function coherenceApplyInput(ledger: BriefLedger, params: CallParams, state: Pro
   const bound = record.inputDigests?.['extraction'];
   if (params['verification'] !== undefined && bound === undefined) {
     return failure(
-      refusal('invalid-params', 'this coherence brief has not formed verification prompts for its extraction, so nothing was written', {
-        correctiveHint: 'call coherence.apply with the extraction and no verification, then use the briefId that phase returns',
-        target: 'params.briefId',
-      }),
+      invalidParams('this coherence brief has not formed verification prompts for its extraction, so nothing was written', 'call coherence.apply with the extraction and no verification, then use the briefId that phase returns', 'params.briefId'),
     );
   }
   if (bound !== undefined && bound !== extractionDigest) {
     return failure(
-      refusal('invalid-params', 'this coherence brief formed verification prompts for another extraction, so nothing was written', {
-        correctiveHint: 'use exactly the extraction object the verification phase returned in applyWith, or form verification prompts again from the original brief',
-        target: 'params.extraction',
-      }),
+      invalidParams('this coherence brief formed verification prompts for another extraction, so nothing was written', 'use exactly the extraction object the verification phase returned in applyWith, or form verification prompts again from the original brief', 'params.extraction'),
     );
   }
   const formed = verificationBatches(built.value, extraction.value.spans);
@@ -464,7 +456,7 @@ function coherenceApplyInput(ledger: BriefLedger, params: CallParams, state: Pro
 
 function parseVerificationReplies(input: ApplyInput, raw: unknown): Result<{ verdicts: ParsedVerdict[]; notes: string[] }, CommandError> {
   if (!Array.isArray(raw) || raw.length !== input.batches.length || raw.some((reply) => typeof reply !== 'string' || reply.trim() === '')) {
-    return failure(refusal('invalid-params', `coherence.apply needs exactly ${input.batches.length} verification ${input.batches.length === 1 ? 'reply' : 'replies'}, one for each batch it returned, so nothing was written`, { correctiveHint: 'answer every verification prompt in batch order', target: 'params.verification' }));
+    return failure(invalidParams(`coherence.apply needs exactly ${input.batches.length} verification ${input.batches.length === 1 ? 'reply' : 'replies'}, one for each batch it returned, so nothing was written`, 'answer every verification prompt in batch order', 'params.verification'));
   }
   const replies = raw as string[];
   const verdicts: ParsedVerdict[] = [];
@@ -473,7 +465,7 @@ function parseVerificationReplies(input: ApplyInput, raw: unknown): Result<{ ver
     const reply = replies[index]!;
     const target = `params.verification[${index}]`;
     if (reply.length > BRIEF_REPLY_MAX_CHARS) {
-      return failure(refusal('invalid-params', `the coherence verification reply for batch ${batch.index} is over ${BRIEF_REPLY_MAX_CHARS} characters, so nothing was written`, { correctiveHint: 'write shorter reasoning or narrow the review scope', target }));
+      return failure(invalidParams(`the coherence verification reply for batch ${batch.index} is over ${BRIEF_REPLY_MAX_CHARS} characters, so nothing was written`, 'write shorter reasoning or narrow the review scope', target));
     }
     try {
       const parsed = parseVerification(reply.trim(), {
@@ -494,14 +486,11 @@ function parseVerificationReplies(input: ApplyInput, raw: unknown): Result<{ ver
       if (repeated > 0) notes.push(`${repeated} repeated verdict(s) for one pair were kept once`);
       if (batch.pairs.some((pair) => !judged.has(pair.pairId))) {
         return failure(
-          refusal('invalid-params', `the coherence verification reply for batch ${batch.index} judged ${judged.size} of ${batch.pairs.length} pairs, so nothing was written`, {
-            correctiveHint: 'answer every pair in the batch with one verdict, then apply again',
-            target,
-          }),
+          invalidParams(`the coherence verification reply for batch ${batch.index} judged ${judged.size} of ${batch.pairs.length} pairs, so nothing was written`, 'answer every pair in the batch with one verdict, then apply again', target),
         );
       }
     } catch (error) {
-      return failure(refusal('invalid-params', `the coherence verification reply for batch ${batch.index} was refused: ${messageOf(error)}`, { correctiveHint: 'send exactly one JSON object in the verification shape the prompt asks for', target }));
+      return failure(invalidParams(`the coherence verification reply for batch ${batch.index} was refused: ${messageOf(error)}`, 'send exactly one JSON object in the verification shape the prompt asks for', target));
     }
   }
   return ok({ verdicts, notes });
@@ -586,7 +575,7 @@ function completePhase(input: ApplyInput, params: CallParams, context: PortConte
   context.state.coherence = published.file;
   context.recordEffect();
   context.logRow(`coherence.apply recorded ${upsertedIds.length} review ${upsertedIds.length === 1 ? 'finding' : 'findings'}`);
-  return ok(coherenceAnswer({ ...fitted.data, notes: responseNotes }, `Review ${published.status}: ${upsertedIds.length} finding(s) recorded by the host model.`, responseNotes));
+  return ok(readAnswer({ ...fitted.data, notes: responseNotes }, `Review ${published.status}: ${upsertedIds.length} finding(s) recorded by the host model.`, responseNotes));
 }
 
 function coherenceScopeTarget(access: 'reads' | 'both'): ToolTargets {

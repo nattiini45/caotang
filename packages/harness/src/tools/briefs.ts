@@ -29,7 +29,7 @@ import { dialogueRole, sceneRole, wordsOf } from '../agent/drafting.js';
 import { deriveRole, deriveUserText, parseDeriveReply } from '../agent/storyboard-model.js';
 import { createContextPort, type AssembledCall } from '../agent/context.js';
 import { sceneTask, spanOf } from '../agent/scene-task.js';
-import { failure, refusal } from '../errors.js';
+import { failure, invalidParams, refusal } from '../errors.js';
 import type { ToolMetadata, ToolName } from '../metadata.js';
 import { DOCUMENT, resolveNode, withoutWithheld } from '../resolve.js';
 import { RESULT_CLOSED, type CallableToolName } from '../results.js';
@@ -114,26 +114,17 @@ export function createBriefLedger(options: BriefLedgerOptions = {}): BriefLedger
       const record = held.get(id);
       if (record === undefined) {
         return failure(
-          refusal('invalid-params', `briefId "${id}" is not one this server holds, so nothing was written. A brief is held in memory for ${ttlMs / 60000} minutes, and the server keeps the last ${cap}`, {
-            correctiveHint: `ask for a new brief with ${tool}, write from it, and apply with the briefId it returns`,
-            target: 'params.briefId',
-          }),
+          invalidParams(`briefId "${id}" is not one this server holds, so nothing was written. A brief is held in memory for ${ttlMs / 60000} minutes, and the server keeps the last ${cap}`, `ask for a new brief with ${tool}, write from it, and apply with the briefId it returns`, 'params.briefId'),
         );
       }
       if (record.expiresAt <= now()) {
         return failure(
-          refusal('invalid-params', `briefId "${id}" expired after ${ttlMs / 60000} minutes, so nothing was written`, {
-            correctiveHint: `ask for a new brief with ${tool}, which is made from the text as it is now`,
-            target: 'params.briefId',
-          }),
+          invalidParams(`briefId "${id}" expired after ${ttlMs / 60000} minutes, so nothing was written`, `ask for a new brief with ${tool}, which is made from the text as it is now`, 'params.briefId'),
         );
       }
       if (record.kind !== kind) {
         return failure(
-          refusal('invalid-params', `briefId "${id}" is a ${record.kind} brief, and this call applies a ${kind} one, so nothing was written`, {
-            correctiveHint: `apply it with ${record.kind}.apply, or ask for a ${kind} brief with ${tool}`,
-            target: 'params.briefId',
-          }),
+          invalidParams(`briefId "${id}" is a ${record.kind} brief, and this call applies a ${kind} one, so nothing was written`, `apply it with ${record.kind}.apply, or ask for a ${kind} brief with ${tool}`, 'params.briefId'),
         );
       }
       return ok(record);
@@ -151,7 +142,7 @@ export function offLimits(target: string): CommandError {
 
 /** The refusal for a brief used with other arguments than it was made from: `how` is "for another …" or "with …". */
 export function otherBrief(record: BriefRecord, how: string): CommandError {
-  return refusal('invalid-params', `briefId "${record.id}" was made ${how}, so nothing was written`, { correctiveHint: 'use the arguments in the brief’s applyWith, or ask for a new brief', target: 'params' });
+  return invalidParams(`briefId "${record.id}" was made ${how}, so nothing was written`, 'use the arguments in the brief’s applyWith, or ask for a new brief', 'params');
 }
 
 /** The refusal for documents whose revision moved since the brief, named by their titles. */
@@ -167,7 +158,7 @@ export function contextChanged(context: string, kind: string, what: string, corr
 
 /** The refusal for an apply with no reply to read. */
 export function needsReply(tool: string, correctiveHint: string): CommandError {
-  return refusal('invalid-params', `${tool} needs its reply field, so nothing was written`, { correctiveHint, target: 'params.reply' });
+  return invalidParams(`${tool} needs its reply field, so nothing was written`, correctiveHint, 'params.reply');
 }
 
 /** A check's answer to the server's pre-confirmation question: none on a pass, and none for a withheld node, which the gate refuses. */
@@ -211,29 +202,20 @@ export function heldBrief(ledger: BriefLedger, tool: HeldTool, params: CallParam
   const focus = now !== undefined && !withheld.has(now.id) ? now : undefined;
   if (node.id !== record.focus) {
     return failure(
-      refusal('invalid-params', `briefId "${record.id}" was made for "${focus?.title ?? `another ${noun}`}", and this call names "${node.title}", so nothing was written`, {
-        correctiveHint: `apply it to "${focus?.title ?? `the ${noun} of the brief`}", or ask for a brief of "${node.title}" with ${BRIEF_TOOL[kind]}`,
-        target: 'params.doc',
-      }),
+      invalidParams(`briefId "${record.id}" was made for "${focus?.title ?? `another ${noun}`}", and this call names "${node.title}", so nothing was written`, `apply it to "${focus?.title ?? `the ${noun} of the brief`}", or ask for a brief of "${node.title}" with ${BRIEF_TOOL[kind]}`, 'params.doc'),
     );
   }
   if (record.mode !== undefined) {
     const mode = typeof params['mode'] === 'string' ? params['mode'] : 'draft';
     if (mode !== record.mode) {
       return failure(
-        refusal('invalid-params', `briefId "${record.id}" was made for mode ${record.mode}, and this call says ${mode}, so nothing was written`, {
-          correctiveHint: `use the mode in the brief's applyWith, or ask for a new brief in mode ${mode}`,
-          target: 'params.mode',
-        }),
+        invalidParams(`briefId "${record.id}" was made for mode ${record.mode}, and this call says ${mode}, so nothing was written`, `use the mode in the brief's applyWith, or ask for a new brief in mode ${mode}`, 'params.mode'),
       );
     }
     const selection = spanOf(params['selection']);
     if (mode === 'rewrite_selection' && (selection?.from !== record.selection?.from || selection?.to !== record.selection?.to || selection?.exact !== record.selection?.exact)) {
       return failure(
-        refusal('invalid-params', `briefId "${record.id}" was made for another selection of "${node.title}", so nothing was written`, {
-          correctiveHint: `use the selection in the brief's applyWith, or ask for a new brief of this selection`,
-          target: 'params.selection',
-        }),
+        invalidParams(`briefId "${record.id}" was made for another selection of "${node.title}", so nothing was written`, `use the selection in the brief's applyWith, or ask for a new brief of this selection`, 'params.selection'),
       );
     }
   }
@@ -427,7 +409,7 @@ function shotsApplyPort({ ledger }: BriefPortOptions): ToolPort {
     const held = heldBrief(ledger, 'shots.apply', params, context.state, context.withheld);
     if (!held.ok) return failure(held.error);
     const parsed = parseDeriveReply(String(params['reply']).trim());
-    if (!parsed.ok) return failure(refusal('invalid-params', parsed.message, { correctiveHint: 'send the JSON object the brief asks for, with a shots list', target: 'params.reply' }));
+    if (!parsed.ok) return failure(invalidParams(parsed.message, 'send the JSON object the brief asks for, with a shots list', 'params.reply'));
     return shotsDerivePort({ ...params, doc: held.value.node.id }, { ...context, proposal: parsed.value });
   };
 }

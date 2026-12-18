@@ -345,10 +345,7 @@ export function stageTranscriptionPlan(
 
   if (!host.vision()) {
     return err(
-      refusal('invalid-params', 'the active model does not accept images, so it cannot read handwriting', {
-        target: 'assetIds',
-        correctiveHint: 'choose a model with vision for the Drafting role in Settings › Providers, then call pictures.transcribe again',
-      }),
+      invalidParams('the active model does not accept images, so it cannot read handwriting', 'choose a model with vision for the Drafting role in Settings › Providers, then call pictures.transcribe again', 'assetIds'),
     );
   }
 
