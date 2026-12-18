@@ -1,11 +1,40 @@
 /**
- * [editor-engine.md] §4 — `EditorApi`, the engine-agnostic seam, and its coordinate bridge (the
- * projection map, in `projection.ts`). Importable headless: no engine, no DOM value, no store.
+ * [editor-engine.md] §4 — `EditorApi`, the engine-agnostic seam, and the
+ * **projection map** the spec calls its one subtle mechanism. The map itself lives in
+ * `projection.ts`, which this module re-exports.
  *
- * The Tiptap adapter that implements it lives in `src/tiptap/` (`@caotang/editor/tiptap`), with
- * §8's ghost rendering and §9's dirty pipeline; `test/memory-api.ts` is a fixture implementation,
- * not a second engine. §6's anchor resolution is `edit-anchors.ts`, and §7's two-lane undo is
- * `lanes.ts`, whose `LaneOptions` spells the three `historyExcluded` parameters below.
+ * ## What this module is, and what it is not
+ *
+ * It is the **interface** plus the **coordinate bridge**. §4 states the property
+ * that makes the interface importable headless, and this file is that property
+ * working: it imports no engine, no DOM *value* and no store. The only engine type
+ * it names is `Node` from `@tiptap/pm/model`, which is the document model §3's
+ * schema already uses, not a view, an editor or a plugin.
+ *
+ * It is **not** the Tiptap adapter. §4's `mount` is implemented there, and the
+ * in-memory implementation this slice tests against
+ * (`test/memory-api.ts`) is a *fixture*, not the product's second engine: it
+ * exists because an interface nothing implements satisfies every test written
+ * about it. What is measured to be absent from this package is named at the end
+ * of this comment rather than left for the reader to infer.
+ *
+ * ## What is deliberately absent, named so it cannot be read as the editor finishing
+ *
+ * The Tiptap adapter and its `mount` are **not in this file**, and that is the
+ * point: this module stays headless. They live in `src/tiptap/`, reached through
+ * `@caotang/editor/tiptap`, and implement the interfaces above on a real view. §8's
+ * ghost rendering and §9's dirty pipeline are there too. What this file still does
+ * not own is §6's anchor **resolution** (the four-step ladder, in `edit-anchors.ts`):
+ * `captureAnchor` here only reads the selection, and the adapter takes the revision
+ * from the store because §9 makes the store its owner.
+ *
+ * **§7's two-lane undo is not on that list**: it is `./lanes.js`, the one place that reads `historyExcluded`
+ * and the one that writes `addToHistory: false`. It left this list because the
+ * thing that kept it out was not a scope decision — §7's mechanism is
+ * `EditorState` + transactions with no view, so it was buildable headless the
+ * whole time and no row had asked for it. §4's three `historyExcluded`
+ * parameters are now spelled with `lanes.ts`'s `LaneOptions`, so the interface
+ * and the read cannot drift apart.
  */
 import type { DialectNotice } from './dialect.js';
 import type { LossWarning } from './handlers.js';
