@@ -24,6 +24,7 @@
  * as code page 437 otherwise, which is what Windows' and older macOS archivers write.
  */
 
+import { baseOf } from '@caotang/import-core';
 import type { unzipSync as UnzipSync } from 'fflate/browser';
 
 /** The caps an archive is opened under. Every one has a default in {@link ARCHIVE_LIMITS}. */
@@ -144,7 +145,7 @@ export function normaliseArchivePath(raw: string): { readonly path: string } | {
 /** Whether an entry is macOS or Finder residue that no reader wants: `__MACOSX/…`, an AppleDouble `._name`, or `.DS_Store`. */
 export function isArchiveResidue(path: string): boolean {
   if (path === '__MACOSX' || path.startsWith('__MACOSX/')) return true;
-  const base = path.slice(path.lastIndexOf('/') + 1);
+  const base = baseOf(path);
   return base.startsWith('._') || base === '.DS_Store';
 }
 

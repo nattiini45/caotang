@@ -4,6 +4,7 @@
  * project settings are binder.ts, member files files.ts, inline marks markers.ts and snapshots snapshots.ts.
  */
 
+import { baseOf } from '@caotang/import-core';
 import { readXml, type XmlElement } from '@caotang/import-read/xml';
 import type { ImportArchive } from '@caotang/import-read/zip';
 import { attrOf, child, childText, children, collectionsOf, customFields, customValues, keywordNames, referencesOf, targetsOf, templateKindOf, textIn, vocabulary, wordTarget } from './binder.js';
@@ -194,7 +195,7 @@ export async function readScrivener(archive: ImportArchive, chosenProject?: stri
   }
   losses.push({ code: 'compile-metadata', count: 1 });
   if (manuscript.length === 0 && research.length === 0) return { ok: false, error: { kind: 'empty' } };
-  const base = scrivx.slice(scrivx.lastIndexOf('/') + 1).replace(/\.scrivx$/i, '');
+  const base = baseOf(scrivx).replace(/\.scrivx$/i, '');
   const writingHistory = archive.entries.some((entry) => /(^|\/)Files\/writing\.history(\.xml)?$/i.test(entry.path));
   return { ok: true, value: { version, ...(creator === undefined ? {} : { creator }), title: base, manuscript: manuscript.map(normaliseNode), research: research.map(normaliseNode), labels, statuses, templateSheets, trash, trashNodes: trashNodes.map(normaliseNode), collections: collectionInfo.collections, savedSearches: collectionInfo.savedSearches, ...(targets === undefined ? {} : { targets }), documentTargets, writingHistory, placeholders: into.placeholders, assets: into.assets, assetData: into.assetData, losses, scanExtra: into.scanExtra } };
 }

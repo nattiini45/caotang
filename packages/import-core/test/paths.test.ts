@@ -17,6 +17,9 @@ describe('the shared reader rules', () => {
     ['c.md', '', 'c.md'],
     ['/c.md', '', 'c.md'],
     ['a/', 'a', ''],
+    ['', '', ''],
+    ['..', '', '..'],
+    ['a/b/', 'a/b', ''],
   ])('%j sits in %j and is named %j', (path, dir, base) => {
     expect(dirOf(path)).toBe(dir);
     expect(baseOf(path)).toBe(base);

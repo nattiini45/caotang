@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { escapeInline, escapeLineStarts, isSafeLinkTarget, NO_MARKS, renderRuns, type Marks, type Run } from '../src/markdown.js';
+import { isSafeLinkTarget } from '@caotang/import-core';
+
+import { escapeInline, escapeLineStarts, NO_MARKS, renderRuns, type Marks, type Run } from '../src/markdown.js';
 
 const t = (text: string, marks: Partial<Marks> = {}): Run => ({ kind: 'text', text, marks: { ...NO_MARKS, ...marks } });
 
