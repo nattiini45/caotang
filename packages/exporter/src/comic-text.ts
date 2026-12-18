@@ -44,6 +44,7 @@ import type * as Bidi from '@caotang/pdf-fonts/bidi';
 import type { Shape } from '@caotang/pdf-fonts/shaper';
 import type * as PdfLib from 'pdf-lib';
 
+import { VS15, isControl, isJoinerOrSelector } from './char-codes.js';
 import { CidEmbedding, type CidGlyph, type FontkitFont } from './cid-embedding.js';
 import { CjkEmbedding, CjkFace } from './cjk-font.js';
 import { IndicEmbedding, IndicFace, INDIC_FONT_INFO, type IndicFontLoaders } from './indic-font.js';
@@ -101,14 +102,6 @@ type Class =
   | { readonly kind: 'script'; readonly script: RtlScript }
   | { readonly kind: 'indic'; readonly script: IndicScript }
   | { readonly kind: 'other'; readonly codes: readonly number[]; readonly presentation: 'text' | 'emoji' | undefined };
-
-const VS15 = 0xfe0e;
-
-const isControl = (code: number): boolean => code < 0x20 || (code >= 0x7f && code < 0xa0);
-
-/** Variation selectors and the zero-width joiner: dropped from a cluster when the fallback font has no glyph for them. */
-const isJoinerOrSelector = (code: number): boolean =>
-  code === 0x200d || (code >= 0xfe00 && code <= 0xfe0f) || (code >= 0xe0100 && code <= 0xe01ef);
 
 interface KernedGlyph extends CidGlyph {
   readonly kern: number;

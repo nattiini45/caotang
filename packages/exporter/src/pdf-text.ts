@@ -38,6 +38,7 @@ import { IndicEmbedding, IndicFace, INDIC_FONT_INFO, type IndicFontLoaders } fro
 import { ColourEmbedding } from './colour-emoji-font.js';
 import { EmojiEmbedding, EmojiFace, type EmojiGlyph } from './emoji-font.js';
 import { RtlEmbedding, RtlFace, type PlacedGlyph } from './rtl-font.js';
+import { VS15, isControl, isJoinerOrSelector } from './char-codes.js';
 import { PAPER, type Shade } from './pdf-meta.js';
 
 /** The fonts a piece of text can be set in: Helvetica (or Helvetica-Bold), Noto Sans Mono CJK (or its Bold), Noto Emoji, Noto Color Emoji, Noto Sans Arabic, Noto Sans Hebrew, and the Indic fonts. */
@@ -54,17 +55,6 @@ export interface Piece {
   readonly glyphs?: readonly EmojiGlyph[];
   readonly placed?: readonly PlacedGlyph[];
   readonly width?: number;
-}
-
-export const VS15 = 0xfe0e;
-
-/** Variation selectors and the zero-width joiner: dropped from a cluster when the fallback font has no glyph for them. */
-export function isJoinerOrSelector(code: number): boolean {
-  return code === 0x200d || (code >= 0xfe00 && code <= 0xfe0f) || (code >= 0xe0100 && code <= 0xe01ef);
-}
-
-export function isControl(code: number): boolean {
-  return code < 0x20 || (code >= 0x7f && code < 0xa0);
 }
 
 /** The font loaders a PDF input carries; each is called at most once, and only when a run needs its font. */
