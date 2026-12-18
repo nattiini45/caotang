@@ -2,7 +2,8 @@
  * **Import spreadsheet…** through the shared preview (#288, #289): delimited rows or one Excel worksheet become codex entries or timeline scenes.
  * Decoding and RFC 4180 parsing run in the preview's `'self'` Worker; mapping and re-planning stay cheap on the main
  * thread. The first twenty rows are shown with a role dropdown per column, a writer's mapping is reapplied to the
- * same column layout, and Import commits one `binder.importTree`.
+ * same column layout, and Import commits one `binder.importTree`. The timeline tree is `table-timeline.ts`'s and the
+ * loss sentences are `table-losses.ts`'s.
  */
 /* lingui-set comment="The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name." */
 
@@ -17,7 +18,6 @@ import {
   MAX_TABLE_ROWS,
   typeWord,
   type ColumnRole,
-  type MappedTimelineRow,
   type TableDelimiter,
   type TableParse,
   type TableCellRow,
@@ -28,10 +28,12 @@ import { ARCHIVE_LIMITS } from '@caotang/import-read/zip';
 import type { DecodableEncoding } from '@caotang/store/encoding';
 
 import { formatCount } from '../i18n/locale.js';
-import type { ImportPreviewSource, PreviewChip, PreviewCodexRow, PreviewLoss, PreviewNode, PreviewPlan, PreviewSettings } from './model.js';
+import type { ImportPreviewSource, PreviewChip, PreviewCodexRow, PreviewNode, PreviewPlan, PreviewSettings } from './model.js';
 import { flattenTree } from './shape.js';
 import { ReaderHost } from './reader-host.js';
-import { EMPTY_COUNTS, NO_SETTINGS, emptyPlan, encodingChip, encodingLabel, isEncoding, wordsIn } from './source-factory.js';
+import { EMPTY_COUNTS, NO_SETTINGS, emptyPlan, encodingChip, encodingLabel, isEncoding } from './source-factory.js';
+import { mappingLossSentence, parseLosses, workbookLosses } from './table-losses.js';
+import { DAY_ZERO, orderedTimelineRows, timelineEntities, timelineTree } from './table-timeline.js';
 
 export type TableImportOpening = { readonly ok: true; readonly source: ImportPreviewSource } | { readonly ok: false; readonly message: string };
 
@@ -41,7 +43,6 @@ const DELIMITER = 'table-delimiter';
 const SHEET = 'table-sheet';
 const ENCODING = 'table-encoding';
 const DATE_FORMAT = 'table-date-format';
-const DAY_ZERO = 'table-day-zero';
 const TYPE_PREFIX = 'table-type-';
 const ROLE_PREFIX = 'table-role-';
 const STORAGE_PREFIX = 'caotang.import-table.v1:';
@@ -168,53 +169,8 @@ const typeStorageKey = (value: string): string => `${STORAGE_PREFIX}type:${value
 const storedType = (value: string): string | undefined => remembered(typeStorageKey(value));
 const saveType = (value: string, mapped: string): void => remember(typeStorageKey(value), mapped);
 
-/** The codex entities a timeline's rows name, each with its type: a POV or participant is a character, a location a location. */
-function timelineEntities(rows: readonly MappedTimelineRow[]): Map<string, string> {
-  const entities = new Map<string, string>();
-  for (const row of rows) {
-    if (row.pov !== undefined && row.pov !== '') entities.set(row.pov, 'character');
-    for (const name of row.participants) entities.set(name, 'character');
-    for (const name of row.locations) entities.set(name, 'location');
-  }
-  return entities;
-}
-
 /** An encoding and the other candidates the detection offered, each once. */
 const encodingChoices = (encoding: DecodableEncoding, candidates: readonly { readonly encoding: DecodableEncoding }[]): DecodableEncoding[] => [...new Set([encoding, ...candidates.map((candidate) => candidate.encoding)])];
-
-/** Each mapping loss code's sentence, from the row, the cell's value and the column's name. */
-const MAPPING_LOSSES: Readonly<Record<string, (line: number, value: string, column: string | undefined) => string>> = {
-  'bad-date': (line, value) => t`A date could not be read in row ${{ line }}: ${{ value }}. Choose the date format it uses.`,
-  'unknown-part': (line, value) => t`The part marker ${{ value }} in row ${{ line }} is not prologue, epilogue or main, so it was left out.`,
-  'reversed-range': (line) => t`The end day in row ${{ line }} is before its start, so no duration was guessed.`,
-  'bad-number': (line, value) => t`A number could not be read in row ${{ line }}: ${{ value }}.`,
-  'unknown-type': (line, value) => t`The type ${{ value }} in row ${{ line }} is kept as a keyword. Choose what type the entry becomes above.`,
-  'kept-for-later': (line, _value, column) => t`${{ column: column ?? t`A column` }} in row ${{ line }} is kept in the entry's research page; this import does not map it further.`,
-  'image-file': (line, value) => t`The image file ${{ value }} in row ${{ line }} is named in the entry's research page; a standalone table import cannot read its image bytes.`,
-  'long-description': (line) => t`A long description in row ${{ line }} is shown as an excerpt; its full text is kept in the research page.`,
-  'aliases-truncated': (line, value) => t`The aliases ${{ value }} in row ${{ line }} are left out; an entry keeps at most ten.`,
-};
-
-function mappingLossSentence(loss: { readonly code: string; readonly row?: number; readonly column?: string; readonly value?: string }): PreviewLoss {
-  const line = loss.row ?? 0;
-  const sentence = MAPPING_LOSSES[loss.code];
-  return { message: sentence === undefined ? t`A required value is missing in row ${{ line }}.` : sentence(line, loss.value ?? '', loss.column) };
-}
-
-function parseLosses(parse: TableParse): PreviewLoss[] {
-  return parse.losses.map((loss) => {
-    if (loss.code === 'unterminated-quote') return { message: t`A quoted cell that starts on line ${{ line: loss.line ?? 0 }} never closes; the text read so far is kept.` };
-    if (loss.code === 'inconsistent-row') return { message: t`${plural({ count: loss.count ?? 0 }, { one: '# row has', other: '# rows have' })} a different number of cells from the first row.`, count: loss.count };
-    return { message: t`The table could not be read completely.` };
-  });
-}
-
-function workbookLosses(cached: CachedXlsxTable): PreviewLoss[] {
-  const losses: PreviewLoss[] = [];
-  if (cached.times > 0) losses.push({ message: t`${plural({ count: cached.times }, { one: '# date cell carries', other: '# date cells carry' })} a time of day, which this import does not keep.`, count: cached.times });
-  if (cached.truncatedCells > 0) losses.push({ message: t`${plural({ count: cached.truncatedCells }, { one: '# cell is', other: '# cells are' })} cut at Excel's own character limit.`, count: cached.truncatedCells });
-  return losses;
-}
 
 /** Open a `.csv`, `.tsv` or `.txt` table, or an `.xlsx` workbook starting with the zip signature, for the shared preview. */
 export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableImportOpening {
@@ -410,89 +366,6 @@ export function tablePreviewSource(fileName: string, bytes: Uint8Array): TableIm
         preferPage: true,
       };
     });
-  };
-
-  type MutablePreviewNode = {
-    -readonly [K in keyof PreviewNode]: PreviewNode[K];
-  } & { children?: MutablePreviewNode[] };
-
-  const orderedTimelineRows = (rows: readonly MappedTimelineRow[]): MappedTimelineRow[] =>
-    rows.length > 0 && rows.every((row) => row.order !== undefined) ? [...rows].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)) : [...rows];
-
-  const timelineTree = (rows: readonly MappedTimelineRow[], settings: PreviewSettings): { tree: PreviewNode[]; losses: PreviewLoss[]; scenes: number; words: number } => {
-    const losses: PreviewLoss[] = [];
-    const ordered = orderedTimelineRows(rows);
-    const absolute = ordered.flatMap((row) => row.startAbsolute === true && row.start !== undefined ? [row.start] : []);
-    const chosen = settings.chips[DAY_ZERO];
-    const chosenRow = chosen?.startsWith('row:') === true ? ordered.find((row) => `row:${row.row}` === chosen) : undefined;
-    const anchor = chosenRow?.start !== undefined ? chosenRow.start : absolute.length === 0 ? 0 : Math.min(...absolute);
-    const roots: MutablePreviewNode[] = [];
-    const scenes: MutablePreviewNode[] = [];
-    let words = 0;
-
-    const folderAt = (path: readonly string[], block: number): MutablePreviewNode => {
-      let list = roots;
-      let folder: MutablePreviewNode | undefined;
-      for (const [depth, title] of path.entries()) {
-        folder = list.find((node) => node.title === title && node.children !== undefined) as MutablePreviewNode | undefined;
-        if (folder === undefined) {
-          folder = { id: `folder-${path.slice(0, depth + 1).join('\u001f')}`, role: 'chapter', title, startBlock: block, endBlock: block, words: 0, children: [] };
-          list.push(folder);
-        }
-        folder.endBlock = block;
-        list = folder.children as MutablePreviewNode[];
-      }
-      return folder as MutablePreviewNode;
-    };
-
-    for (const [index, row] of ordered.entries()) {
-      const body = row.body || row.summary;
-      const bodyWords = wordsIn(body);
-      const start = row.start === undefined ? undefined : row.start - (row.startAbsolute === true ? anchor : 0);
-      words += bodyWords;
-      const sceneMeta: NonNullable<PreviewNode['sceneMeta']> = {
-        ...(row.pov === undefined ? {} : { pov: row.pov }),
-        ...(start === undefined ? {} : { dayOffset: start }),
-        ...(row.duration === undefined ? {} : { durationDays: row.duration }),
-        ...(row.participants.length === 0 ? {} : { expectedPresent: row.participants }),
-        ...(row.locations.length === 0 ? {} : { locations: row.locations }),
-        ...(row.part?.trim().toLowerCase() === 'prologue' || row.part?.trim().toLowerCase() === 'epilogue' ? { storyPart: row.part.trim().toLowerCase() as 'prologue' | 'epilogue' } : row.part?.trim().toLowerCase() === 'main' ? { mainStory: true } : {}),
-      };
-      const scene: MutablePreviewNode = {
-        id: `scene-${index}`,
-        role: 'scene',
-        title: row.title,
-        startBlock: index,
-        endBlock: index,
-        words: bodyWords,
-        body,
-        synopsis: row.summary,
-        ...(Object.keys(sceneMeta).length === 0 ? {} : { sceneMeta }),
-      };
-      scenes.push(scene);
-      const marker = row.folder?.trim() ?? '';
-      const path = marker === '' || marker.toLowerCase() === 'main' ? [t`Imported timeline`] : marker.split('/').map((part) => part.trim()).filter((part) => part !== '');
-      const folder = folderAt(path.length === 0 ? [t`Imported timeline`] : path, index);
-      folder.endBlock = index;
-      (folder.children as MutablePreviewNode[]).push(scene);
-    }
-
-    // Import arcs as Caotang threads. The format carries no payoff scene, so the last scene in reading order is the fallback payoff;
-    // a one-scene import cannot use itself as payoff and names the loss instead.
-    const fallback = scenes[scenes.length - 1];
-    const missingArcs = new Set<string>();
-    for (const row of ordered) {
-      if (row.arcs.length === 0) continue;
-      const scene = scenes[ordered.indexOf(row)] as MutablePreviewNode;
-      const payoff = fallback === scene && scenes.length > 1 ? scenes[0] : fallback;
-      if (payoff === undefined || payoff === scene) {
-        for (const arc of row.arcs) missingArcs.add(arc);
-        continue;
-      }
-      scene.sceneMeta = { ...(scene.sceneMeta ?? {}), threads: row.arcs.map((arc) => ({ id: arc, payoff: `pending-node:${payoff.id}`, note: t`Imported plotline` })) };
-    }
-    if (missingArcs.size > 0) losses.push({ message: t`A plotline needs a different scene as its payoff, so a one-scene import cannot keep it: ${{ value: [...missingArcs].join(', ') }}` });
-    return { tree: roots, losses, scenes: scenes.length, words };
   };
 
   const commitRefusal = (settings: PreviewSettings): string | undefined => {

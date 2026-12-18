@@ -830,7 +830,7 @@ msgid "{coloursIndents, plural, one {# colour, highlight or indent was not kept}
 msgstr "{coloursIndents, plural, one {# colour, highlight or indent was not kept} other {# colours, highlights or indents were not kept}}"
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "{column} in row {line} is kept in the entry's research page; this import does not map it further."
 msgstr "{column} in row {line} is kept in the entry's research page; this import does not map it further."
 
@@ -925,7 +925,7 @@ msgid "{count, plural, one {# cell holds} other {# cells hold}} a workbook error
 msgstr "{count, plural, one {# cell holds} other {# cells hold}} a workbook error, kept as its text."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "{count, plural, one {# cell is} other {# cells are}} cut at Excel's own character limit."
 msgstr "{count, plural, one {# cell is} other {# cells are}} cut at Excel's own character limit."
 
@@ -940,7 +940,7 @@ msgid "{count, plural, one {# CSV file became paragraphs, one per row; its colum
 msgstr "{count, plural, one {# CSV file became paragraphs, one per row; its columns are not kept.} other {# CSV files became paragraphs, one per row; their columns are not kept.}}"
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "{count, plural, one {# date cell carries} other {# date cells carry}} a time of day, which this import does not keep."
 msgstr "{count, plural, one {# date cell carries} other {# date cells carry}} a time of day, which this import does not keep."
 
@@ -1037,7 +1037,7 @@ msgid "{count, plural, one {# picture} other {# pictures}}, {total} in all."
 msgstr "{count, plural, one {# picture} other {# pictures}}, {total} in all."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "{count, plural, one {# row has} other {# rows have}} a different number of cells from the first row."
 msgstr "{count, plural, one {# row has} other {# rows have}} a different number of cells from the first row."
 
@@ -3458,7 +3458,7 @@ msgid "A codex entry is never named in the manuscript"
 msgstr "A codex entry is never named in the manuscript"
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "A column"
 msgstr "A column"
 
@@ -3492,7 +3492,7 @@ msgid "A container that is missing"
 msgstr "A container that is missing"
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "A date could not be read in row {line}: {value}. Choose the date format it uses."
 msgstr "A date could not be read in row {line}: {value}. Choose the date format it uses."
 
@@ -3696,7 +3696,7 @@ msgid "A lock file in this folder says that another program, such as the Caotang
 msgstr "A lock file in this folder says that another program, such as the Caotang MCP server, may be using it, or that server could not be paused for this save. Saving now can overwrite what that program has written. If no such program is running, the lock was left behind when one closed. Save anyway?"
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "A long description in row {line} is shown as an excerpt; its full text is kept in the research page."
 msgstr "A long description in row {line} is shown as an excerpt; its full text is kept in the research page."
 
@@ -3774,7 +3774,7 @@ msgid "A note without a valid numeric id was left out."
 msgstr "A note without a valid numeric id was left out."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "A number could not be read in row {line}: {value}."
 msgstr "A number could not be read in row {line}: {value}."
 
@@ -3823,7 +3823,7 @@ msgid "A picture the project holds"
 msgstr "A picture the project holds"
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-timeline.ts
 msgid "A plotline needs a different scene as its payoff, so a one-scene import cannot keep it: {value}"
 msgstr "A plotline needs a different scene as its payoff, so a one-scene import cannot keep it: {value}"
 
@@ -3863,7 +3863,7 @@ msgid "A queued review needs a provider for the Background role. Choose one in S
 msgstr "A queued review needs a provider for the Background role. Choose one in Settings before queueing a review."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "A quoted cell that starts on line {line} never closes; the text read so far is kept."
 msgstr "A quoted cell that starts on line {line} never closes; the text read so far is kept."
 
@@ -3882,7 +3882,7 @@ msgid "A replay answers “would another model have done this as well?”. It ru
 msgstr "A replay answers “would another model have done this as well?”. It runs on a copy of the project, so nothing here changes your manuscript, and it reaches only a provider you have already set up."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "A required value is missing in row {line}."
 msgstr "A required value is missing in row {line}."
 
@@ -10151,7 +10151,7 @@ msgid "Imported into the binder"
 msgstr "Imported into the binder"
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-timeline.ts
 msgid "Imported plotline"
 msgstr "Imported plotline"
 
@@ -10171,7 +10171,7 @@ msgstr "Imported the skill “{name}”. Read it and approve it before the agent
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-timeline.ts
 msgid "Imported timeline"
 msgstr "Imported timeline"
 
@@ -18764,7 +18764,7 @@ msgid "The AI’s answer did not name one of the encodings."
 msgstr "The AI’s answer did not name one of the encodings."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "The aliases {value} in row {line} are left out; an entry keeps at most ten."
 msgstr "The aliases {value} in row {line} are left out; an entry keeps at most ten."
 
@@ -19184,7 +19184,7 @@ msgid "the editor history journals"
 msgstr "the editor history journals"
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "The end day in row {line} is before its start, so no duration was guessed."
 msgstr "The end day in row {line} is before its start, so no duration was guessed."
 
@@ -19523,7 +19523,7 @@ msgid "The image “{title}” is too large, so it was left out."
 msgstr "The image “{title}” is too large, so it was left out."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "The image file {value} in row {line} is named in the entry's research page; a standalone table import cannot read its image bytes."
 msgstr "The image file {value} in row {line} is named in the entry's research page; a standalone table import cannot read its image bytes."
 
@@ -19936,7 +19936,7 @@ msgid "The param “{param}” would hold two different values or kinds. Give th
 msgstr "The param “{param}” would hold two different values or kinds. Give them different names."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "The part marker {value} in row {line} is not prologue, epilogue or main, so it was left out."
 msgstr "The part marker {value} in row {line} is not prologue, epilogue or main, so it was left out."
 
@@ -20727,7 +20727,7 @@ msgid "The tab content is too large for a safe line comparison in the question; 
 msgstr "The tab content is too large for a safe line comparison in the question; this file has no folder version to back up."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "The table could not be read completely."
 msgstr "The table could not be read completely."
 
@@ -20878,7 +20878,7 @@ msgid "The turn did not run."
 msgstr "The turn did not run."
 
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
-#: apps/desktop/src/import-preview/table-source.ts
+#: apps/desktop/src/import-preview/table-losses.ts
 msgid "The type {value} in row {line} is kept as a keyword. Choose what type the entry becomes above."
 msgstr "The type {value} in row {line} is kept as a keyword. Choose what type the entry becomes above."
 
