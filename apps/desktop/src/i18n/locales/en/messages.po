@@ -595,7 +595,7 @@ msgid "(no text)"
 msgstr "(no text)"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "(none)"
 msgstr "(none)"
 
@@ -2953,7 +2953,7 @@ msgid "{title} line {line}"
 msgstr "{title} line {line}"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "{title}, in {parent}"
 msgstr "{title}, in {parent}"
 
@@ -3551,7 +3551,7 @@ msgstr "a document that is gone"
 #. Counts are display values; title and model identify writer content and the selected model. Check labels form a standalone list after a colon.
 #. Interpolated values: parent, title, amount
 #: apps/desktop/src/app/findings-model/views.ts
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "a document that is no longer in the project"
 msgstr "a document that is no longer in the project"
 
@@ -3809,7 +3809,7 @@ msgid "A picture may have at most {max} tags."
 msgstr "A picture may have at most {max} tags."
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "a picture that is no longer in the project"
 msgstr "a picture that is no longer in the project"
 
@@ -4226,7 +4226,7 @@ msgstr "Activity"
 
 #. Interpolated values: parent, title, amount
 #. Names, titles, notes and thread handles are writer content. kind is a stored document or knowledge-relation token; count is the number of mentions.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/InspectorSections.tsx
 msgid "Add"
 msgstr "Add"
@@ -4663,7 +4663,7 @@ msgid "Allowed tools:"
 msgstr "Allowed tools:"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Also known as"
 msgstr "Also known as"
 
@@ -4702,12 +4702,12 @@ msgid "Always codex entries need {need} tokens; the layer budget is {budget}."
 msgstr "Always codex entries need {need} tokens; the layer budget is {budget}."
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Always included: this entry goes into every drafting call"
 msgstr "Always included: this entry goes into every drafting call"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Always, in every drafting call"
 msgstr "Always, in every drafting call"
 
@@ -7163,7 +7163,7 @@ msgid "Create project"
 msgstr "Create project"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Created"
 msgstr "Created"
 
@@ -7592,7 +7592,7 @@ msgstr "Describe what the changed passages should satisfy. Use at most 4,000 cha
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/components/InspectorSections.tsx
 #: apps/desktop/src/import-preview/table-source.ts
@@ -7649,7 +7649,7 @@ msgid "Details: {check}"
 msgstr "Details: {check}"
 
 #. Interpolated values: fieldKey is a key the writer chose for a codex detail.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Details: {fieldKey}"
 msgstr "Details: {fieldKey}"
 
@@ -8207,7 +8207,7 @@ msgstr "Earlier requests are summarised automatically after more than six unsumm
 #. Skills. Interpolated values: name is the skill's own folder name; reason is a failure message; counts are numbers.
 #. The desktop app's native menu and tray. {project} is the open project's own name.
 #: apps/desktop/src/app/native-os.ts
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/AgentInstructionsPanel.tsx
 #: apps/desktop/src/components/BinderFooter.tsx
 #: apps/desktop/src/components/CodexReferences.tsx
@@ -8354,7 +8354,7 @@ msgid "Empty research"
 msgstr "Empty research"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Empty text"
 msgstr "Empty text"
 
@@ -8894,7 +8894,7 @@ msgstr "External"
 #. Interpolated values: parent, title, amount
 #. Interpolated values: title is the writer's reference title.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/components/CodexReferences.tsx
 msgid "External references"
@@ -9689,7 +9689,7 @@ msgid "Ignore it"
 msgstr "Ignore it"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Ignore matches in"
 msgstr "Ignore matches in"
 
@@ -10275,7 +10275,7 @@ msgid "Included context"
 msgstr "Included context"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Included in drafting"
 msgstr "Included in drafting"
 
@@ -11655,7 +11655,7 @@ msgstr "Marked fixed"
 
 #. Interpolated values: parent, title, amount
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexPanel.tsx
 msgid "Match case"
 msgstr "Match case"
@@ -12009,12 +12009,12 @@ msgstr "Move up"
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #. Interpolated values: parent, title, amount
 #: apps/desktop/src/app/activity-model.ts
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Moved"
 msgstr "Moved"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Moved and renamed"
 msgstr "Moved and renamed"
 
@@ -12029,7 +12029,7 @@ msgstr "Mythic"
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/components/SaveAsMacro.tsx
 #: apps/desktop/src/components/SkillsPanel.tsx
@@ -12113,7 +12113,7 @@ msgstr "Neither version is present for comparison."
 #. Interpolated values: parent, title, amount
 #: apps/desktop/src/app/agent-rules-model.ts
 #: apps/desktop/src/app/codex-model.ts
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Never"
 msgstr "Never"
 
@@ -12367,7 +12367,7 @@ msgstr "Next page"
 
 #. Interpolated values: parent, title, amount
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexDetails.tsx
 #: apps/desktop/src/components/ElicitationCard.tsx
 msgid "No"
@@ -12977,7 +12977,7 @@ msgid "Not covered by a shot"
 msgstr "Not covered by a shot"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/readers.ts
 msgid "Not in the project yet"
 msgstr "Not in the project yet"
 
@@ -13449,7 +13449,7 @@ msgid "Only what you declare here is checked. Nothing is inferred from the text.
 msgstr "Only what you declare here is checked. Nothing is inferred from the text."
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Only when attached to the scene"
 msgstr "Only when attached to the scene"
 
@@ -15370,7 +15370,7 @@ msgstr "Remote pictures"
 #. Interpolated values: title is the writer's reference title.
 #. Knowledge facts. Interpolated values: fact, who, title and about are the writer's own text; declarations is a count.
 #. The shot prompt editor. Interpolated values: vendor is a video model's name; duration is a number of seconds; number is the position of a reference.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexReferences.tsx
 #: apps/desktop/src/components/CodexRelations.tsx
 #: apps/desktop/src/components/Home.tsx
@@ -15589,7 +15589,7 @@ msgstr "Rename {title}"
 #. Interpolated values: at, calls, completion, cost, detail, ended, id, intent, label, prompt, status, summary, title, tool, unpriced
 #. Interpolated values: parent, title, amount
 #: apps/desktop/src/app/activity-model.ts
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "Renamed"
 msgstr "Renamed"
 
@@ -22252,7 +22252,7 @@ msgstr "two-way"
 #. Interpolated values: parent, title, amount
 #. The CSV/TSV table import. Interpolated values: file, column, value and row name text; count, rows, line and limit are counts; encoding is an encoding's name.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexPanel.tsx
 #: apps/desktop/src/import-preview/table-source.ts
 msgid "Type"
@@ -22284,7 +22284,7 @@ msgid "Uncertain word"
 msgstr "Uncertain word"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/cost.ts
 msgid "under {amount}"
 msgstr "under {amount}"
 
@@ -22795,7 +22795,7 @@ msgstr "Views are in the bar below"
 #. Interpolated values: parent, title, amount
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
 #. The codex. Interpolated values: item, name, title and value are the writer's own text; field names a field; limit and itemLimit are counts; mentions and documents are counts grouped for the formatter locale.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexPanel.tsx
 msgid "Visual references"
 msgstr "Visual references"
@@ -23100,7 +23100,7 @@ msgid "When it is due"
 msgstr "When it is due"
 
 #. Interpolated values: parent, title, amount
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 msgid "When its name or an alias appears in the text"
 msgstr "When its name or an alias appears in the text"
 
@@ -23385,7 +23385,7 @@ msgstr "year"
 
 #. Interpolated values: parent, title, amount
 #. The input card for a connected server's mid-call question. Interpolated values: server is the server's own name, untrusted text.
-#: apps/desktop/src/app/plan-preview.ts
+#: apps/desktop/src/app/plan-preview/words.ts
 #: apps/desktop/src/components/CodexDetails.tsx
 #: apps/desktop/src/components/ElicitationCard.tsx
 msgid "Yes"
