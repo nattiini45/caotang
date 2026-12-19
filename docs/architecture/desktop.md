@@ -431,7 +431,7 @@ resume the server does not answer at all is still reported as the server being s
 **The app's own server's lock is not another writer's.** The server holds `.caotang-mcp.lock` for its whole run, so the checks that
 refuse a locked folder would otherwise refuse every save. Two places tell the app's own server from another program's by the process
 the lock body records: the folder channel (`folders.mts`) compares the lock's pid with the pid of the child it forked, and the save's
-verdict (`writeFolder` in `folder-save.ts`) treats the lock as gone while that server is running over this very folder. A lock from a
+verdict (`writeFolder` in `folder-save/save.ts`) treats the lock as gone while that server is running over this very folder. A lock from a
 server started in a terminal is another writer, and is still refused and still asked about. After the app's server has died, its pid is
 no longer one the app forked, so a lock it left behind reads as another writer's and the writer is asked — the same question a crashed
 server has always asked — and the server's own stale-lock takeover is what clears the file.
