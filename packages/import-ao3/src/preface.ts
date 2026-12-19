@@ -109,6 +109,27 @@ export function looksLikeAo3(html: string): boolean {
 
 const EMPTY_STATS: Ao3Stats = { published: '', updated: '', words: '', chapters: '' };
 
+type Ao3TagField = 'rating' | 'warnings' | 'categories' | 'fandoms' | 'relationships' | 'characters' | 'freeform';
+
+/** The tag rows of `dl.work.meta` and the metadata list each one fills, in AO3's own priority order. */
+const TAG_FIELDS: readonly (readonly [string, Ao3TagField])[] = [
+  ['rating', 'rating'],
+  ['warning', 'warnings'],
+  ['category', 'categories'],
+  ['fandom', 'fandoms'],
+  ['relationship', 'relationships'],
+  ['character', 'characters'],
+  ['freeform', 'freeform'],
+];
+
+/** The `dd` rows inside the stats row and the field each one fills. */
+const STAT_KEYS: ReadonlyMap<string, keyof Ao3Stats> = new Map([
+  ['published', 'published'],
+  ['updated', 'updated'],
+  ['words', 'words'],
+  ['chapters', 'chapters'],
+]);
+
 /**
  * Read the preface of an AO3 download. `null` when the page carries none of AO3's structure, so the caller can say
  * plainly that this is not an AO3 download rather than importing a page of tags as prose.
@@ -143,23 +164,14 @@ export function parseAo3Preface(html: string): Ao3Preface | null {
   if (metaList !== undefined) {
     for (const row of descendants(metaList, 'dd')) {
       const classes = classesOf(row);
-      if (classes.includes('rating')) meta.rating.push(...tagsOf(row));
-      else if (classes.includes('warning')) meta.warnings.push(...tagsOf(row));
-      else if (classes.includes('category')) meta.categories.push(...tagsOf(row));
-      else if (classes.includes('fandom')) meta.fandoms.push(...tagsOf(row));
-      else if (classes.includes('relationship')) meta.relationships.push(...tagsOf(row));
-      else if (classes.includes('character')) meta.characters.push(...tagsOf(row));
-      else if (classes.includes('freeform')) meta.freeform.push(...tagsOf(row));
+      const tagField = TAG_FIELDS.find(([name]) => classes.includes(name));
+      if (tagField !== undefined) meta[tagField[1]].push(...tagsOf(row));
       else if (classes.includes('language')) meta.language = textOf(row).replace(/\s+/g, ' ').trim();
       else if (classes.includes('series')) meta.series.push(textOf(row).replace(/\s+/g, ' ').trim());
       else if (classes.includes('stats')) {
         for (const stat of descendants(row, 'dd')) {
-          const value = textOf(stat).replace(/\s+/g, ' ').trim();
-          const kind = classesOf(stat)[0];
-          if (kind === 'published') meta.stats.published = value;
-          else if (kind === 'updated') meta.stats.updated = value;
-          else if (kind === 'words') meta.stats.words = value;
-          else if (kind === 'chapters') meta.stats.chapters = value;
+          const key = STAT_KEYS.get(classesOf(stat)[0] ?? '');
+          if (key !== undefined) meta.stats[key] = textOf(stat).replace(/\s+/g, ' ').trim();
         }
       }
     }
