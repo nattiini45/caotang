@@ -2,6 +2,10 @@
  * The Kanka reader (#293, epic #263): a JSON campaign export zip read into codex rows and their Research pages.
  * The zip is opened with the shared caps and zip-bomb guard; every entry's HTML goes through the shared XHTML
  * walker, so nothing runs. Kanka is Commons Clause: its export was read as format documentation, no code copied.
+ *
+ * The reader is the sequence: open the archive, read the entity files and front matter, build each entity's page
+ * (pages.ts) while resolving the pictures it names (pictures.ts), then the world-history index (history.ts) and the
+ * gallery pictures no entity used.
  */
 
 import type { ImportAsset, LossWarning } from '@caotang/import-core';
@@ -9,86 +13,16 @@ import { pictureRefusal, type HtmlDropped, type PictureRefusal } from '@caotang/
 import { decodePlainText } from '@caotang/import-read/text';
 import { openZip, type ImportArchive } from '@caotang/import-read/zip';
 
-import { campaignName, moduleLabels, parseInfo, versionAtLeast, type KankaInfo } from './campaign.js';
-import { codexTypeOf, moduleOfPath, parseEntityFile, type KankaEntity } from './entity.js';
-import { isHeicBytes } from './heic.js';
-import { entityPage, reminderDate, DEFAULT_KANKA_LABELS, type KankaLabels, type KankaPage } from './pages.js';
+import { campaignName, moduleLabels, parseInfo, versionAtLeast } from './campaign.js';
+import { addDropped, EMPTY_DROPPED } from './dropped.js';
+import { moduleOfPath, parseEntityFile, type KankaEntity } from './entity.js';
+import { buildHistory } from './history.js';
+import { dataUriBytes, fileName, isSvg, unusablePicture, withoutImageRef } from './pictures.js';
+import { DEFAULT_KANKA_LABELS, entityPage, type KankaPage } from './pages.js';
+import type { KankaReadOptions, KankaResult } from './types.js';
 
-export interface KankaImport {
-  campaign: string;
-  info: KankaInfo;
-  /** Every entity the export carries, tags aside, in module then name order. */
-  entities: KankaEntity[];
-  /** One page per entity, in the same order. */
-  pages: KankaPage[];
-  /** The keywords each entity offers: the campaign's word for its module, its own type and its tags. Capped at the keywords field's 32, each trimmed to 64 characters; the rest are in `keywordOverflow`. */
-  keywords: Map<number, string[]>;
-  /** The keywords past the field's limit, named so the report can list them instead of dropping them silently. */
-  keywordOverflow: string[];
-  /** The world-history index: events and the calendar reminders that are not a birth or a death. `body` is the list; the caller writes the heading in the writer's language. */
-  history: { title: string; body: string } | null;
-  /** The gallery pictures no entity uses, as a list of pictures and names. */
-  gallery: { title: string; body: string } | null;
-  assets: ImportAsset[];
-  assetData: Map<string, Uint8Array>;
-  remoteImages: string[];
-  dropped: HtmlDropped;
-  losses: LossWarning[];
-  refusedSvg: number;
-  missingPictures: number;
-  unresolvedMentions: number;
-  privateEntities: number;
-}
-
-export type KankaError =
-  | { kind: 'not-kanka' }
-  | { kind: 'old-export'; version: string }
-  | { kind: 'archive'; message: string }
-  | { kind: 'empty' };
-
-export type KankaResult = { ok: true; value: KankaImport } | { ok: false; error: KankaError };
-
-/** The page's own headings, in the writer's language; the app passes them, as it passes the splitter's labels. */
-export interface KankaReadOptions {
-  labels?: KankaLabels;
-}
-
-const EMPTY_DROPPED: HtmlDropped = { scripts: 0, styles: 0, iframes: 0, forms: 0, eventAttrs: 0, unsafeLinks: 0, media: 0 };
-
-const addDropped = (into: HtmlDropped, from: HtmlDropped): void => {
-  into.scripts += from.scripts;
-  into.styles += from.styles;
-  into.iframes += from.iframes;
-  into.eventAttrs += from.eventAttrs;
-  into.unsafeLinks += from.unsafeLinks;
-  into.media += from.media;
-};
-
-/** The bytes of a `data:` picture, or null. */
-function dataUriBytes(target: string): Uint8Array | null {
-  const match = /^data:[^;,]*;base64,(.*)$/i.exec(target);
-  if (match === null) return null;
-  try {
-    const binary = atob(match[1] ?? '');
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-    return bytes;
-  } catch {
-    return null;
-  }
-}
-
-const isSvg = (path: string): boolean => /\.svgz?$/i.test(path);
-
-/** HEIC is the one non-store format the host may still convert; every other refusal is final in the reader. */
-const unusablePicture = (bytes: Uint8Array, why: PictureRefusal | undefined): why is PictureRefusal => why !== undefined && !(why === 'format' && isHeicBytes(bytes));
-const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1);
-
-/** Remove the Markdown image for a ref; its alt text may itself hold escaped brackets. */
-function withoutImageRef(body: string, imageRef: string): string {
-  const ref = imageRef.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return body.replace(new RegExp(`!\\[(?:\\\\.|[^\\]\\\\])*\\]\\(${ref}\\)`, 'g'), '');
-}
+export { codexTypeOf } from './entity.js';
+export type { KankaError, KankaImport, KankaReadOptions, KankaResult } from './types.js';
 
 /** Read a Kanka export's bytes. */
 export async function readKanka(bytes: Uint8Array, options: KankaReadOptions = {}): Promise<KankaResult> {
@@ -253,16 +187,7 @@ export async function readKankaArchive(archive: ImportArchive, options: KankaRea
   }
 
   // The world-history index: the events, and the calendar reminders that are not a birth or a death.
-  const historyLines: string[] = [];
-  for (const entity of kept) {
-    if (entity.module === 'events') historyLines.push(`- ${entity.date === '' ? '' : `${entity.date} — `}${entity.name}`);
-    for (const reminder of entity.reminders) {
-      if (reminder.typeId === 2 || reminder.typeId === 3) continue;
-      const date = reminderDate(reminder, pageLabels);
-      historyLines.push(`- ${date === '' ? '' : `${date} — `}${entity.name}${reminder.comment === '' ? '' : ` (${reminder.comment})`}`);
-    }
-  }
-  const history = historyLines.length === 0 ? null : { title: 'World history', body: historyLines.join('\n') };
+  const history = buildHistory(kept, pageLabels);
 
   // The gallery pictures no entity used.
   const galleryLines: string[] = [];
@@ -308,5 +233,3 @@ export async function readKankaArchive(archive: ImportArchive, options: KankaRea
     },
   };
 }
-
-export { codexTypeOf };

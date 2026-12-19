@@ -39,6 +39,9 @@ const SCRIPT_PATHS = ['text.fountain', 'text.markdown', 'text.txt'] as const;
 /** How many other files the report names before it counts the rest, so a package of hundreds still reads. */
 const NAMED_LIMIT = 20;
 
+/** The folders Highland keeps beside the script that the import names and leaves behind. */
+const UNIMPORTED_FOLDERS = ['bin/', 'revisions/'] as const;
+
 const decoder = new TextDecoder();
 
 /** Highland's `+highlight+` and `~~strike~~` have no Fountain equivalent: the words stay, the markers go (issue #284). */
@@ -106,10 +109,10 @@ export async function readHighland(bytes: Uint8Array, fileName = ''): Promise<Hi
 
   // What Highland keeps that Caotang does not import is named, never dropped silently.
   const losses: string[] = [];
-  const bin = archive.entries.filter((entry) => entry.path.startsWith('bin/') && entry.size > 0);
-  if (bin.length > 0) losses.push(`bin/ (${bin.length} file${bin.length === 1 ? '' : 's'}) not imported`);
-  const revisions = archive.entries.filter((entry) => entry.path.startsWith('revisions/') && entry.size > 0);
-  if (revisions.length > 0) losses.push(`revisions/ (${revisions.length} file${revisions.length === 1 ? '' : 's'}) not imported`);
+  for (const folder of UNIMPORTED_FOLDERS) {
+    const held = archive.entries.filter((entry) => entry.path.startsWith(folder) && entry.size > 0);
+    if (held.length > 0) losses.push(`${folder} (${held.length} file${held.length === 1 ? '' : 's'}) not imported`);
+  }
   const planning = ['sprints', 'milestones'].filter((key) => metadata[key] !== undefined);
   if (planning.length > 0) losses.push(`${planning.join(' and ')} not imported`);
 

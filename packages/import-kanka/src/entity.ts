@@ -4,6 +4,8 @@
  * export was read as format documentation and no code is copied.
  */
 
+import { flag, number, record, rows, text } from './json.js';
+
 /** The codex types the app has (codex.md §2). */
 export type KankaCodexType = 'character' | 'location' | 'object' | 'lore' | 'subplot';
 
@@ -67,12 +69,6 @@ const TYPES: Readonly<Record<string, KankaCodexType>> = {
 export function codexTypeOf(module: string): KankaCodexType {
   return TYPES[module] ?? 'lore';
 }
-
-const record = (value: unknown): Record<string, unknown> => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
-const rows = (value: unknown): Record<string, unknown>[] => (Array.isArray(value) ? value.map(record) : []);
-const text = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '');
-const number = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : null);
-const flag = (value: unknown): boolean => value === true || value === 1 || value === '1';
 
 /**
  * One entity file, or null when it carries no entity. The module comes from the path, so a campaign that renamed
