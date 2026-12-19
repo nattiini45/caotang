@@ -18,15 +18,16 @@ const chips = [
 ];
 
 describe('narrativeDrop', () => {
-  it('lands before a chip on its reading-start half and after it on the other, left to right', () => {
-    expect(narrativeDrop(chips, { x: 32, y: 5 }, 'ltr')).toEqual({ nodeId: 'b', zone: 'before' });
-    expect(narrativeDrop(chips, { x: 48, y: 5 }, 'ltr')).toEqual({ nodeId: 'b', zone: 'after' });
-  });
-
-  it('swaps the halves in a book read right to left', () => {
-    expect(narrativeDrop(chips, { x: 32, y: 5 }, 'rtl')).toEqual({ nodeId: 'b', zone: 'after' });
-    expect(narrativeDrop(chips, { x: 48, y: 5 }, 'rtl')).toEqual({ nodeId: 'b', zone: 'before' });
-  });
+  const sides: readonly { readonly name: string; readonly direction: 'ltr' | 'rtl'; readonly atStart: 'before' | 'after'; readonly atEnd: 'before' | 'after' }[] = [
+    { name: 'lands before a chip on its reading-start half and after it on the other, left to right', direction: 'ltr', atStart: 'before', atEnd: 'after' },
+    { name: 'swaps the halves in a book read right to left', direction: 'rtl', atStart: 'after', atEnd: 'before' },
+  ];
+  for (const { name, direction, atStart, atEnd } of sides) {
+    it(name, () => {
+      expect(narrativeDrop(chips, { x: 32, y: 5 }, direction)).toEqual({ nodeId: 'b', zone: atStart });
+      expect(narrativeDrop(chips, { x: 48, y: 5 }, direction)).toEqual({ nodeId: 'b', zone: atEnd });
+    });
+  }
 
   it('takes the nearest chip in the lane when the pointer is between chips, and weighs a lane change above a sideways gap', () => {
     // In the gap between a (ends at 20) and b (starts at 30), nearer to a.

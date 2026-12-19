@@ -47,41 +47,42 @@ describe('the open chord repeat guard (#1005)', () => {
     expect({ seen, defaultPrevented: direct.defaultPrevented }).toEqual({ seen: 1, defaultPrevented: false });
   });
 
-  it('does not arm for a chord typed inside a text field', () => {
-    const { field, editor } = fixtures();
-    release = installOpenChordGuard();
-    let seen = 0;
-    editor.addEventListener('keydown', () => { seen += 1; });
+  const cases: readonly { readonly name: string; readonly chordAt: () => { readonly target: EventTarget; readonly chord: KeyboardEventInit } }[] = [
+    {
+      name: 'does not arm for a chord typed inside a text field',
+      chordAt: () => {
+        const { field } = fixtures();
+        return { target: field, chord: { ctrlKey: true } };
+      },
+    },
+    {
+      name: 'does not arm inside a modal dialog',
+      chordAt: () => {
+        fixtures();
+        document.body.insertAdjacentHTML('beforeend', '<dialog open><button type="button" id="button">Button</button></dialog>');
+        return { target: document.querySelector('#button') as HTMLButtonElement, chord: { ctrlKey: true } };
+      },
+    },
+    {
+      name: 'does not arm for a composing Enter',
+      chordAt: () => {
+        const { row } = fixtures();
+        return { target: row, chord: { ctrlKey: true, keyCode: 229 } };
+      },
+    },
+  ];
+  for (const { name, chordAt } of cases) {
+    it(name, () => {
+      const { target, chord } = chordAt();
+      const editor = document.querySelector('#editor') as HTMLElement;
+      release = installOpenChordGuard();
+      let seen = 0;
+      editor.addEventListener('keydown', () => { seen += 1; });
 
-    field.dispatchEvent(key('keydown', 'Enter', { ctrlKey: true }));
-    const direct = key('keydown', 'Enter', { ctrlKey: true });
-    editor.dispatchEvent(direct);
-    expect({ seen, defaultPrevented: direct.defaultPrevented }).toEqual({ seen: 1, defaultPrevented: false });
-  });
-
-  it('does not arm inside a modal dialog', () => {
-    const { editor } = fixtures();
-    document.body.insertAdjacentHTML('beforeend', '<dialog open><button type="button" id="button">Button</button></dialog>');
-    const button = document.querySelector('#button') as HTMLButtonElement;
-    release = installOpenChordGuard();
-    let seen = 0;
-    editor.addEventListener('keydown', () => { seen += 1; });
-
-    button.dispatchEvent(key('keydown', 'Enter', { ctrlKey: true }));
-    const direct = key('keydown', 'Enter', { ctrlKey: true });
-    editor.dispatchEvent(direct);
-    expect({ seen, defaultPrevented: direct.defaultPrevented }).toEqual({ seen: 1, defaultPrevented: false });
-  });
-
-  it('does not arm for a composing Enter', () => {
-    const { row, editor } = fixtures();
-    release = installOpenChordGuard();
-    let seen = 0;
-    editor.addEventListener('keydown', () => { seen += 1; });
-
-    row.dispatchEvent(key('keydown', 'Enter', { ctrlKey: true, keyCode: 229 }));
-    const direct = key('keydown', 'Enter', { ctrlKey: true });
-    editor.dispatchEvent(direct);
-    expect({ seen, defaultPrevented: direct.defaultPrevented }).toEqual({ seen: 1, defaultPrevented: false });
-  });
+      target.dispatchEvent(key('keydown', 'Enter', chord));
+      const direct = key('keydown', 'Enter', { ctrlKey: true });
+      editor.dispatchEvent(direct);
+      expect({ seen, defaultPrevented: direct.defaultPrevented }).toEqual({ seen: 1, defaultPrevented: false });
+    });
+  }
 });

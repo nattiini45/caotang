@@ -17,14 +17,14 @@ describe('splitCitedAnswer (sources-and-evidence.md §5.2)', () => {
     ]);
   });
 
-  it('leaves an invented id as plain text, since no record wrote it', () => {
-    const segments = splitCitedAnswer('As shown on page 4 (c_9), the claim holds.', citations);
-    expect(segments).toEqual([{ kind: 'text', text: 'As shown on page 4 (c_9), the claim holds.' }]);
-  });
-
-  it('leaves prose without markers as one text segment', () => {
-    expect(splitCitedAnswer('No citations here.', citations)).toEqual([{ kind: 'text', text: 'No citations here.' }]);
-  });
+  for (const { name, answer } of [
+    { name: 'leaves an invented id as plain text, since no record wrote it', answer: 'As shown on page 4 (c_9), the claim holds.' },
+    { name: 'leaves prose without markers as one text segment', answer: 'No citations here.' },
+  ]) {
+    it(name, () => {
+      expect(splitCitedAnswer(answer, citations)).toEqual([{ kind: 'text', text: answer }]);
+    });
+  }
 
   it('does not split inside a longer word carrying the letters', () => {
     const segments = splitCitedAnswer('The c_1x and xc_1 tokens are prose, but c_1 is not.', citations);
@@ -42,23 +42,16 @@ describe('splitCitedAnswer (sources-and-evidence.md §5.2)', () => {
 });
 
 describe('citationNumbering', () => {
-  it('numbers chips in the order the answer first uses them, not the id order', () => {
-    const numbering = citationNumbering('Later c_2 and earlier c_1.', citations);
-    expect(numbering.get('c_2')).toBe(1);
-    expect(numbering.get('c_1')).toBe(2);
-  });
-
-  it('numbers a citation the answer never referenced after the referenced ones, in record order', () => {
-    const numbering = citationNumbering('Only the second. c_2', citations);
-    expect(numbering.get('c_2')).toBe(1);
-    expect(numbering.get('c_1')).toBe(2);
-  });
-
-  it('gives every record a number even when the answer cites nothing', () => {
-    const numbering = citationNumbering('No markers at all.', citations);
-    expect(numbering.get('c_1')).toBe(1);
-    expect(numbering.get('c_2')).toBe(2);
-  });
+  for (const { name, answer, numbers } of [
+    { name: 'numbers chips in the order the answer first uses them, not the id order', answer: 'Later c_2 and earlier c_1.', numbers: [['c_2', 1], ['c_1', 2]] },
+    { name: 'numbers a citation the answer never referenced after the referenced ones, in record order', answer: 'Only the second. c_2', numbers: [['c_2', 1], ['c_1', 2]] },
+    { name: 'gives every record a number even when the answer cites nothing', answer: 'No markers at all.', numbers: [['c_1', 1], ['c_2', 2]] },
+  ] satisfies { name: string; answer: string; numbers: readonly (readonly [string, number])[] }[]) {
+    it(name, () => {
+      const numbering = citationNumbering(answer, citations);
+      for (const [id, number] of numbers) expect(numbering.get(id)).toBe(number);
+    });
+  }
 });
 
 describe('firstLineOf', () => {
