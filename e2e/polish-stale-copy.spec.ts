@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { binderTitle, bodyOf, idbGet, idbPut, idOf, projectIdOf, projectWithScene, treeOf, writerText } from './support.js';
+import { binderTitle, bodyOf, idOf, openProjectRow, projectIdOf, projectWithScene, secondTab, storeNewerText, treeOf, writerText } from './support.js';
 
 /**
  * A stopped tab keeps its words in this browser (unsent-copy.ts, persistence.ts), and the project offers them back once it opens
@@ -41,19 +41,9 @@ async function refuse(page: Page, kind: 'store' | 'copy', on: boolean): Promise<
   );
 }
 
-/**
- * Opens a project from the projects screen once its row is on the list. The list loads after the heading shows, and under a loaded
- * full-suite run that gap is longer than a fixed wait, so the row is waited for by what it shows, not by time.
- */
-async function openFromProjects(page: Page, name: string): Promise<void> {
-  const row = page.getByRole('listitem').filter({ hasText: name });
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await row.getByRole('button', { name: 'Open', exact: true }).click();
-}
-
 /** Opens the project from the projects screen and returns its offer of the kept words, once it shows. */
 async function offerOf(page: Page, name: string): Promise<Locator> {
-  await openFromProjects(page, name);
+  await openProjectRow(page, name);
   const offer = page.getByTestId('unsent-words');
   await expect(offer).toContainText('Kept from a stopped tab', { timeout: 20_000 });
   return offer;
@@ -65,26 +55,12 @@ async function expectSceneText(page: Page, title: string, words: string): Promis
   await expect(page.getByRole('textbox', { name: 'Document text' })).toContainText(words);
 }
 
-/** A page of the same browser context: it shares the browser's storage with the first, as a second tab does. */
-async function secondTab(page: Page): Promise<Page> {
-  const other = await page.context().newPage();
-  await other.goto('/');
-  return other;
-}
-
 /** The copy this browser holds for a project, read from the browser's storage, or `null` when it holds none. */
 async function keptCopy(page: Page, projectId: string): Promise<string | null> {
   return page.evaluate((pid) => {
     const storage = (globalThis as unknown as { localStorage: { getItem(key: string): string | null } }).localStorage;
     return storage.getItem(`caotang.unsent.${pid}`);
   }, projectId);
-}
-
-/** Another writer stores newer text for the scene at the revision the stopped tab holds, as a second writer's own write would. */
-async function storeNewerText(other: Page, projectId: string, sceneId: string): Promise<void> {
-  const row = await idbGet<{ projectId: string; id: string; body: string; revision: number }>(other, 'caotang', 'documents', [projectId, sceneId]);
-  if (row === undefined) throw new Error('the scene is not stored');
-  await idbPut(other, 'caotang', 'documents', { ...row, body: 'Written in another tab.\n', revision: row.revision + 1 });
 }
 
 /**

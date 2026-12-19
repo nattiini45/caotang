@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { smallTargets } from './a11y-support.js';
+import { sidewaysOverflow, smallTargets } from './a11y-support.js';
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint, type FakeReply } from './endpoint.js';
 import { storageKept } from './modern-support.js';
 import { markEditsForReview } from './modern-walk.js';
@@ -60,11 +60,6 @@ async function writtenScene(page: Page, title: string, text: string): Promise<vo
   await page.getByRole('textbox', { name: 'Document text' }).tap();
   await page.keyboard.type(text);
   await waitForSaved(page);
-}
-
-/** Whether the page scrolls sideways: its scroll width is more than the width it is shown in. */
-async function sidewaysOverflow(page: Page): Promise<number> {
-  return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 }
 
 test.describe('the shell at 375 and 768 px', () => {

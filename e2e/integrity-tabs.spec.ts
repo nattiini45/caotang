@@ -9,10 +9,13 @@ import {
   downloadOf,
   FOLDER_ACCESS_ONLY,
   idbGet,
-  idbPut,
   idOf,
+  leaveProject,
+  openProjectRow,
   projectIdOf,
   projectWithScene,
+  secondTab,
+  storeNewerText,
   waitForSaved,
 } from './support.js';
 
@@ -21,13 +24,6 @@ import {
  * tabs do. A second tab cannot open a project the first has open, and a tab whose text the store refuses stops and keeps its words,
  * without writing over the newer text. A stopped tab keeps its words in this browser (unsent-copy.ts), and a reload is asked for twice.
  */
-
-/** A page of the same browser context: it shares the browser's storage with the first, as a second tab does. */
-async function secondTab(page: Page): Promise<Page> {
-  const other = await page.context().newPage();
-  await other.goto('/');
-  return other;
-}
 
 interface DocumentRow {
   readonly projectId: string;
@@ -41,15 +37,6 @@ async function storedDocument(other: Page, projectId: string | null, sceneId: st
   const row = await idbGet<DocumentRow>(other, 'caotang', 'documents', [projectId ?? '', sceneId]);
   if (row === undefined) throw new Error(`the store holds no document ${sceneId}`);
   return row;
-}
-
-/**
- * Another writer stores newer text for the scene, at the revision the stale tab holds: the store's own write, as a second writer
- * would make it.
- */
-async function storeNewerText(other: Page, projectId: string | null, sceneId: string): Promise<void> {
-  const row = await storedDocument(other, projectId, sceneId);
-  await idbPut(other, 'caotang', 'documents', { ...row, body: 'Written in another tab.\n', revision: row.revision + 1 });
 }
 
 /** Types `text` at the end of the open scene. */
@@ -70,17 +57,6 @@ async function showModalWithInput(page: Page, id: string, value: string): Promis
     document.body.append(dialog);
     dialog.showModal();
   }, [id, value] as const);
-}
-
-/** Leaves the open project for the projects screen. */
-async function toProjects(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Projects', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
-}
-
-/** Presses Open on the project row naming `name`. */
-async function openFromList(tab: Page, name: string): Promise<void> {
-  await tab.getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: 'Open' }).click();
 }
 
 test('the stopped-tab notice keeps focus above existing and late dialogs without losing their input', async ({ page }) => {
@@ -128,7 +104,7 @@ test('a project another tab has open is refused, the first tab keeps its words, 
   await projectWithScene(page, 'Two Tabs', 'The Landing', 'First tab words.');
 
   const other = await secondTab(page);
-  await openFromList(other, 'Two Tabs');
+  await openProjectRow(other, 'Two Tabs');
   await expect(other.getByRole('alert')).toContainText('This project is open in another tab');
   await expect(other.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
 
@@ -137,8 +113,8 @@ test('a project another tab has open is refused, the first tab keeps its words, 
   await waitForSaved(page);
 
   // Once the first tab leaves the project, the second can open it, with the saved words.
-  await toProjects(page);
-  await openFromList(other, 'Two Tabs');
+  await leaveProject(page);
+  await openProjectRow(other, 'Two Tabs');
   await expect(other.getByRole('heading', { name: 'Two Tabs', level: 1 })).toBeVisible();
   await binderTitle(other, 'The Landing').click();
   await expect(other.getByRole('textbox', { name: 'Document text' })).toHaveText('First tab words.');
@@ -231,7 +207,7 @@ test('a stale tab asks before it reloads, and the question names the words the r
   await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
 
   // The reloaded tab carries on from the text the store holds, which is the other tab's.
-  await openFromList(page, 'Asked Reload');
+  await openProjectRow(page, 'Asked Reload');
   await binderTitle(page, 'The Landing').click();
   await expect(page.getByRole('textbox', { name: 'Document text' })).toContainText('Written in another tab.');
 });
@@ -245,7 +221,7 @@ test('a project open in another tab is not offered for removal, and the list say
   await expect(other.getByRole('dialog')).toHaveCount(0);
 
   // Once the first tab leaves the project, the second can remove it.
-  await toProjects(page);
+  await leaveProject(page);
   await other.getByRole('button', { name: 'Remove Held Here from this browser' }).click();
   await other.getByRole('dialog').getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(other.getByRole('listitem').filter({ hasText: 'Held Here' })).toHaveCount(0);
@@ -255,7 +231,7 @@ test('a project this tab has left is removed from the list at once, and is not r
   await createProject(page, 'Just Left');
   // The list is opened straight from the project. The close of this tab's session is not held open here, so this checks the list's own
   // answer (no report of another tab), not the wait for that close.
-  await toProjects(page);
+  await leaveProject(page);
 
   await page.getByRole('button', { name: 'Remove Just Left from this browser' }).click();
   await expect(page.getByText(/is open in another tab/)).toHaveCount(0);

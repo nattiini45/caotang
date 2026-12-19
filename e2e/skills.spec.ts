@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { expect, test as base, type Locator, type Page } from '@playwright/test';
 
-import { agent } from './agent-page.js';
+import { agent, sendIntent } from './agent-page.js';
 import { answerWith, holdPosts, newFolderChapter, newTypedScene } from './agent-run-support.js';
 import { planThenAnswer, type FakeRequest } from './endpoint.js';
 import { createProject, waitForSaved, loose } from './support.js';
@@ -42,12 +42,6 @@ async function openSkills(page: Page) {
   const panel = page.getByRole('dialog', { name: 'Skills' });
   await expect(panel).toBeVisible();
   return panel;
-}
-
-/** Opens the agent drawer if it is closed and sends `intent`. */
-async function sendIntent(page: Page, intent: string): Promise<void> {
-  await agent(page).open();
-  await agent(page).send(intent);
 }
 
 /** Imports the skill folder at `folder` into the open Skills panel and approves it; `onRead` runs while it is shown for reading. */

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { answerWith } from './agent-run-support.js';
 import { planThenAnswer } from './endpoint.js';
-import { binderRow, binderTitle, bodyByTitle, createProject, firstChapter, newScene, showInkSource, traceNames, waitForSaved } from './support.js';
+import { binderRow, binderTitle, bodyByTitle, createProject, demoButton, firstChapter, newScene, showInkSource, traceNames, waitForSaved } from './support.js';
 
 /**
  * The agent's surfaces for a draft and for a fix (agent-harness §8, coherence.md §6.3, context-assembly §6): a demo draft lands with
@@ -12,11 +12,6 @@ import { binderRow, binderTitle, bodyByTitle, createProject, firstChapter, newSc
  * endpoint, because the demo answers only its three intents.
  */
 
-/** The card's button for one demo, by its label. */
-function demo(page: Page, label: string) {
-  return page.getByRole('button', { name: label, exact: true });
-}
-
 /** The Fix with agent button of the first finding in a group, by the region's name. */
 function fixOf(page: Page, region: string) {
   return page.getByRole('region', { name: region }).locator('article.finding').first().getByRole('button', { name: 'Fix with agent', exact: true });
@@ -25,7 +20,7 @@ function fixOf(page: Page, region: string) {
 test('a demo draft lands with its Apply bar in view above the agent drawer, and the header says the card waits for the writer', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  await demo(page, 'Draft the opening scene').click();
+  await demoButton(page, 'Draft the opening scene').click();
 
   const bar = page.getByTestId('ghost-bar');
   await expect(bar).toBeVisible();
@@ -48,7 +43,7 @@ test('a demo draft lands with its Apply bar in view above the agent drawer, and 
 
 test('an applied draft is named in the writer’s words on the Undo button', async ({ page }) => {
   await page.goto('/');
-  await demo(page, 'Draft the opening scene').click();
+  await demoButton(page, 'Draft the opening scene').click();
   await expect(page.getByTestId('ghost-bar')).toBeVisible();
   await page.getByTestId('ghost-bar').getByRole('button', { name: 'Apply', exact: true }).click();
   await expect(page.getByTestId('checkpoint')).toBeVisible();

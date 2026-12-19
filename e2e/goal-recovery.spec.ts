@@ -2,7 +2,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
 
 import { attachShot } from './agent-run-support.js';
-import { createProject, newScene, waitForSaved } from './support.js';
+import { createProject, newScene, reopenProject, waitForSaved } from './support.js';
 
 const INTENT = 'Keep the changed scenes as they are.';
 const RESUME_GOAL = 'g_0000000001';
@@ -74,19 +74,11 @@ async function refuseCompletions(page: Page): Promise<string[]> {
   return requests;
 }
 
-async function reloadAndReopen(page: Page): Promise<void> {
-  await page.reload();
-  const row = page.getByRole('listitem').filter({ hasText: 'Goal Recovery Book' });
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await row.getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible();
-}
-
 test('a goal a reload left interrupted is offered, never resumes by itself, and can be resumed or discarded', async ({ page }, testInfo) => {
   const requests = await refuseCompletions(page);
   await createProject(page, 'Goal Recovery Book');
   await seedInterruptedGoal(page, RESUME_GOAL);
-  await reloadAndReopen(page);
+  await reopenProject(page, 'Goal Recovery Book');
 
   const cards = page.getByTestId('goal-recovery-card');
   const resumeCard = page.locator(`[data-testid="goal-recovery-card"][data-goal-id="${RESUME_GOAL}"]`);
@@ -110,14 +102,14 @@ test('a goal a reload left interrupted is offered, never resumes by itself, and 
   await expect(resumeCard).toContainText('passed:');
   await expect(resumeCard.getByRole('button', { name: 'Resume the goal' })).toHaveCount(0);
   expect(requests).toEqual([]);
-  await reloadAndReopen(page);
+  await reopenProject(page, 'Goal Recovery Book');
   await expect(cards).toHaveCount(1);
   await expect(resumeCard).toHaveAttribute('data-status', 'settled');
   await resumeCard.getByRole('button', { name: 'Discard the goal record' }).click();
   await expect(cards).toHaveCount(0);
 
   await seedInterruptedGoal(page, DISCARD_GOAL);
-  await reloadAndReopen(page);
+  await reopenProject(page, 'Goal Recovery Book');
   await expect(cards).toHaveCount(1);
   await expect(discardCard).toHaveCount(1);
   await expect(discardCard).toHaveAttribute('data-status', 'interrupted');
@@ -126,7 +118,7 @@ test('a goal a reload left interrupted is offered, never resumes by itself, and 
   await discardCard.getByRole('button', { name: 'Discard the goal record' }).focus();
   await page.keyboard.press('Space');
   await expect(discardCard).toHaveCount(0);
-  await reloadAndReopen(page);
+  await reopenProject(page, 'Goal Recovery Book');
   await expect(discardCard).toHaveCount(0);
   await expect(cards).toHaveCount(0);
   expect(requests).toEqual([]);
@@ -136,7 +128,7 @@ test('an unreadable goal is discard-only and stays absent after reload', async (
   const requests = await refuseCompletions(page);
   await createProject(page, 'Goal Recovery Book');
   await seedInterruptedGoal(page, UNREADABLE_GOAL, { costUsd: NaN });
-  await reloadAndReopen(page);
+  await reopenProject(page, 'Goal Recovery Book');
   const cards = page.getByTestId('goal-recovery-card');
   const unreadableCard = page.locator(`[data-testid="goal-recovery-card"][data-goal-id="${UNREADABLE_GOAL}"]`);
   await expect(cards).toHaveCount(1);
@@ -146,7 +138,7 @@ test('an unreadable goal is discard-only and stays absent after reload', async (
   await unreadableCard.getByRole('button', { name: 'Discard the goal record' }).focus();
   await page.keyboard.press('Enter');
   await expect(cards).toHaveCount(0);
-  await reloadAndReopen(page);
+  await reopenProject(page, 'Goal Recovery Book');
   await expect(cards).toHaveCount(0);
   await expect(page.locator('.agent-turn')).toHaveCount(0);
   expect(requests).toEqual([]);
@@ -158,7 +150,7 @@ test('recovery explains unrecorded usage and treats its limits as spent without 
   await newScene(page, 'A scene to finish');
   await waitForSaved(page);
   await seedInterruptedGoal(page, RESUME_GOAL, { unresolved: true });
-  await reloadAndReopen(page);
+  await reopenProject(page, 'Goal Recovery Book');
   const card = page.getByTestId('goal-recovery-card');
   await expect(card).toHaveCount(1);
   await expect(card).toContainText('limits are treated as spent');
@@ -182,7 +174,7 @@ for (const shell of ['classic', 'modern'] as const) {
       await page.addInitScript(() => Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined }));
       await page.evaluate(() => Object.defineProperty(navigator, 'locks', { configurable: true, value: undefined }));
       await seedInterruptedGoal(page, RESUME_GOAL, { status: 'running' });
-      await reloadAndReopen(page);
+      await reopenProject(page, 'Goal Recovery Book');
       if (shell === 'modern') await page.keyboard.press('Control+j');
       const recovery = page.getByTestId('goal-recovery');
       const card = page.getByTestId('goal-recovery-card');
@@ -225,7 +217,7 @@ for (const shell of ['classic', 'modern'] as const) {
       await attachShot(recovery, testInfo, `web-locks-unavailable-${shell}-${theme}.png`, 'Web Locks unavailable');
       await card.getByRole('button', { name: 'Discard the goal record' }).click();
       await expect(card).toHaveCount(0);
-      await reloadAndReopen(page);
+      await reopenProject(page, 'Goal Recovery Book');
       await expect(page.getByTestId('goal-recovery-card')).toHaveCount(0);
     });
   });

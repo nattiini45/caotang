@@ -58,3 +58,12 @@ export function agent(page: Page): AgentPage {
     report: () => page.locator('.agent-report-text'),
   };
 }
+
+/**
+ * Sends `intent` from the agent panel, to the active provider. `open` opens Classic's drawer first, for a new project that starts with
+ * it shut.
+ */
+export async function sendIntent(page: Page, intent: string, opts: { open?: boolean } = {}): Promise<void> {
+  if (opts.open === true) await agent(page).open();
+  await agent(page).send(intent);
+}

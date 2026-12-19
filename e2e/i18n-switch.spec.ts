@@ -1,10 +1,11 @@
 import { createRequire } from 'node:module';
 
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
 import { fakeEndpoint, planThenAnswer, useFakeEndpoint } from './endpoint.js';
+import { documentLanguage, languageRadio, openAppearance } from './i18n-support.js';
 import { cspViolations, watchCsp } from './modern-walk.js';
-import { bodyOf, createProject, idOf, newScene, openSample, openSettings, projectTrace, waitForSaved } from './support.js';
+import { bodyOf, createProject, idOf, newScene, openSample, projectTrace, waitForSaved } from './support.js';
 
 const require = createRequire(import.meta.url);
 
@@ -23,23 +24,6 @@ test.beforeEach(async ({ page }) => {
     window.localStorage.setItem('caotang.pseudo', '1');
   });
 });
-
-/**
- * Settings on Appearance, both by stable ids: the button's words follow the interface language (the Home one is the witness), and after
- * a reload with a saved pseudo preference the section's name is pseudo text.
- */
-function openAppearance(page: Page): ReturnType<typeof openSettings> {
-  return openSettings(page, { via: 'testid', tab: 'appearance' });
-}
-
-function languageRadio(settings: ReturnType<Page['getByTestId']>, value: string) {
-  return settings.locator(`input[name="interface-language"][value="${value}"]`);
-}
-
-/** A root-attribute assertion, so a switch is read from the document the browser exposes. */
-async function documentLanguage(page: Page): Promise<{ lang: string; dir: string }> {
-  return page.evaluate(() => ({ lang: document.documentElement.lang, dir: document.documentElement.dir }));
-}
 
 const WAITING_PLAN = {
   steps: [

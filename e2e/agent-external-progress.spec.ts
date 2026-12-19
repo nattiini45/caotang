@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { agent } from './agent-page.js';
+import { sendIntent } from './agent-page.js';
 import { answerWith } from './agent-run-support.js';
 import type { FakeAnswer, FakeReply } from './endpoint.js';
 import { call, connectStoryBible, loaded, SEARCH_LORE, WRITE_NOTE } from './story-bible-flow.js';
@@ -56,8 +56,6 @@ async function ready(page: Page, slowTool: string): Promise<void> {
   await connectStoryBible(page, FIXTURE_URL);
   await openSample(page, { goto: false });
 }
-
-const sendIntent = (page: Page, intent: string): Promise<void> => agent(page).send(intent);
 
 const cancelledCalls = (page: Page): Promise<number> =>
   page.evaluate(() => (globalThis as unknown as { __caotangMcpFixtureCancelled?: number }).__caotangMcpFixtureCancelled ?? 0);

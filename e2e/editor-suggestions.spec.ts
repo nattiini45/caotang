@@ -118,32 +118,25 @@ test('the turn card keeps or puts back every change of the turn at once', async 
   await expect.poll(async () => (await bodyOf(page, friend)) ?? '').toBe(`${BEFORE}\n`);
 });
 
-test('reloading with changes still marked keeps the agent’s text and says so once', async ({ page }) => {
-  const friend = await openFriendWithText(page);
-  await applyRewrite(page);
-  await expect(page.getByTestId('review-bar')).toContainText('2 suggestions pending review');
-  await waitForSaved(page);
+const RELOAD_CASES = [
+  { title: 'reloading with changes still marked keeps the agent’s text and says so once', reopenMode: undefined, checksMarks: true },
+  { title: 'changes left marked are announced on the next open even when it opens in the replace-the-text mode, so the notice cannot go stale', reopenMode: 'ghost', checksMarks: false },
+] as const;
 
-  await page.reload();
-  await reopenFriend(page);
+for (const row of RELOAD_CASES) {
+  test(row.title, async ({ page }) => {
+    const friend = await openFriendWithText(page);
+    await applyRewrite(page);
+    await expect(page.getByTestId('review-bar')).toContainText('2 suggestions pending review');
+    await waitForSaved(page);
 
-  await expect(page.getByText(/2 suggestions from the last agent turn were kept as written on reload/)).toBeVisible();
-  await expect(page.getByTestId('review-bar')).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Document text' }).locator('ins, del')).toHaveCount(0);
-  expect(await bodyOf(page, friend)).toBe(`${REWRITE}\n`);
-});
+    await page.reload();
+    if (row.reopenMode !== undefined) await markChangesForReview(page, row.reopenMode);
+    await reopenFriend(page);
 
-test('changes left marked are announced on the next open even when it opens in the replace-the-text mode, so the notice cannot go stale', async ({ page }) => {
-  const friend = await openFriendWithText(page);
-  await applyRewrite(page);
-  await expect(page.getByTestId('review-bar')).toContainText('2 suggestions pending review');
-  await waitForSaved(page);
-
-  await page.reload();
-  await markChangesForReview(page, 'ghost');
-  await reopenFriend(page);
-
-  await expect(page.getByText(/2 suggestions from the last agent turn were kept as written on reload/)).toBeVisible();
-  await expect(page.getByTestId('review-bar')).toHaveCount(0);
-  expect(await bodyOf(page, friend)).toBe(`${REWRITE}\n`);
-});
+    await expect(page.getByText(/2 suggestions from the last agent turn were kept as written on reload/)).toBeVisible();
+    await expect(page.getByTestId('review-bar')).toHaveCount(0);
+    if (row.checksMarks) await expect(page.getByRole('textbox', { name: 'Document text' }).locator('ins, del')).toHaveCount(0);
+    expect(await bodyOf(page, friend)).toBe(`${REWRITE}\n`);
+  });
+}

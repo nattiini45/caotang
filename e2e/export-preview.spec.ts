@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 
+import { newFolderChapter as newChapter } from './agent-run-support.js';
 import { compileIn } from './export-support.js';
 import { createProject, newScene, openExport, projectTrace, rejected, traceNames } from './support.js';
 import { expect, test } from './test.js';
@@ -18,13 +19,6 @@ async function manuscript(page: Page): Promise<void> {
   await newScene(page, 'The Call');
   await newScene(page, 'Morning', { text: 'Light, at last.' });
 }
-
-async function newChapter(page: Page, title: string): Promise<void> {
-  await page.getByRole('button', { name: 'New folder' }).click();
-  await page.getByRole('textbox', { name: 'Rename Untitled' }).fill(title);
-  await page.keyboard.press('Enter');
-}
-
 
 const preview = (dialog: Locator): Locator => dialog.getByRole('group', { name: 'Preview' });
 const region = (dialog: Locator): Locator => dialog.getByRole('region', { name: 'What will be compiled' });

@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
-import { agent } from './agent-page.js';
-import { openSample as openSampleWith, openSettings, treeOf } from './support.js';
+import { sendIntent } from './agent-page.js';
+import { openSample as openSampleWith, openSettings, synopsisOf } from './support.js';
 
 /**
  * The permission modes (agent-harness §4) in the agent panel, on the demo provider so no key is needed: Plan only keeps a write it
@@ -12,13 +12,7 @@ import { openSample as openSampleWith, openSettings, treeOf } from './support.js
  */
 
 const openSample = (page: Page): Promise<void> => openSampleWith(page, { report: true });
-const sendIntent = (page: Page, intent: string): Promise<void> => agent(page).send(intent);
-
 const modes = (page: Page) => page.getByRole('group', { name: 'Mode' });
-
-async function synopsisOf(page: Page, title: string): Promise<string> {
-  return (await treeOf(page)).find((row) => row.title === title)?.synopsis ?? '';
-}
 
 test('the mode control is a radio group named by its visible label, Ask is on, and a pick moves the choice', async ({ page }) => {
   await openSample(page);

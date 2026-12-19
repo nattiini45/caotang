@@ -119,13 +119,48 @@ export async function makeUnder(page: Page, under: string, item: string): Promis
   await binderMenu(page, under === 'Manuscript' ? await firstChapter(page) : under, item);
 }
 
-/** Reloads, opens the project from the projects screen (the row naming `name`, when given), and waits for its binder. */
-export async function reopenProject(page: Page, name?: string): Promise<void> {
-  await page.reload();
+/**
+ * Presses Open on the project row naming `name` in the projects list, waiting for the row to load. The list loads after the heading
+ * shows, and under a loaded full-suite run that gap is longer than a fixed wait, so the row is waited for by what it shows, not by time.
+ */
+export async function openProjectRow(page: Page, name?: string, opts: { openLabel?: string } = {}): Promise<void> {
   const row = name === undefined ? page.locator('.project-row') : page.locator('.project-row', { hasText: name });
   await expect(row).toBeVisible({ timeout: 20_000 });
-  await row.getByRole('button', { name: 'Open' }).click();
-  await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible({ timeout: 20_000 });
+  await row.getByRole('button', { name: opts.openLabel ?? 'Open' }).click();
+}
+
+/**
+ * Reloads, opens the project from the projects screen (the row naming `name`, when given), and waits for its shell: the binder tree
+ * of Classic or the bar of Modern, unless `shell` names the one the spec expects.
+ */
+export async function reopenProject(page: Page, name?: string, opts: { shell?: 'classic' | 'modern' | 'either' } = {}): Promise<void> {
+  await page.reload();
+  await openProjectRow(page, name);
+  const shell = opts.shell ?? 'either';
+  if (shell === 'classic') await expect(page.getByRole('tree', { name: 'Binder' })).toBeVisible();
+  else if (shell === 'modern') await expect(page.getByTestId('shell')).toHaveAttribute('data-state', 'modern');
+  else await expect(page.getByRole('tree', { name: 'Binder' }).or(page.getByTestId('modern-binder-bar')).first()).toBeVisible({ timeout: 20_000 });
+}
+
+/** Leaves the open project for the projects screen, the way the Projects button does. */
+export async function leaveProject(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Projects', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Projects in this browser' })).toBeVisible();
+}
+
+/**
+ * Has the browser answer, before any page script runs, whether it keeps this origin's storage: `persisted()` gives `answer`, and so
+ * does `persist()` unless `askable` is false (then a request is the browser's own). Kept, the storage banner stays away; not kept, it
+ * shows.
+ */
+export async function storageKept(page: Page, answer: boolean, askable = true): Promise<void> {
+  await page.addInitScript(({ answer, askable }) => {
+    const storage = (globalThis as unknown as { navigator: { storage?: object } }).navigator.storage;
+    if (storage === undefined) return;
+    const proto = Object.getPrototypeOf(storage) as Record<string, unknown>;
+    proto['persisted'] = async () => answer;
+    if (askable) proto['persist'] = async () => answer;
+  }, { answer, askable });
 }
 
 /**
@@ -369,6 +404,38 @@ export async function waitForSaved(page: Page): Promise<void> {
 
 export async function waitForShell(page: Page, shell: 'classic' | 'modern'): Promise<void> {
   await expect(page.getByTestId('shell')).toHaveAttribute('data-state', shell);
+}
+
+/** The Classic shell's Inspector panel. */
+export function inspector(page: Page): Locator {
+  return page.getByRole('complementary', { name: 'Inspector' });
+}
+
+/** The synopsis of a binder node, as the project holds it now. */
+export async function synopsisOf(page: Page, title: string): Promise<string> {
+  return (await treeOf(page)).find((row) => row.title === title)?.synopsis ?? '';
+}
+
+/** The first-run card's button for one demo, by its label. */
+export function demoButton(page: Page, label: string): Locator {
+  return page.getByRole('button', { name: label, exact: true });
+}
+
+/** A page of the same browser context: it shares the browser's storage with the first, as a second tab does. */
+export async function secondTab(page: Page): Promise<Page> {
+  const other = await page.context().newPage();
+  await other.goto('/');
+  return other;
+}
+
+/**
+ * Another writer stores newer text for the scene at the revision the tab holds: the store's own write, as a second writer
+ * would make it.
+ */
+export async function storeNewerText(other: Page, projectId: string | null, sceneId: string): Promise<void> {
+  const row = await idbGet<{ projectId: string; id: string; body: string; revision: number }>(other, 'caotang', 'documents', [projectId ?? '', sceneId]);
+  if (row === undefined) throw new Error(`the store holds no document ${sceneId}`);
+  await idbPut(other, 'caotang', 'documents', { ...row, body: 'Written in another tab.\n', revision: row.revision + 1 });
 }
 
 /** Show the raw Ink source in a dialogue container whose edit pane defaults to its line editor. */

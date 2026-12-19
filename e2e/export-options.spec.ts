@@ -1,12 +1,12 @@
 import { writeFileSync } from 'node:fs';
 
-import type { Page, TestInfo } from '@playwright/test';
+import type { TestInfo } from '@playwright/test';
 
 import { ZIP_ENGINE } from '../packages/store/src/index.js';
 import { VIDEO_TEMPLATE_IDS } from '../packages/video-prompt-pack/src/index.js';
 
-import { compileIn, failOnDuplicateKeys, manuscriptWithScene } from './export-support.js';
-import { binderRow, createProject, downloadOf, openExport } from './support.js';
+import { compileIn, exportedBundle, failOnDuplicateKeys, manuscriptWithScene } from './export-support.js';
+import { binderRow, createProject, openExport } from './support.js';
 import { expect, test } from './test.js';
 
 // React warns in the console when two siblings share a key. Every test here fails on that warning.
@@ -82,12 +82,6 @@ test('a single item compiles with the recipe’s title page, as the whole manusc
   expect(text, 'the title page names the project').toContain('Part Book');
   expect(text).toContain('The boat came in with the tide.');
 });
-
-/** The app's own bundle of the open project, as bytes. */
-async function exportedBundle(page: Page): Promise<Uint8Array> {
-  const bundle = await downloadOf(page, () => page.getByRole('button', { name: 'Export bundle', exact: true }).click());
-  return new Uint8Array(bundle.bytes);
-}
 
 /** The bundle as a project that predates recipes holds it: the same bundle with the manifest's `recipes` key taken out. */
 async function bundleWithoutRecipes(testInfo: TestInfo, bytes: Uint8Array): Promise<string> {

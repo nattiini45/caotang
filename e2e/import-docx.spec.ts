@@ -4,12 +4,10 @@
  * `binder.importTree`. Cancel writes nothing.
  */
 
-import type { Page } from '@playwright/test';
-
-import { cancelThenChooseAgain, previewOf } from './import-flow.js';
-import { chooseFile, expectOneStepImport, expectRefused, scenesOf } from './import-support.js';
-import { bodyOf, createProject } from './support.js';
-import { expect, test } from './test.js';
+import { importOfficeManuscript } from './import-office-support.js';
+import { expectRefused } from './import-support.js';
+import { createProject } from './support.js';
+import { test } from './test.js';
 import { storedZip } from './zip-entries.js';
 
 const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
@@ -40,30 +38,13 @@ const WORD: Record<string, string> = {
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
-const choose = (page: Page): Promise<void> => chooseFile(page, 'Word file', { name: 'manuscript.docx', mimeType: DOCX, buffer: storedZip(WORD) });
-
 test('a Word manuscript opens split at its styles, and Import writes the documents as one step', async ({ page }) => {
-  await createProject(page, 'Word Import');
-  await choose(page);
-
-  const dialog = await previewOf(page, 'manuscript.docx');
-  await expect(dialog.locator('.import-preview-detected')).toContainText('2 chapters');
-  const carried = dialog.getByRole('list', { name: 'What the file carried' });
-  await expect(carried).toContainText('1 insertion was read');
-  await expect(carried).toContainText('1 deletion was read');
-  await expect(carried).toContainText('1 note became a footnote of its scene');
-  await expect(carried).toContainText('1 comment became a scene note');
-  await expect(dialog).toContainText('came at noon');
-
-  // Rejecting the changes re-reads the file in the Worker and swaps the text.
-  await dialog.getByRole('group', { name: 'Rules' }).getByLabel('Tracked changes').selectOption('reject');
-  await expect(dialog).toContainText('left at dawn');
-
-  await cancelThenChooseAgain(page, dialog, () => choose(page));
-  const tree = await expectOneStepImport(page, dialog, { button: 'Import 2 chapters', chapters: ['The Landing', 'Salt'] });
-  const body = await bodyOf(page, scenesOf(tree, 'The Landing')[0]?.id ?? '');
-  expect(body).toContain('The ferry came at noon');
-  expect(body).toContain('[^1]: At noon exactly.');
+  await importOfficeManuscript(page, {
+    project: 'Word Import',
+    label: 'Word file',
+    file: { name: 'manuscript.docx', mimeType: DOCX, buffer: storedZip(WORD) },
+    carried: ['1 comment became a scene note'],
+  });
 });
 
 test('a file that is not a Word document is refused with a plain message', async ({ page }) => {

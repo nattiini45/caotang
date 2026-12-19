@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { smallTargets } from './a11y-support.js';
+import { sidewaysOverflow, smallTargets } from './a11y-support.js';
 import { NO_PIN } from './classic-pin.js';
 import { dismissStorageNotice, storageKept } from './modern-support.js';
 import { newScene, waitForSaved } from './support.js';
@@ -89,11 +89,6 @@ async function settled(element: Locator): Promise<void> {
   await element.evaluate((node) => Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined))));
   // The drawer's slide is a CSS transition, which getAnimations lists too; one more frame for the layout to settle.
   await element.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(null))));
-}
-
-/** Whether the page scrolls sideways. */
-function sidewaysOverflow(page: Page): Promise<number> {
-  return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 }
 
 /** Whether an element sits inside something inert. */

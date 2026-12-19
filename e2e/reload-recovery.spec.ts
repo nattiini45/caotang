@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderTitle, bodyOf, idOf, projectIdOf, projectWithScene, waitForSaved } from './support.js';
+import { binderTitle, bodyOf, idOf, openProjectRow, projectIdOf, projectWithScene, waitForSaved } from './support.js';
 
 /**
  * Typing is not lost to a reload (pending-journal.ts, editor-engine §9). The words typed in the last moment are kept in the browser's
@@ -28,9 +28,7 @@ async function refuseStore(page: Page, on: boolean): Promise<void> {
 }
 
 async function reopen(page: Page, name: string, scene: string): Promise<void> {
-  const row = page.getByRole('listitem').filter({ hasText: name });
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  await row.getByRole('button', { name: 'Open' }).click();
+  await openProjectRow(page, name);
   await binderTitle(page, scene).click();
 }
 

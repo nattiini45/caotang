@@ -1,8 +1,9 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { fitsWidth } from './a11y-support.js';
+import { documentLanguage, languageRadio, openAppearance } from './i18n-support.js';
 import { cspViolations, watchCsp } from './modern-walk.js';
-import { binderRow, binderTitle, createProject, newScene, openSettings, chooseInterfaceLanguage} from './support.js';
+import { binderRow, binderTitle, createProject, newScene, chooseInterfaceLanguage} from './support.js';
 
 /**
  * The German interface as a real-catalogue witness (i18n.md §3.3 "German (I14/L12)", §8.3; D5).
@@ -21,23 +22,9 @@ import { binderRow, binderTitle, createProject, newScene, openSettings, chooseIn
  * without any pseudo flag plus the lazy network fetch asserted below.
  */
 
-/** Opens Settings on the Appearance section; the button and the section are found by their stable ids, not their words. */
-function openAppearance(page: Page): Promise<Locator> {
-  return openSettings(page, { via: 'testid', tab: 'appearance' });
-}
-
-function languageRadio(settings: Locator, value: string): Locator {
-  return settings.locator(`input[name="interface-language"][value="${value}"]`);
-}
-
 /** The picker row that offers the value: its radio, native name, percentage and notices. */
 function languageRow(settings: Locator, value: string): Locator {
   return settings.locator(`[data-testid="interface-language"] label:has(input[name="interface-language"][value="${value}"])`);
-}
-
-/** A root-attribute assertion, so a switch is read from the document the browser exposes. */
-async function documentLanguage(page: Page): Promise<{ lang: string; dir: string }> {
-  return page.evaluate(() => ({ lang: document.documentElement.lang, dir: document.documentElement.dir }));
 }
 
 /** Chooses German in the picker and waits for `<html lang dir>`, the way i18n-switch.spec.ts does. */

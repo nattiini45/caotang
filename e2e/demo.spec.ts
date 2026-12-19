@@ -4,6 +4,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
 
+import { nameIt, newFolderChapter as newChapter } from './agent-run-support.js';
 import { binderTitle, bodyOf, card, compile, createProject, idOf, loose, trace, waitForSaved } from './support.js';
 import { textEntry, zipEntries } from './zip-entries.js';
 
@@ -19,21 +20,6 @@ import { textEntry, zipEntries } from './zip-entries.js';
 
 /** The opening of the prose the demo provider drafts into "The Friend" (the mock's fixed answer). */
 const DRAFT_OPENING = 'The ferry came in on the evening tide, low in the water and slow to answer the rope.';
-
-/** Rename the row or card that is in rename mode, as the writer does: the field is named for the placeholder it was given. */
-async function nameIt(page: Page, title: string): Promise<void> {
-  const field = page.getByRole('textbox', { name: 'Rename Untitled' });
-  await expect(field).toBeFocused();
-  await field.fill(title);
-  await page.keyboard.press('Enter');
-}
-
-/** A chapter, from the binder's own New folder button. With no part selected, a new folder goes beside the selected chapter, into the manuscript. */
-async function newChapter(page: Page, title: string): Promise<void> {
-  await page.getByRole('button', { name: 'New folder' }).click();
-  await nameIt(page, title);
-  await expect(binderTitle(page, title)).toBeVisible();
-}
 
 /**
  * A scene in the selected chapter, from the binder's New document button. It opens in the editor, so its text is typed there
@@ -163,19 +149,17 @@ async function chapterOfThreeScenes(page: Page): Promise<void> {
 
 // The open agent drawer takes at most 30% of the centre column (styles.css `.agent.is-open`), so the corkboard's second row stays
 // reachable: the panel-closed drag is the control, and the panel-open drag the case it guards.
-test('the third card drags with the agent panel closed', async ({ page }) => {
-  await chapterOfThreeScenes(page);
-  await card(page, 'Gamma').locator('.card-grip').dragTo(card(page, 'Alpha'), { targetPosition: { x: 4, y: 40 } });
-  await expect(page.locator('.cards .card-title')).toHaveText(['Gamma', 'Alpha', 'Beta']);
-});
-
-test('the third card drags with the agent panel open', async ({ page }) => {
-  await chapterOfThreeScenes(page);
-  await page.getByRole('button', { name: 'Agent', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Hide the agent' })).toBeVisible();
-  await card(page, 'Gamma').locator('.card-grip').dragTo(card(page, 'Alpha'), { targetPosition: { x: 4, y: 40 } });
-  await expect(page.locator('.cards .card-title')).toHaveText(['Gamma', 'Alpha', 'Beta']);
-});
+for (const panel of ['closed', 'open'] as const) {
+  test(`the third card drags with the agent panel ${panel}`, async ({ page }) => {
+    await chapterOfThreeScenes(page);
+    if (panel === 'open') {
+      await page.getByRole('button', { name: 'Agent', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Hide the agent' })).toBeVisible();
+    }
+    await card(page, 'Gamma').locator('.card-grip').dragTo(card(page, 'Alpha'), { targetPosition: { x: 4, y: 40 } });
+    await expect(page.locator('.cards .card-title')).toHaveText(['Gamma', 'Alpha', 'Beta']);
+  });
+}
 
 /** One paragraph of a WordprocessingML part: its style, if it names one, and the text its runs carry. */
 interface Paragraph {

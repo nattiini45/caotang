@@ -54,21 +54,21 @@ test('a value outside its range is refused in words, and nothing is saved', asyn
   await expect(settings.getByRole('alert')).toContainText('Model calls per turn is a whole number from 1 to 100');
 });
 
-test('a turn that reaches the model-call limit stops on a card that says so, and writes nothing', async ({ page }) => {
-  await limitedTurn(page, 'Model calls per turn', '1');
+const LIMIT_CASES = [
+  { title: 'a turn that reaches the model-call limit stops on a card that says so, and writes nothing', label: 'Model calls per turn', name: 'Needs your input', texts: ['made 1 model calls'], writesNothing: true },
+  { title: 'a cost limit on a profile with no prices stops the turn before any request, in the words of the limit', label: 'Cost per turn, in dollars', name: 'The run reached a limit', texts: ['This run has a cost limit, and the profile', 'has no prices, so its cost cannot be counted'], writesNothing: false },
+] as const;
 
-  const limit = page.getByRole('complementary', { name: 'Needs your input' }).last();
-  await expect(limit).toBeVisible();
-  await expect(limit).toContainText('made 1 model calls');
-  await expect(page.getByTestId('plan-card')).toHaveCount(0);
-  expect((await treeOf(page)).find((row) => row.title === 'The Storm')?.synopsis ?? '').toBe('');
-});
+for (const row of LIMIT_CASES) {
+  test(row.title, async ({ page }) => {
+    await limitedTurn(page, row.label, '1');
 
-test('a cost limit on a profile with no prices stops the turn before any request, in the words of the limit', async ({ page }) => {
-  await limitedTurn(page, 'Cost per turn, in dollars', '1');
-
-  const limit = page.getByRole('complementary', { name: 'The run reached a limit' }).last();
-  await expect(limit).toBeVisible();
-  await expect(limit).toContainText('This run has a cost limit, and the profile');
-  await expect(limit).toContainText('has no prices, so its cost cannot be counted');
-});
+    const limit = page.getByRole('complementary', { name: row.name }).last();
+    await expect(limit).toBeVisible();
+    for (const text of row.texts) await expect(limit).toContainText(text);
+    if (row.writesNothing) {
+      await expect(page.getByTestId('plan-card')).toHaveCount(0);
+      expect((await treeOf(page)).find((node) => node.title === 'The Storm')?.synopsis ?? '').toBe('');
+    }
+  });
+}

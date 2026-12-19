@@ -11,14 +11,15 @@ import { binderTitle, openSample, waitForSaved } from './support.js';
  * answered, and the readers of what a turn wrote. Not a spec file: it is imported.
  */
 
-async function nameIt(page: Page, title: string): Promise<void> {
+/** Rename the row or card that is in rename mode, as the writer does: the field is named for the placeholder it was given. */
+export async function nameIt(page: Page, title: string): Promise<void> {
   const field = page.getByRole('textbox', { name: 'Rename Untitled' });
   await expect(field).toBeFocused();
   await field.fill(title);
   await page.keyboard.press('Enter');
 }
 
-/** A chapter, from the binder's own New folder button. */
+/** A chapter, from the binder's own New folder button. With no part selected, a new folder goes beside the selected chapter, into the manuscript. */
 export async function newFolderChapter(page: Page, title: string): Promise<void> {
   await page.getByRole('button', { name: 'New folder' }).click();
   await nameIt(page, title);
@@ -97,6 +98,15 @@ export async function recordedSample(page: Page, reply: FakeReply): Promise<Fake
   await expect(page.getByTestId('agent-panel')).toHaveAttribute('data-state', 'idle');
   seen.length = 0;
   return seen;
+}
+
+/** The text after "Request: " in the request's user messages, up to the line's end. */
+export function requestOf(user: string): string {
+  const at = user.indexOf('Request: ');
+  if (at === -1) return '';
+  const rest = user.slice(at + 'Request: '.length);
+  const end = rest.indexOf('\n');
+  return end === -1 ? rest : rest.slice(0, end);
 }
 
 /** A plain answer of `text` on the request's own wire: a native reply when it declares tools, else the JSON envelope. */

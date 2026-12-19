@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test';
 import { test } from './test.js';
 
-import { agent } from './agent-page.js';
+import { sendIntent } from './agent-page.js';
 import { sampleWith } from './agent-run-support.js';
 import { planThenAnswer, type FakeReply } from './endpoint.js';
 import { chooseInterfaceLanguage, openSettings, waitForShell } from './support.js';
@@ -26,8 +26,6 @@ const reply: FakeReply = (request) => {
   const plan = sent(THIRD) ? LONG_PLAN : { steps: [sent(SECOND) ? markStep('The Storm', 'final') : markStep('The Landing', 'draft')] };
   return planThenAnswer(plan, 'Marked.')(request);
 };
-
-const sendIntent = (page: Page, intent: string): Promise<void> => agent(page).send(intent);
 
 test.beforeEach(async ({ page }) => {
   await sampleWith(page, reply);

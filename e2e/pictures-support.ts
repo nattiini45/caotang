@@ -141,15 +141,7 @@ export async function choosePictures(page: Page, files: readonly { name: string;
  * Has the browser answer whether it keeps this site's storage, before any page script runs: `persisted()` gives `answer`, and so does
  * `persist()` unless `askable` is false (then a request is the browser's own).
  */
-export async function storageKept(page: Page, answer: boolean, askable = true): Promise<void> {
-  await page.addInitScript(({ answer, askable }) => {
-    const storage = (globalThis as unknown as { navigator: { storage?: object } }).navigator.storage;
-    if (storage === undefined) return;
-    const proto = Object.getPrototypeOf(storage) as Record<string, unknown>;
-    proto['persisted'] = async () => answer;
-    if (askable) proto['persist'] = async () => answer;
-  }, { answer, askable });
-}
+export { storageKept } from './support.js';
 
 /** Empties one store of an app database, as a fresh browser or a cleared site-data store would hold it. */
 export async function clearStore(page: Page, db: AppDatabase, store: string): Promise<void> {

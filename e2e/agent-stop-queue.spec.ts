@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { holdPosts, plainAnswer, recordedSample } from './agent-run-support.js';
+import { holdPosts, plainAnswer, recordedSample, requestOf } from './agent-run-support.js';
 import { planThenAnswer, type FakeReply } from './endpoint.js';
 import { composeAndConfirm, dragVisibleElement } from './support.js';
 
@@ -8,15 +8,6 @@ import { composeAndConfirm, dragVisibleElement } from './support.js';
  * Stop, steer and the queue in the agent panel (agent-harness §8, "Stop and steer"). The model is a fake endpoint (endpoint.ts), and
  * a turn is held in flight by a route the test opens when it wants the turn to go on, so the panel is driven while a turn runs.
  */
-
-/** The text after "Request: " in the request's user messages, up to the line's end. */
-function requestOf(user: string): string {
-  const at = user.indexOf('Request: ');
-  if (at === -1) return '';
-  const rest = user.slice(at + 'Request: '.length);
-  const end = rest.indexOf('\n');
-  return end === -1 ? rest : rest.slice(0, end);
-}
 
 /** Answers every planner request with "Answered: <the request>", so each turn's text names the message it ran. */
 const echo: FakeReply = (request) => {

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { binderRow, binderTitle, card, countOf, createProject, freezeClock, loose, projectTrace, projectWithScene, trace } from './support.js';
+import { binderRow, binderTitle, card, countOf, createProject, freezeClock, inspector, loose, projectTrace, projectWithScene, trace } from './support.js';
 
 /**
  * ui-modules §4: the inspector edits the selected node. Synopsis and notes are debounced at
@@ -12,10 +12,6 @@ async function selectedScene(page: Page): Promise<void> {
   await projectWithScene(page, 'Inspector Book');
   await expect(binderRow(page, 'The Landing')).toBeVisible();
   await binderTitle(page, 'The Landing').click();
-}
-
-function inspector(page: Page) {
-  return page.getByRole('complementary', { name: 'Inspector' });
 }
 
 /** Expects `command` to be logged only once the frozen clock passes the 800 ms pause, not a millisecond before. */
