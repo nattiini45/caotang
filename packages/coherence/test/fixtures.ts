@@ -12,6 +12,7 @@ import {
   type CodexEntry,
   type ProjectState,
 } from '@caotang/store';
+import { codexEntry } from '@caotang/store/testing';
 import { expect } from 'vitest';
 
 import {
@@ -88,23 +89,7 @@ export function buildState(options: {
 }
 
 export function entry(id: string, name: string, extra: Partial<CodexEntry> = {}): CodexEntry {
-  return {
-    id,
-    name,
-    aliases: [],
-    type: 'character',
-    description: `${name}, described.`,
-    includePolicy: 'detected',
-    caseSensitive: false,
-    exclude: [],
-    attachments: [],
-    keywords: [],
-    origin: 'manual',
-    sources: [],
-    createdAt: NOW.toISOString(),
-    updatedAt: NOW.toISOString(),
-    ...extra,
-  };
+  return codexEntry({ id, name, description: `${name}, described.`, createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(), ...extra });
 }
 
 function escapeRegExp(text: string): string {
