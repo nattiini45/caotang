@@ -3,19 +3,16 @@
  * target does not would otherwise be hidden and unremovable while it still counts against the 40 an entry may hold, so it keeps a row of
  * its own — removable, never editable — and the Add button counts what the entry really holds.
  */
-import type { ReactNode } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { i18n } from '@lingui/core';
-import { I18nProvider } from '@lingui/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { CODEX_RELATION_MAX } from '@caotang/bus';
 import type { CodexEntry } from '@caotang/store';
 
 import { CodexRelations } from '../src/components/CodexRelations.js';
-import { activateEnglish } from '../src/i18n/runtime.js';
+import { renderMarkup } from './support/dom.js';
+import { setupEnglish } from './support/i18n.js';
 
-beforeEach(() => activateEnglish());
+setupEnglish();
 
 const FENN = 'c_0000000001';
 const MARA = 'c_0000000002';
@@ -38,13 +35,9 @@ function entry(id: string, name: string, over: Partial<CodexEntry> = {}): CodexE
   };
 }
 
-function markup(node: ReactNode): string {
-  return renderToStaticMarkup(<I18nProvider i18n={i18n}>{node}</I18nProvider>);
-}
-
 function panel(relations: unknown[]): string {
   const fenn = entry(FENN, 'Fenn', { relations });
-  return markup(
+  return renderMarkup(
     <CodexRelations entry={fenn} entries={[fenn, entry(MARA, 'Mara')]} onEdit={() => true} onOpen={() => undefined} />,
   );
 }

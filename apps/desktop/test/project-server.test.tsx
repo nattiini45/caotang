@@ -15,7 +15,7 @@ import type { DesktopMcpBridge, McpHostStatus } from '../../desktop-shell/src/mc
 import type {} from '../../desktop-shell/src/folder-contract.cjs';
 import { projectServerConfig, projectServerHoldsFolder, projectServerStatus } from '../src/app/native-mcp.js';
 import { ProjectServerSection } from '../src/components/ProjectServer.js';
-import { setupView } from './support/dom.js';
+import { findButton, setupView } from './support/dom.js';
 import { setupEnglish } from './support/i18n.js';
 
 setupEnglish();
@@ -89,12 +89,6 @@ function testId(id: string): HTMLElement {
   return found;
 }
 
-function button(text: string): HTMLButtonElement {
-  const found = [...view.host.querySelectorAll('button')].find((node) => node.textContent === text);
-  if (found === undefined) throw new Error(`Missing button: ${text}`);
-  return found;
-}
-
 it('copies the JSON block an MCP host reads, with the token as a header', () => {
   const config = JSON.parse(projectServerConfig(RUNNING)) as {
     mcpServers: Record<string, { type: string; url: string; headers: Record<string, string> }>;
@@ -115,11 +109,11 @@ it('follows the server the main process reports, and starts over the folder it w
   expect((testId('mcp-project-url') as HTMLInputElement).value).toBe(RUNNING.url);
   expect((testId('mcp-project-token') as HTMLInputElement).value).toBe(RUNNING.token);
 
-  await act(async () => button('Stop').click());
+  await act(async () => findButton(view.host, 'Stop').click());
   expect(calls).toContain('stop');
   expect(testId('mcp-project-state').textContent).toContain('Stopped');
 
-  await act(async () => button('Start').click());
+  await act(async () => findButton(view.host, 'Start').click());
   // The folder id, never a path, and writes off unless the switch says otherwise.
   expect(calls).toContain('start fld_AAAAAAAAAA false');
   expect(testId('mcp-project-state').textContent).toContain('Running');
@@ -148,11 +142,11 @@ it('shows the server\'s own sentence when a start fails, and offers the start ag
   install(api);
   await render();
 
-  await act(async () => button('Start').click());
+  await act(async () => findButton(view.host, 'Start').click());
   expect(testId('mcp-project-state').textContent).toContain('Not running');
   // A busy folder is the one refusal the page can word itself: it names the other program, not a path or a pid.
   expect(testId('mcp-project-refusal').textContent).toContain('Another program is already using this folder');
-  expect(button('Start')).toBeDefined();
+  expect(findButton(view.host, 'Start')).toBeDefined();
 });
 
 it('says there is nothing to serve until the project is in a folder, and asks the bridge nothing else', async () => {
@@ -160,7 +154,7 @@ it('says there is nothing to serve until the project is in a folder, and asks th
   install(api);
   await render(null);
 
-  expect((button('Start') as HTMLButtonElement).disabled).toBe(true);
+  expect((findButton(view.host, 'Start') as HTMLButtonElement).disabled).toBe(true);
   expect(view.host.textContent).toContain('This project is not in a folder yet. Save it to a folder to serve it.');
   expect(calls).not.toContain('start');
 });

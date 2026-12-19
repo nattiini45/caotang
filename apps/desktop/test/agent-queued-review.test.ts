@@ -7,23 +7,14 @@ import type { ProjectState } from '@caotang/store';
 import { AgentController } from '../src/app/agent.js';
 import { sampleProjectState } from '../src/app/demo.js';
 import type { ProviderService } from '../src/app/providers.js';
-import type { QueuedReviewApproval } from '../src/app/queued-review.js';
 import { TaskStore, type TaskRecord, type TaskReviewReport } from '../src/app/task-store.js';
 import type { PlanOffer, PlanOfferReview, PlanStep } from '@caotang/harness';
 import { mockProviders, setupAgentTeardown, track } from './support/agent.js';
+import { bodyOf, docIdOf, reviewApproval } from './support/coherence.js';
 import { expectOk } from './support/narrow.js';
 import { memoryDb, openSession } from './support/session.js';
 
 setupAgentTeardown();
-
-function bodyOf(user: string): string {
-  const start = user.indexOf('--- BEGIN DOCUMENT ---\n') + '--- BEGIN DOCUMENT ---\n'.length;
-  return user.slice(start, user.indexOf('\n--- END DOCUMENT ---'));
-}
-
-function docIdOf(user: string): string {
-  return /docId: ([A-Za-z0-9]+)\)/.exec(user)?.[1] ?? '';
-}
 
 const reviewScripts: MockScript[] = [
   {
@@ -114,18 +105,7 @@ it('refuses to queue a review in Plan only mode', async () => {
   expect(prepared.ok).toBe(false);
 });
 
-function mixedApproval(state: ProjectState): QueuedReviewApproval {
-  const plan = planReview(state, emptyCoherenceFile(), { scope: { mode: 'full' } });
-  return {
-    plan,
-    route: { profileId: 'p_MOCK000001', model: 'fake', label: 'Mock, fake' },
-    callBound: { extractCalls: plan.estimate.extractCalls, verifyCallsAtMost: plan.estimate.verifyCallsAtMost },
-    scopeDocIds: plan.scopeDocIds,
-    categories: plan.categories,
-    maxFindings: plan.maxFindings,
-    fingerprint: 'fp-mixed',
-  };
-}
+const mixedApproval = (state: ProjectState) => reviewApproval(state, { profileId: 'p_MOCK000001', model: 'fake', label: 'Mock, fake' }, 'fp-mixed');
 
 it('consumes a mixed review plus a deferred read-only plan after a successful foreground read', async () => {
   const report: TaskReviewReport = { runId: 'r_MIXED00001', outcome: 'complete', findingsCount: 1, scopeTitles: [], routeLabel: 'Mock, fake', usage: { modelCalls: 1, promptTokens: 10, completionTokens: 2, source: 'reported' } };

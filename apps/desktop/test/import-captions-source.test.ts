@@ -5,7 +5,6 @@
  * source's own idea of the format.
  */
 import { describe, expect, it } from 'vitest';
-import { COMMAND_REGISTRY } from '@caotang/bus';
 import { parseEpisode } from '@caotang/script';
 import { addDocument, addFolder, MemoryArtifactFs } from '@caotang/store';
 import { createExporter } from '@caotang/exporter';
@@ -13,7 +12,7 @@ import { createExporter } from '@caotang/exporter';
 import { activateCatalogue } from '../src/i18n/runtime.js';
 import { NO_OVERRIDES, initialSettings, type ImportPreviewSource, type PreviewSettings } from '../src/import-preview/model.js';
 import { CAPTIONS_CHIPS, CAPTIONS_OPTIONS, captionsBaseName, captionsPreviewSource, captionsSizeRefusal } from '../src/import-preview/captions-source.js';
-import { commitOf, importProject, setupImportPreview } from './support/import-preview.js';
+import { acceptedCommit, bytesOf, commitOf, importProject, openedSource, settingsWith, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
@@ -33,24 +32,12 @@ const VTT = [
   '',
 ].join('\n');
 
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
-
 /** The captions source over these bytes, loaded. */
 async function loaded(bytes: Uint8Array, fileName = 'episode-12.vtt'): Promise<ImportPreviewSource> {
-  const opened = captionsPreviewSource(fileName, bytes);
-  if (!opened.ok) throw new Error(opened.message);
-  await opened.source.load?.(() => {}, new AbortController().signal);
-  return opened.source;
+  return openedSource(captionsPreviewSource(fileName, bytes));
 }
 
 const open = (text: string, fileName?: string): Promise<ImportPreviewSource> => loaded(bytesOf(text), fileName);
-
-const accepted = (commit: ReturnType<typeof commitOf>): boolean => COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, importProject() as never).ok;
-
-const withSettings = (base: PreviewSettings, chips: Record<string, string> = {}, options: Record<string, boolean> = {}): PreviewSettings => ({
-  chips: { ...base.chips, ...chips },
-  options: { ...base.options, ...options },
-});
 
 describe('the captions preview', () => {
   it('proposes one show folder holding one AV script episode, and the bus accepts the commit', async () => {
@@ -78,7 +65,7 @@ describe('the captions preview', () => {
       ['folder', 'show'],
       ['document', 'av-script'],
     ]);
-    expect(accepted(commit)).toBe(true);
+    expect(acceptedCommit(commit)).toBe(true);
   });
 
   it('names the file after itself when the captions carry no title', async () => {
@@ -95,7 +82,7 @@ describe('the captions preview', () => {
     const base = initialSettings(source.chips(), source.options());
     expect(source.plan(base, NO_OVERRIDES).counts.words).toBe(5);
     expect(source.report().find((list) => list.label === 'What the import does')?.lines.join(' ')).toContain('joined an earlier line');
-    const apart = source.plan(withSettings(base, {}, { [CAPTIONS_OPTIONS.merge]: false }), NO_OVERRIDES);
+    const apart = source.plan(settingsWith(base, {}, { [CAPTIONS_OPTIONS.merge]: false }), NO_OVERRIDES);
     const body = apart.tree[0]!.children![0]!.body!;
     expect(body.split('\n').filter((line) => line.startsWith('Ada: '))).toHaveLength(2);
     expect(source.report().find((list) => list.label === 'What the import does')?.lines.join(' ')).not.toContain('joined an earlier line');
@@ -104,24 +91,24 @@ describe('the captions preview', () => {
   it('the show folder choice leaves a lone episode, which the manuscript puts in a chapter of its own name', async () => {
     const source = await open(VTT);
     const base = initialSettings(source.chips(), source.options());
-    const plan = source.plan(withSettings(base, {}, { [CAPTIONS_OPTIONS.show]: false }), NO_OVERRIDES);
+    const plan = source.plan(settingsWith(base, {}, { [CAPTIONS_OPTIONS.show]: false }), NO_OVERRIDES);
     expect(plan.tree).toHaveLength(1);
     expect(plan.tree[0]?.kind).toBe('av-script');
     expect(plan.counts.parts).toBe(0);
     const commit = commitOf(plan);
     expect(commit.params.nodes.map((node) => node.type)).toEqual(['folder', 'document']);
     expect(commit.params.nodes[0]?.kind).toBeUndefined();
-    expect(accepted(commit)).toBe(true);
+    expect(acceptedCommit(commit)).toBe(true);
   });
 
   it('the gap choice makes one segment or two, and the silence choice changes the runtime', async () => {
     const source = await open(VTT);
     const base = initialSettings(source.chips(), source.options());
     expect(source.plan(base, NO_OVERRIDES).markers).toHaveLength(2);
-    expect(source.plan(withSettings(base, { [CAPTIONS_CHIPS.gap]: '0' }), NO_OVERRIDES).markers).toHaveLength(1);
+    expect(source.plan(settingsWith(base, { [CAPTIONS_CHIPS.gap]: '0' }), NO_OVERRIDES).markers).toHaveLength(1);
     const folded = source.report().find((list) => list.label === 'What the import does')?.lines.join(' ') ?? '';
     expect(folded).toContain('added to the line before it');
-    source.plan(withSettings(base, { [CAPTIONS_CHIPS.silence]: 'leave' }), NO_OVERRIDES);
+    source.plan(settingsWith(base, { [CAPTIONS_CHIPS.silence]: 'leave' }), NO_OVERRIDES);
     const left = source.report().find((list) => list.label === 'What the import does')?.lines.join(' ') ?? '';
     expect(left).toContain('is left out, so the episode is shorter');
     expect(left).not.toContain('added to the line before it');
@@ -192,7 +179,7 @@ describe('the round trip with the exporter’s own WebVTT compile', () => {
 
   it('keeps every speaker, word and duration through the exporter and back, and the second pass is stable', async () => {
     const source = await open(VTT);
-    const settings = withSettings(initialSettings(source.chips(), source.options()), {}, { [CAPTIONS_OPTIONS.merge]: false });
+    const settings = settingsWith(initialSettings(source.chips(), source.options()), {}, { [CAPTIONS_OPTIONS.merge]: false });
     const body = source.plan(settings, NO_OVERRIDES).tree[0]!.children![0]!.body!;
 
     const first = await compileVtt(body);
@@ -232,7 +219,7 @@ describe('a guessed encoding the writer changes', () => {
     const { source, settings, choices } = await openGuessed();
     expect(choices).toContain('utf-16le');
     expect(choices).toContain('windows-1252');
-    const wrong = withSettings(settings, { [CAPTIONS_CHIPS.encoding]: 'windows-1252' });
+    const wrong = settingsWith(settings, { [CAPTIONS_CHIPS.encoding]: 'windows-1252' });
     await expect(source.prepare?.(wrong, new AbortController().signal)).rejects.toThrow(/no timed cue/);
   });
 
@@ -242,13 +229,13 @@ describe('a guessed encoding the writer changes', () => {
     const settings = initialSettings(source.chips(), source.options());
     const lineOf = (): string => source.report?.().find((list) => list.heading === 'Encoding')?.lines[0] ?? '';
     expect(lineOf()).toContain('Windows-1252');
-    const other = withSettings(settings, { [CAPTIONS_CHIPS.encoding]: 'iso-8859-15' });
+    const other = settingsWith(settings, { [CAPTIONS_CHIPS.encoding]: 'iso-8859-15' });
     await source.prepare?.(other, new AbortController().signal);
     source.plan(other, NO_OVERRIDES);
     expect(lineOf()).toContain('ISO-8859-15');
     expect(lineOf()).not.toContain('Windows-1252');
     // Choosing the first encoding again reads it from the cache; the report must follow the choice back.
-    const back = withSettings(settings, { [CAPTIONS_CHIPS.encoding]: 'windows-1252' });
+    const back = settingsWith(settings, { [CAPTIONS_CHIPS.encoding]: 'windows-1252' });
     await source.prepare?.(back, new AbortController().signal);
     source.plan(back, NO_OVERRIDES);
     expect(lineOf()).toContain('Windows-1252');
@@ -263,7 +250,7 @@ describe('a cue that starts and ends at the same time', () => {
       '00:00:01.000 --> 00:00:01.000', '<v Ada>No span.</v>', '',
       '00:00:02.000 --> 00:00:04.000', '<v Ada>Two seconds.</v>', '',
     ].join('\n'));
-    const settings = withSettings(initialSettings(source.chips(), source.options()), {}, { [CAPTIONS_OPTIONS.merge]: false });
+    const settings = settingsWith(initialSettings(source.chips(), source.options()), {}, { [CAPTIONS_OPTIONS.merge]: false });
     source.plan(settings, NO_OVERRIDES);
     const said = source.report().find((list) => list.heading === 'What the import does')?.lines ?? [];
     expect(said.join(' ')).toContain('1 line carry no duration');

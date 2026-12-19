@@ -15,7 +15,7 @@ import {
   type FolderDiffers, type Opened, type OpenOutcome, type PendingEncoding, type PendingRecovery,
 } from '../src/app/lifecycle.js';
 import { deferred } from './support/async.js';
-import { setupView } from './support/dom.js';
+import { findButton, setupView } from './support/dom.js';
 
 vi.mock('../src/app/lifecycle.js', () => ({
   answerFolderDiffers: vi.fn(), completeEncodingReview: vi.fn(), completeRecovery: vi.fn(), createProject: vi.fn(),
@@ -60,11 +60,7 @@ function render(demoOpening = false): Promise<void> {
   return view.render(<Home store={store} services={services} onOpened={onOpened} onRunDemo={onRunDemo} demoOpening={demoOpening} notices={[]} />);
 }
 
-function button(text: string): HTMLButtonElement {
-  const found = [...host.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === text && (candidate.closest('dialog')?.open ?? true));
-  if (!found) throw new Error(`Missing button: ${text}`);
-  return found;
-}
+const button = (text: string): HTMLButtonElement => findButton(view.host, text, { trim: true, openDialogsOnly: true });
 
 function demoButton(): HTMLButtonElement {
   return host.querySelector<HTMLButtonElement>('[aria-label="Demo intents"] button')!;

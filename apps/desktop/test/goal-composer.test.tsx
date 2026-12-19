@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 import type { ProjectSession } from '../src/app/session.js';
 import GoalComposer, { type GoalComposerProps } from '../src/components/GoalComposer.js';
-import { setupView } from './support/dom.js';
+import { findButton, setupView } from './support/dom.js';
 import { setupEnglish } from './support/i18n.js';
 
 let props: GoalComposerProps;
@@ -33,12 +33,6 @@ const view = setupView({ stubs: ['raf', 'layout', 'resizeObserver'] });
 async function render(change: Partial<GoalComposerProps> = {}): Promise<void> {
   props = { ...props, ...change };
   await view.render(<GoalComposer {...props} />);
-}
-
-function button(text: string): HTMLButtonElement {
-  const found = [...view.host.querySelectorAll('button')].find((node) => node.textContent === text);
-  if (found === undefined) throw new Error(`Missing button: ${text}`);
-  return found;
 }
 
 async function change(ref: string, action: string, args: unknown[]): Promise<void> {
@@ -170,10 +164,10 @@ it('refuses a named coherence scope archived while the composer stays open', asy
   await change('Goal intent', 'setValue', ['Resolve the scene findings.']);
   await change('No open coherence findings', 'setChecked', [true]);
   await change('Check scope', 'setValue', ['doc']);
-  expect(button('Start the goal').getAttribute('aria-disabled')).not.toBe('true');
+  expect(findButton(view.host, 'Start the goal').getAttribute('aria-disabled')).not.toBe('true');
   props.session.state.manifest.tree.find((node) => node.id === 'n_HARBOUR001')!.status = 'archived';
   await render();
-  expect(button('Start the goal').getAttribute('aria-disabled')).toBe('true');
+  expect(findButton(view.host, 'Start the goal').getAttribute('aria-disabled')).toBe('true');
   expect(view.host.textContent).toContain('Coherence needs exactly one live document here.');
   await submit();
   expect(props.onStart).not.toHaveBeenCalled();
@@ -182,7 +176,7 @@ it('refuses a named coherence scope archived while the composer stays open', asy
 it('retains an unfinished draft while closed and applies only new prefill ids without execution', async () => {
   await render();
   await change('Goal intent', 'setValue', ['Keep this unfinished intent.']);
-  await act(async () => button('Back to one turn').click());
+  await act(async () => findButton(view.host, 'Back to one turn').click());
   expect(props.onClose).toHaveBeenCalledTimes(1);
   await render({ open: false });
   expect(view.host.textContent).toBe('');
@@ -202,7 +196,7 @@ it('retains an unfinished draft while closed and applies only new prefill ids wi
 it('retains an ineligible requested scope and check instead of silently broadening or dropping it', async () => {
   await render({ coherenceChecks: ['codex.alias-collisions', 'branch.dead-end'], draft: { id: 1, intent: 'Resolve these findings.', scope: { mode: 'changed' }, coherenceChecks: ['codex.alias-collisions', 'branch.dead-end'] } });
   expect(view.host.querySelector<HTMLInputElement>('[name="goal-scope"][value="changed"]')?.checked).toBe(true);
-  expect(button('Start the goal').getAttribute('aria-disabled')).toBe('true');
+  expect(findButton(view.host, 'Start the goal').getAttribute('aria-disabled')).toBe('true');
   expect(view.host.textContent).toContain('Some selected checks require the whole manuscript.');
   await submit();
   expect(props.onStart).not.toHaveBeenCalled();
@@ -223,7 +217,7 @@ it('refuses an off-setting prefill check until the writer explicitly deselects o
 
 it('keeps unavailable Start focusable with a visible reason and never submits it', async () => {
   await render({ unavailable: 'Web Locks are unavailable.' });
-  const start = button('Start the goal');
+  const start = findButton(view.host, 'Start the goal');
   expect(start.disabled).toBe(false);
   expect(start.getAttribute('aria-disabled')).toBe('true');
   expect(document.getElementById(start.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Web Locks are unavailable.');
@@ -237,11 +231,11 @@ it('keeps unavailable Start focusable with a visible reason and never submits it
 it('requires fresh large-scope approval after a check definition changes', async () => {
   for (let n = 0; n < 21; n++) addDocument(props.session.state, { parentId: 'manuscript', id: `n_EXTRA${String(n).padStart(5, '0')}`, title: `Extra ${n}`, body: 'The boat arrived.', now: new Date(0) });
   await render({ draft: { id: 1, intent: 'Resolve findings.', scope: { mode: 'full' }, coherenceChecks: ['codex.alias-collisions'] } });
-  expect(button('Start the goal').getAttribute('aria-disabled')).toBe('true');
+  expect(findButton(view.host, 'Start the goal').getAttribute('aria-disabled')).toBe('true');
   await change('I approve reading this large scope for these checks', 'setChecked', [true]);
-  expect(button('Start the goal').getAttribute('aria-disabled')).not.toBe('true');
+  expect(findButton(view.host, 'Start the goal').getAttribute('aria-disabled')).not.toBe('true');
   await change('Every synopsis is filled', 'setChecked', [true]);
-  expect(button('Start the goal').getAttribute('aria-disabled')).toBe('true');
+  expect(findButton(view.host, 'Start the goal').getAttribute('aria-disabled')).toBe('true');
   await change('I approve reading this large scope for these checks', 'setChecked', [true]);
   await submit();
   expect(props.onStart).toHaveBeenCalledWith(expect.anything(), true);
@@ -251,7 +245,7 @@ it('lets an incomplete large-scope goal explain and focus its missing fields bef
   for (let n = 0; n < 21; n++) addDocument(props.session.state, { parentId: 'manuscript', id: `n_EXTRA${String(n).padStart(5, '0')}`, title: `Extra ${n}`, body: 'The boat arrived.', now: new Date(0) });
   await render();
   await change('No open coherence findings', 'setChecked', [true]);
-  expect(button('Start the goal').getAttribute('aria-disabled')).not.toBe('true');
+  expect(findButton(view.host, 'Start the goal').getAttribute('aria-disabled')).not.toBe('true');
   await submit();
   expect(document.activeElement).toBe(view.host.querySelector('textarea'));
   expect(view.host.querySelector('[role="alert"]')?.textContent).toContain('Say what you want');
@@ -304,14 +298,14 @@ it('keeps a requested missing document visible and refuses coherence instead of 
   await render({ draft: { id: 1, intent: 'Resolve these findings.', scope: { mode: 'doc', docIds: ['n_MISSING001'] }, coherenceChecks: ['codex.alias-collisions'] } });
   expect(view.host.textContent).toContain('n_MISSING001');
   expect(view.host.textContent).toContain('Coherence needs exactly one live document here.');
-  expect(button('Start the goal').getAttribute('aria-disabled')).toBe('true');
+  expect(findButton(view.host, 'Start the goal').getAttribute('aria-disabled')).toBe('true');
   await submit();
   expect(props.onStart).not.toHaveBeenCalled();
-  await act(async () => button('Use the current document').click());
+  await act(async () => findButton(view.host, 'Use the current document').click());
   await submit();
   expect(props.onStart).not.toHaveBeenCalled();
   expect(view.host.textContent).toContain('The write scope has no live binder item.');
-  await act(async () => button('Write only in the current document').click());
+  await act(async () => findButton(view.host, 'Write only in the current document').click());
   await submit();
   expect(props.onStart).toHaveBeenCalledWith(expect.objectContaining({ checks: [{ kind: 'coherence.clean', scope: { mode: 'doc', docIds: ['n_HARBOUR001'] }, checks: ['codex.alias-collisions'] }], writeScope: { mode: 'doc', docIds: ['n_HARBOUR001'] } }), false);
 });

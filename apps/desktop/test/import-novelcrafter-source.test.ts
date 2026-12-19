@@ -5,28 +5,19 @@ import { NO_OVERRIDES, initialSettings } from '../src/import-preview/model.js';
 import { flattenTree } from '../src/import-preview/shape.js';
 import type { ReaderOpen } from '../src/import-preview/reader-protocol.js';
 import { novelcrafterFolderPreviewSource } from '../src/import-preview/novelcrafter-source.js';
-import { setupImportPreview } from './support/import-preview.js';
+import { folderFiles, loadedSource, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 const files = {
   'novel.md': '---\nsynopsis: The crossing begins.\nstatus: Draft\npov: Elena\n---\n# Chapter One\n\nThe ferry came at noon.\n\n* * *\n\nThe letter arrived.\n',
   'characters/Elena/entry.md': '---\nname: Elena\naliases: [El]\ntags: [captain]\nrole: protagonist\n---\nElena is the ferry captain.\n',
   'characters/Elena/metadata.json': '{"relations":[{"name":"Mara","type":"first mate"}],"progressions":[{"arc":"trust"}]}',
   'characters/Elena/notes.md': 'She keeps the ledger.\n',
 };
-const openReq: ReaderOpen = {
-  kind: 'open',
-  reader: 'novelcrafter-folder',
-  files: Object.entries(files).map(([path, text]) => ({ path, size: bytesOf(text).length, bytes: bytesOf(text) })),
-};
+const openReq: ReaderOpen = { kind: 'open', reader: 'novelcrafter-folder', files: folderFiles(files) };
 
-const open = async () => {
-  const source = novelcrafterFolderPreviewSource('export', openReq.files);
-  await source.load?.(() => {}, new AbortController().signal);
-  return source;
-};
+const open = () => loadedSource(novelcrafterFolderPreviewSource('export', openReq.files));
 
 describe('the NovelCrafter preview', () => {
   it('attaches manuscript front matter to the leaf scene and offers status mapping', async () => {
@@ -54,10 +45,9 @@ describe('the NovelCrafter preview', () => {
   });
 
   it('shows a codex-only export without a placeholder manuscript chapter', async () => {
-    const codexOnly = ['characters/Elena/entry.md', 'characters/Elena/metadata.json', 'characters/Elena/notes.md'].flatMap((path) => {
-      const text = files[path as keyof typeof files];
-      return [{ path, size: bytesOf(text).length, bytes: bytesOf(text) }];
-    });
+    const codexOnly = folderFiles(Object.fromEntries(
+      ['characters/Elena/entry.md', 'characters/Elena/metadata.json', 'characters/Elena/notes.md'].map((path) => [path, files[path as keyof typeof files]] as const),
+    ));
     const source = novelcrafterFolderPreviewSource('codex-only', codexOnly);
     await source.load?.(() => {}, new AbortController().signal);
     const settings = initialSettings(source.chips(), source.options());

@@ -3,13 +3,14 @@
  * writer who accepted every default would make, and the project the commit is validated against.
  */
 import { afterEach, beforeEach, vi } from 'vitest';
+import { COMMAND_REGISTRY } from '@caotang/bus';
 import type { ProjectState } from '@caotang/store';
 
 import { pinFormatLocale } from '../../src/i18n/locale.js';
 import { activateEnglish } from '../../src/i18n/runtime.js';
 import { PREVIEW_HELPERS } from '../../src/import-preview/helpers.js';
-import { NO_EDITS, buildCommit, initialSettings, type CommitInput, type CommitPlan, type ImportPreviewSource, type PreviewPlan, type PreviewSettings } from '../../src/import-preview/model.js';
-import type { ReaderOpen, ReaderRead } from '../../src/import-preview/reader-protocol.js';
+import { NO_EDITS, NO_OVERRIDES, buildCommit, initialSettings, type CommitInput, type CommitPlan, type ImportPreviewSource, type PreviewPlan, type PreviewSettings } from '../../src/import-preview/model.js';
+import type { FolderFiles, ReaderOpen, ReaderRead } from '../../src/import-preview/reader-protocol.js';
 import { createReaderSession } from '../../src/import-preview/reader-session.js';
 import { projectFixture } from './project.js';
 
@@ -79,4 +80,53 @@ export const IMPORT_NOW = new Date('2026-11-01T10:00:00Z');
 /** A project the import command's own whole-batch validation can read. */
 export function importProject(): ProjectState {
   return projectFixture({ now: IMPORT_NOW, derivedAt: IMPORT_NOW });
+}
+
+/** The UTF-8 bytes of `text`, for a preview source that reads bytes. */
+export function bytesOf(text: string): Uint8Array {
+  return new TextEncoder().encode(text);
+}
+
+/** Awaits a source's `load` step as the dialog does, and returns the source. */
+export async function loadedSource<T extends ImportPreviewSource>(source: T): Promise<T> {
+  await source.load?.(() => {}, new AbortController().signal);
+  return source;
+}
+
+/** Opens a source that reports its refusal as a result: throws the message, loads the source, and returns it. */
+export async function openedSource<T extends ImportPreviewSource>(
+  opened: { readonly ok: true; readonly source: T } | { readonly ok: false; readonly message: string },
+): Promise<T> {
+  if (!opened.ok) throw new Error(opened.message);
+  return loadedSource(opened.source);
+}
+
+/** The folder readers' file list over a map of path to text: each path, its UTF-8 size and bytes. */
+export function folderFiles(files: Readonly<Record<string, string>>): FolderFiles {
+  return Object.entries(files).map(([path, text]) => {
+    const bytes = bytesOf(text);
+    return { path, size: bytes.length, bytes };
+  });
+}
+
+/** A folder reader's open request over a map of path to text. */
+export function folderOpen(reader: Extract<ReaderOpen, { readonly files: unknown }>['reader'], files: Readonly<Record<string, string>>): ReaderOpen {
+  return { kind: 'open', reader, files: folderFiles(files) };
+}
+
+/** `base` settings with `chips` and `options` laid over its own. */
+export function settingsWith(base: PreviewSettings, chips: Readonly<Record<string, string>> = {}, options: Readonly<Record<string, boolean>> = {}): PreviewSettings {
+  return { chips: { ...base.chips, ...chips }, options: { ...base.options, ...options } };
+}
+
+/** A source's plan under its own default settings, with no edits or overrides. */
+export function planOf(source: ImportPreviewSource): PreviewPlan {
+  return source.plan(initialSettings(source.chips(), source.options()), NO_OVERRIDES);
+}
+
+/** Whether `binder.importTree` accepts `commit` into a fresh import project, after `prepare` edits that project. */
+export function acceptedCommit(commit: ReturnType<typeof commitOf>, prepare?: (state: ProjectState) => void): boolean {
+  const state = importProject();
+  prepare?.(state);
+  return COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, state as never).ok;
 }

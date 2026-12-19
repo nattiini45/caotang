@@ -15,7 +15,7 @@ import type { AppServices } from '../src/app/services.js';
 import { createNativeProject, createProject, listProjects, type Opened } from '../src/app/lifecycle.js';
 import { nativeFoldersAvailable, pickNativeFolder } from '../src/app/native-folders.js';
 import { applyChosenHall } from '../src/halls/hall-chooser-lazy.js';
-import { setupView } from './support/dom.js';
+import { findButton, setupView } from './support/dom.js';
 
 const CHOSEN = { hallId: 'study', starterId: 'thesis' };
 
@@ -48,12 +48,6 @@ const services = {
 const view = setupView({ stubs: ['matchMedia'] });
 let onOpened: ReturnType<typeof vi.fn>;
 
-function button(text: string): HTMLButtonElement {
-  const found = [...view.host.querySelectorAll('button')].find((candidate) => candidate.textContent?.trim() === text);
-  if (!found) throw new Error(`Missing button: ${text}`);
-  return found;
-}
-
 /** Types the project's name into the new-project form and submits it. */
 async function create(name: string): Promise<void> {
   const field = view.host.querySelector<HTMLInputElement>('form.new-project input[type="text"]');
@@ -69,7 +63,7 @@ async function create(name: string): Promise<void> {
 }
 
 async function pickAndCreate(name: string): Promise<void> {
-  await act(async () => button('Pick Study').click());
+  await act(async () => findButton(view.host, 'Pick Study', { trim: true }).click());
   await create(name);
 }
 

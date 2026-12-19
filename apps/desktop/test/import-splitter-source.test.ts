@@ -7,7 +7,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
-import { COMMAND_REGISTRY } from '@caotang/bus';
 import { isolate } from '@caotang/i18n';
 import { splitImport, type ImportDocument, type SplitResult } from '@caotang/import-core';
 import { addFolder } from '@caotang/store';
@@ -39,7 +38,7 @@ import {
   withoutPictures,
 } from '../src/import-preview/splitter-source.js';
 import { TEXT_CHIPS, plainTextPreviewSource, plainTextSizeRefusal } from '../src/import-preview/text-source.js';
-import { chosenPictures, commitOf, importProject, setupImportPreview } from './support/import-preview.js';
+import { acceptedCommit, bytesOf, chosenPictures, commitOf, openedSource, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
@@ -47,7 +46,6 @@ const repo = resolve(__dirname, '../../..');
 const fixture = (path: string): Uint8Array => new Uint8Array(readFileSync(resolve(repo, path)));
 
 const para = (text: string): ImportDocument['blocks'][number] => ({ kind: 'para', text, md: text });
-const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
 const heading = (level: number, text: string): ImportDocument['blocks'][number] => ({ kind: 'heading', level, text, md: `${'#'.repeat(level)} ${text}` });
 
 /** Front matter, three Heading 1 chapters with a "* * *" break, a picture, a degraded table and back matter. */
@@ -76,9 +74,9 @@ function split(doc: ImportDocument, chips: Record<string, string> = {}): SplitRe
 
 /** Whether `binder.importTree` accepts a commit into a project with one chapter folder. */
 function accepted(commit: ReturnType<typeof commitOf>): boolean {
-  const state = importProject();
-  addFolder(state, { id: 'n_CH100000AA', parentId: 'manuscript', title: 'Existing', now: new Date('2026-11-01T10:00:00Z') });
-  return COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, state as never).ok;
+  return acceptedCommit(commit, (state) => {
+    addFolder(state, { id: 'n_CH100000AA', parentId: 'manuscript', title: 'Existing', now: new Date('2026-11-01T10:00:00Z') });
+  });
 }
 
 /** The commit of a source's plan with the pictures its settings bring in. */
@@ -86,10 +84,7 @@ const committed = (plan: PreviewPlan, source: ImportPreviewSource, settings: Pre
 
 /** A plain-text fixture's source, loaded. */
 async function loadedText(name: string, path: string): Promise<ImportPreviewSource> {
-  const opened = plainTextPreviewSource(name, fixture(`packages/import-read/test/fixtures/text/${path}`));
-  if (!opened.ok) throw new Error(opened.message);
-  await opened.source.load?.(() => {}, new AbortController().signal);
-  return opened.source;
+  return openedSource(plainTextPreviewSource(name, fixture(`packages/import-read/test/fixtures/text/${path}`)));
 }
 
 const kankaEntity = (id: number, name: string, extra: Record<string, unknown> = {}): string =>
@@ -381,10 +376,10 @@ describe('the sources', () => {
     const page = (body: string): string =>
       `<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body>${body}</body></html>`;
     const zip = rawZip([
-      { name: 'META-INF/container.xml', data: enc('<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>') },
+      { name: 'META-INF/container.xml', data: bytesOf('<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>') },
       {
         name: 'OEBPS/content.opf',
-        data: enc(
+        data: bytesOf(
           '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>The Lighthouse Keeper</dc:title></metadata>' +
             '<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="tp" href="title.xhtml" media-type="application/xhtml+xml"/><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="ch2.xhtml" media-type="application/xhtml+xml"/></manifest>' +
             '<spine><itemref idref="tp"/><itemref idref="c1"/><itemref idref="c2"/></spine></package>',
@@ -392,16 +387,16 @@ describe('the sources', () => {
       },
       {
         name: 'OEBPS/nav.xhtml',
-        data: enc(
+        data: bytesOf(
           page(
             '<nav epub:type="toc"><ol><li><a href="ch1.xhtml">Chapter One: The Landing</a></li><li><a href="ch2.xhtml">Chapter Two: Salt</a></li></ol></nav>' +
               '<nav epub:type="landmarks"><ol><li><a epub:type="titlepage" href="title.xhtml">Title page</a></li></ol></nav>',
           ),
         ),
       },
-      { name: 'OEBPS/title.xhtml', data: enc(page('<p>The Lighthouse Keeper</p>')) },
-      { name: 'OEBPS/ch1.xhtml', data: enc(page('<h1>The Landing</h1><p>The ferry came at noon.</p>')) },
-      { name: 'OEBPS/ch2.xhtml', data: enc(page('<h1>Salt</h1><p>The letter arrived on a Tuesday.</p>')) },
+      { name: 'OEBPS/title.xhtml', data: bytesOf(page('<p>The Lighthouse Keeper</p>')) },
+      { name: 'OEBPS/ch1.xhtml', data: bytesOf(page('<h1>The Landing</h1><p>The ferry came at noon.</p>')) },
+      { name: 'OEBPS/ch2.xhtml', data: bytesOf(page('<h1>Salt</h1><p>The letter arrived on a Tuesday.</p>')) },
     ]);
     const source = epubPreviewSource('keeper.epub', zip);
     await source.load?.(() => {}, new AbortController().signal);
@@ -433,7 +428,7 @@ describe('the sources', () => {
       '<div class="userstuff module"><p>The letter arrived on a Tuesday.</p></div></div>' +
       '<div id="work_endnotes" class="end notes module"><blockquote class="userstuff"><p>Sequel soon.</p></blockquote></div>' +
       '</div></div></body></html>';
-    const source = ao3PreviewSource('work.html', enc(ao3));
+    const source = ao3PreviewSource('work.html', bytesOf(ao3));
     await source.load?.(() => {}, new AbortController().signal);
     const settings = initialSettings(source.chips(), source.options());
     const plan = source.plan(settings, NO_OVERRIDES);
@@ -455,12 +450,12 @@ describe('the sources', () => {
 
   it('a Kanka export offers its entities as codex rows with pages, keywords and a manual private entry', async () => {
     const zip = rawZip([
-      { name: 'info.json', data: enc(JSON.stringify({ kanka_version: '2.1.4' })) },
-      { name: 'campaign.json', data: enc(JSON.stringify({ name: 'The Ninth House' })) },
-      { name: 'characters/elena_11.json', data: enc(kankaEntity(11, 'Elena', { type: 'Cartographer', entry: '<p>Elena maps the harbour.</p>', entityTags: [{ tag_id: 31 }] })) },
-      { name: 'journals/secret_16.json', data: enc(kankaEntity(16, 'Secret', { is_private: true, entry: '<p>Only the writer sees this.</p>' })) },
-      { name: 'events/flood_17.json', data: enc(JSON.stringify({ id: 17, name: 'The Flood', date: 'Year 1204', entity: { id: 17, name: 'The Flood', entry: '<p>The water came.</p>', reminders: [] } })) },
-      { name: 'tags/slow-burn_31.json', data: enc(kankaEntity(31, 'Slow Burn')) },
+      { name: 'info.json', data: bytesOf(JSON.stringify({ kanka_version: '2.1.4' })) },
+      { name: 'campaign.json', data: bytesOf(JSON.stringify({ name: 'The Ninth House' })) },
+      { name: 'characters/elena_11.json', data: bytesOf(kankaEntity(11, 'Elena', { type: 'Cartographer', entry: '<p>Elena maps the harbour.</p>', entityTags: [{ tag_id: 31 }] })) },
+      { name: 'journals/secret_16.json', data: bytesOf(kankaEntity(16, 'Secret', { is_private: true, entry: '<p>Only the writer sees this.</p>' })) },
+      { name: 'events/flood_17.json', data: bytesOf(JSON.stringify({ id: 17, name: 'The Flood', date: 'Year 1204', entity: { id: 17, name: 'The Flood', entry: '<p>The water came.</p>', reminders: [] } })) },
+      { name: 'tags/slow-burn_31.json', data: bytesOf(kankaEntity(31, 'Slow Burn')) },
     ]);
     const source = kankaPreviewSource('campaign.zip', zip);
     await source.load?.(() => {}, new AbortController().signal);
@@ -495,9 +490,9 @@ describe('the sources', () => {
 
   it('a Kanka campaign with no events or gallery still offers a Campaign index, so the tree is never empty', async () => {
     const zip = rawZip([
-      { name: 'info.json', data: enc(JSON.stringify({ kanka_version: '2.1.4' })) },
-      { name: 'campaign.json', data: enc(JSON.stringify({ name: 'Quiet Quarter' })) },
-      { name: 'characters/elena_11.json', data: enc(kankaEntity(11, 'Elena', { type: 'Cartographer', entry: '<p>A note.</p>' })) },
+      { name: 'info.json', data: bytesOf(JSON.stringify({ kanka_version: '2.1.4' })) },
+      { name: 'campaign.json', data: bytesOf(JSON.stringify({ name: 'Quiet Quarter' })) },
+      { name: 'characters/elena_11.json', data: bytesOf(kankaEntity(11, 'Elena', { type: 'Cartographer', entry: '<p>A note.</p>' })) },
     ]);
     const source = kankaPreviewSource('campaign.zip', zip);
     await source.load?.(() => {}, new AbortController().signal);
@@ -519,7 +514,7 @@ describe('the sources', () => {
         docxPreviewSource('manuscript.docx', rawZip([
           {
             name: 'word/document.xml',
-            data: enc(
+            data: bytesOf(
               `<?xml version="1.0"?><w:document ${W_NS}><w:body>` +
                 '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>The Landing</w:t></w:r></w:p>' +
                 '<w:p><w:r><w:t xml:space="preserve">The ferry </w:t></w:r><w:ins w:id="1"><w:r><w:t>came at noon</w:t></w:r></w:ins><w:del w:id="2"><w:r><w:delText>left at dawn</w:delText></w:r></w:del></w:p>' +
@@ -527,7 +522,7 @@ describe('the sources', () => {
                 '<w:p><w:r><w:t>The letter arrived.</w:t></w:r></w:p></w:body></w:document>',
             ),
           },
-          { name: 'word/styles.xml', data: enc(`<?xml version="1.0"?><w:styles ${W_NS}><w:style w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>`) },
+          { name: 'word/styles.xml', data: bytesOf(`<?xml version="1.0"?><w:styles ${W_NS}><w:style w:styleId="Heading1"><w:name w:val="heading 1"/><w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>`) },
         ])),
       chip: 'docx-tracked',
     },
@@ -537,7 +532,7 @@ describe('the sources', () => {
         odtPreviewSource('manuscript.odt', rawZip([
           {
             name: 'content.xml',
-            data: enc(
+            data: bytesOf(
               `<?xml version="1.0"?><office:document-content ${ODF_NS}><office:body><office:text>` +
                 '<text:h text:outline-level="1">The Landing</text:h>' +
                 ODF_REGIONS +

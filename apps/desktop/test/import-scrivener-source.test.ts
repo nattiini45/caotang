@@ -7,7 +7,7 @@ import { NO_OVERRIDES, initialSettings } from '../src/import-preview/model.js';
 import { flattenTree } from '../src/import-preview/shape.js';
 import type { ReaderOpen } from '../src/import-preview/reader-protocol.js';
 import { scrivenerPreviewSource } from '../src/import-preview/scrivener-source.js';
-import { commitOf, setupImportPreview } from './support/import-preview.js';
+import { commitOf, loadedSource, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
@@ -30,11 +30,7 @@ function fixtureReq(): ReaderOpen {
 }
 
 /** A source over a project, loaded. */
-async function loaded(fileName: string, open: ReaderOpen): Promise<ReturnType<typeof scrivenerPreviewSource>> {
-  const source = scrivenerPreviewSource(fileName, open);
-  await source.load?.(() => {}, new AbortController().signal);
-  return source;
-}
+const loaded = (fileName: string, open: ReaderOpen): Promise<ReturnType<typeof scrivenerPreviewSource>> => loadedSource(scrivenerPreviewSource(fileName, open));
 
 const fixtureSource = (): ReturnType<typeof loaded> => loaded('ScrivenerTesting.scriv', fixtureReq());
 

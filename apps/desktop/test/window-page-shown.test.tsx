@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { PageShown } from '../src/components/page-shown.js';
 import { WindowedDesktop } from '../src/components/shell/windows/window-manager.js';
 import type { ShellRegions } from '../src/components/shell/regions.js';
-import { setupView } from './support/dom.js';
+import { findButton, setupView } from './support/dom.js';
 import { projectFixture } from './support/project.js';
 
 vi.mock('../src/components/shell/modern/page-content.js', () => ({
@@ -35,17 +35,16 @@ afterEach(() => {
 
 const view = setupView({ stubs: ['resizeObserver'] });
 const shown = () => view.host.querySelector('[data-testid="page-probe"]')?.getAttribute('data-shown');
-const button = (name: string) => [...view.host.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name)!;
 
 it('the page counts as shown only while its window is open and not minimised', async () => {
   await view.render(<WindowedDesktop regions={regions} view={'write' as never} notices={null} palette={null} />);
   // The tab strip is a chunk of its own (window-manager.md §5.6), so the page arrives once it has loaded.
   await vi.waitFor(() => expect(shown()).toBe('true'));
-  await act(async () => button('Minimise Harbour').click());
+  await act(async () => findButton(view.host, 'Minimise Harbour', { label: true }).click());
   expect(shown()).toBe('false');
   await act(async () => [...view.host.querySelectorAll('[data-wm-taskbar] button')].find((b) => b.textContent?.includes('Harbour'))!.click());
   expect(shown()).toBe('true');
   // Closing a document window unmounts its editor (window-manager.md §5.3, §5.6): nothing is left mounted to count as shown.
-  await act(async () => button('Close Harbour').click());
+  await act(async () => findButton(view.host, 'Close Harbour', { label: true }).click());
   expect(shown()).toBeUndefined();
 });

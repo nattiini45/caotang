@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { activateCatalogue } from '../src/i18n/runtime.js';
 import { NO_OVERRIDES, initialSettings } from '../src/import-preview/model.js';
 import { inklewriterPreviewSource } from '../src/import-preview/inklewriter-source.js';
-import { setupImportPreview } from './support/import-preview.js';
+import { loadedSource, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
@@ -61,7 +61,7 @@ async function opened(story: unknown, fileName = 'story.json') {
       return { ok: true };
     },
   });
-  await source.load?.(() => {}, new AbortController().signal);
+  await loadedSource(source);
   const settings = initialSettings(source.chips(), source.options());
   const plan = source.plan(settings, NO_OVERRIDES);
   return { source, plan, settings, written };

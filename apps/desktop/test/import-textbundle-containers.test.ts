@@ -4,13 +4,12 @@
  * Writer project's Content Blocks come in in index order. The commit is the one `binder.importTree` the bus accepts.
  */
 import { describe, expect, it } from 'vitest';
-import { COMMAND_REGISTRY } from '@caotang/bus';
 
 import { NO_OVERRIDES, initialSettings, type PreviewSettings } from '../src/import-preview/model.js';
 import { flattenTree } from '../src/import-preview/shape.js';
 import { TEXTBUNDLE_CHIPS, textbundlePreviewSource, textbundleZipPreviewSource } from '../src/import-preview/textbundle-source.js';
 import { textZip } from '../../../packages/import-read/test/zip-fixtures.js';
-import { commitOf, importProject, setupImportPreview } from './support/import-preview.js';
+import { acceptedCommit, commitOf, folderFiles, loadedSource, settingsWith, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
@@ -43,21 +42,11 @@ const MIXED: Record<string, string> = {
   'Group/ZZZ.textbundle/text.md': 'The last note.',
 };
 
-const filesOf = (files: Record<string, string>): { path: string; size: number; bytes: Uint8Array }[] =>
-  Object.entries(files).map(([path, text]) => {
-    const bytes = new TextEncoder().encode(text);
-    return { path, size: bytes.length, bytes };
-  });
-
 async function open(files: Record<string, string>, fileName = 'notes.bear2bk') {
-  const source = textbundlePreviewSource(fileName, filesOf(files));
-  await source.load?.(() => {}, new AbortController().signal);
-  return source;
+  return loadedSource(textbundlePreviewSource(fileName, folderFiles(files)));
 }
 
-const accepted = (commit: ReturnType<typeof commitOf>): boolean => COMMAND_REGISTRY['binder.importTree'].descriptor.validate({ ...commit.params, pictures: [] }, importProject() as never).ok;
-
-const withChip = (base: PreviewSettings, value: string): PreviewSettings => ({ ...base, chips: { ...base.chips, [TEXTBUNDLE_CHIPS.tags]: value } });
+const withChip = (base: PreviewSettings, value: string): PreviewSettings => settingsWith(base, { [TEXTBUNDLE_CHIPS.tags]: value });
 
 describe('a Bear backup in the preview', () => {
   it('proposes every note as a chapter, oldest first, and sends them to Research', async () => {
@@ -74,7 +63,7 @@ describe('a Bear backup in the preview', () => {
     expect(top).toHaveLength(3);
     expect(top.every((node) => node.place === 'research')).toBe(true);
     expect(commit.params.nodes.filter((node) => node.parent !== undefined).every((node) => node.place === undefined)).toBe(true);
-    expect(accepted(commit)).toBe(true);
+    expect(acceptedCommit(commit)).toBe(true);
   });
 
   it('threads the .bear2bk file name into a one-note backup’s classification', async () => {
@@ -135,7 +124,7 @@ describe('a Bear backup in the preview', () => {
     expect(source.fixedDestination?.(folders)).toBeUndefined();
     const commit = commitOf(plan);
     expect(commit.params.nodes.some((node) => node.place === 'research')).toBe(false);
-    expect(accepted(commit)).toBe(true);
+    expect(acceptedCommit(commit)).toBe(true);
   });
 
   it('a tag folder spans the notes it holds', async () => {
@@ -190,7 +179,7 @@ describe('a mixed Fountain and Markdown container in the preview', () => {
     const commit = commitOf(plan);
     expect(commit.params.nodes.filter((node) => node.type === 'document')).toHaveLength(3);
     expect(commit.params.nodes.filter((node) => node.kind === 'screenplay')).toHaveLength(1);
-    expect(accepted(commit)).toBe(true);
+    expect(acceptedCommit(commit)).toBe(true);
   });
 });
 

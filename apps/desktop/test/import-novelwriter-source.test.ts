@@ -6,7 +6,7 @@ import { NO_OVERRIDES, initialSettings } from '../src/import-preview/model.js';
 import { flattenTree } from '../src/import-preview/shape.js';
 import type { ReaderOpen } from '../src/import-preview/reader-protocol.js';
 import { novelWriterLossText, novelWriterPreviewSource } from '../src/import-preview/novelwriter-source.js';
-import { setupImportPreview } from './support/import-preview.js';
+import { folderOpen, loadedSource, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
@@ -27,15 +27,10 @@ const files: Record<string, string> = {
   'content/0000000000006.nwd': '# Location: Harbour\n\n@tag: Harbour\n\nFog.',
   'content/000000000000a.nwd': '# Old\n\n@tag: Old\n\nOld text.',
 };
-const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
-const reqOf = (input: Record<string, string>): ReaderOpen => ({ kind: 'open', reader: 'novelwriter-folder', files: Object.entries(input).map(([path, text]) => ({ path, size: bytesOf(text).length, bytes: bytesOf(text) })) });
+const reqOf = (input: Record<string, string>): ReaderOpen => folderOpen('novelwriter-folder', input);
 const folderReq = reqOf(files);
 
-const open = async (req: ReaderOpen = folderReq) => {
-  const source = novelWriterPreviewSource('sample', req);
-  await source.load?.(() => {}, new AbortController().signal);
-  return source;
-};
+const open = (req: ReaderOpen = folderReq) => loadedSource(novelWriterPreviewSource('sample', req));
 
 describe('novelWriter loss wording', () => {
   it('localises shortcode counts without repeating the count in singular text', () => {

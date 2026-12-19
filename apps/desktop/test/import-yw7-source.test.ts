@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { NO_OVERRIDES, initialSettings, type PreviewNode, type PreviewSettings } from '../src/import-preview/model.js';
 import { flattenTree } from '../src/import-preview/shape.js';
 import { yw7LossText, yw7PreviewSource } from '../src/import-preview/yw7-source.js';
-import { setupImportPreview } from './support/import-preview.js';
+import { bytesOf, loadedSource, settingsWith, setupImportPreview } from './support/import-preview.js';
 
 setupImportPreview();
 
@@ -21,11 +21,7 @@ const PROJECT = `<?xml version="1.0" encoding="utf-8"?>
 <CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes><ScID>1</ScID><ScID>2</ScID></Scenes></CHAPTER></CHAPTERS>
 </YWRITER7>`;
 
-const open = async (fileName = 'dated.yw7', xml = PROJECT) => {
-  const source = yw7PreviewSource(fileName, new TextEncoder().encode(xml));
-  await source.load?.(() => {}, new AbortController().signal);
-  return source;
-};
+const open = (fileName = 'dated.yw7', xml = PROJECT) => loadedSource(yw7PreviewSource(fileName, bytesOf(xml)));
 
 /** A one-chapter project of 35 scenes, "Day 1" to "Day 35", the scene at each index dated by `date`. */
 function datedProject(date: (index: number) => string): string {
@@ -34,8 +30,7 @@ function datedProject(date: (index: number) => string): string {
   return `<?xml version="1.0"?><YWRITER7><SCENES>${scenes}</SCENES><CHAPTERS><CHAPTER><ID>1</ID><Title>Chapter</Title><Scenes>${refs}</Scenes></CHAPTER></CHAPTERS></YWRITER7>`;
 }
 const prepare = async (source: Awaited<ReturnType<typeof open>>, chips: Record<string, string> = {}): Promise<PreviewSettings> => {
-  const initial = initialSettings(source.chips(), source.options());
-  const settings = { chips: { ...initial.chips, ...chips }, options: { ...initial.options } };
+  const settings = settingsWith(initialSettings(source.chips(), source.options()), chips);
   await source.prepare?.(settings, new AbortController().signal);
   return settings;
 };
