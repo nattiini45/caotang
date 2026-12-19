@@ -74,7 +74,7 @@ export function inlineText(element: XmlElement, state: WalkState): InlineRender 
       text += attr(child, 'alt') ?? '';
       continue;
     }
-    const mark = EMPHASIS[tag];
+    const mark = Object.hasOwn(EMPHASIS, tag) ? EMPHASIS[tag] : undefined;
     if (mark !== undefined) {
       const inner = inlineText(child, state);
       md += inner.md.trim() === '' ? '' : `${mark}${inner.md}${mark}`;

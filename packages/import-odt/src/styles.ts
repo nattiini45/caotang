@@ -45,7 +45,7 @@ export function collectStyles(root: XmlElement, into: Map<string, OdtStyle>): vo
     into.set(name, {
       name,
       parent: attr(element, 'parent-style-name') ?? null,
-      align: align === undefined ? null : (ALIGN[align] ?? null),
+      align: align === undefined ? null : (Object.hasOwn(ALIGN, align) ? (ALIGN[align] ?? null) : null),
       bold: weight === undefined ? null : weight === 'bold' || Number(weight) >= 600,
       italic: fontStyle === undefined ? null : fontStyle === 'italic',
       strike: lineThrough === undefined ? null : lineThrough !== 'none',

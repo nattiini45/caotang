@@ -19,7 +19,7 @@ const HTML_ENTITIES: Record<string, number> = {
 /** Make lenient HTML readable as XML: decode HTML entities to numeric references and self-close the void elements. */
 export function normaliseHtml(html: string): string {
   let out = html.replace(/&([a-zA-Z][a-zA-Z0-9]*);/g, (whole, name: string) => {
-    const code = HTML_ENTITIES[name];
+    const code = Object.hasOwn(HTML_ENTITIES, name) ? HTML_ENTITIES[name] : undefined;
     return code === undefined ? whole : `&#${code};`;
   });
   out = out.replace(/<([a-zA-Z][a-zA-Z0-9]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g, (whole, tag: string, attrs: string) => {

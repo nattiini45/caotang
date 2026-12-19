@@ -27,7 +27,7 @@ function paragraphSignals(paragraph: XmlElement, state: WalkState, md: string): 
   if (rPr !== undefined && (kid(rPr, 'ins') !== undefined || kid(rPr, 'del') !== undefined)) state.changes.paragraphMarks += 1;
   const outline = pPr === undefined ? undefined : valOf(pPr, 'outlineLvl');
   const jc = pPr === undefined ? undefined : valOf(pPr, 'jc');
-  const align = jc === undefined ? (style?.align ?? null) : (PARAGRAPH_ALIGN[jc] ?? 'left');
+  const align = jc === undefined ? (style?.align ?? null) : (Object.hasOwn(PARAGRAPH_ALIGN, jc) ? (PARAGRAPH_ALIGN[jc] ?? 'left') : 'left');
   const name = style?.name ?? '';
   const named = HEADING_NAME.exec(name.trim());
   const level = outline !== undefined ? Number(outline) + 1 : (style?.outlineLevel ?? (named === null ? null : Number(named[2])));

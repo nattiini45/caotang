@@ -232,3 +232,37 @@ describe('pictures, metadata and the flat form (#298)', () => {
     expect(read.value.assetData.size).toBe(1);
   });
 });
+
+/** Whether any value in a reader result is a function, which a document name must never turn into. */
+function hasFunction(value: unknown): boolean {
+  if (typeof value === 'function') return true;
+  if (value === null || typeof value !== 'object') return false;
+  return Object.values(value).some(hasFunction);
+}
+
+describe('document names that match Object.prototype members (#298)', () => {
+  const HOSTILE = ['constructor', 'hasOwnProperty', 'valueOf', 'toString', '__proto__'];
+
+  it('ignores an inline element named like a prototype member', async () => {
+    for (const name of HOSTILE) {
+      const body = p(`Before <text:${name}>ignored</text:${name}> after.`);
+      const read = await readOdt(odt(body));
+      expect(read.ok).toBe(true);
+      if (!read.ok) continue;
+      expect(read.value.document.blocks[0]?.kind === 'para' ? read.value.document.blocks[0].text : '').toBe('Before ignored after.');
+      expect(hasFunction(read.value.document.blocks)).toBe(false);
+      expect(hasFunction(read.value.dropped)).toBe(false);
+    }
+  });
+
+  it('leaves a style alignment named like a prototype member unset', async () => {
+    for (const name of HOSTILE) {
+      const styles = `<style:style style:name="Odd" style:family="paragraph"><style:paragraph-properties fo:text-align="${name}"/></style:style>`;
+      const read = await readOdt(odt(p('Aligned', 'Odd'), { styles }));
+      expect(read.ok).toBe(true);
+      if (!read.ok) continue;
+      expect(srcOf(read.value.document.blocks[0])?.['align']).toBeUndefined();
+      expect(hasFunction(read.value.document.blocks)).toBe(false);
+    }
+  });
+});

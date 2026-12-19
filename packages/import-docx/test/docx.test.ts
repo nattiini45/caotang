@@ -501,3 +501,43 @@ describe('refusals and batches (#279)', () => {
     expect(batch.error.kind === 'empty' ? batch.error.message ?? '' : '').toContain('not-word.docx');
   });
 });
+
+/** Whether any value in a reader result is a function, which a document name must never turn into. */
+function hasFunction(value: unknown): boolean {
+  if (typeof value === 'function') return true;
+  if (value === null || typeof value !== 'object') return false;
+  return Object.values(value).some(hasFunction);
+}
+
+describe('document names that match Object.prototype members (#279)', () => {
+  const HOSTILE = ['constructor', 'hasOwnProperty', 'valueOf', 'toString', '__proto__'];
+
+  it('leaves an alignment named like a prototype member left-aligned and a style alignment unset', async () => {
+    for (const name of HOSTILE) {
+      const body = `<w:p><w:pPr><w:jc w:val="${name}"/></w:pPr><w:r><w:t>Aligned</w:t></w:r></w:p>`;
+      const read = await readDocx(docx({ body }));
+      expect(read.ok).toBe(true);
+      if (!read.ok) continue;
+      expect(read.value.document.blocks[0]?.kind === 'para' ? read.value.document.blocks[0].src?.align : undefined).toBe('left');
+      expect(hasFunction(read.value.document.blocks)).toBe(false);
+
+      const styles = `<w:style w:styleId="Odd"><w:name w:val="Odd"/><w:pPr><w:jc w:val="${name}"/></w:pPr></w:style>`;
+      const styled = await readDocx(docx({ styles, body: p('Styled', 'Odd') }));
+      expect(styled.ok).toBe(true);
+      if (!styled.ok) continue;
+      expect(srcOf(styled.value.document.blocks[0])?.['align']).toBeUndefined();
+      expect(hasFunction(styled.value.document.blocks)).toBe(false);
+    }
+  });
+
+  it('ignores a run child named like a prototype member', async () => {
+    for (const name of HOSTILE) {
+      const body = `<w:p><w:r><w:t>Before </w:t><w:${name}>ignored</w:${name}><w:t>after.</w:t></w:r></w:p>`;
+      const read = await readDocx(docx({ body }));
+      expect(read.ok).toBe(true);
+      if (!read.ok) continue;
+      expect(read.value.document.blocks[0]?.kind === 'para' ? read.value.document.blocks[0].text : '').toBe('Before after.');
+      expect(hasFunction(read.value.document.blocks)).toBe(false);
+    }
+  });
+});

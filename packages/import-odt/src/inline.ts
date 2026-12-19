@@ -54,7 +54,7 @@ export function inline(node: XmlNode, state: State, inherited: { bold: boolean; 
     const text = children(node, state, merged);
     return state.suppressed > 0 ? '' : emphasise(text, merged, state.options.underlineAs);
   }
-  const literal = INLINE_TEXT[local];
+  const literal = Object.hasOwn(INLINE_TEXT, local) ? INLINE_TEXT[local] : undefined;
   if (literal !== undefined) return literal(node);
   if (SKIPPED_INLINE.has(local)) return '';
   if (local === 'a') {
