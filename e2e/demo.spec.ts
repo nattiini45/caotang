@@ -4,7 +4,7 @@ import { expect, test, type Page, type TestInfo } from '@playwright/test';
 
 import { DEMO_INTENTS } from '../packages/gateway/src/mock/index.js';
 
-import { newFolderChapter as newChapter } from './agent-run-support.js';
+import { nameIt, newFolderChapter as newChapter } from './agent-run-support.js';
 import { binderTitle, bodyOf, card, compile, createProject, idOf, loose, trace, waitForSaved } from './support.js';
 import { textEntry, zipEntries } from './zip-entries.js';
 
@@ -20,14 +20,6 @@ import { textEntry, zipEntries } from './zip-entries.js';
 
 /** The opening of the prose the demo provider drafts into "The Friend" (the mock's fixed answer). */
 const DRAFT_OPENING = 'The ferry came in on the evening tide, low in the water and slow to answer the rope.';
-
-/** Rename the row or card that is in rename mode, as the writer does: the field is named for the placeholder it was given. */
-async function nameIt(page: Page, title: string): Promise<void> {
-  const field = page.getByRole('textbox', { name: 'Rename Untitled' });
-  await expect(field).toBeFocused();
-  await field.fill(title);
-  await page.keyboard.press('Enter');
-}
 
 /**
  * A scene in the selected chapter, from the binder's New document button. It opens in the editor, so its text is typed there

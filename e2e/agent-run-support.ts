@@ -11,7 +11,8 @@ import { binderTitle, openSample, waitForSaved } from './support.js';
  * answered, and the readers of what a turn wrote. Not a spec file: it is imported.
  */
 
-async function nameIt(page: Page, title: string): Promise<void> {
+/** Rename the row or card that is in rename mode, as the writer does: the field is named for the placeholder it was given. */
+export async function nameIt(page: Page, title: string): Promise<void> {
   const field = page.getByRole('textbox', { name: 'Rename Untitled' });
   await expect(field).toBeFocused();
   await field.fill(title);

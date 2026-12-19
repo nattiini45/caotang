@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
+import { nameIt } from './agent-run-support.js';
 import { card, createProject, idOf, projectTrace, trace, traceNames, waitForSaved } from './support.js';
 
 /**
@@ -7,14 +8,6 @@ import { card, createProject, idOf, projectTrace, trace, traceNames, waitForSave
  * an agent plan would. This one builds a chapter from nothing, adds three cards, and drags
  * the last card to the front. Every project command it causes is asserted, in order.
  */
-
-/** Rename the row or card that is in rename mode: the field is named for the title it held. */
-async function nameIt(page: Page, placeholderTitle: string, name: string): Promise<void> {
-  const field = page.getByRole('textbox', { name: `Rename ${placeholderTitle}` });
-  await expect(field).toBeFocused();
-  await field.fill(name);
-  await page.keyboard.press('Enter');
-}
 
 test('a chapter, three cards and a reorder produce the exact command trace', async ({ page }) => {
   const problems: string[] = [];
@@ -29,17 +22,17 @@ test('a chapter, three cards and a reorder produce the exact command trace', asy
 
   // 1. A chapter, from the binder's own button. It is named at once.
   await page.getByRole('button', { name: 'New folder' }).click();
-  await nameIt(page, 'Untitled', 'Act One');
+  await nameIt(page, 'Act One');
   await expect(page.locator('.row-title', { hasText: /^Act One$/ })).toBeVisible();
 
   // 2. Three cards, from the corkboard, each named as it is created.
   const newCard = page.locator('.corkboard-head').getByRole('button', { name: 'New card' });
   await newCard.click();
-  await nameIt(page, 'Untitled', 'The Landing');
+  await nameIt(page, 'The Landing');
   await newCard.click();
-  await nameIt(page, 'Untitled', 'Second Scene');
+  await nameIt(page, 'Second Scene');
   await newCard.click();
-  await nameIt(page, 'Untitled', 'Third Scene');
+  await nameIt(page, 'Third Scene');
   await expect(page.locator('.cards .card-title')).toHaveText(['The Landing', 'Second Scene', 'Third Scene']);
 
   // 3. Drag the third card to the front: onto the left edge of the first card.

@@ -149,6 +149,21 @@ export async function leaveProject(page: Page): Promise<void> {
 }
 
 /**
+ * Has the browser answer, before any page script runs, whether it keeps this origin's storage: `persisted()` gives `answer`, and so
+ * does `persist()` unless `askable` is false (then a request is the browser's own). Kept, the storage banner stays away; not kept, it
+ * shows.
+ */
+export async function storageKept(page: Page, answer: boolean, askable = true): Promise<void> {
+  await page.addInitScript(({ answer, askable }) => {
+    const storage = (globalThis as unknown as { navigator: { storage?: object } }).navigator.storage;
+    if (storage === undefined) return;
+    const proto = Object.getPrototypeOf(storage) as Record<string, unknown>;
+    proto['persisted'] = async () => answer;
+    if (askable) proto['persist'] = async () => answer;
+  }, { answer, askable });
+}
+
+/**
  * The sample project, opened by the first-run card's read-only demo. `goto` (default true) loads the projects screen first; `report`
  * also waits for the demo's first answer; `ready` replaces the wait for the Binder tree, for a layout that keeps it in a drawer.
  */

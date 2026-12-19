@@ -34,15 +34,7 @@ export async function leaveBinder(page: Page): Promise<void> {
  * The browser's answer, before the app loads, to whether it keeps this origin's storage: kept, the storage banner stays away; not
  * kept, it shows.
  */
-export async function storageKept(page: Page, kept: boolean): Promise<void> {
-  await page.addInitScript((answer: boolean) => {
-    const storage = (globalThis as unknown as { navigator: { storage?: object } }).navigator.storage;
-    if (storage === undefined) return;
-    const proto = Object.getPrototypeOf(storage) as Record<string, unknown>;
-    proto['persisted'] = async () => answer;
-    proto['persist'] = async () => answer;
-  }, kept);
-}
+export { storageKept } from './support.js';
 
 /** Dismisses the storage notice where the browser has not kept the storage (WebKit here), so nothing lies over the title capsule. */
 export async function dismissStorageNotice(page: Page): Promise<void> {
