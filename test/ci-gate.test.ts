@@ -1,23 +1,10 @@
 /** The stable required status must wait for every Node and browser acceptance gate. */
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-
-const root = resolve(__dirname, '..');
-const read = (path: string): string => readFileSync(resolve(root, path), 'utf8').split('\r\n').join('\n');
-
-function jobBlock(workflow: string, id: string): string {
-  const jobsStart = workflow.indexOf('\njobs:\n');
-  if (jobsStart < 0) throw new Error('workflow has no jobs block');
-  const jobs = workflow.slice(jobsStart);
-  const start = new RegExp(`^ {2}${id}:\\s*$`, 'm').exec(jobs);
-  if (!start) throw new Error(`workflow has no top-level ${id} job`);
-  const blockStart = start.index;
-  const next = /^ {2}[A-Za-z0-9_-]+:\s*$/m.exec(jobs.slice(blockStart + start[0].length));
-  const blockEnd = next ? blockStart + start[0].length + next.index : jobs.length;
-  return jobs.slice(blockStart, blockEnd);
-}
+import { repoFile as read, repoRoot as root } from './support/repo.js';
+import { jobBlock } from './support/workflow.js';
 
 /**
  * The suites `CAOTANG_SKIP_WORKER_SUITES` leaves out, each of which runs its cases through a Miniflare Worker runtime: too slow for
@@ -29,6 +16,69 @@ const WORKER_SUITE_FILES = ['account-mode', 'storage', 'server', 'quota', 'accou
 const ci = read('.github/workflows/ci.yml');
 const browsers = read('.github/workflows/e2e-browsers.yml');
 const summaryScript = jobBlock(ci, 'e2e').split('        run: |\n')[1]?.split('\n').map((line) => line.slice(10)).join('\n') ?? '';
+
+type Shard = { files: string[]; filters: string[]; estimatedBrowserSeconds: number };
+
+/** The three measured shard plans the CI tools build: each browser and the number of legs its suite is split into. */
+const SHARD_PLANS = [
+  { browser: 'chromium', shardCount: 3 },
+  { browser: 'firefox', shardCount: 4 },
+  { browser: 'webkit', shardCount: 3 },
+] as const;
+
+/** One browser's measured shard plan, printed by its `--plan` shard tool. */
+function shardPlan(browser: string): { inventory: number; shards: Shard[] } {
+  return JSON.parse(
+    execFileSync(process.execPath, [resolve(root, `tools/ci/${browser}-shards.mjs`), '--plan'], { cwd: root, encoding: 'utf8' }),
+  ) as { inventory: number; shards: Shard[] };
+}
+
+/**
+ * The promises every measured shard plan makes: each filter selects its own shard's files and nothing else, the shards are
+ * balanced by measured browser time rather than test count, the durations file measures real specs, and a tooling fault
+ * falls back to Playwright's own sharding with a warning instead of failing a green suite.
+ */
+function expectMeasuredShardPlan(
+  { browser, shardCount }: (typeof SHARD_PLANS)[number],
+  plan: { shards: Shard[] },
+  universe: string[],
+): string[] {
+  const assigned = plan.shards.flatMap((shard) => shard.files);
+  expect(plan.shards).toHaveLength(shardCount);
+  expect(new Set(assigned).size, 'a spec is assigned to two shards').toBe(assigned.length);
+  for (const shard of plan.shards) {
+    const filters = shard.filters.map((filter) => new RegExp(filter));
+    expect(universe.filter((file) => filters.some((filter) => filter.test(file))).sort()).toEqual([...shard.files].sort());
+    for (const [index, file] of shard.files.entries()) {
+      expect(filters[index]?.test(`${file}-extra`)).toBe(false);
+      expect(filters[index]?.test(file.replaceAll('.', 'X'))).toBe(false);
+    }
+  }
+  const total = plan.shards.reduce((sum, shard) => sum + shard.estimatedBrowserSeconds, 0);
+  expect(total).toBeGreaterThan(0);
+  const even = 1 / shardCount;
+  for (const shard of plan.shards) {
+    expect(shard.estimatedBrowserSeconds / total).toBeGreaterThan(even - 0.045);
+    expect(shard.estimatedBrowserSeconds / total).toBeLessThan(even + 0.005);
+  }
+  const { source, secondsBySpec } = JSON.parse(read(`tools/ci/${browser}-durations.json`)) as {
+    source: string;
+    secondsBySpec: Record<string, number>;
+  };
+  expect(source).toMatch(/^https:\/\/github\.com\//);
+  expect(Object.keys(secondsBySpec).length).toBeGreaterThan(100);
+  for (const [file, seconds] of Object.entries(secondsBySpec)) {
+    expect(existsSync(resolve(root, file)), file).toBe(true);
+    expect(Number.isFinite(seconds) && seconds >= 0, file).toBe(true);
+  }
+  // A tooling fault must not fail a green suite, so no plan runs Playwright's count-based shard without saying so.
+  const tool = read('tools/ci/shard-plan.mjs');
+  expect(tool).toContain('nativeShard(index');
+  expect(tool).toContain('--shard=${index}/${SHARDS}');
+  expect(tool).toContain('catch (error) {');
+  expect(read(`tools/ci/${browser}-shards.mjs`)).toContain('runShardCli({');
+  return assigned;
+}
 
 describe('the required pull-request CI gate', () => {
   it('keeps the stable verify status behind both Node versions and all browser jobs', () => {
@@ -81,42 +131,17 @@ describe('the required pull-request CI gate', () => {
   });
 
   it('assigns every suite spec exactly once and balances browser duration rather than case count', () => {
-    const plan = JSON.parse(execFileSync(process.execPath, [resolve(root, 'tools/ci/chromium-shards.mjs'), '--plan'], {
-      cwd: root, encoding: 'utf8',
-    })) as { shards: { files: string[]; filters: string[]; estimatedBrowserSeconds: number }[] };
+    const chromium = SHARD_PLANS[0];
+    const plan = shardPlan(chromium.browser);
     const inventory = readdirSync(resolve(root, 'e2e'), { recursive: true })
       .map((file) => `e2e/${String(file).replaceAll('\\', '/')}`)
       .filter((file) => file.endsWith('.spec.ts') && !file.startsWith('e2e/visual/')
         && !['e2e/modern-gate.spec.ts', 'e2e/modern-reachability.spec.ts', 'e2e/provider-smoke.spec.ts'].includes(file));
-    expect(plan.shards).toHaveLength(3);
-    const assigned = plan.shards.flatMap((shard) => shard.files);
+    const assigned = expectMeasuredShardPlan(chromium, plan, inventory);
     expect(assigned.sort()).toEqual(inventory.sort());
-    expect(new Set(assigned).size).toBe(assigned.length);
-    const browserSeconds = plan.shards.reduce((total, shard) => total + shard.estimatedBrowserSeconds, 0);
     for (const shard of plan.shards) {
-      const filters = shard.filters.map((filter) => new RegExp(filter));
-      expect(inventory.filter((file) => filters.some((filter) => filter.test(file))).sort()).toEqual(shard.files);
-      for (const [index, file] of shard.files.entries()) {
-        expect(filters[index]?.test(`${file}-extra`)).toBe(false);
-        expect(filters[index]?.test(file.replaceAll('.', 'X'))).toBe(false);
-      }
       expect(shard.files.some((file) => file.startsWith('e2e/unit/'))).toBe(true);
-      expect(shard.estimatedBrowserSeconds / browserSeconds).toBeGreaterThan(1 / 3 - 0.045);
-      expect(shard.estimatedBrowserSeconds / browserSeconds).toBeLessThan(1 / 3 + 0.005);
     }
-    const { source, secondsBySpec } = JSON.parse(read('tools/ci/chromium-durations.json')) as {
-      source: string;
-      secondsBySpec: Record<string, number>;
-    };
-    expect(source).toMatch(/^https:\/\/github\.com\//);
-    for (const [file, seconds] of Object.entries(secondsBySpec)) {
-      expect(existsSync(resolve(root, file)), file).toBe(true);
-      expect(Number.isFinite(seconds) && seconds >= 0, file).toBe(true);
-    }
-    // A tooling fault must not fail a green suite, so no plan runs Playwright's count-based shard without saying so.
-    const tool = read('tools/ci/chromium-shards.mjs');
-    expect(tool).toContain('nativeShard(index');
-    expect(tool).toContain('--shard=${index}/${SHARDS}');
   });
 
   it('merges Chromium reports without consuming or overwriting Firefox/WebKit artifacts', () => {
@@ -189,14 +214,9 @@ describe('the required pull-request CI gate', () => {
  * filters must select exactly the assigned files and nothing else, and the inventory must be the config's — not a second,
  * drifting copy of what the project runs.
  */
-describe.each([
-  { browser: 'firefox', shardCount: 4 },
-  { browser: 'webkit', shardCount: 3 },
-])('the duration-balanced $browser shards', ({ browser, shardCount }) => {
-  type Shard = { files: string[]; filters: string[]; estimatedBrowserSeconds: number };
-  const plan = JSON.parse(
-    execFileSync(process.execPath, [resolve(root, `tools/ci/${browser}-shards.mjs`), '--plan'], { cwd: root, encoding: 'utf8' }),
-  ) as { source: string; inventory: number; shards: Shard[] };
+describe.each(SHARD_PLANS.slice(1))('the duration-balanced $browser shards', (target) => {
+  const { browser, shardCount } = target;
+  const plan = shardPlan(browser);
   const assigned = plan.shards.flatMap((shard) => shard.files);
 
   it(`assigns every ${browser} spec exactly once`, () => {
@@ -218,38 +238,8 @@ describe.each([
     }
   });
 
-  it("selects exactly its own files, so no shard runs another shard's specs", () => {
-    for (const shard of plan.shards) {
-      const filters = shard.filters.map((filter) => new RegExp(filter));
-      expect(assigned.filter((file) => filters.some((filter) => filter.test(file))).sort()).toEqual([...shard.files].sort());
-      for (const [index, file] of shard.files.entries()) {
-        expect(filters[index]?.test(`${file}-extra`)).toBe(false);
-        expect(filters[index]?.test(file.replaceAll('.', 'X'))).toBe(false);
-      }
-    }
-  });
-
-  it('balances measured browser time, not test counts', () => {
-    const total = plan.shards.reduce((sum, shard) => sum + shard.estimatedBrowserSeconds, 0);
-    expect(total).toBeGreaterThan(0);
-    const even = 1 / shardCount;
-    for (const shard of plan.shards) {
-      expect(shard.estimatedBrowserSeconds / total).toBeGreaterThan(even - 0.045);
-      expect(shard.estimatedBrowserSeconds / total).toBeLessThan(even + 0.005);
-    }
-  });
-
-  it('measures every spec it names, and names no spec that is gone', () => {
-    const { source, secondsBySpec } = JSON.parse(read(`tools/ci/${browser}-durations.json`)) as {
-      source: string;
-      secondsBySpec: Record<string, number>;
-    };
-    expect(source).toMatch(/^https:\/\/github\.com\//);
-    expect(Object.keys(secondsBySpec).length).toBeGreaterThan(100);
-    for (const [file, seconds] of Object.entries(secondsBySpec)) {
-      expect(existsSync(resolve(root, file)), file).toBe(true);
-      expect(Number.isFinite(seconds) && seconds >= 0, file).toBe(true);
-    }
+  it('selects its own files, balances measured time, measures real specs and falls back to native sharding', () => {
+    expectMeasuredShardPlan(target, plan, assigned);
   });
 
   it('leaves to Chromium exactly what playwright.config.ts leaves to Chromium', () => {
@@ -261,13 +251,6 @@ describe.each([
       expect(listed, `playwright.config.ts chromiumOnlySpecs must name ${name}`).toContain(name);
       expect(planner, `shard-plan.mjs must name ${name}`).toContain(name);
     }
-  });
-
-  it("falls back to Playwright's own sharding when no plan can be built", () => {
-    const tool = read(`tools/ci/${browser}-shards.mjs`);
-    expect(tool).toContain('nativeShard(index');
-    expect(tool).toContain('--shard=${index}/${SHARDS}');
-    expect(tool).toContain('catch (error) {');
   });
 });
 

@@ -8,10 +8,10 @@ import { ArtifactNotFoundError } from '@caotang/store/artifact-fs';
 import { subscribe } from '@parcel/watcher';
 import type { AsyncSubscription, Event } from '@parcel/watcher';
 import { BrowserWindow, dialog } from 'electron';
-import type { IpcMainInvokeEvent, WebContents } from 'electron';
+import type { WebContents } from 'electron';
 
 import type { FolderReply, NativeFolder, NativeFolderChange, NativeFolderEntry } from './folder-contract.cjs';
-import { fromStudioFrame, handleGuarded, settle } from './ipc-guard.mjs';
+import { settledChannels } from './ipc-guard.mjs';
 import { errorCode, nothing, serialQueue } from './util.mjs';
 
 type FolderError = Extract<FolderReply<never>, { ok: false }>['error'];
@@ -240,10 +240,7 @@ export async function registerFolderIpc(profile: string, entryUrl: string, optio
     [...recent.values(), ...selected.values()].find((item) => item.root === root && item.dev === info.dev && item.ino === info.ino)
     ?? { id: randomUUID(), name: basename(root), root, dev: info.dev, ino: info.ino }
   );
-  const handle = <T,>(name: string, run: (event: IpcMainInvokeEvent, ...args: unknown[]) => T | Promise<T>): void => {
-    const refused: FolderReply<T> = { ok: false, error: 'invalid' };
-    handleGuarded(`folders:${name}`, (event) => fromStudioFrame(event, entryUrl), refused, (event, ...args) => settle(() => run(event, ...args), refusal));
-  };
+  const handle = settledChannels<FolderError>('folders', entryUrl, refusal);
   function granted(id: unknown): Grant {
     const grant = typeof id === 'string' ? lookup(id) : undefined;
     if (!grant) throw new FolderRefusal('missing');

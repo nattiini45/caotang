@@ -13,43 +13,16 @@
  * `--shard=<n>/3` and says so in the log, because a tooling fault must not fail a suite whose tests are fine. A plan that *is* built
  * must cover every Chromium spec exactly once; `planShards` throws otherwise and this falls back rather than run with a hole.
  */
-import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { planShards, root, runPlannedShard } from './shard-plan.mjs';
+import { runShardCli } from './shard-plan.mjs';
 
 const SHARDS = 3;
 const args = ['--reporter=list,blob'];
 
-function planned() {
-  return planShards({
-    browser: 'chromium',
-    shardCount: SHARDS,
-    durations: JSON.parse(readFileSync(new URL('./chromium-durations.json', import.meta.url), 'utf8')),
-  });
-}
-
-function nativeShard(index, reason) {
-  console.warn(`Chromium shard ${index}/${SHARDS}: ${reason}; running Playwright's own --shard=${index}/${SHARDS} instead.`);
-  const result = spawnSync('pnpm', ['exec', 'playwright', 'test', ...args, `--shard=${index}/${SHARDS}`], {
-    cwd: root,
-    stdio: 'inherit',
-  });
-  if (result.error) throw result.error;
-  process.exit(result.status ?? 1);
-}
-
-const selection = process.argv[2];
-
-if (selection === '--plan') {
-  console.log(JSON.stringify(planned(), null, 2));
-} else {
-  const index = Number(selection);
-  if (!Number.isInteger(index) || index < 1 || index > SHARDS) throw new Error(`Use chromium-shards.mjs 1, 2, 3 or --plan.`);
-  let plan;
-  try {
-    plan = planned();
-  } catch (error) {
-    nativeShard(index, `no plan (${error instanceof Error ? error.message : String(error)})`);
-  }
-  runPlannedShard({ plan, index, label: 'Chromium', args });
-}
+runShardCli({
+  browser: 'chromium',
+  label: 'Chromium',
+  shards: SHARDS,
+  args,
+  durations: new URL('./chromium-durations.json', import.meta.url),
+  fileName: 'chromium-shards.mjs',
+});

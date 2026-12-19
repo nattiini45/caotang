@@ -5,9 +5,9 @@
  * The workflow cannot run here, so these tests hold what keeps a key out of reach: no trigger but a manual dispatch, no step
  * that uploads a file, and the secrets on the one step that runs the spec and nowhere else.
  */
-import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
+import { repoFile as read, repoRoot as root } from './support/repo.js';
 import { readFolded } from '../tools/fragments.mjs';
 import { PRESETS } from '../packages/gateway/src/index.js';
 import {
@@ -24,9 +24,6 @@ import {
   smokeKeys,
   summaryNote,
 } from '../e2e/provider-smoke-lib.js';
-
-const root = resolve(__dirname, '..');
-const read = (path: string): string => readFileSync(resolve(root, path), 'utf8').split('\r\n').join('\n');
 
 describe('parsePresetFilter', () => {
   it('means no filter when unset, empty or only separators', () => {

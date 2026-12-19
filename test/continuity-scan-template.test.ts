@@ -3,12 +3,8 @@
  * Caotang's own ci.yml that scans a fixture with the built command. actionlint is not run here; these are the rules the template
  * has to keep, read off its text: least privilege, no secret, no floating command, and a command that is checked before it runs.
  */
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-
-const root = resolve(__dirname, '..');
-const read = (path: string): string => readFileSync(resolve(root, path), 'utf8').split('\r\n').join('\n');
+import { repoFile as read } from './support/repo.js';
 
 const template = read('docs/ci/continuity-scan.yml');
 /** The template without its comment lines, so a rule is checked against what runs and not against the prose about it. */

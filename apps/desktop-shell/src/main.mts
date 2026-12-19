@@ -11,6 +11,7 @@ import { registerFolderIpc } from './folders.mjs';
 import { registerMcpIpc, type McpHost } from './mcp.mjs';
 import { registerOsIpc, type OsIntegration } from './os.mjs';
 import { openKeyVault, registerVaultIpc } from './vault.mjs';
+import { sandboxedWindow } from './window-options.mjs';
 const ORIGIN = 'app://caotang';
 const ENTRY = `${ORIGIN}/`;
 const BUILD = resolve(import.meta.dirname, '../../desktop/dist');
@@ -105,18 +106,7 @@ async function openWindow(): Promise<void> {
   const window = new BrowserWindow({
     width: Math.min(availableWidth, Number.isInteger(state.width) ? Math.max(480, Number(state.width)) : 1280),
     height: Math.min(availableHeight, Number.isInteger(state.height) ? Math.max(360, Number(state.height)) : 850),
-    webPreferences: {
-      preload: join(import.meta.dirname, 'preload.cjs'),
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      webSecurity: true,
-      webviewTag: false,
-      // The window that is closed to the tray is a hidden one, and a hidden renderer's timers are throttled unless this is off.
-      // Scheduled task runs are the page's timers, so the tray would otherwise promise work that never happens
-      // (desktop.md §The tray and scheduled task runs).
-      backgroundThrottling: false,
-    },
+    webPreferences: sandboxedWindow(join(import.meta.dirname, 'preload.cjs')),
   });
   mainWindow = window;
   let trayNoticeSeen = state.trayNoticeSeen === true;
