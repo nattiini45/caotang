@@ -140,7 +140,7 @@ export function renderRuns(element: XmlElement, state: WalkState, inherited: Run
         }
         if (part.type !== 'element') continue;
         const name = part.ns === W ? part.local : '';
-        const simple = name === '' ? undefined : RUN_PARTS[name];
+        const simple = Object.hasOwn(RUN_PARTS, name) ? RUN_PARTS[name] : undefined;
         if (simple !== undefined) {
           const rendered = simple(part);
           text += rendered.md;
@@ -171,7 +171,7 @@ export function renderRuns(element: XmlElement, state: WalkState, inherited: Run
           commentReference(part, state);
           continue;
         }
-        const nested = NESTED_RUNS[name];
+        const nested = Object.hasOwn(NESTED_RUNS, name) ? NESTED_RUNS[name] : undefined;
         if (nested !== undefined) {
           const rendered = nested(part, state, inherited, deleting);
           text += rendered.md;

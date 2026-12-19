@@ -949,7 +949,7 @@ describe('the captions import (#287)', () => {
     const source = read('apps/desktop/src/import-preview/odt-source.ts');
     expect(source).toContain("tracked: 'odt-tracked'");
     const reader = read('packages/import-odt/src/reader.ts');
-    expect(reader).toContain("tracked: options.tracked ?? 'accept'");
+    expect(read('packages/import-odt/src/state.ts')).toContain("tracked: options.tracked ?? 'accept'");
     expect(reader).toContain("root.local !== 'document'");
     expect(read('docs/architecture/import-odt.md')).toContain('## 4. Tracked changes');
     expect(changelog).toContain('**Import OpenDocument.**');

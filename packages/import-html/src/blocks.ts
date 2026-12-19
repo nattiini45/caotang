@@ -44,7 +44,8 @@ const DROPPED_COUNTER: Readonly<Record<string, keyof Pick<HtmlDropped, 'scripts'
  */
 export function countDropped(root: XmlNode, dropped: HtmlDropped): void {
   if (root.type !== 'element') return;
-  const counter = DROPPED_COUNTER[root.local.toLowerCase()];
+  const tag = root.local.toLowerCase();
+  const counter = Object.hasOwn(DROPPED_COUNTER, tag) ? DROPPED_COUNTER[tag] : undefined;
   if (counter !== undefined) dropped[counter] += 1;
   for (const attribute of root.attributes) if (/^on/i.test(attribute.local)) dropped.eventAttrs += 1;
   for (const child of root.children) countDropped(child, dropped);
@@ -107,7 +108,7 @@ function walkNode(node: XmlNode, state: WalkState, inherited: BlockStyle): void 
     return;
   }
 
-  const level = HEADING_TAGS[tag];
+  const level = Object.hasOwn(HEADING_TAGS, tag) ? HEADING_TAGS[tag] : undefined;
   if (level !== undefined) {
     const rendered = inlineText(node, state);
     const text = rendered.text.trim();

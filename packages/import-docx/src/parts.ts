@@ -87,7 +87,7 @@ export function parseStyles(xml: string): Map<string, DocxStyle> {
       name,
       basedOn: valOf(element, 'basedOn') ?? null,
       outlineLevel: outline === undefined ? null : Number(outline) + 1,
-      align: jc === undefined ? null : (ALIGN[jc] ?? null),
+      align: jc === undefined ? null : (Object.hasOwn(ALIGN, jc) ? (ALIGN[jc] ?? null) : null),
       bold: isOn(rPr, 'b'),
       caps: isOn(rPr, 'caps'),
       size: size === undefined ? null : Number(size),
