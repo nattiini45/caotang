@@ -12,13 +12,10 @@ import {
   PICTURE_STORAGE_BUDGET_BYTES,
   UndoRetentionLedger,
   collectRetention,
-  createEmptyManifest,
-  createProjectState,
   idsRetentionRoot,
   pictureStorageReport,
   refusingRetentionRoot,
   writeBodySnapshot,
-  type ProjectState,
 } from '@caotang/store';
 
 import type { AppDb, HistoryRecord } from '../src/app/app-db.js';
@@ -29,12 +26,11 @@ import type { UnsentStorage } from '../src/app/unsent-copy.js';
 import { PictureStorageMeter } from '../src/components/PictureStorageMeter.js';
 import { renderMarkup, words as visibleWords } from './support/dom.js';
 import { setupEnglish } from './support/i18n.js';
+import { assetId as id, stateWithPictures } from './support/pictures.js';
 import { memoryStore } from './support/session.js';
 
-const NOW = new Date('2026-10-09T09:00:00.000Z');
 const MIB = 1024 * 1024;
 const PROJECT = 'p_STORAGEHOST';
-const id = (word: string): string => `a_${word.padEnd(10, '0').slice(0, 10)}`;
 
 setupEnglish();
 
@@ -42,19 +38,8 @@ function words(node: ReactNode): string {
   return visibleWords(renderMarkup(node));
 }
 
-function stateWithBytes(sizes: readonly number[]): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW, { uuid: () => '3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d', locale: 'en-US' }));
-  (state.manifest as unknown as { assets: unknown }).assets = sizes.map((bytes, index) => ({
-    id: id(`P${index}`),
-    file: `${id(`P${index}`)}.png`,
-    mime: 'image/png',
-    sha256: 'f'.repeat(64),
-    bytes,
-    createdAt: NOW.toISOString(),
-    updatedAt: NOW.toISOString(),
-  }));
-  return state;
-}
+const stateWithBytes = (sizes: readonly number[]) =>
+  stateWithPictures(sizes.map((bytes, index) => ({ id: id(`P${index}`), file: `${id(`P${index}`)}.png`, bytes })));
 
 describe('the picture meter in Settings › Data', () => {
   it('shows the count, the total and the 500 MB soft budget, with no warning while under it', () => {

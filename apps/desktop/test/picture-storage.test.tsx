@@ -8,7 +8,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { CommandError, ExecutionOutcome, Result } from '@caotang/bus';
 import type { PictureBytes } from '@caotang/pictures';
-import { createEmptyManifest, createProjectState, type ProjectState } from '@caotang/store';
 
 import { explain } from '../src/components/actions.js';
 import type { Report, StatusMessage } from '../src/components/shared.js';
@@ -24,8 +23,7 @@ import {
 } from '../src/media/picture-storage-model.js';
 import { renderMarkup as markup, words } from './support/dom.js';
 import { setupEnglish } from './support/i18n.js';
-
-const NOW = new Date('2026-10-09T09:00:00.000Z');
+import { assetId as id, stateWithPictures } from './support/pictures.js';
 
 setupEnglish();
 
@@ -46,21 +44,6 @@ function refused(message: string, correctiveHint?: string): Result<ExecutionOutc
   return { ok: false, error: { code: 'io-error', message, ...(correctiveHint === undefined ? {} : { correctiveHint }) } as CommandError };
 }
 
-const id = (word: string): string => `a_${word.padEnd(10, '0').slice(0, 10)}`;
-
-function projectWith(records: readonly Record<string, unknown>[]): ProjectState {
-  const state = createProjectState(createEmptyManifest('The Lighthouse Keeper', NOW, { uuid: () => '3f2a9c1e-8b4d-4a5e-9c7f-2d1e0a9b8c7d', locale: 'en-US' }));
-  (state.manifest as unknown as { assets: unknown }).assets = records.map((record) => ({
-    mime: 'image/png',
-    sha256: 'f'.repeat(64),
-    bytes: 1000,
-    createdAt: NOW.toISOString(),
-    updatedAt: NOW.toISOString(),
-    ...record,
-  }));
-  return state;
-}
-
 function record(word: string, extra: Record<string, unknown> = {}): Record<string, unknown> {
   return { id: id(word), file: `${id(word)}.png`, width: 6000, height: 4000, ...extra };
 }
@@ -70,7 +53,7 @@ function record(word: string, extra: Record<string, unknown> = {}): Record<strin
  * ------------------------------------------------------------------ */
 
 describe('Store working copies on the board', () => {
-  const state = projectWith([
+  const state = stateWithPictures([
     record('BIG', { caption: 'The harbour' }),
     record('HUGE', { width: 9000, height: 3000, caption: 'The chart' }),
     record('SMALL', { width: 1200, height: 800 }),
@@ -197,7 +180,7 @@ describe('Sweep unused files', () => {
  * ------------------------------------------------------------------ */
 
 describe('Re-link renamed pictures', () => {
-  const state = projectWith([record('OLD1', { caption: 'The harbour' }), record('OLD2')]);
+  const state = stateWithPictures([record('OLD1', { caption: 'The harbour' }), record('OLD2')]);
   const pairs = [
     { assetId: id('OLD1'), file: `${id('NEW1')}.png` },
     { assetId: id('OLD2'), file: `${id('NEW2')}.png` },
