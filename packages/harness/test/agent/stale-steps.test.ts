@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import { applyEdit, MODEL_BACKED_TOOLS, planCardOf, type EditableSteps } from '../../src/index.js';
 import type { PlanStep } from '../../src/index.js';
+import { editableSteps } from '../plan-fixture.js';
 
 const steps: PlanStep[] = [
   { tool: 'meta.set', params: { targets: ['n_BRAVE00001'], label: 'act-2' }, expect: 'The Friend is labelled act-2' },
@@ -16,17 +17,7 @@ const steps: PlanStep[] = [
   { tool: 'scene.draft', params: { doc: 'The Storm', instruction: 'Rain.', mode: 'continue' }, expect: 'the storm continues' },
 ];
 
-function editable(over: Partial<EditableSteps> = {}): EditableSteps {
-  return {
-    steps,
-    origins: steps.map((_, index) => index),
-    proposals: steps.map(() => undefined),
-    stale: steps.map(() => false),
-    superseded: [],
-    completed: [],
-    ...over,
-  };
-}
+const editable = (over: Partial<EditableSteps> = {}): EditableSteps => editableSteps(steps, over);
 
 /** A card over the state, with a clean preflight, as the loop shows it once every step checks. */
 function cardOver(state: EditableSteps) {

@@ -4,9 +4,10 @@
  * scenario says, and each write goes through the card its class asks for.
  */
 
-import { describe, expect, it } from 'vitest';
+import { describe } from 'vitest';
 
-import { evaluate, type Scenario } from '../../src/agent/eval.js';
+import type { Scenario } from '../../src/agent/eval.js';
+import { scenarioTests } from './scenario-suite.js';
 import { CHAPTER_ONE, LANDING, makeState } from '../fixtures.js';
 import { mockGateway } from '../agent/gateway.js';
 import { steps, transcript } from '../agent/scripts.js';
@@ -145,10 +146,5 @@ const scenarios: Scenario[] = [
 ];
 
 describe('the allowlisted bus primitives in a turn', () => {
-  for (const scenario of scenarios) {
-    it(scenario.name, async () => {
-      const result = await evaluate(scenario);
-      expect(result.failures).toEqual([]);
-    });
-  }
+  scenarioTests(scenarios);
 });

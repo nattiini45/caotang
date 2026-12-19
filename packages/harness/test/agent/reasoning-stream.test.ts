@@ -10,12 +10,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { isDraftCall, isPlannerCall, userTextOf, type MockResponse, type MockScript } from '@caotang/gateway/mock';
-import type { ChatRequest, Gateway } from '@caotang/gateway';
+import type { Gateway } from '@caotang/gateway';
 
 import { runScenario } from '../../src/agent/eval.js';
-import { PLANNER_SYSTEM_PREFIX, type AgentEvent } from '../../src/index.js';
+import type { AgentEvent } from '../../src/index.js';
 import { makeState, FRIEND } from '../fixtures.js';
-import { mockGateway } from './gateway.js';
+import { isNativePlanner, mockGateway } from './gateway.js';
 import { answer, steps } from './scripts.js';
 import { textOf } from '@caotang/gateway';
 
@@ -40,12 +40,6 @@ function thinkingProse(marker: string, text: string, reasoning: string): MockScr
     match: (req) => isDraftCall(req) && userTextOf(req).includes(marker),
     respond: (): MockResponse => ({ content: text, reasoning }),
   };
-}
-
-/** A request on the native wire: the planner's system message with tools declared. */
-function isNativePlanner(req: ChatRequest): boolean {
-  const first = req.messages[0];
-  return (req.tools?.length ?? 0) > 0 && first?.role === 'system' && textOf(first.content).startsWith(PLANNER_SYSTEM_PREFIX);
 }
 
 /** The mock gateway reporting a tool-capable model, which is all native mode asks of it (native.test.ts does the same). */

@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { setBody, type ProjectState } from '@caotang/store';
 
 import { evaluate, type Scenario } from '../../src/agent/eval.js';
+import { scenarioTests } from './scenario-suite.js';
 import { CHAPTER_ONE, FRIEND, LANDING, LANDING_BODY, STORM, makeState } from '../fixtures.js';
 import { mockGateway } from '../agent/gateway.js';
 import { answer, prose, steps, transcript } from '../agent/scripts.js';
@@ -623,12 +624,7 @@ const scenarios: Scenario[] = [
 ];
 
 describe('the v0.1 scenario suite (agent-harness §9)', () => {
-  for (const scenario of scenarios) {
-    it(scenario.name, async () => {
-      const result = await evaluate(scenario);
-      expect(result.failures).toEqual([]);
-    });
-  }
+  scenarioTests(scenarios);
 
   it('reads the same with ask named as with no mode: the same cards, trace and steps on every scenario (agent-harness §4)', async () => {
     for (const scenario of scenarios) {

@@ -63,6 +63,13 @@ export function makeState(): ProjectState {
   return state;
 }
 
+/** A node of the state's tree, looked up by id; throws rather than returning undefined when it is missing. */
+export function nodeOf(state: ReturnType<typeof makeState>, id: string) {
+  const node = state.manifest.tree.find((candidate) => candidate.id === id);
+  if (node === undefined) throw new Error(`no node ${id}`);
+  return node;
+}
+
 /**
  * A byte serialisation that is a property of the value, not of insertion order.
  * The same instrument `exit-gate.test.ts` uses for §10's undo-replay comparison.

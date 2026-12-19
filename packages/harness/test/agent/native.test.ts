@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ChatRequest, Gateway, ThinkingLevel } from '@caotang/gateway';
 import { userTextOf, type MockScript } from '@caotang/gateway/mock';
-import { createMcpClient, createMockWireFactory, qualifiedNameOf, type McpClient, type McpServerConfig, type WireTool } from '@caotang/mcp-client';
+import { qualifiedNameOf } from '@caotang/mcp-client';
 
 import {
   createAgentPorts,
@@ -27,9 +27,10 @@ import {
   type PendingCard,
   type PermissionMode,
 } from '../../src/index.js';
-import { mockGateway } from './gateway.js';
+import { isNativePlanner, mockGateway } from './gateway.js';
 import { prose } from './scripts.js';
 import { CHAPTER_ONE, FRIEND, makeHarness, makeState } from '../fixtures.js';
+import { connectedClient } from '../mcp-fixture.js';
 import type { ProjectState } from '@caotang/store';
 import { textOf } from '@caotang/gateway';
 
@@ -51,12 +52,6 @@ interface NativeReply {
   readonly reasoning?: string;
   /** `length` scripts a reply the provider cut at its output limit (issue #97). */
   readonly finish?: 'length';
-}
-
-/** Whether a request is the planner's on the native wire: the agent's system message, with tools declared. */
-function isNativePlanner(req: ChatRequest): boolean {
-  const first = req.messages[0];
-  return (req.tools?.length ?? 0) > 0 && first?.role === 'system' && textOf(first.content).startsWith(PLANNER_SYSTEM_PREFIX);
 }
 
 /** How many planner replies a request already carries. */
@@ -119,57 +114,6 @@ function nativeTranscript(intent: string, replies: readonly NativeReply[]): Mock
 const KEY = 's_STORYB0002';
 const SEARCH = qualifiedNameOf(KEY, 'search_lore');
 const WRITE = qualifiedNameOf(KEY, 'write_note');
-const ADDED = '2026-10-08T09:00:00.000Z';
-
-const server: McpServerConfig = {
-  key: KEY,
-  name: 'Story Bible',
-  transport: 'http',
-  url: 'https://s-storyb0002.fixture.test/mcp',
-  auth: { kind: 'none' },
-  enabled: true,
-  trustReads: false,
-  pinnedTools: {},
-  addedAt: ADDED,
-};
-
-const TOOLS: WireTool[] = [
-  {
-    name: 'search_lore',
-    description: 'Search the story bible for an entry.',
-    inputSchema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false },
-    annotations: { readOnlyHint: true },
-  },
-  {
-    name: 'write_note',
-    description: 'Write a note into the story bible.',
-    inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
-  },
-];
-
-/** A connected, reviewed client over the mock wire. `calls` records each call that reached the server. */
-async function connectedClient(calls: string[]): Promise<McpClient> {
-  const client = createMcpClient({
-    settings: { enabled: true, servers: [server] },
-    wire: createMockWireFactory({
-      [KEY]: {
-        listTools: TOOLS,
-        respond: (tool) => {
-          calls.push(tool);
-          return { content: [{ type: 'text', text: `answer from ${tool}` }], isError: false };
-        },
-      },
-    }),
-    probe: async () => false,
-    now: () => ADDED,
-    listTimeoutMs: 2_000,
-    callTimeoutMs: 2_000,
-  });
-  await client.connect(KEY);
-  const card = client.review(KEY);
-  if (card !== undefined) await client.approveReview(KEY, card.fingerprint);
-  return client;
-}
 
 interface NativeFixture {
   readonly session: AgentSession;
@@ -215,7 +159,7 @@ async function nativeFixture(scripts: readonly MockScript[], options: NativeOpti
   const calls: string[] = [];
   const state = options.state ?? makeState();
   // The ports the product wires in — scene.draft and friends are callable only through them.
-  const harness = makeHarness({ ports: createAgentPorts(), ...(options.mcp === true ? { mcp: { client: await connectedClient(calls) } } : {}) }, state);
+  const harness = makeHarness({ ports: createAgentPorts(), ...(options.mcp === true ? { mcp: { client: await connectedClient(calls, { key: KEY }) } } : {}) }, state);
   const seen: ChatRequest[] = [];
   const native = await nativeGateway(scripts, seen);
   const capped = options.limits;

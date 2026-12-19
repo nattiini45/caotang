@@ -32,10 +32,10 @@ export const WRITE_NOTE: WireTool = {
 export const STORY_BIBLE_TOOLS: readonly WireTool[] = [SEARCH_LORE, WRITE_NOTE];
 
 /** The server's settings under a key; its URL is the key's own fixture host. */
-export function storyBible(key: string = STORY_BIBLE_KEY): McpServerConfig {
+export function storyBible(key: string = STORY_BIBLE_KEY, name = 'Story Bible'): McpServerConfig {
   return {
     key,
-    name: 'Story Bible',
+    name,
     transport: 'http',
     url: `https://${key.toLowerCase().replaceAll('_', '-')}.fixture.test/mcp`,
     auth: { kind: 'none' },

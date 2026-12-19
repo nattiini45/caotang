@@ -6,13 +6,14 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { createMcpClient, createMockWireFactory, qualifiedNameOf, type McpClient, type McpServerConfig } from '@caotang/mcp-client';
+import { qualifiedNameOf } from '@caotang/mcp-client';
 
 import type { ChatRequest } from '@caotang/gateway';
 import { draftScript, userTextOf } from '@caotang/gateway/mock';
 
 import { TOOL_NAMES, createAgentPorts, createAgentSession, createContextPort, type AgentEvent, type AgentSession } from '../src/index.js';
 import { checkedHarness, clock, FRIEND, LANDING, makeHarness, makeState, snapshotOf, STORM } from './fixtures.js';
+import { WRITE_NOTE, connectedClient } from './mcp-fixture.js';
 import { mockGateway } from './agent/gateway.js';
 import { steps, transcript } from './agent/scripts.js';
 
@@ -240,44 +241,7 @@ describe('step checkpoints', () => {
 
 const KEY = 's_STORYB0002';
 const WRITE = qualifiedNameOf(KEY, 'write_note');
-const ADDED = '2026-10-08T09:00:00.000Z';
-const server: McpServerConfig = {
-  key: KEY,
-  name: 'Story Bible',
-  transport: 'http',
-  url: 'https://s-storyb0002.fixture.test/mcp',
-  auth: { kind: 'none' },
-  enabled: true,
-  trustReads: false,
-  pinnedTools: {},
-  addedAt: ADDED,
-};
-
-async function connected(): Promise<McpClient> {
-  const client = createMcpClient({
-    settings: { enabled: true, servers: [server] },
-    wire: createMockWireFactory({
-      [KEY]: {
-        listTools: [
-          {
-            name: 'write_note',
-            description: 'Write a note into the story bible.',
-            inputSchema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'], additionalProperties: false },
-          },
-        ],
-        respond: () => ({ content: [{ type: 'text', text: 'written' }], isError: false }),
-      },
-    }),
-    probe: async () => false,
-    now: () => ADDED,
-    listTimeoutMs: 2_000,
-    callTimeoutMs: 2_000,
-  });
-  await client.connect(KEY);
-  const card = client.review(KEY);
-  if (card !== undefined) await client.approveReview(KEY, card.fingerprint);
-  return client;
-}
+const connected = () => connectedClient([], { key: KEY, tools: [WRITE_NOTE], answer: () => 'written' });
 
 describe('step checkpoints in a plan that mixes native and external steps', () => {
   const intent = 'Tag, note, tag.';
